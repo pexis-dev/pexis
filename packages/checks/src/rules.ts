@@ -1,0 +1,489 @@
+import { formToTool } from '@pexis/client';
+import { accessibleName, clean, describeElement, isAbsoluteUrl } from './dom.js';
+import type { Issue, PageRule, Rule, SiteRule } from './types.js';
+
+const page = (rule: Omit<PageRule, 'scope'>): PageRule => ({ ...rule, scope: 'page' });
+const site = (rule: Omit<SiteRule, 'scope'>): SiteRule => ({ ...rule, scope: 'site' });
+
+function all(doc: Document, selector: string): Element[] {
+  return Array.from(doc.querySelectorAll(selector));
+}
+
+function meta(doc: Document, name: string): string | null {
+  const el = all(doc, 'meta[name]').find((m) => m.getAttribute('name')?.toLowerCase() === name);
+  return el ? el.getAttribute('content') : null;
+}
+
+const ACTION_FORMS = 'form[px-action], form[data-px-action]';
+
+// --- Search (SEO) ------------------------------------------------------------
+
+const title = page({
+  id: 'seo/title',
+  category: 'seo',
+  evidence: 'standard',
+  severity: 'error',
+  summary: 'The page has a non-empty <title>.',
+  check: ({ document }) =>
+    clean(document.querySelector('title')?.textContent) ? [] : [{ message: 'The page has no title. Add a <title> that names the page.' }],
+});
+
+const titleLength = page({
+  id: 'seo/title-length',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'The title is at most 70 characters.',
+  check: ({ document }) => {
+    const text = clean(document.querySelector('title')?.textContent);
+    return text.length > 70
+      ? [{ message: `The title is ${text.length} characters; results usually cut it off after about 70.` }]
+      : [];
+  },
+});
+
+const description = page({
+  id: 'seo/meta-description',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'error',
+  summary: 'The page has a non-empty meta description.',
+  check: ({ document }) =>
+    clean(meta(document, 'description'))
+      ? []
+      : [{ message: 'The page has no description. Add <meta name="description" content="..."> summarising it in one or two sentences.' }],
+});
+
+const descriptionLength = page({
+  id: 'seo/description-length',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'The description is at most 160 characters.',
+  check: ({ document }) => {
+    const text = clean(meta(document, 'description'));
+    return text.length > 160
+      ? [{ message: `The description is ${text.length} characters; results usually cut it off after about 160.` }]
+      : [];
+  },
+});
+
+const canonical = page({
+  id: 'seo/canonical',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'error',
+  summary: 'The page has one canonical link with an absolute URL.',
+  check: ({ document }) => {
+    const links = all(document, 'link[rel~="canonical" i]');
+    if (links.length === 0) {
+      return [{ message: 'The page has no canonical URL. Add <link rel="canonical" href="https://..."> with its preferred address.' }];
+    }
+    if (links.length > 1) return [{ message: `The page has ${links.length} canonical links; keep exactly one.` }];
+    const href = links[0]!.getAttribute('href') ?? '';
+    return isAbsoluteUrl(href) ? [] : [{ message: `The canonical URL "${href}" must be absolute, starting with https://.` }];
+  },
+});
+
+const viewport = page({
+  id: 'seo/viewport',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'error',
+  summary: 'The page has a viewport meta tag.',
+  check: ({ document }) =>
+    meta(document, 'viewport') !== null
+      ? []
+      : [{ message: 'The page has no viewport tag, so it renders as a desktop page on phones. Add <meta name="viewport" content="width=device-width, initial-scale=1">.' }],
+});
+
+const h1 = page({
+  id: 'seo/h1',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'The page has exactly one <h1>.',
+  check: ({ document }) => {
+    const count = all(document, 'h1').length;
+    if (count === 0) return [{ message: 'The page has no <h1>. Give it one heading that says what the page is.' }];
+    if (count > 1) return [{ message: `The page has ${count} <h1> headings; use one and make the rest <h2> or lower.` }];
+    return [];
+  },
+});
+
+const headingOrder = page({
+  id: 'seo/heading-order',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'Heading levels do not skip.',
+  check: ({ document }) => {
+    const issues: Issue[] = [];
+    let previous = 0;
+    for (const heading of all(document, 'h1, h2, h3, h4, h5, h6')) {
+      const level = Number(heading.tagName[1]);
+      if (previous > 0 && level > previous + 1) {
+        issues.push({
+          message: `An <h${level}> follows an <h${previous}>, skipping a level.`,
+          element: describeElement(heading),
+        });
+      }
+      previous = level;
+    }
+    return issues;
+  },
+});
+
+const noindex = page({
+  id: 'seo/noindex',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'The page is not marked noindex.',
+  check: ({ document }) => {
+    const robots = (meta(document, 'robots') ?? '').toLowerCase();
+    return /\b(noindex|none)\b/.test(robots)
+      ? [{ message: 'The page asks search engines not to index it. Remove the robots meta tag if that is not intended.' }]
+      : [];
+  },
+});
+
+const crawlableLinks = page({
+  id: 'seo/crawlable-links',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'error',
+  summary: 'No link uses a javascript: URL.',
+  check: ({ document }) =>
+    all(document, 'a[href]')
+      .filter((a) => /^\s*javascript:/i.test(a.getAttribute('href') ?? ''))
+      .map((a) => ({
+        message: 'This link uses a javascript: URL, which crawlers and agents cannot follow. Link to a real address, or use a <button>.',
+        element: describeElement(a),
+      })),
+});
+
+const linkHref = page({
+  id: 'seo/link-href',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'Every <a> has an href.',
+  check: ({ document }) =>
+    all(document, 'a:not([href])').map((a) => ({
+      message: 'This link has no href, so crawlers cannot follow it. Add one, or use a <button> if it performs an action.',
+      element: describeElement(a),
+    })),
+});
+
+function jsonLdBlocks(document: Document): Element[] {
+  return all(document, 'script[type]').filter((s) => s.getAttribute('type')?.trim().toLowerCase() === 'application/ld+json');
+}
+
+function hasSchemaContext(context: unknown): boolean {
+  if (typeof context === 'string') return /^https?:\/\/schema\.org\/?$/.test(context);
+  if (Array.isArray(context)) return context.some(hasSchemaContext);
+  if (context && typeof context === 'object') return Object.values(context).some(hasSchemaContext);
+  return false;
+}
+
+const structuredData = page({
+  id: 'seo/structured-data',
+  category: 'seo',
+  evidence: 'standard',
+  severity: 'error',
+  summary: 'Every JSON-LD block parses, uses schema.org and has an @type.',
+  check: ({ document }) => {
+    const issues: Issue[] = [];
+    jsonLdBlocks(document).forEach((script, index) => {
+      const where = `JSON-LD block ${index + 1}`;
+      let data: unknown;
+      try {
+        data = JSON.parse(script.textContent ?? '');
+      } catch {
+        issues.push({ message: `${where} is not valid JSON, so it is ignored.` });
+        return;
+      }
+      const items = Array.isArray(data) ? data : [data];
+      for (const item of items) {
+        if (!item || typeof item !== 'object') {
+          issues.push({ message: `${where} must be an object.` });
+          continue;
+        }
+        const record = item as Record<string, unknown>;
+        if (!hasSchemaContext(record['@context'])) {
+          issues.push({ message: `${where} needs "@context": "https://schema.org".` });
+        }
+        const graph = Array.isArray(record['@graph']) ? (record['@graph'] as unknown[]) : null;
+        const typed = graph
+          ? graph.every((node) => node && typeof node === 'object' && '@type' in node)
+          : '@type' in record;
+        if (!typed) issues.push({ message: `${where} needs an "@type", such as "Restaurant" or "Article".` });
+      }
+    });
+    return issues;
+  },
+});
+
+// --- Answer engines (AEO) ----------------------------------------------------
+
+const structuredDataPresent = page({
+  id: 'aeo/structured-data-present',
+  category: 'aeo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'The page has schema.org JSON-LD.',
+  check: ({ document }) =>
+    jsonLdBlocks(document).length > 0
+      ? []
+      : [{ message: 'The page has no structured data. Describe what it is (an organisation, product, article or event) with schema.org JSON-LD.' }],
+});
+
+const mainLandmark = page({
+  id: 'aeo/main-landmark',
+  category: 'aeo',
+  evidence: 'standard',
+  severity: 'warning',
+  summary: 'The page has one <main>.',
+  check: ({ document }) => {
+    const count = all(document, 'main, [role="main"]').length;
+    if (count === 0) return [{ message: 'The page has no <main>. Wrap its primary content in one so readers and extractors can find it.' }];
+    if (count > 1) return [{ message: `The page has ${count} main regions; keep exactly one.` }];
+    return [];
+  },
+});
+
+// --- Accessibility -----------------------------------------------------------
+
+const lang = page({
+  id: 'accessibility/lang',
+  category: 'accessibility',
+  evidence: 'standard',
+  severity: 'error',
+  summary: '<html> has a lang attribute.',
+  check: ({ document }) =>
+    clean(document.documentElement.getAttribute('lang'))
+      ? []
+      : [{ message: 'The page does not declare its language. Add lang="en" (or the right code) to <html>.' }],
+});
+
+const imgAlt = page({
+  id: 'accessibility/img-alt',
+  category: 'accessibility',
+  evidence: 'standard',
+  severity: 'error',
+  summary: 'Every <img> has an alt attribute.',
+  check: ({ document }) =>
+    all(document, 'img:not([alt])').map((img) => ({
+      message: 'This image has no alt text. Describe it, or use alt="" if it is decorative.',
+      element: describeElement(img),
+    })),
+});
+
+const LABELLED_CONTROLS = 'input:not([type="hidden" i]):not([type="submit" i]):not([type="reset" i]):not([type="button" i]), select, textarea';
+
+const controlLabel = page({
+  id: 'accessibility/control-label',
+  category: 'accessibility',
+  evidence: 'standard',
+  severity: 'error',
+  summary: 'Every form control has an accessible name.',
+  check: ({ document }) =>
+    all(document, LABELLED_CONTROLS)
+      .filter((el) => !accessibleName(el))
+      .map((el) => ({ message: 'This control has no label. Add a <label for="..."> or aria-label.', element: describeElement(el) })),
+});
+
+const buttonName = page({
+  id: 'accessibility/button-name',
+  category: 'accessibility',
+  evidence: 'standard',
+  severity: 'error',
+  summary: 'Every button has an accessible name.',
+  check: ({ document }) =>
+    all(document, 'button, input[type="submit" i], input[type="button" i], input[type="reset" i], [role="button"]')
+      .filter((el) => !accessibleName(el))
+      .map((el) => ({ message: 'This button has no name. Give it text or an aria-label.', element: describeElement(el) })),
+});
+
+const duplicateId = page({
+  id: 'accessibility/duplicate-id',
+  category: 'accessibility',
+  evidence: 'standard',
+  severity: 'error',
+  summary: 'No two elements share an id.',
+  check: ({ document }) => {
+    const seen = new Map<string, number>();
+    for (const el of all(document, '[id]')) seen.set(el.id, (seen.get(el.id) ?? 0) + 1);
+    return [...seen]
+      .filter(([, count]) => count > 1)
+      .map(([id, count]) => ({ message: `The id "${id}" is used ${count} times; labels and links pointing at it break.` }));
+  },
+});
+
+// --- Agents ------------------------------------------------------------------
+
+const actionValid = page({
+  id: 'agents/action-valid',
+  category: 'agents',
+  evidence: 'pexis',
+  severity: 'error',
+  summary: 'Every form[px-action] is valid under the actions draft.',
+  check: ({ document }) => {
+    const issues: Issue[] = [];
+    const names = new Set<string>();
+    for (const form of all(document, ACTION_FORMS) as HTMLFormElement[]) {
+      try {
+        const tool = formToTool(form);
+        if (names.has(tool.name)) {
+          issues.push({ message: `Two actions are named "${tool.name}"; action names must be unique on a page.`, element: describeElement(form) });
+        }
+        names.add(tool.name);
+        for (const [field, schema] of Object.entries(tool.inputSchema.properties)) {
+          if (!schema.title) issues.push({ message: `The input "${field}" has no label, so agents cannot tell what it is.`, element: describeElement(form) });
+        }
+      } catch (error) {
+        issues.push({ message: (error as Error).message, element: describeElement(form) });
+      }
+    }
+    return issues;
+  },
+});
+
+const undeclaredForm = page({
+  id: 'agents/undeclared-form',
+  category: 'agents',
+  evidence: 'emerging',
+  severity: 'warning',
+  summary: 'Forms are declared as agent actions.',
+  check: ({ document }) =>
+    all(document, 'form')
+      .filter((form) => !form.matches(ACTION_FORMS))
+      // Sign-in and upload forms must not be exposed to agents.
+      .filter((form) => !form.querySelector('input[type="password" i], input[type="file" i]'))
+      .map((form) => ({
+        message: 'This form is not declared as an action, so agents have to guess how to use it. Add px-action and px-description.',
+        element: describeElement(form),
+      })),
+});
+
+// --- Generative engines (GEO) ------------------------------------------------
+
+const markdownAlternate = page({
+  id: 'geo/markdown-alternate',
+  category: 'geo',
+  evidence: 'emerging',
+  severity: 'warning',
+  summary: 'The page links a Markdown version.',
+  check: ({ document }) =>
+    all(document, 'link[rel~="alternate" i]').some((l) => (l.getAttribute('type') ?? '').toLowerCase().startsWith('text/markdown'))
+      ? []
+      : [{ message: 'The page offers no Markdown version. Link one with <link rel="alternate" type="text/markdown" href="...">.' }],
+});
+
+const serverRenderedText = page({
+  id: 'geo/server-rendered-text',
+  category: 'geo',
+  evidence: 'emerging',
+  severity: 'warning',
+  summary: 'The HTML contains the page text without running JavaScript.',
+  check: ({ document }) => {
+    const body = document.body?.cloneNode(true) as HTMLElement | undefined;
+    if (!body) return [{ message: 'The page has no body.' }];
+    for (const el of Array.from(body.querySelectorAll('script, style, noscript, template'))) el.remove();
+    const length = clean(body.textContent).length;
+    return length < 200
+      ? [{ message: `The HTML holds only ${length} characters of text before JavaScript runs. Most AI crawlers do not run JavaScript, so render the content on the server.` }]
+      : [];
+  },
+});
+
+// --- Site rules --------------------------------------------------------------
+
+function sitemapLocations(xml: string): string[] {
+  return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((m) => m[1]!.replaceAll('&amp;', '&'));
+}
+
+const robotsTxt = site({
+  id: 'site/robots-txt',
+  category: 'seo',
+  evidence: 'standard',
+  severity: 'warning',
+  summary: '/robots.txt exists.',
+  check: ({ robotsTxt }) =>
+    robotsTxt === null ? [{ message: 'The site has no /robots.txt. Serve one, even if it allows everything, and name the sitemap in it.' }] : [],
+});
+
+const sitemap = site({
+  id: 'site/sitemap',
+  category: 'seo',
+  evidence: 'standard',
+  severity: 'error',
+  summary: 'A sitemap exists.',
+  check: ({ sitemapXml }) =>
+    sitemapXml === null ? [{ message: 'The site has no sitemap. Serve /sitemap.xml listing every public page, and name it in robots.txt.' }] : [],
+});
+
+const sitemapCoverage = site({
+  id: 'site/sitemap-coverage',
+  category: 'seo',
+  evidence: 'standard',
+  severity: 'warning',
+  summary: 'Every checked page is in the sitemap.',
+  check: ({ sitemapXml, pages }) => {
+    if (sitemapXml === null) return [];
+    const listed = new Set(sitemapLocations(sitemapXml));
+    return pages.filter((p) => !listed.has(p)).map((p) => ({ message: `${p} is not listed in the sitemap.` }));
+  },
+});
+
+// Crawlers that identify themselves as collecting for AI products. Kept short
+// and dated; the list changes often. Last reviewed December 2026.
+const AI_CRAWLERS = ['gptbot', 'oai-searchbot', 'chatgpt-user', 'claudebot', 'claude-searchbot', 'google-extended', 'perplexitybot', 'applebot-extended', 'ccbot', 'meta-externalagent'];
+
+const aiPreferences = site({
+  id: 'geo/ai-preferences',
+  category: 'geo',
+  evidence: 'emerging',
+  severity: 'warning',
+  summary: 'robots.txt states a preference for AI use.',
+  check: ({ robotsTxt }) => {
+    if (robotsTxt === null) return [];
+    const text = robotsTxt.toLowerCase();
+    const hasSignal = /^\s*content-signal\s*:/m.test(text);
+    const namesCrawler = AI_CRAWLERS.some((bot) => new RegExp(`^\\s*user-agent\\s*:\\s*${bot}\\b`, 'm').test(text));
+    return hasSignal || namesCrawler
+      ? []
+      : [{ message: 'robots.txt says nothing about AI use. Add a Content-Signal line (search, ai-input, ai-train) or rules for named AI crawlers.' }];
+  },
+});
+
+export const rules: readonly Rule[] = [
+  title,
+  titleLength,
+  description,
+  descriptionLength,
+  canonical,
+  viewport,
+  h1,
+  headingOrder,
+  noindex,
+  crawlableLinks,
+  linkHref,
+  structuredData,
+  structuredDataPresent,
+  mainLandmark,
+  lang,
+  imgAlt,
+  controlLabel,
+  buttonName,
+  duplicateId,
+  actionValid,
+  undeclaredForm,
+  markdownAlternate,
+  serverRenderedText,
+  robotsTxt,
+  sitemap,
+  sitemapCoverage,
+  aiPreferences,
+];

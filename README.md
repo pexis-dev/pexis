@@ -33,7 +33,8 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 
 - `packages/spec`: the attribute spec (`actions.md`) and its conformance tests
 - `packages/client`: the browser library that reads the attributes
-- `packages/server`: rendering, the capability registry and the request handler
+- `packages/server`: rendering, the capability registry, the request handler, and robots.txt, sitemap and JSON-LD helpers
+- `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
 - `packages/admin` (not started): capabilities, agent activity and approvals, model providers, token spend, and the checks below
 - `examples`: runnable demos
 
@@ -51,6 +52,7 @@ Needs Node 24 or later.
 ```bash
 npm install
 npm test
+npm run check
 npm run demo
 ```
 
@@ -58,12 +60,14 @@ The demo serves a restaurant booking page at http://localhost:3000. The form wor
 
 ## Built-in checks: search, answer engines and agents
 
-Every build runs a published, versioned ruleset and reports warnings and errors. The same results appear in the dev toolbar and the admin.
+Every build runs a published, versioned ruleset and reports warnings and errors. The full list is in `packages/checks/RULES.md`. Results will also appear in the dev toolbar and the admin once those exist.
 
-- **Errors (established standards):** page title and description, canonical URL, language, heading order, image alt text, accessible names on controls, valid schema.org structured data, sitemap, crawlable links, Core Web Vitals budgets.
-- **Warnings (emerging practice):** a Markdown view of each page, AI crawler preferences, declared agent-callable actions for every form, trust and risk annotations, parity between what an agent receives and what a person sees.
+- **Errors (standards, or a direct documented effect on search):** title, meta description, canonical URL, viewport, language, image alt text, labels on controls and buttons, duplicate ids, valid JSON-LD, crawlable links, a sitemap, pages answering 200, and valid Pexis actions.
+- **Warnings:** title and description length, one `<h1>`, heading order, `noindex`, links without `href`, structured data present, a `<main>` region, pages missing from the sitemap, a robots.txt, and the emerging practices: a Markdown version of each page, AI-use preferences in robots.txt, forms declared as agent actions, and text present without JavaScript.
 
-Rules are graded by evidence. A check is an error only where a real standard or measured effect backs it. Practices that no major AI platform has committed to reading stay warnings and are labelled as such.
+Rules are graded by evidence. A check is an error only where a real standard or measured effect backs it. Practices that no major AI platform has committed to reading stay warnings and are labelled as such. `llms.txt` is deliberately not checked.
+
+Not checked yet: Core Web Vitals (needs a real browser run), colour contrast, trust annotations, and parity between a page's Markdown and HTML.
 
 ## Open source and paid
 
@@ -82,9 +86,12 @@ Site: `pexis.intelligant.ai` for now.
 
 First milestone, done: workspace scaffold, the actions draft (`packages/spec/actions.md`), the browser library, the server registry, and a demo where one form works for a person and an agent. A parity test renders every field kind on the server, reads it back with the browser library, and requires identical tool descriptions.
 
+Second milestone, done: the build checks. 27 rules across search, answer engines, generative engines, agents and accessibility, graded by evidence, with per-project overrides. `npm run check` fails on errors; the demo passes with one warning (no Markdown view yet).
+
 Candidates for the next milestone:
 
-- The build checks for search, answer engines and agents.
+- Markdown views of each page, generated from the same source.
+- Showing check results in a dev toolbar and the admin.
 - An MCP endpoint generated from the registry.
 - Trust annotations for untrusted regions of a page.
 - The in-process data layer.

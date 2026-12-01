@@ -4,7 +4,7 @@ Instructions for coding agents and people working in this repository. Read `READ
 
 ## Current state
 
-First milestone built: `packages/spec`, `packages/client`, `packages/server` and `examples/basic`. Public repository: github.com/pexis-dev/pexis, default branch `main`. Whoever adds a command adds it to the commands section in the same change.
+Built: `packages/spec`, `packages/client`, `packages/server`, `packages/checks` and `examples/basic`. The ruleset the checks enforce is `packages/checks/RULES.md`; a rule change updates that file in the same change, and an emerging practice is never an error by default. Public repository: github.com/pexis-dev/pexis, default branch `main`. Whoever adds a command adds it to the commands section in the same change.
 
 The docs site and the paid hosted app do not belong in this repository. They live in Intelligant AI's private repositories.
 
@@ -85,7 +85,10 @@ Run from the repository root. Needs Node 24 or later.
 | `npm install` | Installs dev tools and links the workspace packages |
 | `npm run build` | Builds every package to `dist/` |
 | `npm run typecheck` | Type-checks the packages, the tests and the examples |
-| `npm test` | Runs all tests once |
-| `npm run demo` | Builds, then serves the booking demo at http://localhost:3000 |
+| `npm test` | Builds, then runs all tests once |
+| `npm run check` | Runs the search, answer-engine, agent and accessibility checks on the demo; exits 1 on any error |
+| `npm run demo` | Builds, runs the checks, then serves the booking demo at http://localhost:3000 |
+
+To check another app: `node packages/checks/dist/cli.js path/to/app.ts [--json]`. The app module exports `handler`, `paths` and `origin`, and optionally `checks` with severity overrides.
 
 No linter is set up yet.

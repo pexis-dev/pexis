@@ -1,0 +1,60 @@
+# Pexis checks: ruleset 2026.12-draft
+
+The rules Pexis runs on every build, so that a site is findable by search engines (SEO), quotable by answer engines (AEO), and usable by AI agents and generative engines (GEO).
+
+This ruleset is versioned and published so other tools can test against the same baseline. Every rule names the evidence behind it.
+
+## How rules are graded
+
+| Evidence | Meaning | Default severity |
+|---|---|---|
+| `standard` | Required by a published standard: HTML, WCAG, RFC 9309 (robots.txt), the sitemaps.org protocol, JSON-LD | Error |
+| `platform` | Documented by major search engines as affecting how pages are crawled or shown | Error when the effect is direct, otherwise warning |
+| `pexis` | Required by the Pexis actions draft (`packages/spec/actions.md`) | Error |
+| `emerging` | Proposed practice for AI crawlers and agents that no major AI platform has committed to | Warning, never error |
+
+A rule moves from warning to error only when a standard or a measured effect backs it. Every severity can be overridden per project, including turning a rule off.
+
+`llms.txt` is deliberately not checked. As of late 2026 no major AI platform has committed to reading it, and most published files are never requested.
+
+## Page rules
+
+| Rule | Category | Evidence | Severity | Checks |
+|---|---|---|---|---|
+| `seo/title` | seo | standard | error | The page has a non-empty `<title>` |
+| `seo/title-length` | seo | platform | warning | The title is at most 70 characters, so it is not cut off in results |
+| `seo/meta-description` | seo | platform | error | The page has a non-empty meta description |
+| `seo/description-length` | seo | platform | warning | The description is at most 160 characters |
+| `seo/canonical` | seo | platform | error | The page has one `<link rel="canonical">` with an absolute URL |
+| `seo/viewport` | seo | platform | error | The page has a viewport meta tag, needed for mobile-first indexing |
+| `seo/h1` | seo | platform | warning | The page has exactly one `<h1>` |
+| `seo/heading-order` | seo | platform | warning | Heading levels do not skip (an `<h2>` is not followed by an `<h4>`) |
+| `seo/noindex` | seo | platform | warning | The page is not marked `noindex` (it may be intentional) |
+| `seo/crawlable-links` | seo | platform | error | No link uses a `javascript:` URL in place of an address |
+| `seo/link-href` | seo | platform | warning | Every `<a>` has an `href`, so crawlers can follow it |
+| `seo/structured-data` | seo | standard | error | Every JSON-LD block parses, uses the schema.org context, and has an `@type` |
+| `aeo/structured-data-present` | aeo | platform | warning | The page has at least one schema.org JSON-LD block describing what it is |
+| `aeo/main-landmark` | aeo | standard | warning | The page has one `<main>`, so its primary content can be found and extracted |
+| `accessibility/lang` | accessibility | standard | error | `<html>` has a `lang` attribute (WCAG 3.1.1) |
+| `accessibility/img-alt` | accessibility | standard | error | Every `<img>` has an `alt` attribute (WCAG 1.1.1) |
+| `accessibility/control-label` | accessibility | standard | error | Every form control has an accessible name (WCAG 4.1.2) |
+| `accessibility/button-name` | accessibility | standard | error | Every button has an accessible name (WCAG 4.1.2) |
+| `accessibility/duplicate-id` | accessibility | standard | error | No two elements share an `id` (HTML) |
+| `agents/action-valid` | agents | pexis | error | Every `form[px-action]` is a valid action under the actions draft |
+| `agents/undeclared-form` | agents | emerging | warning | Forms that are not sign-in or upload forms are declared as actions |
+| `geo/markdown-alternate` | geo | emerging | warning | The page links a Markdown version with `<link rel="alternate" type="text/markdown">` |
+| `geo/server-rendered-text` | geo | emerging | warning | The HTML contains the page's text without running JavaScript; most AI crawlers do not run it |
+
+## Site rules
+
+| Rule | Category | Evidence | Severity | Checks |
+|---|---|---|---|---|
+| `site/page-status` | seo | standard | error | Every checked page answers with status 200 and HTML |
+| `site/robots-txt` | seo | standard | warning | `/robots.txt` exists (RFC 9309) |
+| `site/sitemap` | seo | standard | error | A sitemap exists, at `/sitemap.xml` or named in robots.txt |
+| `site/sitemap-coverage` | seo | standard | warning | Every checked page is listed in the sitemap |
+| `geo/ai-preferences` | geo | emerging | warning | robots.txt states a preference for AI use, through a `Content-Signal` line or rules for named AI crawlers |
+
+## Not checked yet
+
+Core Web Vitals, which need a real browser run; colour contrast; Markdown parity with the HTML page; and declared trust annotations.

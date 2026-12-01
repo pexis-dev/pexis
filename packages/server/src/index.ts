@@ -24,3 +24,12 @@ export {
 export { html, raw, escapeHtml, htmlResponse, type SafeHtml } from './html.js';
 export { renderForm, type FormState, type FormOptions } from './form.js';
 export { createHandler, runAction, TOOLS_PATH, type HandlerOptions, type Outcome, type RouteHandler } from './handler.js';
+export {
+  robotsTxt,
+  sitemapXml,
+  textResponse,
+  jsonLd,
+  type ContentSignals,
+  type RobotsOptions,
+  type SitemapEntry,
+} from './site-files.js';
