@@ -1,0 +1,422 @@
+// Pexis browser library. Reads forms marked with px- attributes (see
+// packages/spec/actions.md), describes them as tools, and lets an agent call
+// them by filling and submitting the same form a person would use.
+// No runtime dependencies.
+
+export type Risk = 'read' | 'write' | 'irreversible';
+
+export interface ToolDescriptor {
+  name: string;
+  title: string;
+  description: string;
+  risk: Risk;
+  confirm: boolean;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, Record<string, unknown>>;
+    required: string[];
+    additionalProperties: false;
+  };
+}
+
+export type CallResult =
+  | { ok: true; status: number; message: string; data?: unknown }
+  | {
+      ok: false;
+      reason: 'not_found' | 'invalid' | 'needs_confirmation' | 'declined' | 'rejected' | 'network';
+      status?: number;
+      message: string;
+      errors?: Record<string, string>;
+    };
+
+export type ConfirmFn = (tool: ToolDescriptor, input: Record<string, unknown>) => boolean | Promise<boolean>;
+
+export interface CallOptions {
+  root?: ParentNode;
+  /** Asks the user to approve. Required for actions that need confirmation. */
+  confirm?: ConfirmFn;
+  fetch?: typeof fetch;
+}
+
+const NAME = /^[a-z][a-z0-9_]{0,63}$/;
+const RISKS: readonly string[] = ['read', 'write', 'irreversible'];
+const SKIPPED_TYPES = new Set(['submit', 'button', 'reset', 'image', 'hidden']);
+const FORBIDDEN_TYPES = new Set(['password', 'file']);
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** Reads px-<name>, falling back to data-px-<name>. */
+function pxAttr(el: Element, name: string): string | null {
+  return el.getAttribute(`px-${name}`) ?? el.getAttribute(`data-px-${name}`);
+}
+
+function pxHas(el: Element, name: string): boolean {
+  return el.hasAttribute(`px-${name}`) || el.hasAttribute(`data-px-${name}`);
+}
+
+function clean(text: string | null | undefined): string {
+  return (text ?? '').replace(/\s+/g, ' ').trim();
+}
+
+// Label text without the text of any control nested inside the label.
+function labelOwnText(label: Element): string {
+  const copy = label.cloneNode(true) as Element;
+  for (const nested of Array.from(copy.querySelectorAll('input, select, textarea'))) {
+    nested.remove();
+  }
+  return clean(copy.textContent);
+}
+
+function labelFor(el: Element): string {
+  const aria = el.getAttribute('aria-label');
+  if (aria) return clean(aria);
+  const id = el.getAttribute('id');
+  if (id) {
+    const label = Array.from(el.ownerDocument.querySelectorAll('label')).find((l) => l.getAttribute('for') === id);
+    if (label) return labelOwnText(label);
+  }
+  const wrapping = el.closest('label');
+  return wrapping ? labelOwnText(wrapping) : '';
+}
+
+const CONTROL_TAGS = new Set(['INPUT', 'SELECT', 'TEXTAREA']);
+
+// Tag names rather than instanceof, so this works across frames and realms.
+function controlsOf(form: HTMLFormElement): Control[] {
+  return Array.from(form.elements).filter(
+    (el): el is Control => CONTROL_TAGS.has(el.tagName) && (el as Control).name !== '' && !(el as Control).disabled,
+  );
+}
+
+function typeOf(el: Control): string {
+  return el.tagName === 'INPUT' ? (el.getAttribute('type') ?? 'text').toLowerCase() : el.tagName.toLowerCase();
+}
+
+function numberAttr(el: Element, name: string): number | undefined {
+  const v = el.getAttribute(name);
+  if (v === null || v.trim() === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function intAttr(el: Element, name: string): number | undefined {
+  const n = numberAttr(el, name);
+  return n !== undefined && Number.isInteger(n) && n >= 0 ? n : undefined;
+}
+
+function put(target: Record<string, unknown>, key: string, value: unknown): void {
+  if (value !== undefined && value !== null && value !== '') target[key] = value;
+}
+
+function propertyFor(el: Control, type: string): Record<string, unknown> {
+  const p: Record<string, unknown> = { title: labelFor(el) };
+  put(p, 'description', pxAttr(el, 'description'));
+
+  switch (type) {
+    case 'select': {
+      p.type = 'string';
+      p.enum = Array.from((el as HTMLSelectElement).options)
+        .map((o) => o.value)
+        .filter((v) => v !== '');
+      break;
+    }
+    case 'checkbox': {
+      p.type = 'boolean';
+      if (el.hasAttribute('required')) p.const = true;
+      break;
+    }
+    case 'number':
+    case 'range': {
+      const step = el.getAttribute('step');
+      const min = numberAttr(el, 'min');
+      const wholeStep = step === null || (step !== 'any' && Number.isInteger(Number(step)));
+      const wholeMin = min === undefined || Number.isInteger(min);
+      p.type = wholeStep && wholeMin ? 'integer' : 'number';
+      put(p, 'minimum', min);
+      put(p, 'maximum', numberAttr(el, 'max'));
+      break;
+    }
+    case 'date': {
+      p.type = 'string';
+      p.format = 'date';
+      put(p, 'formatMinimum', el.getAttribute('min'));
+      put(p, 'formatMaximum', el.getAttribute('max'));
+      break;
+    }
+    default: {
+      p.type = 'string';
+      if (type === 'email') p.format = 'email';
+      if (type === 'url') p.format = 'uri';
+      put(p, 'minLength', intAttr(el, 'minlength'));
+      put(p, 'maxLength', intAttr(el, 'maxlength'));
+      put(p, 'pattern', el.getAttribute('pattern'));
+    }
+  }
+  return p;
+}
+
+function radioGroupProperty(radios: HTMLInputElement[]): Record<string, unknown> {
+  const first = radios[0]!;
+  const legend = first.closest('fieldset')?.querySelector('legend');
+  const p: Record<string, unknown> = { title: clean(legend?.textContent) || first.name };
+  put(p, 'description', radios.map((r) => pxAttr(r, 'description')).find(Boolean));
+  p.type = 'string';
+  p.enum = radios.map((r) => r.value);
+  return p;
+}
+
+function titleOf(form: HTMLFormElement, name: string): string {
+  const aria = form.getAttribute('aria-label');
+  if (aria && clean(aria)) return clean(aria);
+  const submit = form.querySelector('button:not([type]), button[type="submit"], input[type="submit"]');
+  const text = submit?.tagName === 'INPUT' ? (submit as HTMLInputElement).value : submit?.textContent;
+  return clean(text) || name;
+}
+
+/**
+ * Derives the tool descriptor for one form, following "Deriving a tool" in the
+ * spec. Throws if the form is not a valid Pexis action.
+ */
+export function formToTool(form: HTMLFormElement): ToolDescriptor {
+  const name = pxAttr(form, 'action') ?? '';
+  if (!NAME.test(name)) throw new Error(`Invalid px-action name "${name}".`);
+  const description = clean(pxAttr(form, 'description'));
+  if (!description) throw new Error(`Action "${name}" has no px-description.`);
+
+  const riskAttr = pxAttr(form, 'risk');
+  const method = (form.getAttribute('method') ?? 'get').toLowerCase();
+  const risk = (riskAttr && RISKS.includes(riskAttr) ? riskAttr : method === 'get' ? 'read' : 'write') as Risk;
+  const confirm = pxHas(form, 'confirm') || risk === 'irreversible';
+
+  const properties: Record<string, Record<string, unknown>> = {};
+  const required: string[] = [];
+  const radios = new Map<string, HTMLInputElement[]>();
+
+  for (const el of controlsOf(form)) {
+    const type = typeOf(el);
+    if (FORBIDDEN_TYPES.has(type)) {
+      throw new Error(`Action "${name}" contains a ${type} input, which agents must not fill.`);
+    }
+    if (SKIPPED_TYPES.has(type)) continue;
+
+    if (type === 'radio') {
+      const group = radios.get(el.name);
+      if (group) {
+        group.push(el as HTMLInputElement);
+        continue;
+      }
+      radios.set(el.name, [el as HTMLInputElement]);
+      properties[el.name] = {}; // reserve document order; filled in below
+      continue;
+    }
+    if (el.name in properties) continue;
+
+    properties[el.name] = propertyFor(el, type);
+    if (el.hasAttribute('required')) required.push(el.name);
+  }
+
+  for (const [groupName, group] of radios) {
+    properties[groupName] = radioGroupProperty(group);
+    if (group.some((r) => r.hasAttribute('required'))) {
+      // Keep required in document order.
+      const order = Object.keys(properties);
+      required.push(groupName);
+      required.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
+  }
+
+  return {
+    name,
+    title: titleOf(form, name),
+    description,
+    risk,
+    confirm,
+    inputSchema: { type: 'object', properties, required, additionalProperties: false },
+  };
+}
+
+function actionForms(root: ParentNode): HTMLFormElement[] {
+  return Array.from(root.querySelectorAll<HTMLFormElement>('form[px-action], form[data-px-action]'));
+}
+
+/** Every valid action in root. Invalid ones are skipped with a console warning. */
+export function readTools(root: ParentNode = document): ToolDescriptor[] {
+  const tools: ToolDescriptor[] = [];
+  const seen = new Set<string>();
+  for (const form of actionForms(root)) {
+    try {
+      const tool = formToTool(form);
+      if (seen.has(tool.name)) {
+        console.warn(`[pexis] Skipping a second action named "${tool.name}".`);
+        continue;
+      }
+      seen.add(tool.name);
+      tools.push(tool);
+    } catch (error) {
+      console.warn(`[pexis] ${(error as Error).message}`);
+    }
+  }
+  return tools;
+}
+
+function findForm(root: ParentNode, name: string): HTMLFormElement | undefined {
+  return actionForms(root).find((f) => pxAttr(f, 'action') === name);
+}
+
+function fill(form: HTMLFormElement, tool: ToolDescriptor, input: Record<string, unknown>): Record<string, string> {
+  // Start from the form's defaults so a call submits only what the agent gave,
+  // never values left over from an earlier call or half-typed by a person.
+  form.reset();
+  const errors: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (!(key in tool.inputSchema.properties)) {
+      errors[key] = 'This action has no input with that name.';
+      continue;
+    }
+    for (const el of controlsOf(form).filter((c) => c.name === key)) {
+      const type = typeOf(el);
+      if (type === 'checkbox') (el as HTMLInputElement).checked = value === true;
+      else if (type === 'radio') (el as HTMLInputElement).checked = (el as HTMLInputElement).value === String(value);
+      else el.value = value === null || value === undefined ? '' : String(value);
+    }
+  }
+  return errors;
+}
+
+function checkValidity(form: HTMLFormElement, tool: ToolDescriptor): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const el of controlsOf(form)) {
+    if (!(el.name in tool.inputSchema.properties) || el.name in errors) continue;
+    if (!el.checkValidity()) errors[el.name] = el.validationMessage || 'This value is not valid.';
+  }
+  return errors;
+}
+
+/**
+ * Calls an action the way the spec describes: fill the visible form, check its
+ * constraints, get the user's approval if required, then submit and return the
+ * server's JSON reply. Dispatches a "pexis:result" event on the form.
+ */
+export async function callTool(
+  name: string,
+  input: Record<string, unknown>,
+  options: CallOptions = {},
+): Promise<CallResult> {
+  const root = options.root ?? document;
+  const form = findForm(root, name);
+  if (!form) return { ok: false, reason: 'not_found', message: `No action named "${name}" on this page.` };
+
+  const tool = formToTool(form);
+  const unknown = fill(form, tool, input);
+  const errors = { ...unknown, ...checkValidity(form, tool) };
+  const result = await (async (): Promise<CallResult> => {
+    if (Object.keys(errors).length > 0) {
+      return { ok: false, reason: 'invalid', message: 'Some values need fixing.', errors };
+    }
+    if (tool.confirm) {
+      if (!options.confirm) {
+        return {
+          ok: false,
+          reason: 'needs_confirmation',
+          message: `"${tool.title}" needs the user's approval, and no way to ask was provided.`,
+        };
+      }
+      if (!(await options.confirm(tool, input))) {
+        return { ok: false, reason: 'declined', message: 'The user did not approve this action.' };
+      }
+    }
+    return submit(form, options.fetch ?? fetch);
+  })();
+
+  form.dispatchEvent(new CustomEvent('pexis:result', { detail: { tool: name, input, result } }));
+  return result;
+}
+
+async function submit(form: HTMLFormElement, doFetch: typeof fetch): Promise<CallResult> {
+  const method = (form.getAttribute('method') ?? 'get').toUpperCase() === 'POST' ? 'POST' : 'GET';
+  const url = new URL(form.getAttribute('action') ?? '', form.ownerDocument.baseURI);
+  const data = new FormData(form);
+  const init: RequestInit = { method, headers: { accept: 'application/json' }, credentials: 'same-origin' };
+  if (method === 'GET') {
+    for (const [k, v] of data) if (typeof v === 'string') url.searchParams.append(k, v);
+  } else {
+    init.body = data;
+  }
+
+  let response: Response;
+  try {
+    response = await doFetch(url, init);
+  } catch {
+    return { ok: false, reason: 'network', message: 'The request could not be sent.' };
+  }
+
+  let body: { ok?: boolean; message?: string; data?: unknown; errors?: Record<string, string> } = {};
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    // Not JSON: fall through with an empty body.
+  }
+
+  if (response.ok && body.ok === true) {
+    const ok: CallResult = { ok: true, status: response.status, message: body.message ?? 'Done.' };
+    if (body.data !== undefined) ok.data = body.data;
+    return ok;
+  }
+  const failed: CallResult = {
+    ok: false,
+    reason: response.status === 422 ? 'invalid' : 'rejected',
+    status: response.status,
+    message: body.message ?? `The server replied with status ${response.status}.`,
+  };
+  if (body.errors) failed.errors = body.errors;
+  return failed;
+}
+
+export interface PexisApi {
+  tools(): ToolDescriptor[];
+  call(name: string, input: Record<string, unknown>, options?: CallOptions): Promise<CallResult>;
+}
+
+interface ModelContextLike {
+  registerTool(tool: Record<string, unknown>): unknown;
+}
+
+/**
+ * Exposes the page's actions: as window.pexis for scripts and agents that run
+ * page JavaScript, and through WebMCP where the browser provides it.
+ *
+ * The WebMCP API is a Chromium origin trial and its shape is still changing;
+ * the registration below follows the draft as of late 2026 and is unverified.
+ */
+export function exposeTools(options: { root?: ParentNode; confirm?: ConfirmFn } = {}): PexisApi {
+  const root = options.root ?? document;
+  const api: PexisApi = {
+    tools: () => readTools(root),
+    call: (name, input, callOptions = {}) =>
+      callTool(name, input, { root, ...(options.confirm ? { confirm: options.confirm } : {}), ...callOptions }),
+  };
+  (globalThis as unknown as { pexis: PexisApi }).pexis = api;
+
+  const doc = root instanceof Document ? root : document;
+  const modelContext = ((doc as unknown as { modelContext?: ModelContextLike }).modelContext ??
+    (navigator as unknown as { modelContext?: ModelContextLike }).modelContext);
+  if (modelContext && typeof modelContext.registerTool === 'function') {
+    for (const tool of api.tools()) {
+      try {
+        modelContext.registerTool({
+          name: tool.name,
+          description: tool.description,
+          inputSchema: tool.inputSchema,
+          annotations: { readOnlyHint: tool.risk === 'read', destructiveHint: tool.risk === 'irreversible' },
+          execute: async (input: Record<string, unknown>) => {
+            const result = await api.call(tool.name, input);
+            return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+          },
+        });
+      } catch (error) {
+        console.warn(`[pexis] WebMCP registration failed for "${tool.name}":`, error);
+      }
+    }
+  }
+  return api;
+}

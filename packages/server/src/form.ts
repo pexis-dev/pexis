@@ -1,0 +1,94 @@
+import { html, raw, type SafeHtml } from './html.js';
+import type { Action } from './registry.js';
+import { isRequired, type Field } from './schema.js';
+
+export interface FormState {
+  /** Values to show, for example after a failed submission. */
+  values?: Record<string, unknown>;
+  /** Error message per field name. */
+  errors?: Record<string, string>;
+}
+
+export interface FormOptions {
+  /** Where the form submits. Defaults to /actions/<name>. */
+  url?: string;
+  /** Prefix for element ids, so the same action can appear twice on a page. */
+  idPrefix?: string;
+}
+
+function attr(name: string, value: string | number | undefined): SafeHtml | '' {
+  return value === undefined ? '' : html` ${raw(name)}="${value}"`;
+}
+
+function flag(name: string, on: boolean): SafeHtml | '' {
+  return on ? raw(` ${name}`) : '';
+}
+
+function inputType(f: Field): string {
+  if (f.kind === 'text') return f.format ?? 'text';
+  if (f.kind === 'integer' || f.kind === 'number') return 'number';
+  if (f.kind === 'date') return 'date';
+  return 'checkbox';
+}
+
+function control(name: string, f: Field, id: string, describedBy: string, value: unknown, invalid: boolean): SafeHtml {
+  const common = html` id="${id}" name="${name}"${attr('px-description', f.description)}${describedBy ? html` aria-describedby="${describedBy}"` : ''}${flag('aria-invalid="true"', invalid)}${flag('required', isRequired(f))}`;
+  const text = value === undefined || value === null ? '' : String(value);
+
+  switch (f.kind) {
+    case 'text':
+      if (f.multiline) {
+        return html`<textarea${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('autocomplete', f.autocomplete)}>${text}</textarea>`;
+      }
+      return html`<input type="${inputType(f)}"${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('pattern', f.pattern)}${attr('autocomplete', f.autocomplete)} value="${text}">`;
+    case 'integer':
+      // No step attribute: the HTML default step of 1 means whole numbers only.
+      return html`<input type="number" inputmode="numeric"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
+    case 'number':
+      return html`<input type="number" step="any" inputmode="decimal"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
+    case 'date':
+      return html`<input type="date"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
+    case 'choice':
+      return html`<select${common}><option value="">Choose…</option>${f.options.map(
+        (o) => html`<option value="${o.value}"${flag('selected', o.value === text)}>${o.label}</option>`,
+      )}</select>`;
+    case 'boolean':
+      return html`<input type="checkbox" value="on"${common}${flag('checked', value === true || value === 'on')}>`;
+  }
+}
+
+function fieldBlock(name: string, f: Field, prefix: string, state: FormState): SafeHtml {
+  const id = `${prefix}-${name}`;
+  const error = state.errors?.[name];
+  const hintId = f.description ? `${id}-hint` : '';
+  const errorId = error ? `${id}-error` : '';
+  const describedBy = [hintId, errorId].filter(Boolean).join(' ');
+  const input = control(name, f, id, describedBy, state.values?.[name], error !== undefined);
+  // The "(optional)" marker sits outside the label so the label text, and so the
+  // schema title, stays exactly f.label. Screen readers already announce
+  // "required" on the other fields.
+  const optional = f.kind !== 'boolean' && f.optional ? html` <span class="px-optional" aria-hidden="true">(optional)</span>` : '';
+  const label = html`<label for="${id}">${f.label}</label>${optional}`;
+  const hint = f.description ? html`<p class="px-hint" id="${hintId}">${f.description}</p>` : '';
+  const err = error ? html`<p class="px-error" id="${errorId}">${error}</p>` : '';
+
+  if (f.kind === 'boolean') {
+    return html`<div class="px-field px-field-checkbox">${input} ${label}${hint}${err}</div>`;
+  }
+  return html`<div class="px-field">${label}${hint}${input}${err}</div>`;
+}
+
+/**
+ * Renders the action as an accessible HTML form carrying the px- attributes
+ * from the Pexis actions draft. A reader that parses this form derives the same
+ * tool descriptor as describeAction() returns; the conformance tests check that.
+ */
+export function renderForm(action: Action, state: FormState = {}, options: FormOptions = {}): SafeHtml {
+  const prefix = options.idPrefix ?? action.name;
+  const url = options.url ?? `/actions/${action.name}`;
+  const fields = Object.entries(action.input).map(([name, f]) => fieldBlock(name, f, prefix, state));
+  return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-action="${action.name}" px-description="${action.description}" px-risk="${action.risk}"${flag('px-confirm', action.confirm)}>
+${fields}
+<button type="submit">${action.title}</button>
+</form>`;
+}

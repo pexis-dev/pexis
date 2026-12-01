@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="t d">
+  <title id="t">Pexis logo set</title>
+  <desc id="d">The Pexis logo, a letter P built from a pillar and a bowl, with a round dot for a person inside the bowl and a diamond for an agent beside the stem. Shown as a primary lockup, on a dark background, as a horizontal lockup, in a single colour, and as an app icon at three sizes.</desc>
+
+  <rect width="1200" height="800" fill="#F6F3EC"/>
+
+  <!-- panels -->
+  <rect x="30" y="30" width="560" height="440" rx="16" fill="#FFFFFF" stroke="#E4DED1" stroke-width="2"/>
+  <rect x="610" y="30" width="560" height="440" rx="16" fill="#12283F"/>
+  <rect x="30" y="490" width="560" height="280" rx="16" fill="#FFFFFF" stroke="#E4DED1" stroke-width="2"/>
+  <rect x="610" y="490" width="270" height="280" rx="16" fill="#FFFFFF" stroke="#E4DED1" stroke-width="2"/>
+  <rect x="900" y="490" width="270" height="280" rx="16" fill="#FFFFFF" stroke="#E4DED1" stroke-width="2"/>
+
+  <!-- primary, light -->
+  <g transform="translate(202.1 55.5) scale(1.3)">
+    <rect x="24" y="20" width="32" height="170" rx="8" fill="#1B3A5C"/>
+    <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#1B3A5C" stroke-width="32"/>
+    <circle cx="84" cy="70" r="11" fill="#C4572E"/>
+    <rect x="89" y="143" width="34" height="34" rx="5" fill="#2F5F8F" transform="rotate(45 106 160)"/>
+  </g>
+
+  <!-- primary, dark -->
+  <g transform="translate(782.1 55.5) scale(1.3)">
+    <rect x="24" y="20" width="32" height="170" rx="8" fill="#F6F3EC"/>
+    <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#F6F3EC" stroke-width="32"/>
+    <circle cx="84" cy="70" r="11" fill="#E0714A"/>
+    <rect x="89" y="143" width="34" height="34" rx="5" fill="#7FA8D0" transform="rotate(45 106 160)"/>
+  </g>
+
+  <!-- horizontal -->
+  <g transform="translate(107.6 546) scale(0.8)">
+    <rect x="24" y="20" width="32" height="170" rx="8" fill="#1B3A5C"/>
+    <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#1B3A5C" stroke-width="32"/>
+    <circle cx="84" cy="70" r="11" fill="#C4572E"/>
+    <rect x="89" y="143" width="34" height="34" rx="5" fill="#2F5F8F" transform="rotate(45 106 160)"/>
+  </g>
+
+  <!-- single colour -->
+  <g transform="translate(670.3 535.5) scale(0.9)">
+    <rect x="24" y="20" width="32" height="170" rx="8" fill="#1B3A5C"/>
+    <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#1B3A5C" stroke-width="32"/>
+    <circle cx="84" cy="70" r="11" fill="#1B3A5C"/>
+    <rect x="89" y="143" width="34" height="34" rx="5" fill="#1B3A5C" transform="rotate(45 106 160)"/>
+  </g>
+
+  <!-- app icon tiles -->
+  <rect x="925" y="572" width="96" height="96" rx="21" fill="#1B3A5C"/>
+  <g transform="translate(945.11 584.72) scale(0.336)">
+    <rect x="24" y="20" width="32" height="170" rx="8" fill="#F6F3EC"/>
+    <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#F6F3EC" stroke-width="32"/>
+    <circle cx="84" cy="70" r="11" fill="#E0714A"/>
+    <rect x="89" y="143" width="34" height="34" rx="5" fill="#7FA8D0" transform="rotate(45 106 160)"/>
+  </g>
+  <rect x="1040" y="596" width="48" height="48" rx="11" fill="#1B3A5C"/>
+  <g transform="translate(1050.06 602.36) scale(0.168)">
+    <rect x="24" y="20" width="32" height="170" rx="8" fill="#F6F3EC"/>
+    <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#F6F3EC" stroke-width="32"/>
+    <circle cx="84" cy="70" r="11" fill="#E0714A"/>
+    <rect x="89" y="143" width="34" height="34" rx="5" fill="#7FA8D0" transform="rotate(45 106 160)"/>
+  </g>
+  <rect x="1108" y="608" width="24" height="24" rx="5.5" fill="#1B3A5C"/>
+  <g transform="translate(1113.03 611.18) scale(0.084)">
+    <rect x="24" y="20" width="32" height="170" rx="8" fill="#F6F3EC"/>
+    <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#F6F3EC" stroke-width="32"/>
+    <circle cx="84" cy="70" r="11" fill="#E0714A"/>
+    <rect x="89" y="143" width="34" height="34" rx="5" fill="#7FA8D0" transform="rotate(45 106 160)"/>
+  </g>
+
+  <!-- wordmarks -->
+  <g font-family="'Avenir Next', Avenir, Futura, 'Century Gothic', 'Segoe UI', sans-serif" font-weight="500">
+    <text x="317" y="392" font-size="48" letter-spacing="14" text-anchor="middle" fill="#1B3A5C">PEXIS</text>
+    <text x="311" y="426" font-size="13" letter-spacing="3" text-anchor="middle" fill="#6B7280">BY INTELLIGANT AI</text>
+    <text x="897" y="392" font-size="48" letter-spacing="14" text-anchor="middle" fill="#F6F3EC">PEXIS</text>
+    <text x="891" y="426" font-size="13" letter-spacing="3" text-anchor="middle" fill="#9FB3C8">BY INTELLIGANT AI</text>
+    <text x="262" y="650" font-size="54" letter-spacing="14" fill="#1B3A5C">PEXIS</text>
+    <text x="265" y="684" font-size="13" letter-spacing="3" fill="#6B7280">BY INTELLIGANT AI</text>
+  </g>
+
+  <!-- labels -->
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9CA3AF" text-anchor="middle">
+    <text x="745" y="752">Single colour</text>
+    <text x="1035" y="752">App icon and favicon</text>
+  </g>
+</svg>

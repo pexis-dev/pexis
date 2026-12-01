@@ -1,0 +1,129 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { callTool, formToTool, readTools } from '../src/index.js';
+
+const markup = `
+<form method="post" action="/actions/book" aria-label="Book a table"
+      px-action="book" px-description="Reserve a table." px-risk="write" px-confirm>
+  <input type="hidden" name="csrf" value="token-123">
+  <label for="n">Name</label>
+  <input id="n" name="name" required minlength="1" maxlength="80">
+  <label for="g">Guests</label>
+  <input id="g" name="guests" type="number" min="1" max="12" required>
+  <fieldset><legend>Seating</legend>
+    <label><input type="radio" name="seating" value="inside" required> Inside</label>
+    <label><input type="radio" name="seating" value="terrace"> Terrace</label>
+  </fieldset>
+  <label><input type="checkbox" name="highchair"> High chair</label>
+  <button type="submit">Book</button>
+</form>
+<form method="get" action="/search" data-px-action="search" data-px-description="Search the menu.">
+  <label for="q">Search</label><input id="q" name="q" type="search">
+</form>
+<form method="post" action="/login" px-action="login" px-description="Sign in.">
+  <label for="p">Password</label><input id="p" name="password" type="password">
+</form>`;
+
+beforeEach(() => {
+  document.body.innerHTML = markup;
+});
+
+describe('formToTool', () => {
+  it('derives the descriptor from the markup', () => {
+    const tool = formToTool(document.querySelector('form')!);
+    expect(tool).toEqual({
+      name: 'book',
+      title: 'Book a table',
+      description: 'Reserve a table.',
+      risk: 'write',
+      confirm: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: { title: 'Name', type: 'string', minLength: 1, maxLength: 80 },
+          guests: { title: 'Guests', type: 'integer', minimum: 1, maximum: 12 },
+          seating: { title: 'Seating', type: 'string', enum: ['inside', 'terrace'] },
+          highchair: { title: 'High chair', type: 'boolean' },
+        },
+        required: ['name', 'guests', 'seating'],
+        additionalProperties: false,
+      },
+    });
+  });
+});
+
+describe('readTools', () => {
+  it('accepts data-px- attributes, defaults GET forms to read, and skips password forms', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const tools = readTools();
+    expect(tools.map((t) => [t.name, t.risk])).toEqual([
+      ['book', 'write'],
+      ['search', 'read'],
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('password'));
+    warn.mockRestore();
+  });
+});
+
+describe('callTool', () => {
+  const input = { name: 'Ada', guests: 2, seating: 'terrace' };
+
+  it('refuses without a way to ask the user when confirmation is required', async () => {
+    const fetch = vi.fn();
+    const result = await callTool('book', input, { fetch });
+    expect(result).toMatchObject({ ok: false, reason: 'needs_confirmation' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('stops when the user declines', async () => {
+    const fetch = vi.fn();
+    const result = await callTool('book', input, { fetch, confirm: () => false });
+    expect(result).toMatchObject({ ok: false, reason: 'declined' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('fills the visible form, asks with the real values, and submits the form data', async () => {
+    const fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, message: 'Booked.', data: { reference: 'AST-1' } }), { status: 200 }),
+    );
+    const confirm = vi.fn(() => true);
+    const result = await callTool('book', input, { fetch, confirm });
+
+    expect(result).toEqual({ ok: true, status: 200, message: 'Booked.', data: { reference: 'AST-1' } });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ name: 'book' }), input);
+    expect((document.querySelector('#n') as HTMLInputElement).value).toBe('Ada');
+
+    const [url, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(url.pathname).toBe('/actions/book');
+    expect(init.method).toBe('POST');
+    const body = init.body as FormData;
+    expect(body.get('csrf')).toBe('token-123');
+    expect(body.get('seating')).toBe('terrace');
+  });
+
+  it('does not reuse values left in the form by an earlier call', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, message: 'Booked.' }), { status: 200 }));
+    await callTool('book', input, { fetch, confirm: () => true });
+    const second = await callTool('book', { guests: 3 }, { fetch, confirm: () => true });
+    expect(second).toMatchObject({ ok: false, reason: 'invalid' });
+    // happy-dom does not flag an empty required radio group, so only the text
+    // field is asserted here; the radio case is checked in a real browser.
+    if (!second.ok) expect(Object.keys(second.errors ?? {})).toContain('name');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports unknown input names without submitting', async () => {
+    const fetch = vi.fn();
+    const result = await callTool('book', { ...input, price: 0 }, { fetch, confirm: () => true });
+    expect(result).toMatchObject({ ok: false, reason: 'invalid', errors: { price: expect.any(String) } });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('passes server validation errors through', async () => {
+    const fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: false, message: 'Fix it.', errors: { name: 'Too long.' } }), { status: 422 }),
+    );
+    const result = await callTool('book', input, { fetch, confirm: () => true });
+    expect(result).toMatchObject({ ok: false, reason: 'invalid', status: 422, errors: { name: 'Too long.' } });
+  });
+});

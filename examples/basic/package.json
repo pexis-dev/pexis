@@ -1,0 +1,13 @@
+{
+  "name": "@pexis/example-basic",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@pexis/server": "0.0.0",
+    "@pexis/client": "0.0.0"
+  }
+}

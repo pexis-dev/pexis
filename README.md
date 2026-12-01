@@ -1,0 +1,110 @@
+# Pexis
+
+An open-source web framework and markup convention that makes a site usable by people and by AI agents from one definition. Built by Intelligant AI.
+
+Status: first milestone built (1 December 2026). Nothing is published yet. This file records the decisions made so far.
+
+## What it is
+
+Two things that ship together:
+
+1. **A small set of HTML attributes** that declare what a page can do, which content is trusted, and which actions need a person's approval. They work today through a JavaScript library, with no browser changes, and they degrade to plain HTML.
+2. **A framework** that lets a developer define each capability once and emits everything from it: the accessible form for a person, the callable tool for an agent, structured data for search, and a Markdown view of the page.
+
+The attribute spec is language-neutral (HTML attributes plus JSON Schema), so a PHP, Python or Go backend can emit conforming pages without this framework.
+
+## Design principles
+
+- **HTML first.** The server sends HTML. Pages work without client-side JavaScript wherever possible.
+- **No hook-like primitive.** State that mirrors the server stays on the server. Local interactive state is plain importable values.
+- **One capability registry.** Each action is declared once with a name, typed input and output, a permission check and a risk level. People, visiting agents and the site's own assistant all go through it.
+- **Structured first, model last.** Known and structured things are answered from data with no model call. A model is used only for what structure cannot answer. Escalate by cost: rules, then a small or in-browser model, then a large cloud model.
+- **Generate once, store.** Stable AI output (summaries, translations, image descriptions, embeddings) is produced at publish time and reused.
+- **Token spend is visible.** Reported per page and per request, in a dev toolbar, in the admin, and as OpenTelemetry output.
+- **Data next to the renderer.** The default data layer runs in the same process as the server renderer for fast reads. Live pages are updated by pushing HTML from the server.
+- **Safe by default.** Model output renders only through registered components or as untrusted content. Agent writes can be staged, approved, logged and rolled back.
+- **Friendly.** A small API with one way to do each thing, close to plain HTML, usable by someone who is not a developer and easy for coding agents to write.
+
+Intended fit: content, commerce and form-driven sites. Not a fit for highly interactive apps such as a design tool.
+
+## Parts
+
+This repository is open source, TypeScript, with npm workspaces. It is meant for the public GitHub organization `pexis-dev`:
+
+- `packages/spec`: the attribute spec (`actions.md`) and its conformance tests
+- `packages/client`: the browser library that reads the attributes
+- `packages/server`: rendering, the capability registry and the request handler
+- `packages/admin` (not started): capabilities, agent activity and approvals, model providers, token spend, and the checks below
+- `examples`: runnable demos
+
+Kept in Intelligant AI's private repositories instead:
+
+- The docs and marketing site, served at `pexis.intelligant.ai`. The source is private; the site is public.
+- The paid hosted app (monitoring), when it is built.
+
+Likely to split out later: a WordPress plugin (thin PHP adapter), and the spec if it moves to a W3C Community Group.
+
+## Running it
+
+Needs Node 24 or later.
+
+```bash
+npm install
+npm test
+npm run demo
+```
+
+The demo serves a restaurant booking page at http://localhost:3000. The form works for a person, and the "Let an agent book a table" button calls the same form as an agent would.
+
+## Built-in checks: search, answer engines and agents
+
+Every build runs a published, versioned ruleset and reports warnings and errors. The same results appear in the dev toolbar and the admin.
+
+- **Errors (established standards):** page title and description, canonical URL, language, heading order, image alt text, accessible names on controls, valid schema.org structured data, sitemap, crawlable links, Core Web Vitals budgets.
+- **Warnings (emerging practice):** a Markdown view of each page, AI crawler preferences, declared agent-callable actions for every form, trust and risk annotations, parity between what an agent receives and what a person sees.
+
+Rules are graded by evidence. A check is an error only where a real standard or measured effect backs it. Practices that no major AI platform has committed to reading stay warnings and are labelled as such.
+
+## Open source and paid
+
+Proposed split, not yet decided:
+
+- **Free and open:** the spec, the framework, the admin, and all build-time checks and rules.
+- **Paid, hosted by Intelligant AI:** monitoring over time. How AI crawlers and agents actually visit the site, regressions and alerts, history, and multi-site and team views.
+
+## Hosting
+
+Default: host-neutral. The server is a standard web request-and-response handler that runs on Node, Bun and Cloudflare Workers. The docs site can be static. Anything with form submissions, the agent endpoint, live pages or the admin needs a running server. The in-process data layer needs a host with a persistent disk or an equivalent.
+
+Site: `pexis.intelligant.ai` for now.
+
+## Milestones
+
+First milestone, done: workspace scaffold, the actions draft (`packages/spec/actions.md`), the browser library, the server registry, and a demo where one form works for a person and an agent. A parity test renders every field kind on the server, reads it back with the browser library, and requires identical tool descriptions.
+
+Candidates for the next milestone:
+
+- The build checks for search, answer engines and agents.
+- An MCP endpoint generated from the registry.
+- Trust annotations for untrusted regions of a page.
+- The in-process data layer.
+
+## Open items
+
+- npm: the organization `pexis` exists (created 1 December 2026). A placeholder package named `pexis` is not published yet, so the unscoped name is not reserved.
+- GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. No repository pushed yet.
+- Attribute prefix: the draft uses `px-`, with `data-px-` accepted. Not final.
+- Trademark clearance by a lawyer. Only US records for the exact spelling were searched (none found, 1 December 2026).
+- The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` and `pexis.io` were unregistered on 1 December 2026.
+- The name is taken from an ancient Greek word for fastening together or construction. That meaning should be confirmed by someone who reads Greek.
+- Hosting target for the reference deployment.
+- The paid split above.
+
+## Background
+
+- Logo files: `logos/pexis-logo-sheet.svg`, `logos/pexis-mark.svg`, `logos/pexis-favicon.svg`
+- The market and standards research behind these decisions is kept privately by Intelligant AI.
+
+## License
+
+Code: MIT. Spec text: CC BY 4.0. See `LICENSE`.

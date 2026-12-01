@@ -1,0 +1,116 @@
+# Pexis actions: declaring agent-callable actions in HTML
+
+Draft 0.1, 1 December 2026. Not stable. Everything here may change.
+
+## Purpose
+
+A page already tells people what they can do on it, through forms. This draft lets the same form tell an AI agent the same thing, in markup, so that one definition serves both. An agent reads the form, learns its name, what it does, what input it takes and how risky it is, and calls it by filling and submitting that same form.
+
+Nothing here needs browser support. A page that uses these attributes works as ordinary HTML for people, and a small script exposes the actions to agents.
+
+## Conformance
+
+A **page** conforms if every element carrying `px-action` follows the authoring rules below.
+
+A **reader** (a script, browser extension or agent that turns markup into tool descriptions) conforms if, for every conforming page, it produces the tool descriptor defined in [Deriving a tool](#deriving-a-tool).
+
+The test suite in `test/` checks both. The words must, must not, should and may are used as in RFC 2119.
+
+## Attributes
+
+All attributes use the `px-` prefix. Readers must also accept the same names with a `data-` prefix (`data-px-action` and so on), for authors whose validators reject unknown attributes. The prefix itself is not final.
+
+### On a `form` element
+
+| Attribute | Required | Value |
+|---|---|---|
+| `px-action` | Yes | The tool name. Must match `^[a-z][a-z0-9_]{0,63}$` and be unique on the page. |
+| `px-description` | Yes | What the action does and what it returns, in plain language, for a model to read. Must not be empty. |
+| `px-risk` | No | `read`, `write` or `irreversible`. Defaults to `read` for `method="get"` forms and `write` otherwise. |
+| `px-confirm` | No | Boolean attribute. When present, an agent must get the user's explicit approval of the filled-in values before submitting. Always implied when `px-risk="irreversible"`. |
+
+The form's `aria-label` is the action's title. If it has none, the text of its first submit button is the title. Authors should set `aria-label`, because it also names the form for assistive technology.
+
+### On a form control
+
+| Attribute | Value |
+|---|---|
+| `px-description` | Extra guidance for this one input, for a model to read. Optional. Authors should show the same guidance to people, for example as hint text linked with `aria-describedby`. |
+
+## Authoring rules
+
+1. A form with `px-action` must not contain a `password` or `file` input. Readers must skip such a form. Agents should not be handed credentials or files through this mechanism.
+2. Every control that is part of the input must have a `name` and a label. The label comes from `aria-label`, a `label` element whose `for` matches the control's `id`, or a `label` element that contains the control.
+3. Constraints must be expressed with standard HTML attributes (`required`, `minlength`, `maxlength`, `min`, `max`, `step`, `pattern`, `type`), so that the browser enforces the same rules for people that the tool description states for agents.
+4. `hidden` inputs are submitted but are not part of the input. Use them for values the agent must not choose, such as a CSRF token.
+5. The server must enforce every constraint again. Nothing in the page is a security boundary.
+
+## Deriving a tool
+
+A reader turns each `form[px-action]` into this descriptor:
+
+```json
+{
+  "name": "book_table",
+  "title": "Book a table",
+  "description": "Reserve a table. Returns a booking reference.",
+  "risk": "write",
+  "confirm": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": { "...": "one entry per input, see below" },
+    "required": ["..."],
+    "additionalProperties": false
+  }
+}
+```
+
+`inputSchema` is JSON Schema (draft 2020-12). Each input contributes one property, keyed by its `name`, in document order. Every property has `title` (the control's label text, whitespace collapsed) and, when `px-description` is present, `description`.
+
+| Control | Schema |
+|---|---|
+| `input` type `text`, `search`, `tel`, or no type | `{"type": "string"}` |
+| `input type="email"` | `{"type": "string", "format": "email"}` |
+| `input type="url"` | `{"type": "string", "format": "uri"}` |
+| `textarea` | `{"type": "string"}` |
+| `input type="number"` or `range` with no `step`, or a whole-number `step`, and no fractional `min` | `{"type": "integer"}` |
+| `input type="number"` or `range` otherwise, including `step="any"` | `{"type": "number"}` |
+| `input type="date"` | `{"type": "string", "format": "date"}`, with `formatMinimum` and `formatMaximum` from `min` and `max` |
+| `select` | `{"type": "string", "enum": [...]}`, listing every `option` value that is not empty, in order |
+| A group of `input type="radio"` with the same name | `{"type": "string", "enum": [...]}`, with the title taken from the enclosing `fieldset`'s `legend` |
+| `input type="checkbox"` | `{"type": "boolean"}`. If `required`, also `"const": true` |
+| Other `input` types | `{"type": "string"}` |
+
+Constraint attributes map as follows: `minlength` to `minLength`, `maxlength` to `maxLength`, `pattern` to `pattern`, and `min` and `max` on number inputs to `minimum` and `maximum`. A `pattern` keeps HTML's meaning: it must match the whole value.
+
+A control with `required` is listed in `required`. Controls that are `disabled` are skipped.
+
+## Calling a tool
+
+To call an action, an agent or the reader acting for it:
+
+1. Fills the form's controls with the input values, so that a person looking at the page sees exactly what the agent submits.
+2. Checks the form's constraints and stops with the browser's validation messages if any fail.
+3. If `confirm` is true, shows the user the action and the filled-in values and waits for explicit approval. A declined or absent approval stops the call.
+4. Submits the form's data to its `action` URL with its `method`, sending `Accept: application/json`.
+
+A server that receives `Accept: application/json` should reply with JSON:
+
+- Success: status 200, `{"ok": true, "message": "...", "data": {...}}`.
+- Invalid input: status 422, `{"ok": false, "errors": {"field_name": "message"}}`.
+- Not allowed: status 403, `{"ok": false, "message": "..."}`.
+
+Without that header the server replies with HTML for a person, as forms always have.
+
+## Relationship to other work
+
+- **WebMCP.** A reader may register each derived tool with the browser's WebMCP API where it exists. This draft is meant as a declarative, script-free way to produce the same tools, which the WebMCP draft leaves unspecified.
+- **MCP.** A server can publish the same descriptors as MCP tools. Not covered by this draft.
+- **ARIA.** This draft relies on accessible names rather than adding new ones.
+
+## Not yet covered
+
+- Trust annotations for untrusted regions of a page.
+- Actions that are not forms, such as a single button.
+- Multi-value inputs (`select multiple`, repeated checkboxes).
+- How an agent discovers a site's actions without loading the page.

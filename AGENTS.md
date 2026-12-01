@@ -1,0 +1,91 @@
+# Working on Pexis
+
+Instructions for coding agents and people working in this repository. Read `README.md` first: it holds what Pexis is and every design decision made so far. This file is how to work here.
+
+## Current state
+
+First milestone built: `packages/spec`, `packages/client`, `packages/server` and `examples/basic`. Public repository: github.com/pexis-dev/pexis, default branch `main`. Whoever adds a command adds it to the commands section in the same change.
+
+The docs site and the paid hosted app do not belong in this repository. They live in Intelligant AI's private repositories.
+
+## Rules that do not bend
+
+These come from the design. A change that breaks one is wrong even if it works.
+
+1. **HTML first.** The server sends HTML. Every page and form must work with JavaScript turned off unless the feature is impossible without it.
+2. **No hook-like primitive.** Do not add `useX` functions, a client state library, or anything that ties logic to a render cycle. Server state stays on the server. Local state is plain importable values.
+3. **One capability registry.** Every action is declared once, with a name, typed input and output, a permission check and a risk level. Never add a second path that performs an action without going through it.
+4. **Structured first, model last.** If data or a rule can answer, no model is called. Any model call must have a non-AI fallback and must report its token use.
+5. **Model output is untrusted.** It renders only through registered components or as escaped text. It never reaches a URL, a script, a style or an HTML sink directly.
+6. **Authorization is declared, not scattered.** Permission checks live on the capability. Do not put them only in a page or a handler.
+7. **The checks are the product.** Never loosen, skip or special-case a build check to make a build pass. Fix the page, or change the rule openly with a reason.
+8. **Small API, one way to do each thing.** Do not add a second way to do something that already has one. Do not add options nobody asked for.
+
+## Defaults
+
+Chosen so work can start. Change them only by agreement, and update this file when you do.
+
+- TypeScript 7 in strict mode, ES modules only, erasable syntax only (no enums or namespaces), so Node can run `.ts` files directly.
+- npm workspaces. Packages live in `packages/` (`spec`, `client`, `server`, later `admin`), with `examples/` beside them.
+- Vitest for tests, with happy-dom for tests that need a DOM. happy-dom does not flag an empty required radio group; check that kind of behaviour in a real browser.
+- Source imports use `.js` extensions; `tsc -b` builds each package to `dist/`.
+- The parity test in `packages/spec/test/` must keep passing: a form rendered by the server and read back by the client must produce the same tool description. Any new field kind needs a parity case.
+- The server core uses only web-standard APIs (`Request`, `Response`, `fetch`, streams), so it runs on Node, Bun and Cloudflare Workers. Host-specific code goes in an adapter, never in the core.
+- The browser library has no runtime dependencies.
+- No new dependency without asking first. Say what it is for and what it costs in size.
+
+## Not decided yet: ask before building on these
+
+- **Attribute prefix.** The draft uses `px-*`, with `data-px-*` accepted as an equivalent for strict HTML validators. Not final; keep it in one place per package so it is easy to change.
+- **Data layer.** In-process SQLite is the intended default. The reference host is not chosen.
+- **The paid split** described in `README.md`.
+
+## How to work
+
+- **Stay inside the milestone.** Build what the current milestone lists. Note other ideas in your summary; do not build them.
+- **Small changes.** One concern per change. If a change touches the spec, the client and the server, say why in one line.
+- **Tests with the change.** New behaviour comes with a test. A spec change comes with a conformance test. A bug fix comes with a test that fails without the fix.
+- **Run it before you say it works.** Type-check, test and, for anything visible, load the page. Report what you ran and what you could not run.
+- **Accessibility is part of done.** Every control has a label, every image has alt text, headings are in order, and everything works from the keyboard. This applies to docs and examples too.
+- **Explain the why in code comments, not the what.** No comments that restate the code.
+- **Docs in plain language.** Sentence-case headings. Write for someone who knows HTML and not much else.
+
+## Keeping sessions cheap
+
+- Read `README.md` and this file. If `research_notes/` and `reports/` exist locally (they are not in the repository), read them only when the task needs a specific fact from them. They are large.
+- Do not start broad web research or multi-agent runs unless asked.
+- Prefer one targeted lookup to a sweep.
+
+## Which model and effort to use
+
+For the person starting a session:
+
+| Work | Model | Effort |
+|---|---|---|
+| Scaffolding, implementing packages, writing tests | Opus | High |
+| The attribute spec, the registry API, the trust and security model, and reviews of those | Fable | High |
+| A hard bug, or a decision that is expensive to reverse | Fable | Extra |
+| Renames, formatting, small doc edits | Sonnet | Medium |
+
+Start a fresh session for each milestone step. Long sessions cost more per message.
+
+## Do not
+
+- Publish packages, register names or domains, or create accounts. The owner does those.
+- Commit or push unless asked. Never commit secrets or `.env` files.
+- Edit or delete anything in `logos/`, `reports/` or `research_notes/` unless asked.
+- Add analytics, tracking or any call to an outside service without asking.
+
+## Commands
+
+Run from the repository root. Needs Node 24 or later.
+
+| Command | What it does |
+|---|---|
+| `npm install` | Installs dev tools and links the workspace packages |
+| `npm run build` | Builds every package to `dist/` |
+| `npm run typecheck` | Type-checks the packages, the tests and the examples |
+| `npm test` | Runs all tests once |
+| `npm run demo` | Builds, then serves the booking demo at http://localhost:3000 |
+
+No linter is set up yet.

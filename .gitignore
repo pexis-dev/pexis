@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+.DS_Store
+
+# Local-only material, kept out of the public repository
+.claude/
+reports/
+research_notes/
+logos/herma-*

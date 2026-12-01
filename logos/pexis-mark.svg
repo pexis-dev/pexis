@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 166 210" width="166" height="210" role="img" aria-label="Pexis">
+  <rect x="24" y="20" width="32" height="170" rx="8" fill="#1B3A5C"/>
+  <path d="M40 36 H92 A34 34 0 0 1 92 104 H40" fill="none" stroke="#1B3A5C" stroke-width="32"/>
+  <circle cx="84" cy="70" r="11" fill="#C4572E"/>
+  <rect x="89" y="143" width="34" height="34" rx="5" fill="#2F5F8F" transform="rotate(45 106 160)"/>
+</svg>

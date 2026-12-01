@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { field, toJsonSchema, validate } from '../src/schema.js';
+
+const fields = {
+  name: field.text({ label: 'Name', min: 2, max: 10 }),
+  email: field.text({ label: 'Email', format: 'email' }),
+  code: field.text({ label: 'Code', pattern: '[A-Z]{3}' }),
+  guests: field.integer({ label: 'Guests', min: 1, max: 12 }),
+  tip: field.number({ label: 'Tip', min: 0 }),
+  date: field.date({ label: 'Date', min: '2026-12-01' }),
+  seating: field.choice({ label: 'Seating', options: [{ value: 'in', label: 'Inside' }] }),
+  newsletter: field.boolean({ label: 'Newsletter' }),
+  notes: field.text({ label: 'Notes', optional: true }),
+};
+
+const good = {
+  name: 'Ada',
+  email: 'ada@example.com',
+  code: 'ABC',
+  guests: '4',
+  tip: '2.5',
+  date: '2026-12-24',
+  seating: 'in',
+  newsletter: 'on',
+};
+
+describe('validate', () => {
+  it('accepts and coerces valid form input', () => {
+    const result = validate(fields, good);
+    expect(result).toEqual({
+      ok: true,
+      value: { ...good, guests: 4, tip: 2.5, newsletter: true },
+    });
+  });
+
+  it('drops unknown keys such as CSRF tokens', () => {
+    const result = validate(fields, { ...good, csrf: 'secret' });
+    expect(result.ok && 'csrf' in result.value).toBe(false);
+  });
+
+  it('treats a missing checkbox as false and a missing optional field as absent', () => {
+    const { newsletter: _, ...rest } = good;
+    const result = validate(fields, rest);
+    expect(result.ok && result.value.newsletter).toBe(false);
+    expect(result.ok && 'notes' in result.value).toBe(false);
+  });
+
+  it('reports one message per invalid field', () => {
+    const result = validate(fields, {
+      name: 'A',
+      email: 'not-an-email',
+      code: 'ABCD',
+      guests: '2.5',
+      tip: 'lots',
+      date: '2026-11-30',
+      seating: 'roof',
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(Object.keys(result.errors).sort()).toEqual(
+        ['code', 'date', 'email', 'guests', 'name', 'seating', 'tip'].sort(),
+      );
+    }
+  });
+
+  it('anchors patterns the way HTML does', () => {
+    const result = validate({ code: field.text({ label: 'Code', pattern: '[A-Z]{3}' }) }, { code: 'xABCx' });
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects impossible dates', () => {
+    const result = validate({ d: field.date({ label: 'D' }) }, { d: '2026-02-30' });
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('toJsonSchema', () => {
+  it('lists required fields and omits booleans and optional fields', () => {
+    const schema = toJsonSchema(fields);
+    expect(schema.required).toEqual(['name', 'email', 'code', 'guests', 'tip', 'date', 'seating']);
+    expect(schema.additionalProperties).toBe(false);
+    expect(schema.properties.guests).toEqual({ title: 'Guests', type: 'integer', minimum: 1, maximum: 12 });
+  });
+});
