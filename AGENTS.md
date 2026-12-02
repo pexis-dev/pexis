@@ -29,7 +29,7 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 - npm workspaces. Packages live in `packages/` (`core`, `client`, `spec`, `checks`, `markdown`, `site-files`, `node`, `admin`, and the others listed in `README.md`), with `examples/` beside them.
 - Markup is TSX on Pexis's own JSX runtime (`jsxImportSource: "@pexis/core"`). No React. Components are plain functions; never add hooks or client state.
 - New capabilities go in plugins built on the public plugin API (`definePlugin`), never as special cases in `createApp`.
-- Vitest for tests, with happy-dom for tests that need a DOM. happy-dom does not flag an empty required radio group; check that kind of behaviour in a real browser.
+- Vitest for tests, with happy-dom for tests that need a DOM. Behaviour only a real browser shows (native validation such as an empty required radio group, dialogs, invoker commands, Fetch Metadata, the CSP) goes in `browser-tests/`, run by Playwright on Chromium, Firefox and WebKit. Each browser test is its own client address (see `browser-tests/fixtures.ts`), so rate limits apply per test.
 - Source imports use `.js` extensions; `tsc -b` builds each package to `dist/`.
 - The parity test in `packages/spec/test/` must keep passing: a form rendered by the server and read back by the client must produce the same tool description. Any new field kind needs a parity case.
 - The server core uses only web-standard APIs (`Request`, `Response`, `fetch`, streams), so it runs on Node, Bun and Cloudflare Workers. Host-specific code goes in an adapter, never in the core.
@@ -104,6 +104,7 @@ Run from the repository root. Needs Node 24 or later.
 | `npm test` | Builds, then runs all tests once |
 | `npm run check` | Runs the search, answer-engine, agent and accessibility checks on the demo; exits 1 on any error |
 | `npm run demo` | Builds, runs the checks, then serves the demo at http://localhost:3000 with the dev toolbar; the admin is at /pexis/admin and the password is printed at startup. `PORT` and `SITE_ORIGIN` change the port and public origin |
+| `npm run test:browsers` | After `npm run build`: the browser tests in `browser-tests/` on Chromium, Firefox and WebKit, against the demo (first time: `npx playwright install chromium firefox webkit`). CI runs them |
 | `npm run install-test` | Packs every package, creates an app outside the repository from the tarballs, and checks it type-checks, passes `pexis check`, builds and serves (CI runs it) |
 | `npm run gen` | Writes `pexis.gen.ts` for the example apps (run by `typecheck` and `test`; the file is never committed) |
 | `npm run dev` | Serves the demo for development: rebuilds on every save, restarts the server, and reloads open pages. One admin password for the session, printed at startup |

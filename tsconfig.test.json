@@ -24,7 +24,9 @@
     "packages/*/src/**/*.tsx",
     "vitest.config.ts",
     "examples/*/**/*.ts",
-    "examples/*/**/*.tsx"
+    "examples/*/**/*.tsx",
+    "browser-tests/**/*.ts",
+    "playwright.config.ts"
   ],
   "exclude": [
     "**/node_modules",

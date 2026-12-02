@@ -42,7 +42,7 @@ npm test
 npm run check
 ```
 
-CI runs the same commands on Node 24 and 26, plus the Postgres and MySQL driver tests. To run those locally, set `PEXIS_TEST_POSTGRES_URL` and `PEXIS_TEST_MYSQL_URL` (see `packages/data/test/conformance.test.ts`).
+CI runs the same commands on Node 24 and 26, plus the Postgres and MySQL driver tests, the install test, and the browser tests (`npm run test:browsers`, on Chromium, Firefox and WebKit; install the browsers once with `npx playwright install chromium firefox webkit`). To run those locally, set `PEXIS_TEST_POSTGRES_URL` and `PEXIS_TEST_MYSQL_URL` (see `packages/data/test/conformance.test.ts`).
 
 For anything visible, load the page in a browser too, with JavaScript on and off. In the pull request, say what you ran and what you could not run.
 
