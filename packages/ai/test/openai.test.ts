@@ -64,3 +64,23 @@ describe('openai provider', () => {
     expect(model?.provider).toBe('openai');
   });
 });
+
+describe('openai embeddings', () => {
+  it('embeds through an OpenAI-compatible server, in input order, and reports token use', async () => {
+    reply = {
+      object: 'list',
+      model: 'nomic-embed',
+      // Out of order on purpose: the provider sorts by index.
+      data: [
+        { object: 'embedding', index: 1, embedding: [0, 1] },
+        { object: 'embedding', index: 0, embedding: [1, 0] },
+      ],
+      usage: { prompt_tokens: 7, total_tokens: 7 },
+    };
+    const embedder = provider.createEmbedder!('nomic-embed', { baseUrl });
+    const result = await embedder.embed(['first', 'second']);
+    expect(result).toEqual({ vectors: [[1, 0], [0, 1]], usage: { inputTokens: 7, outputTokens: 0 } });
+    expect(seen.at(-1)).toMatchObject({ path: '/v1/embeddings', body: { model: 'nomic-embed', input: ['first', 'second'] } });
+    expect(await embedder.embed([])).toEqual({ vectors: [], usage: { inputTokens: 0, outputTokens: 0 } });
+  });
+});

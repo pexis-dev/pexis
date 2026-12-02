@@ -23,6 +23,7 @@ import { splitStatements } from './split.js';
 import { isSql, render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
 
 export { render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
+export { searchIndex, words, type SearchHit, type SearchIndex, type SearchOptions } from './search.js';
 
 export type Row = Record<string, unknown>;
 

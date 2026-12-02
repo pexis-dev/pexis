@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { answerStore, auditStore, oauthStore, rateLimitStore, sessionStore, sql, undoStore, type Database } from '../src/index.js';
+import { answerStore, auditStore, oauthStore, rateLimitStore, searchIndex, sessionStore, sql, undoStore, type Database } from '../src/index.js';
 import { checkUndoStore } from '../../approvals/test/undo-store-contract.js';
 import { checkOAuthStore } from '../../auth/test/store-contract.js';
 
@@ -57,6 +57,16 @@ for (const target of targets) {
       expect(listed.map((r) => Number(r.id))).toEqual([1, 2]);
       expect((await db.run(sql`UPDATE conf_dishes SET price = ${700} WHERE id = ${1}`)).changes).toBe(1);
       expect(await db.tables()).toEqual(expect.arrayContaining(['conf_dishes', 'pexis_migrations']));
+    });
+
+    it('searches by words with the same SQL on every database', async () => {
+      const index = searchIndex<{ title: string }>(db, { name: 'conf' });
+      await index.put('a', 'Leek soup with potatoes', { title: 'Leek soup' });
+      await index.put('b', 'Chocolate cake ünïcödé', { title: 'Cake' });
+      expect((await index.query('potatoes soup')).map((h) => h.id)).toEqual(['a']);
+      expect((await index.query('unicode chocolate'))[0]).toMatchObject({ id: 'b', meta: { title: 'Cake' } });
+      await index.remove('a');
+      expect(await index.query('soup')).toEqual([]);
     });
 
     it('keeps agent writes for undo, with one click winning', async () => {

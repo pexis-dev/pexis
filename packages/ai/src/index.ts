@@ -44,6 +44,14 @@ export interface Model {
   generate(request: ModelRequest): Promise<ModelResult>;
 }
 
+/** Turns texts into vectors for search by meaning. Experimental. */
+export interface Embedder {
+  readonly provider: string;
+  readonly model: string;
+  /** One vector per text, in order, and the tokens used. */
+  embed(texts: readonly string[]): Promise<{ vectors: number[][]; usage: Usage }>;
+}
+
 export interface ModelConfig {
   /** Which provider to use, by its name. */
   provider: string;
@@ -59,6 +67,8 @@ export interface ModelConfig {
 export interface Provider {
   readonly name: string;
   create(model: string, options: Record<string, string>): Model;
+  /** Builds an embedding model, for providers that have them. Experimental. */
+  createEmbedder?(model: string, options: Record<string, string>): Embedder;
 }
 
 /** Declares a provider. Its create() builds a Model for one model id. */
@@ -86,6 +96,32 @@ export function createModel(config: ModelConfig | null | undefined, providers: r
     throw new Error(`Unknown model provider "${config.provider}". Available: ${known}.`);
   }
   return provider.create(config.model, options);
+}
+
+function checkedProvider(config: ModelConfig, providers: readonly Provider[]): Provider {
+  if (!config.model) throw new Error(`No model id given for the "${config.provider}" provider.`);
+  const secret = Object.keys(config.options ?? {}).find((k) => SECRET_KEY.test(k));
+  if (secret) throw new Error(`Model option "${secret}" looks like a secret. Set API keys in the provider's environment variable, never in configuration.`);
+  const provider = providers.find((p) => p.name === config.provider);
+  if (!provider) throw new Error(`Unknown model provider "${config.provider}". Available: ${providers.map((p) => p.name).join(', ') || 'none installed'}.`);
+  return provider;
+}
+
+/**
+ * Builds the configured embedding model, loading only that provider's SDK.
+ * Null when nothing is configured. Experimental.
+ *
+ *   const embedder = await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'));
+ */
+export async function loadEmbedder(config: ModelConfig | null | undefined, providers: readonly Provider[] = []): Promise<Embedder | null> {
+  if (!config) return null;
+  const provider = providers.find((p) => p.name === config.provider) ?? (await builtIn(config.provider));
+  if (!provider) throw new Error(`Unknown model provider "${config.provider}". Available: ${[...providers.map((p) => p.name), ...Object.keys(SDKS)].join(', ')}.`);
+  const checked = checkedProvider(config, [provider]);
+  if (!checked.createEmbedder) {
+    throw new Error(`The "${config.provider}" provider has no embedding models. Use openai, or an OpenAI-compatible server such as Ollama (PEXIS_AI_EMBED_BASE_URL).`);
+  }
+  return checked.createEmbedder(config.model, config.options ?? {});
 }
 
 // The SDK each built-in provider needs, named in the error when it is missing.
@@ -127,13 +163,15 @@ export async function loadModel(config: ModelConfig | null | undefined, provider
  * Reads the model configuration from environment variables:
  * PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, plus PEXIS_AI_BASE_URL for
  * OpenAI-compatible servers. Returns null when PEXIS_AI_PROVIDER is unset.
+ * With the prefix "PEXIS_AI_EMBED", reads the embedding model's
+ * PEXIS_AI_EMBED_PROVIDER, PEXIS_AI_EMBED_MODEL and PEXIS_AI_EMBED_BASE_URL.
  */
-export function configFromEnv(env: Record<string, string | undefined>): ModelConfig | null {
-  const provider = env.PEXIS_AI_PROVIDER?.trim();
+export function configFromEnv(env: Record<string, string | undefined>, prefix: 'PEXIS_AI' | 'PEXIS_AI_EMBED' = 'PEXIS_AI'): ModelConfig | null {
+  const provider = env[`${prefix}_PROVIDER`]?.trim();
   if (!provider) return null;
-  const model = env.PEXIS_AI_MODEL?.trim();
-  if (!model) throw new Error('PEXIS_AI_PROVIDER is set but PEXIS_AI_MODEL is not. Name the model to use.');
-  const baseUrl = env.PEXIS_AI_BASE_URL?.trim();
+  const model = env[`${prefix}_MODEL`]?.trim();
+  if (!model) throw new Error(`${prefix}_PROVIDER is set but ${prefix}_MODEL is not. Name the model to use.`);
+  const baseUrl = env[`${prefix}_BASE_URL`]?.trim();
   return { provider, model, ...(baseUrl ? { options: { baseUrl } } : {}) };
 }
 
@@ -143,6 +181,34 @@ export function addUsage(total: Usage, more: Usage): Usage {
 }
 
 export const noUsage: Usage = { inputTokens: 0, outputTokens: 0 };
+
+/**
+ * An embedder with no model, for tests and for trying search by meaning
+ * offline: words hashed into a fixed number of dimensions, so texts sharing
+ * words are close. Not a real embedding model. Experimental.
+ */
+export function hashedEmbedder(dimensions = 256): Embedder & { calls: string[][] } {
+  const calls: string[][] = [];
+  return {
+    provider: 'hashed',
+    model: `hashed-${dimensions}`,
+    calls,
+    async embed(texts) {
+      calls.push([...texts]);
+      const vectors = texts.map((text) => {
+        const v = new Array<number>(dimensions).fill(0);
+        for (const word of text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
+          let h = 2166136261;
+          for (let i = 0; i < word.length; i++) h = Math.imul(h ^ word.charCodeAt(i), 16777619);
+          v[(h >>> 0) % dimensions]! += 1;
+        }
+        const norm = Math.hypot(...v) || 1;
+        return v.map((x) => x / norm);
+      });
+      return { vectors, usage: { inputTokens: texts.reduce((n, t) => n + Math.ceil(t.length / 4), 0), outputTokens: 0 } };
+    },
+  };
+}
 
 /**
  * A model that returns fixed replies, for tests and for trying a feature

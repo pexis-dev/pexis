@@ -337,6 +337,14 @@ await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);
 const rows = await ctx.db.all(sql`SELECT name FROM bookings ORDER BY id DESC`);
 ```
 
+Search, experimental: `searchIndex(db, { name: 'menu' })` from `@pexis/data` finds documents by their words on every database. Give it an embedder (`await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'))` from `@pexis/ai`) and it also finds by meaning ("something warm" finds the soup), falling back to words if the model is down. Each hit says whether it matched by words, meaning or both.
+
+```ts
+const menu = searchIndex(db, { name: 'menu', embedder });
+await menu.put('leek-soup', 'Leek soup with potatoes', { title: 'Leek soup', url: '/menu/leek-soup' });
+const hits = await menu.query(input.q, { limit: 10 }); // [{ id, score, meta, by }]
+```
+
 ### Sign-in
 
 ```ts

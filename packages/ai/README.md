@@ -15,6 +15,8 @@ const model = await loadModel(configFromEnv(process.env)); // null when nothing 
 
 Anthropic and OpenAI are built in, each on its vendor's SDK, which you install only if you configure that provider. API keys stay in each provider's own environment variable. Add others with `defineProvider()`. Most apps use models through `@pexis/models`, not directly.
 
+Embeddings, experimental: `loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'))` builds an embedding model from `PEXIS_AI_EMBED_PROVIDER` and `PEXIS_AI_EMBED_MODEL` (OpenAI, or a compatible server such as Ollama through `PEXIS_AI_EMBED_BASE_URL`; Anthropic has no embedding models). `hashedEmbedder()` needs no model, for tests. Used by `searchIndex` in `@pexis/data`.
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)

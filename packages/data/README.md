@@ -20,6 +20,8 @@ await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);
 
 No ORM and no query builder beyond `sql`. Install only your database's client (`pg`, `mysql2` or `@libsql/client`); SQLite needs nothing. Shared stores for several servers: `sessionStore(db)`, `rateLimitStore(db)`, `approvalStore(db)`, `usageStore(db)`, `auditStore(db)` for the admin's log of staff changes, `oauthStore(db)` for `@pexis/auth/server` grants, `answerStore(db)` for kept model answers, and `undoStore(db)` for agent writes a person can undo (all experimental).
 
+Search, experimental: `searchIndex(db, { name, embedder? })` finds by words on every database (BM25), and by meaning too when given an embedder from `@pexis/ai`, fusing the two and falling back to words when the model is unavailable. Vectors are compared in the server, which suits indexes up to tens of thousands of documents.
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configFromEnv, createModel, defineProvider, scriptedModel, type Model } from '../src/index.js';
+import { configFromEnv, createModel, defineProvider, hashedEmbedder, loadEmbedder, scriptedModel, type Model } from '../src/index.js';
 
 const fake = defineProvider({
   name: 'fake',
@@ -55,5 +55,35 @@ describe('scriptedModel', () => {
     expect(second.usage.outputTokens).toBeGreaterThan(0);
     expect(model.requests).toHaveLength(2);
     await expect(model.generate({ system: '', prompt: '', maxTokens: 1 })).rejects.toThrow(/no reply left/);
+  });
+});
+
+describe('embeddings', () => {
+  it('reads the embedding model from its own environment variables', () => {
+    expect(configFromEnv({ PEXIS_AI_EMBED_PROVIDER: 'openai', PEXIS_AI_EMBED_MODEL: 'text-embedding-3-small' }, 'PEXIS_AI_EMBED')).toEqual({ provider: 'openai', model: 'text-embedding-3-small' });
+    expect(configFromEnv({ PEXIS_AI_PROVIDER: 'openai', PEXIS_AI_MODEL: 'gpt' }, 'PEXIS_AI_EMBED')).toBeNull();
+    expect(() => configFromEnv({ PEXIS_AI_EMBED_PROVIDER: 'openai' }, 'PEXIS_AI_EMBED')).toThrow('PEXIS_AI_EMBED_MODEL');
+  });
+
+  it('builds an embedder from a provider that has one, and says so when it has none', async () => {
+    expect(await loadEmbedder(null)).toBeNull();
+    const withOne = defineProvider({
+      name: 'local',
+      create: () => scriptedModel([]),
+      createEmbedder: (model) => ({ provider: 'local', model, embed: async (texts) => ({ vectors: texts.map(() => [1, 0]), usage: { inputTokens: texts.length, outputTokens: 0 } }) }),
+    });
+    const embedder = await loadEmbedder({ provider: 'local', model: 'tiny' }, [withOne]);
+    expect(await embedder!.embed(['a', 'b'])).toEqual({ vectors: [[1, 0], [1, 0]], usage: { inputTokens: 2, outputTokens: 0 } });
+    const without = defineProvider({ name: 'chatonly', create: () => scriptedModel([]) });
+    await expect(loadEmbedder({ provider: 'chatonly', model: 'x' }, [without])).rejects.toThrow('has no embedding models');
+    await expect(loadEmbedder({ provider: 'local', model: 'tiny', options: { apiKey: 'sk-x' } }, [withOne])).rejects.toThrow('looks like a secret');
+  });
+
+  it('offers a hashed embedder for tests, where shared words mean closer vectors', async () => {
+    const e = hashedEmbedder(64);
+    const { vectors } = await e.embed(['leek soup with potatoes', 'potato and leek soup', 'chocolate cake']);
+    const cos = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
+    expect(cos(vectors[0]!, vectors[1]!)).toBeGreaterThan(cos(vectors[0]!, vectors[2]!));
+    expect(e.calls).toHaveLength(1);
   });
 });

@@ -7,10 +7,24 @@
 // key, or to any value if it needs none.
 
 import OpenAI from 'openai';
-import { defineProvider, type Model } from './index.js';
+import { defineProvider, type Embedder, type Model } from './index.js';
 
 export const provider = defineProvider({
   name: 'openai',
+  createEmbedder(model, options): Embedder {
+    const client = new OpenAI(options.baseUrl ? { baseURL: options.baseUrl } : {});
+    return {
+      provider: 'openai',
+      model,
+      async embed(texts) {
+        if (texts.length === 0) return { vectors: [], usage: { inputTokens: 0, outputTokens: 0 } };
+        const response = await client.embeddings.create({ model, input: [...texts] });
+        // Returned with an index; order by it rather than trusting the order.
+        const vectors = [...response.data].sort((a, b) => a.index - b.index).map((d) => d.embedding);
+        return { vectors, usage: { inputTokens: response.usage?.prompt_tokens ?? 0, outputTokens: 0 } };
+      },
+    };
+  },
   create(model, options): Model {
     const compatible = Boolean(options.baseUrl);
     const client = new OpenAI(compatible ? { baseURL: options.baseUrl } : {});
