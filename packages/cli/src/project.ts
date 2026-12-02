@@ -35,13 +35,36 @@ export function findConfig(appDir: string): string | null {
  * Reads pexis.config.ts, compiled with esbuild so it can be TypeScript, or the
  * default sources when there is none.
  */
+/**
+ * Puts the config file and line in front of an error about one of its values:
+ * the value the message quotes is looked up in the file.
+ */
+export function locateInConfig(error: unknown, file: string): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const quoted = /"([^"]+)"/.exec(message)?.[1];
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const index = quoted ? lines.findIndex((line) => line.includes(quoted)) : -1;
+  return new Error(index === -1 ? `${basename(file)}: ${message}` : `${basename(file)}:${index + 1}: ${message}`);
+}
+
 export async function loadConfig(appDir: string): Promise<{ config: PexisConfig; file: string | null }> {
   const file = findConfig(appDir);
   if (!file) return { config: DEFAULT_CONFIG, file: null };
   const out = join(appDir, '.pexis', 'config.mjs');
-  await esbuild.build({ entryPoints: [file], outfile: out, bundle: true, format: 'esm', platform: 'node', packages: 'external', logLevel: 'silent', absWorkingDir: appDir });
+  try {
+    await esbuild.build({ entryPoints: [file], outfile: out, bundle: true, format: 'esm', platform: 'node', packages: 'external', logLevel: 'silent', absWorkingDir: appDir });
+  } catch (error) {
+    const errors = (error as { errors?: esbuild.Message[] }).errors;
+    throw errors?.length ? new Error(formatErrors(errors)) : error;
+  }
   // The query makes Node read the file again after it changes during pexis dev.
-  const mod = (await import(`${pathToFileURL(out).href}?v=${statSync(out).mtimeMs}`)) as { default?: unknown };
+  let mod: { default?: unknown };
+  try {
+    mod = (await import(`${pathToFileURL(out).href}?v=${statSync(out).mtimeMs}`)) as { default?: unknown };
+  } catch (error) {
+    // A helper such as files() refused a value while the config ran.
+    throw locateInConfig(error, file);
+  }
   const config = mod.default as PexisConfig | undefined;
   if (!config || !Array.isArray(config.sources)) {
     throw new Error(`${basename(file)} must export default defineConfig({ sources: [...] }), using files() and controllers() from @pexis/cli/config.`);
@@ -76,7 +99,12 @@ export async function writeGeneratedModule(root: string, appFile: string): Promi
   const appDir = join(appFile, '..');
   const { config, file } = await loadConfig(appDir);
   if (!file && !['pages', 'actions', 'controllers'].some((folder) => existsSync(join(appDir, folder)))) return null;
-  const found = discover(appDir, config);
+  let found: Discovered;
+  try {
+    found = discover(appDir, config);
+  } catch (error) {
+    throw file ? locateInConfig(error, file) : error;
+  }
   const target = join(appDir, GENERATED);
   const content = generateModule(found, usesBundle(root) ? 'pexis' : '@pexis/core');
   const current = existsSync(target) ? readFileSync(target, 'utf8') : null;

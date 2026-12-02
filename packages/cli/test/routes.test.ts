@@ -160,6 +160,13 @@ describe('pexis.config.ts sources', () => {
     expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toContain('atPath("/shop/home", page0)');
     writeFileSync(join(root, 'pexis.config.ts'), 'export default { pages: "site" };\n');
     await expect(writeGeneratedModule(root, join(root, 'app.tsx'))).rejects.toThrow(/must export default defineConfig/);
+    // Mistakes name the file and line.
+    writeFileSync(join(root, 'pexis.config.ts'), "import { defineConfig, files } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [files({ pages: '../outside' })],\n});\n");
+    await expect(writeGeneratedModule(root, join(root, 'app.tsx'))).rejects.toThrow(/^pexis\.config\.ts:4: files\(\{ pages \}\) "\.\.\/outside" must be a folder inside the app/);
+    writeFileSync(join(root, 'pexis.config.ts'), "import { defineConfig, files } from '@pexis/cli/config';\nexport default defineConfig({\n  sources: [files({ base: 'shop/' })],\n});\n");
+    await expect(writeGeneratedModule(root, join(root, 'app.tsx'))).rejects.toThrow(/^pexis\.config\.ts:3: files\(\{ base: "shop\/" \}\)/);
+    writeFileSync(join(root, 'pexis.config.ts'), "export default {\n  sources: [,,\n");
+    await expect(writeGeneratedModule(root, join(root, 'app.tsx'))).rejects.toThrow(/pexis\.config\.ts:\d+:\d+: /);
   });
 });
 
