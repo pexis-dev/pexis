@@ -41,11 +41,13 @@ describe('client_id URLs', () => {
 });
 
 describe('redirect URIs', () => {
-  it('allow https and loopback IPs, not localhost', () => {
+  it('allow https and loopback addresses, localhost included (the MCP spec allows it)', () => {
     expect(checkRedirectUri('https://app.example.com/cb').href).toBe('https://app.example.com/cb');
     expect(checkRedirectUri('http://127.0.0.1:9000/cb').port).toBe('9000');
     expect(checkRedirectUri('http://[::1]/cb').hostname).toBe('[::1]');
-    for (const bad of ['http://localhost:9000/cb', 'http://app.example.com/cb', 'https://app.example.com/cb#frag', 'javascript:alert(1)', 'myapp://cb']) expect(() => checkRedirectUri(bad), bad).toThrow(ClientError);
+    expect(checkRedirectUri('http://localhost:9000/callback').hostname).toBe('localhost');
+    expect(checkRedirectUri('http://LOCALHOST:9000/callback').hostname).toBe('localhost');
+    for (const bad of ['http://localhost.:9000/cb', 'http://app.localhost/cb', 'http://localhost.evil.example/cb', 'https://localhost:9000/cb#frag', 'http://app.example.com/cb', 'https://app.example.com/cb#frag', 'javascript:alert(1)', 'myapp://cb']) expect(() => checkRedirectUri(bad), bad).toThrow(ClientError);
   });
 
   it('match exactly, except a loopback port', () => {
@@ -57,6 +59,11 @@ describe('redirect URIs', () => {
     expect(redirectAllowed(client, 'http://127.0.0.1:51234/other')).toBe(false);
     expect(redirectAllowed(client, 'http://[::1]:51234/callback')).toBe(false);
     expect(redirectAllowed(client, 'https://evil.example/cb')).toBe(false);
+    // localhost gets the same port freedom, and stays distinct from the IP literals.
+    const local = { clientId: ID, name: 'x', redirectUris: ['http://localhost/callback'] };
+    expect(redirectAllowed(local, 'http://localhost:60123/callback')).toBe(true);
+    expect(redirectAllowed(local, 'http://localhost:60123/other')).toBe(false);
+    expect(redirectAllowed(local, 'http://127.0.0.1:60123/callback')).toBe(false);
   });
 });
 
@@ -78,7 +85,7 @@ describe('clientLoader', () => {
       [respond(doc({ client_id: 'https://other.example.com/meta.json' })), 'different client_id'],
       [respond(doc({ client_name: '' })), 'client_name'],
       [respond(doc({ redirect_uris: [] })), 'redirect_uris'],
-      [respond(doc({ redirect_uris: ['http://localhost/cb'] })), 'redirect URI'],
+      [respond(doc({ redirect_uris: ['http://app.example.com/cb'] })), 'redirect URI'],
       [respond(doc(), { type: 'text/html' }), 'application/json'],
       [respond(doc(), { status: 302 }), 'HTTP 302'],
       [respond('{not json'), 'valid JSON'],

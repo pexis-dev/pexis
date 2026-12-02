@@ -57,6 +57,17 @@ export function clientIdUrl(raw: string): URL {
   return url;
 }
 
+// Addresses on the person's own computer. RFC 8252 prefers the IP literals,
+// since a name can be remapped, but the MCP authorization spec allows
+// localhost and MCP clients such as Claude Code use it. Browsers and operating
+// systems resolve localhost to the computer itself (RFC 6761), and whoever
+// could change that already controls the computer. Exactly "localhost": no
+// subdomains, no trailing dot. One risk the IP literals do not have:
+// localhost may resolve to 127.0.0.1 or ::1, so another program listening on
+// the other address at the same port could receive the code (RFC 8252 §8.3);
+// PKCE makes a code useless without the client's verifier.
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
+
 /** A redirect URI a client may list: https, or http on a loopback address for apps on the person's computer (RFC 8252). */
 export function checkRedirectUri(raw: string): URL {
   let url: URL;
@@ -67,12 +78,11 @@ export function checkRedirectUri(raw: string): URL {
   }
   if (url.hash || url.username || url.password) throw new ClientError('A redirect URI must have no fragment, user name or password.');
   if (url.protocol === 'https:') return url;
-  // localhost is refused: RFC 8252 asks for the loopback IP, since a name can be remapped.
-  if (url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === '[::1]')) return url;
-  throw new ClientError('A redirect URI must be https, or http on 127.0.0.1 or [::1].');
+  if (isLoopback(url)) return url;
+  throw new ClientError('A redirect URI must be https, or http on localhost, 127.0.0.1 or [::1].');
 }
 
-export const isLoopback = (url: URL) => url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === '[::1]');
+export const isLoopback = (url: URL) => url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
 
 /** Whether a requested redirect URI is one the client listed: exact, except the port of a loopback URI (RFC 8252 §7.3). */
 export function redirectAllowed(client: ClientMetadata, requested: string): boolean {
