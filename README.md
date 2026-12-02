@@ -200,9 +200,9 @@ Site: `pexis.intelligant.ai` for now.
 
 ## Open items
 
-- npm: the organization `pexis` exists (created 1 December 2026). A placeholder package named `pexis` is not published yet, so the unscoped name is not reserved.
+- npm: the organization `pexis` exists (created 1 December 2026), so every `@pexis/*` name is ours. The unscoped `pexis` is reserved by publishing the placeholder in `scripts/reserve-npm/` (see RELEASING.md).
 - GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. The code is at github.com/pexis-dev/pexis.
-- Trademark: nothing is filed yet (2 December 2026); Pexis is a prototype with its logo. Only US records for the exact spelling were searched (none found, 1 December 2026). Filing, and the license and patents question (MIT or Apache 2.0), come before the first public release.
+- Trademark: nothing is filed yet (2 December 2026); Pexis is a prototype with its logo. Only US records for the exact spelling were searched (none found, 1 December 2026). Filing can come later: the license (MIT, decided 2 December 2026) grants no rights to the name or logo, so a trademark needs no license change.
 - The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` and `pexis.io` were unregistered on 1 December 2026.
 - The name is taken from an ancient Greek word for fastening together or construction. That meaning should be confirmed by someone who reads Greek.
 - Hosting target for the reference deployment.
@@ -215,4 +215,4 @@ Site: `pexis.intelligant.ai` for now.
 
 ## License
 
-Code: MIT. Spec text: CC BY 4.0. See `LICENSE`.
+Code: MIT. Spec text: CC BY 4.0. See `LICENSE`; every package carries its own copy. The license covers the code only, not the Pexis name or logo.

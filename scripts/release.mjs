@@ -83,6 +83,9 @@ function check({ publish }) {
     }
     if (publish && json.private) problems.push(`${where}: still "private": true, so npm would refuse it. Remove it when the package is ready to publish.`);
     if (!existsSync(join(packagesDir, dir, 'README.md'))) problems.push(`${where}: no README.md.`);
+    // npm packs only what is in the package folder, so each one carries its own license text.
+    if (!existsSync(join(packagesDir, dir, 'LICENSE'))) problems.push(`${where}: no LICENSE file.`);
+    else if (json.license === 'MIT' && readFileSync(join(packagesDir, dir, 'LICENSE'), 'utf8') !== readFileSync(join(root, 'LICENSE'), 'utf8')) problems.push(`${where}: LICENSE differs from the root LICENSE.`);
     for (const field of DEP_FIELDS) {
       for (const [name, range] of Object.entries(json[field] ?? {})) {
         if (OURS(name) && range !== version) problems.push(`${where}: ${field} names ${name}@${range}, not ${version}; every Pexis package ships at one version.`);
@@ -101,6 +104,7 @@ function check({ publish }) {
     } else {
       const files = JSON.parse(packed.stdout)[0].files.map((f) => f.path);
       if (!files.includes('README.md')) problems.push(`${where}: README.md would not be in the package.`);
+      if (!files.includes('LICENSE')) problems.push(`${where}: LICENSE would not be in the package.`);
       for (const bad of files.filter((f) => /(^|\/)(\.env|.*\.test\.[jt]sx?|tsconfig\.tsbuildinfo)$/.test(f))) problems.push(`${where}: ${bad} would be published.`);
     }
   }
