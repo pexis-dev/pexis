@@ -1,0 +1,5 @@
+// @pexis/auth/server: the site as an OAuth authorization server, so MCP
+// clients can sign in as a person. Experimental; built in steps (see
+// ARCHITECTURE.md, MCP sign-in).
+
+export { hashSecret, memoryOAuthStore, newSecret, type CodeDetails, type OAuthGrant, type OAuthStore, type SecretKind, type StoredSecret, type Use } from './store.js';

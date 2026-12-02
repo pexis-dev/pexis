@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { auditStore, rateLimitStore, sessionStore, sql, type Database } from '../src/index.js';
+import { auditStore, oauthStore, rateLimitStore, sessionStore, sql, type Database } from '../src/index.js';
+import { checkOAuthStore } from '../../auth/test/store-contract.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-conformance-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -55,6 +56,10 @@ for (const target of targets) {
       expect(listed.map((r) => Number(r.id))).toEqual([1, 2]);
       expect((await db.run(sql`UPDATE conf_dishes SET price = ${700} WHERE id = ${1}`)).changes).toBe(1);
       expect(await db.tables()).toEqual(expect.arrayContaining(['conf_dishes', 'pexis_migrations']));
+    });
+
+    it('keeps OAuth grants, with single use that holds under a race', async () => {
+      await checkOAuthStore(oauthStore(db));
     });
 
     it('quotes names that are reserved words', async () => {

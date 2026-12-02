@@ -5,7 +5,7 @@
 // - migrations run once each, in order, recorded in a table;
 // - ctx.db in every page, action and plugin;
 // - persistent stores for @pexis/sessions, rate limits, @pexis/approvals,
-//   @pexis/models usage and the @pexis/admin audit log;
+//   @pexis/models usage, the @pexis/admin audit log and @pexis/auth/server grants;
 // - an admin page listing tables and row counts.
 // Drivers adapt a database: @pexis/data/node (node:sqlite), @pexis/data/bun
 // (bun:sqlite), @pexis/data/d1 (Cloudflare D1), @pexis/data/libsql (Turso),
@@ -18,6 +18,7 @@ import type { AuditEntry, AuditOutcome, AuditStore } from '@pexis/admin';
 import { APPROVAL_RETENTION_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval } from '@pexis/approvals';
 import { dayOf, type AnswerSource, type CallRecord, type UsageRecord, type UsageStore } from '@pexis/models';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
+import type { CodeDetails, OAuthGrant, OAuthStore, SecretKind, StoredSecret } from '@pexis/auth/server';
 import { splitStatements } from './split.js';
 import { isSql, render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
 
@@ -485,6 +486,118 @@ export function auditStore(db: Database): AuditStore {
           outcome: r.outcome as AuditOutcome,
         }),
       );
+    },
+  };
+}
+
+/**
+ * Keeps @pexis/auth/server grants, codes and tokens in the database:
+ * oauthServer({ store: oauthStore(db) }). Secrets are stored only as SHA-256
+ * hashes. Using a code or refresh token is one conditional UPDATE, so of two
+ * servers using the same one, exactly one succeeds. Experimental.
+ */
+export function oauthStore(db: Database): OAuthStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-oauth-001',
+          sql: `CREATE TABLE pexis_oauth_grants (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(255) NOT NULL, client_id VARCHAR(2048) NOT NULL, client_name VARCHAR(255) NOT NULL, redirect_host VARCHAR(255) NOT NULL, scopes TEXT NOT NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, last_used_at BIGINT, revoked_at BIGINT); CREATE INDEX pexis_oauth_grants_user ON pexis_oauth_grants (user_id); CREATE TABLE pexis_oauth_secrets (hash VARCHAR(64) PRIMARY KEY, grant_id VARCHAR(64) NOT NULL, kind VARCHAR(8) NOT NULL, expires_at BIGINT NOT NULL, used_at BIGINT, details TEXT); CREATE INDEX pexis_oauth_secrets_grant ON pexis_oauth_secrets (grant_id);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  type GrantRow = { id: string; user_id: string; client_id: string; client_name: string; redirect_host: string; scopes: string; created_at: number; expires_at: number; last_used_at: number | null; revoked_at: number | null };
+  type SecretRow = { hash: string; grant_id: string; kind: string; expires_at: number; used_at: number | null; details: string | null };
+  const num = (v: number | null) => (v === null ? null : Number(v));
+  const toGrant = (r: GrantRow): OAuthGrant => ({
+    id: r.id,
+    userId: r.user_id,
+    clientId: r.client_id,
+    clientName: r.client_name,
+    redirectHost: r.redirect_host,
+    scopes: JSON.parse(r.scopes) as string[],
+    createdAt: Number(r.created_at),
+    expiresAt: Number(r.expires_at),
+    lastUsedAt: num(r.last_used_at),
+    revokedAt: num(r.revoked_at),
+  });
+  const toSecret = (r: SecretRow): StoredSecret => ({
+    hash: r.hash,
+    grantId: r.grant_id,
+    kind: r.kind as SecretKind,
+    expiresAt: Number(r.expires_at),
+    usedAt: num(r.used_at),
+    ...(r.details ? { details: JSON.parse(r.details) as CodeDetails } : {}),
+  });
+  const insertSecret = (x: StoredSecret) =>
+    sql`INSERT INTO pexis_oauth_secrets (hash, grant_id, kind, expires_at, used_at, details) VALUES (${x.hash}, ${x.grantId}, ${x.kind}, ${x.expiresAt}, ${x.usedAt}, ${x.details ? JSON.stringify(x.details) : null})`;
+  let lastSweep = 0;
+  return {
+    async createGrant(g, code) {
+      await init();
+      await db.batch([
+        sql`INSERT INTO pexis_oauth_grants (id, user_id, client_id, client_name, redirect_host, scopes, created_at, expires_at, last_used_at, revoked_at)
+            VALUES (${g.id}, ${g.userId}, ${g.clientId}, ${g.clientName}, ${g.redirectHost}, ${JSON.stringify(g.scopes)}, ${g.createdAt}, ${g.expiresAt}, ${g.lastUsedAt}, ${g.revokedAt})`,
+        insertSecret(code),
+      ]);
+      // Now and then: drop grants that ended, with their codes and tokens.
+      if (g.createdAt - lastSweep > 10 * 60 * 1000) {
+        lastSweep = g.createdAt;
+        await db.batch([
+          sql`DELETE FROM pexis_oauth_secrets WHERE grant_id IN (SELECT id FROM pexis_oauth_grants WHERE expires_at <= ${g.createdAt})`,
+          sql`DELETE FROM pexis_oauth_grants WHERE expires_at <= ${g.createdAt}`,
+        ]);
+      }
+    },
+    async getGrant(id) {
+      await init();
+      const row = await db.get<GrantRow>(sql`SELECT * FROM pexis_oauth_grants WHERE id = ${id}`);
+      return row ? toGrant(row) : undefined;
+    },
+    async use(hash, kind, now) {
+      await init();
+      const result = await db.run(sql`UPDATE pexis_oauth_secrets SET used_at = ${now} WHERE hash = ${hash} AND kind = ${kind} AND used_at IS NULL AND expires_at > ${now}`);
+      const row = await db.get<SecretRow>(sql`SELECT * FROM pexis_oauth_secrets WHERE hash = ${hash} AND kind = ${kind}`);
+      if (!row) return { ok: false, reason: 'unknown' };
+      if (result.changes === 1) return { ok: true, secret: toSecret(row) };
+      return row.used_at !== null ? { ok: false, reason: 'reused', grantId: row.grant_id } : { ok: false, reason: 'expired' };
+    },
+    async burn(hash, now) {
+      await init();
+      await db.run(sql`UPDATE pexis_oauth_secrets SET used_at = ${now} WHERE hash = ${hash} AND used_at IS NULL`);
+    },
+    async issue(list) {
+      await init();
+      if (list.length) await db.batch(list.map(insertSecret));
+    },
+    async access(hash, now) {
+      await init();
+      const row = await db.get<SecretRow>(sql`SELECT * FROM pexis_oauth_secrets WHERE hash = ${hash} AND kind = ${'access'} AND expires_at > ${now}`);
+      return row ? toSecret(row) : undefined;
+    },
+    async revoke(grantId, now) {
+      await init();
+      await db.batch([
+        sql`UPDATE pexis_oauth_grants SET revoked_at = ${now} WHERE id = ${grantId} AND revoked_at IS NULL`,
+        // Codes stay, so a reused code is still recognised.
+        sql`DELETE FROM pexis_oauth_secrets WHERE grant_id = ${grantId} AND kind <> ${'code'}`,
+      ]);
+    },
+    async touch(grantId, now) {
+      await init();
+      await db.run(sql`UPDATE pexis_oauth_grants SET last_used_at = ${now} WHERE id = ${grantId} AND (last_used_at IS NULL OR last_used_at <= ${now - 60_000})`);
+    },
+    async grantsOf(userId, now) {
+      await init();
+      const rows = await db.all<GrantRow>(sql`SELECT * FROM pexis_oauth_grants WHERE user_id = ${userId} AND revoked_at IS NULL AND expires_at > ${now} ORDER BY created_at DESC`);
+      return rows.map(toGrant);
+    },
+    async recent(limit, now) {
+      await init();
+      const rows = await db.all<GrantRow>(sql`SELECT * FROM pexis_oauth_grants WHERE revoked_at IS NULL AND expires_at > ${now} ORDER BY created_at DESC LIMIT ${limit}`);
+      return rows.map(toGrant);
     },
   };
 }
