@@ -1,9 +1,18 @@
 // Cross-site request forgery protection with Fetch Metadata, so forms need no
-// tokens and stay plain HTML. A state-changing request is refused when the
-// browser says it came from another site, unless its Origin is trusted. When
-// the browser sends no Sec-Fetch-Site, the Origin header must match. Requests
-// with neither header come from non-browser clients, which CSRF does not
-// affect, so they pass.
+// tokens and stay plain HTML. The same approach as Go's CrossOriginProtection,
+// which OWASP's CSRF cheat sheet cites as a built-in Fetch Metadata defense:
+//
+// 1. Sec-Fetch-Site, the primary signal: same-origin and none (typed by the
+//    person) pass; same-site (a subdomain) and cross-site are refused, unless
+//    the Origin is trusted.
+// 2. Without it, the Origin header must match or be trusted. "null" never is.
+// 3. Without either, the Referer must match when there is one.
+// 4. With none of the three, the request passes. Every supported browser has
+//    sent Origin on cross-site posts since 2020 and Fetch Metadata since 2023,
+//    so such a request did not come from a browser page and cannot carry a
+//    victim's ambient cookies across sites. Refusing it would break agents,
+//    MCP clients and scripts. OWASP would refuse these too unless another
+//    defense applies; this is a deliberate difference (ARCHITECTURE.md).
 
 export function crossSiteRefusal(request: Request, url: URL, trusted: ReadonlySet<string>): Response | null {
   const origin = request.headers.get('origin');
@@ -14,8 +23,11 @@ export function crossSiteRefusal(request: Request, url: URL, trusted: ReadonlySe
     if (site === 'same-origin' || site === 'none' || allowed) return null;
     return refuse();
   }
-  if (origin === null || allowed) return null;
-  return refuse();
+  if (origin !== null) return allowed ? null : refuse();
+  const referer = request.headers.get('referer');
+  if (referer === null) return null;
+  const from = URL.canParse(referer) ? new URL(referer).origin : null;
+  return from !== null && (from === url.origin || trusted.has(from)) ? null : refuse();
 }
 
 function refuse(): Response {

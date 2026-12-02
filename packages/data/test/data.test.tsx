@@ -309,23 +309,25 @@ describe('approvalStore', () => {
 describe('usageStore', () => {
   it('lets several servers spend one daily token budget', async () => {
     const file = join(dir, 'usage.db');
+    // A different prompt each call, so no reply comes from the cache, and of one length, so each costs the same tokens.
+    let call = 0;
     const page = definePage({
       path: '/',
       head: { title: 'Home', description: 'Home page.' },
-      load: async (ctx) => (await ctx.ai.answer({ task: 'greeting', ask: { system: 'Greet.', prompt: `Say hello ${Math.random()}.`, parse: (t) => t }, fallback: () => 'Hello.' })).source,
+      load: async (ctx) => (await ctx.ai.answer({ task: 'greeting', ask: { system: 'Greet.', prompt: `Say hello ${call++}.`, parse: (t) => t }, fallback: () => 'Hello.' })).source,
       render: ({ data }) => <p>{data}</p>,
     });
     const servers = [0, 1].map(() => {
       const db = sqlite({ file });
       const small = scriptedModel(['Hi!', 'Hi!', 'Hi!']);
-      return { db, small, app: createApp({ origin: 'https://example.com', pages: [page], plugins: [data({ db }), models({ small, tokensPerDay: 15, store: usageStore(db) })] }) };
+      return { db, small, app: createApp({ origin: 'https://example.com', pages: [page], plugins: [data({ db }), models({ small, tokensPerDay: 10, store: usageStore(db) })] }) };
     });
     const sources: string[] = [];
     for (const i of [0, 1, 0]) sources.push((await (await servers[i]!.app.fetch(new Request('https://example.com/'))).text()).match(/<p>(\w+)<\/p>/)![1]!);
-    // Each call uses about 10 tokens: the first fits, the second takes the day over 15, the third is refused.
+    // Each call uses 6 tokens: the first fits, the second takes the day over 10, the third is refused.
     expect(sources).toEqual(['model', 'model', 'fallback']);
     const store = usageStore(servers[1]!.db);
-    expect(await store.tokensOn(new Date().toISOString().slice(0, 10))).toBe(20);
+    expect(await store.tokensOn(new Date().toISOString().slice(0, 10))).toBe(12);
     const recent = await store.recent(10);
     expect(recent.map((r) => r.kind)).toEqual(['answer', 'answer', 'call', 'answer', 'call']);
     expect(recent[2]).toMatchObject({ kind: 'call', task: 'greeting', provider: 'scripted', model: 'scripted', outcome: 'accepted' });

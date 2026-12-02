@@ -323,3 +323,39 @@ describe('action errors', () => {
     ).toThrow(/Field "code" in action "bad" has a pattern that is not a valid regular expression/);
   });
 });
+
+describe('error logs', () => {
+  it('never hold the values a person submitted, even when the error quotes them', async () => {
+    const signUp = defineAction({
+      name: 'sign_up',
+      title: 'Sign up',
+      description: 'Signs up.',
+      risk: 'write',
+      public: true,
+      input: { email: field.text({ label: 'Email', format: 'email' }), name: field.text({ label: 'Name' }) },
+      run: (i) => {
+        throw new Error('insert failed', { cause: new Error(`Key (email)=(${i.email}) already exists for ${i.name}.`) });
+      },
+    });
+    const app = createApp({ origin, actions: [signUp] });
+    const logged: string[] = [];
+    const error = console.error;
+    console.error = (...args: unknown[]) => logged.push(args.map(String).join(' '));
+    try {
+      await app.fetch(
+        new Request(`${origin}/actions/sign_up`, {
+          method: 'POST',
+          headers: { accept: 'application/json', 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'jane.private@example.com', name: 'Jane Private' }),
+        }),
+      );
+    } finally {
+      console.error = error;
+    }
+    const log = logged.join('\n');
+    expect(log).toContain('Action "sign_up" failed');
+    expect(log).toContain('Key (email)=([value removed]) already exists for [value removed].');
+    expect(log).not.toContain('jane.private');
+    expect(log).not.toContain('Jane Private');
+  });
+});

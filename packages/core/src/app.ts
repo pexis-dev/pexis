@@ -423,7 +423,7 @@ export function createApp(options: AppOptions): App {
       if (!checked.ok) return { kind: 'invalid', errors: checked.errors, values: input };
       return { kind: 'done', result: await action.run(checked.value, ctx) };
     } catch (error) {
-      console.error(`[pexis] Action "${action.name}" failed:`, error);
+      console.error(`[pexis] Action "${action.name}" failed:`, withoutValues(error, input));
       return { kind: 'failed' };
     }
   }
@@ -573,6 +573,31 @@ export function createApp(options: AppOptions): App {
 
   app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules });
   return app;
+}
+
+/**
+ * An error as text with the submitted values taken out. Errors often quote
+ * the data they failed on (a database's "Key (email)=(…) already exists"), and
+ * logs must never hold input values, so each one is replaced before logging.
+ * The rest of the message and the stack stay, for debugging.
+ */
+function withoutValues(error: unknown, input: Record<string, unknown>): string {
+  let text = '';
+  for (let e: unknown = error, depth = 0; e !== undefined && depth < 5; depth++) {
+    if (depth > 0) text += '\nCaused by: ';
+    text += e instanceof Error ? (e.stack ?? `${e.name}: ${e.message}`) : String(e);
+    e = e instanceof Error ? e.cause : undefined;
+  }
+  const values = Object.values(input)
+    .flat()
+    .filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
+    .map(String)
+    .map((v) => v.trim())
+    // Very short values ("2", "no") would erase ordinary words; they say little about a person.
+    .filter((v) => v.length >= 3)
+    .sort((a, b) => b.length - a.length);
+  for (const value of values) text = text.split(value).join('[value removed]');
+  return text;
 }
 
 export function definePlugin(plugin: Plugin): Plugin {

@@ -222,6 +222,17 @@ describe('CSRF protection', () => {
     expect((await post({ 'sec-fetch-site': 'cross-site', origin: 'https://shop.example.com' })).status).toBe(200);
     expect((await post({})).status).toBe(200);
   });
+
+  it('refuses Origin: null, and falls back to Referer when Origin is missing', async () => {
+    expect((await post({ origin: 'null' })).status).toBe(403);
+    expect((await post({ 'sec-fetch-site': 'cross-site', origin: 'null' })).status).toBe(403);
+    expect((await post({ referer: 'https://evil.example/page' })).status).toBe(403);
+    // A look-alike host is not the same origin.
+    expect((await post({ referer: 'https://example.com.evil.example/' })).status).toBe(403);
+    expect((await post({ referer: 'not a url' })).status).toBe(403);
+    expect((await post({ referer: `${origin}/book` })).status).toBe(200);
+    expect((await post({ referer: 'https://shop.example.com/cart' })).status).toBe(200);
+  });
 });
 
 describe('plugins and middleware', () => {
