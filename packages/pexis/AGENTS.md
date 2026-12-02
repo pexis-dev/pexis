@@ -28,6 +28,7 @@ app.tsx          createApp(): site-wide settings, layout and plugins
 pages/           one page per file; the file name is the URL
 actions/         one action per file, named like the action: actions/book_table.ts
 controllers/     only if you use @pexis/decorators: one @Controller class per file
+public/          files served as they are: images, fonts, icons (/logo.svg is public/logo.svg)
 pexis.gen.ts     generated from the three folders; never edit or commit it
 .pexis/          build output; never edit it
 ```
@@ -41,7 +42,7 @@ Page files map to URLs:
 | `pages/menu/[dish].tsx` | `/menu/:dish` |
 | `pages/docs/[...rest].tsx` | `/docs/*`: one or more segments, so `/docs` itself needs its own page |
 
-Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. Adding a page or an action is adding its file: never edit `app.tsx` for it. Subfolders such as `pages/bookings/` and `actions/bookings/` group work by team or area.
+Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. Adding a page or an action is adding its file: never edit `app.tsx` for it. `public/` never serves HTML (make a page instead, so it gets head tags, the security policy and the checks) or dotfiles. Subfolders such as `pages/bookings/` and `actions/bookings/` group work by team or area.
 
 ### When the standard folders do not fit
 

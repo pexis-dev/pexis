@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { writeGeneratedModule } from '../src/project.js';
+import { copyPublicFiles, writeGeneratedModule } from '../src/project.js';
 import { controllers, defineConfig, files } from '../src/config.js';
 import { discover, generateModule, pathForFile, scanActions, scanControllers, scanPages } from '../src/routes.js';
 import { scaffold } from '../src/scaffold.js';
@@ -218,5 +218,18 @@ describe('build targets', () => {
     const o = bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' });
     expect(o.jsxImportSource).toBe('pexis');
     expect(readFileSync((o.entryPoints as Record<string, string>).server!, 'utf8')).toContain("from 'pexis/node'");
+  });
+});
+
+describe('public/ in builds', () => {
+  it('copies what is served and leaves out dotfiles and HTML', () => {
+    const root = temp();
+    for (const f of ['app.tsx', 'public/logo.svg', 'public/fonts/a.woff2', 'public/.env', 'public/.well-known/x', 'public/old.html']) touch(root, f);
+    const out = join(root, '.pexis', 'build');
+    expect(copyPublicFiles(join(root, 'app.tsx'), out)).toBe(true);
+    expect(existsSync(join(out, 'public', 'logo.svg'))).toBe(true);
+    expect(existsSync(join(out, 'public', 'fonts', 'a.woff2'))).toBe(true);
+    for (const f of ['.env', '.well-known', 'old.html']) expect(existsSync(join(out, 'public', f)), f).toBe(false);
+    expect(copyPublicFiles(join(temp(), 'app.tsx'), out)).toBe(false);
   });
 });

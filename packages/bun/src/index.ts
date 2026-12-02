@@ -4,6 +4,8 @@
 // core finds through process.getBuiltinModule.
 
 import { forwardedClient, hostFromHeader, type Connection } from '@pexis/core';
+// Bun runs node:fs, so the Node adapter's file serving works here unchanged.
+import { publicFiles } from '@pexis/node/static';
 
 export type FetchHandler = (request: Request, connection?: Connection) => Response | Promise<Response>;
 
@@ -14,6 +16,8 @@ export interface ServeOptions {
   allowedHosts?: string[];
   /** How many proxies in front of this server append to X-Forwarded-For. Default 0. See @pexis/node. */
   trustedProxies?: number;
+  /** A folder of files served as they are, before the app (public/). pexis build sets it. See @pexis/node. */
+  publicDir?: string;
 }
 
 interface BunServer {
@@ -38,14 +42,17 @@ export function guarded(app: FetchHandler | { fetch: FetchHandler; config?: { or
   const handler: FetchHandler = typeof app === 'function' ? app : (request, connection) => app.fetch(request, connection);
   const appHost = typeof app === 'function' ? undefined : app.config?.origin ? new URL(app.config.origin).hostname : undefined;
   const allowed = new Set([...LOOPBACK, options.hostname ?? 'localhost', ...(appHost ? [appHost] : []), ...(options.allowedHosts ?? [])].map((h) => h.toLowerCase()));
-  return (request, connection) => {
+  const files = options.publicDir ? publicFiles(options.publicDir) : null;
+  return async (request, connection) => {
     if (!hostAllowed(request, allowed)) {
       return new Response('Blocked request: this server does not answer to that host. Add it to allowedHosts if it is yours.', {
         status: 403,
         headers: { 'content-type': 'text/plain; charset=utf-8' },
       });
     }
-    return handler(request, connection);
+    // Files from public/ first, after the host check, as on Node.
+    const file = files ? await files(request) : null;
+    return file ?? handler(request, connection);
   };
 }
 

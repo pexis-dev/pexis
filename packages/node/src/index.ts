@@ -6,6 +6,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Readable } from 'node:stream';
 import { forwardedClient, hostFromHeader, setContextStorage, type Connection, type Context } from '@pexis/core';
+import { publicFiles } from './static.js';
+
+export { publicFiles, type PublicFiles } from './static.js';
 
 export type FetchHandler = (request: Request, connection?: Connection) => Response | Promise<Response>;
 
@@ -37,6 +40,11 @@ export interface ServeOptions {
    * address. Set it only to the exact number, or clients can forge their address.
    */
   trustedProxies?: number;
+  /**
+   * A folder of files served as they are, before the app: public/ for
+   * images, fonts and icons. pexis build and pexis dev set it for you.
+   */
+  publicDir?: string;
 }
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
@@ -75,6 +83,8 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
   // redirects and the cross-site check see the real scheme behind a TLS proxy.
   const publicOrigin = typeof app === 'function' || !app.config?.origin ? null : new URL(app.config.origin);
 
+  const files = options.publicDir ? publicFiles(options.publicDir) : null;
+
   const server = createServer(async (req, res) => {
     const host = hostName(req.headers.host);
     if (!host || !allowed.has(host)) {
@@ -96,7 +106,8 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
     try {
       const forwarded = req.headers['x-forwarded-for'];
       const clientAddress = forwardedClient(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? null), options.trustedProxies ?? 0);
-      const response = await handler(toRequest(req, base), clientAddress ? { clientAddress } : {});
+      const request = toRequest(req, base);
+      const response = (files && (await files(request))) ?? (await handler(request, clientAddress ? { clientAddress } : {}));
       const cookies = response.headers.getSetCookie();
       response.headers.forEach((value, key) => {
         if (key !== 'set-cookie') res.setHeader(key, value);
