@@ -16,7 +16,8 @@
     "dev": "node examples/basic/dev.mjs",
     "gen": "cd examples/starter && node ../../packages/cli/dist/cli.js routes > /dev/null && cd ../decorators && node ../../packages/cli/dist/cli.js routes > /dev/null",
     "install-test": "node scripts/install-test.mjs",
-    "test:browsers": "playwright test"
+    "test:browsers": "playwright test",
+    "test:safari": "node scripts/safari-pass.mjs"
   },
   "engines": {
     "node": ">=24"
