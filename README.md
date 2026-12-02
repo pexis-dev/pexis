@@ -138,6 +138,8 @@ Sixth milestone, done: usable base.
 - **CLI:** `pexis new` (a starter that passes every check), `pexis dev` (rebuild and restart on save, new page files become routes), `pexis build` (production bundle, dev toolbar off), `pexis check`, and file-based routing from `pages/` into a generated, readable `pages.gen.ts`.
 - **Security defaults:** a strict Content Security Policy with a per-request nonce added automatically to every `<script>` and `<style>`; `nosniff`, referrer policy, framing protection and HSTS; a 1 MB request body limit; only URL-encoded and JSON bodies accepted; CSRF protection; `javascript:` URLs blocked in JSX; `redirect()` refuses other sites unless allowed; parsed JSON can never pass as trusted HTML. `npm audit`: no known vulnerabilities.
 
+Prompt-injection defences, done: `<Untrusted>` marks user and third-party content; Markdown views fence it as plain text and drop hidden content; the browser library ignores action forms inside it; and four checks catch hidden instructions to AI, planted action forms, tools that differ from the server's, and unmarked instruction-like text. See "Prompt injection" in `ARCHITECTURE.md`.
+
 Next: the OpenAPI plugin, the field-kind and check-rule APIs, decorators, the Bun and Cloudflare adapters, then sessions with SSO and social sign-in, the data layer, translations, and a library of inputs and common components.
 
 Later:

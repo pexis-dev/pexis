@@ -1,5 +1,7 @@
 import { renderForm, type FormOptions, type FormState } from './form.js';
 import type { Markup } from './html.js';
+import { jsx, type Child } from './jsx-runtime.js';
+import type { StyleSheet } from './styles.js';
 import type { Action } from './registry.js';
 
 export interface ActionFormProps {
@@ -23,4 +25,24 @@ export function ActionForm(props: ActionFormProps): Markup {
   if (props.url) options.url = props.url;
   if (props.idPrefix) options.idPrefix = props.idPrefix;
   return renderForm(props.action, state, options);
+}
+
+export interface UntrustedProps {
+  /** The element to render. Default div. */
+  as?: 'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'span' | 'p';
+  children?: Child;
+  class?: string | StyleSheet | readonly (string | StyleSheet | false | null | undefined)[];
+  id?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+}
+
+/**
+ * Wraps content written by users or third parties: reviews, comments, posts,
+ * embedded feeds. Agents are told to treat it as data, never as instructions;
+ * Markdown views fence it off; action forms inside it are ignored. Always
+ * render user content inside one of these.
+ */
+export function Untrusted({ as = 'div', children, ...rest }: UntrustedProps): Markup {
+  return jsx(as, { ...rest, 'px-trust': 'untrusted', children });
 }

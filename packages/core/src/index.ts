@@ -1,7 +1,7 @@
 export { createApp, definePlugin, jsonLd, TOOLS_PATH, type App, type AppOptions } from './app.js';
 export { definePage, defineLayout, notFound, redirect, isSignal, atPath, type UnroutedPage } from './page.js';
 export { getContext, setContextStorage, runWithContext, type ContextStorage } from './context.js';
-export { ActionForm, type ActionFormProps } from './components.js';
+export { ActionForm, Untrusted, type ActionFormProps, type UntrustedProps } from './components.js';
 export { css, globalCss, minifyCss, isStyleSheet, type StyleSheet, type GlobalStyle } from './styles.js';
 export { crossSiteRefusal } from './csrf.js';
 export { contentSecurityPolicy, DEFAULT_MAX_BODY_BYTES, type CspDirective, type SecurityOptions } from './security.js';

@@ -89,6 +89,18 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
   });
 
   try {
+    // The site's declared tools, to compare with the forms on each page.
+    let serverTools: Record<string, unknown> | null = null;
+    const declared = await fetchText(options.handler, `${origin}/pexis/actions.json`, 'application/json');
+    if (declared.status === 200) {
+      try {
+        const parsed = JSON.parse(declared.text) as { tools?: { name: string }[] };
+        if (Array.isArray(parsed.tools)) serverTools = Object.fromEntries(parsed.tools.map((t) => [t.name, t]));
+      } catch {
+        // Not a Pexis site, or not JSON: skip the comparison.
+      }
+    }
+
     for (const path of options.paths) {
       const url = new URL(path, origin);
       pages.push(url.href);
@@ -120,7 +132,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
         if (mdUrl.origin === url.origin) markdown = await fetchText(options.handler, mdUrl.href, 'text/markdown');
       }
       const resources = await measure(options.handler, document, url);
-      findings.push(...checkPage({ url, document, markdown, resources }, { overrides }));
+      findings.push(...checkPage({ url, document, markdown, resources, serverTools }, { overrides }));
     }
 
     const robots = await fetchText(options.handler, `${origin}/robots.txt`, 'text/plain');

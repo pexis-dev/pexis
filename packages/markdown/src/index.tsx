@@ -1,7 +1,7 @@
 import { definePlugin, type Context, type Plugin } from '@pexis/core';
 import { htmlToMarkdown, markdownPath, pagePathForMarkdown } from './convert.js';
 
-export { htmlToMarkdown, markdownPath, pagePathForMarkdown, parseHtml, decodeEntities, type MarkdownOptions } from './convert.js';
+export { htmlToMarkdown, markdownPath, pagePathForMarkdown, parseHtml, decodeEntities, UNTRUSTED_NOTICE, type MarkdownOptions } from './convert.js';
 
 // q-value for a media type in an Accept header; 0 when it is not listed.
 function quality(accept: string, type: string): number {

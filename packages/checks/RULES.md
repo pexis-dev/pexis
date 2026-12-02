@@ -41,6 +41,10 @@ A rule moves from warning to error only when a standard or a measured effect bac
 | `accessibility/button-name` | accessibility | standard | error | Every button has an accessible name (WCAG 4.1.2) |
 | `accessibility/duplicate-id` | accessibility | standard | error | No two elements share an `id` (HTML) |
 | `agents/action-valid` | agents | pexis | error | Every `form[px-action]` is a valid action under the actions draft |
+| `agents/untrusted-action` | agents | pexis | error | No action form sits inside content marked `px-trust="untrusted"`. Readers ignore such forms; if a user could write one, it is a planted tool |
+| `agents/action-matches-server` | agents | pexis | error | Every action form on the page describes the same tool the server publishes at `/pexis/actions.json` (name, description, risk, approval and inputs). Catches drift and tampered tool descriptions. Runs when the site publishes its tools |
+| `agents/hidden-instructions` | agents | pexis | error | No hidden element (`hidden`, `aria-hidden="true"`, `display: none`, `visibility: hidden`, zero font size or opacity) and no HTML comment contains text that addresses AI agents, such as "ignore previous instructions" or "you are an AI assistant". Hidden text can only be there to steer an agent |
+| `agents/unmarked-instructions` | agents | pexis | warning | Visible text that addresses AI agents is inside content marked untrusted. Usually it is user content someone forgot to mark |
 | `agents/no-native-dialogs` | agents | pexis | error | Scripts on the page (inline and same-origin) do not call `alert()`, `confirm()` or `prompt()`. Native dialogs freeze the page, cannot be styled, and stop agents and many assistive tools |
 | `agents/undeclared-form` | agents | emerging | warning | Forms that are not sign-in or upload forms are declared as actions |
 | `geo/markdown-alternate` | geo | emerging | warning | The page links a Markdown version with `<link rel="alternate" type="text/markdown">` |

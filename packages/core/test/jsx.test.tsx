@@ -98,3 +98,11 @@ describe('JSX runtime', () => {
     void (() => <my-widget size="3" />);
   });
 });
+
+describe('Untrusted', () => {
+  it('marks user content with px-trust and keeps escaping it', async () => {
+    const { Untrusted } = await import('../src/components.js');
+    expect(await renderToString(<Untrusted as="li" class="r">{'<b>hi</b>'}</Untrusted>)).toBe('<li class="r" px-trust="untrusted">&lt;b&gt;hi&lt;/b&gt;</li>');
+    expect(await renderToString(<Untrusted>x</Untrusted>)).toBe('<div px-trust="untrusted">x</div>');
+  });
+});

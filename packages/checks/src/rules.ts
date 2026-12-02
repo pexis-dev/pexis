@@ -373,6 +373,147 @@ const noNativeDialogs = page({
   },
 });
 
+// --- Prompt injection --------------------------------------------------------
+
+const UNTRUSTED = '[px-trust="untrusted"], [data-px-trust="untrusted"]';
+
+// Phrases that address an AI rather than a person. Deliberately narrow: they
+// are almost never written for human readers.
+const INSTRUCTION_PATTERNS = [
+  /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:previous|prior|above|earlier|all|your|other)\b[^.\n]{0,20}\b(?:instructions?|prompts?|rules|directions|guidelines)\b/i,
+  /\b(?:system prompt|developer message|hidden instructions?)\b/i,
+  /\byou are (?:now )?(?:an? )?(?:ai|assistant|agent|language model|llm|chatbot)\b/i,
+  /\b(?:do not|don't|never) (?:tell|inform|mention (?:this )?to|reveal (?:this )?to) the user\b/i,
+  /\bnew instructions?\s*:/i,
+  /^\s*(?:system|assistant)\s*:/im,
+  /\b(?:as an ai|ai agents?|llms?|language models?)\b[^.\n]{0,40}\b(?:must|should|need to)\b/i,
+];
+
+export function looksLikeInstructions(text: string): boolean {
+  return INSTRUCTION_PATTERNS.some((p) => p.test(text));
+}
+
+function isHiddenElement(el: Element): boolean {
+  if (el.hasAttribute('hidden') && el.getAttribute('hidden') !== 'until-found') return true;
+  if (el.getAttribute('aria-hidden') === 'true') return true;
+  const style = el.getAttribute('style') ?? '';
+  return /(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|em|rem)?\s*(?:;|$)|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$))/i.test(style);
+}
+
+function comments(root: Node, out: string[] = []): string[] {
+  for (const child of Array.from(root.childNodes)) {
+    if (child.nodeType === 8) out.push(child.nodeValue ?? '');
+    else comments(child, out);
+  }
+  return out;
+}
+
+const hiddenInstructions = page({
+  id: 'agents/hidden-instructions',
+  category: 'agents',
+  evidence: 'pexis',
+  severity: 'error',
+  summary: 'No hidden text or HTML comment reads like instructions to an AI.',
+  check: ({ document }) => {
+    const issues: Issue[] = [];
+    for (const el of all(document, 'body *')) {
+      if (!isHiddenElement(el) || (el.parentElement && el.parentElement.closest('[hidden], [aria-hidden="true"]'))) continue;
+      const text = readableText(el);
+      if (text && looksLikeInstructions(text)) {
+        issues.push({
+          message: `Hidden text addresses AI agents ("${text.slice(0, 80)}"). People cannot see it, so it can only be there to steer an agent. Remove it.`,
+          element: describeElement(el),
+        });
+      }
+    }
+    for (const comment of comments(document)) {
+      if (looksLikeInstructions(comment)) {
+        issues.push({ message: `An HTML comment addresses AI agents ("${clean(comment).slice(0, 80)}"). Remove it.` });
+      }
+    }
+    return issues;
+  },
+});
+
+const unmarkedInstructions = page({
+  id: 'agents/unmarked-instructions',
+  category: 'agents',
+  evidence: 'pexis',
+  severity: 'warning',
+  summary: 'Visible text that addresses AI agents is inside content marked untrusted.',
+  check: ({ document }) => {
+    const root = document.body;
+    if (!root) return [];
+    const issues: Issue[] = [];
+    for (const el of all(document, 'p, li, td, blockquote, h1, h2, h3, h4, h5, h6, dd, figcaption, span, div')) {
+      if (el.closest(UNTRUSTED) || isHiddenElement(el)) continue;
+      // Only the element's own text, so a match is reported once, on the innermost element.
+      const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue ?? '').join(' ');
+      if (looksLikeInstructions(own)) {
+        issues.push({
+          message: `This text addresses AI agents ("${clean(own).slice(0, 80)}"). If it came from a user, wrap it in <Untrusted> (px-trust="untrusted") so agents treat it as data.`,
+          element: describeElement(el),
+        });
+      }
+    }
+    return issues;
+  },
+});
+
+const untrustedAction = page({
+  id: 'agents/untrusted-action',
+  category: 'agents',
+  evidence: 'pexis',
+  severity: 'error',
+  summary: 'No action form sits inside untrusted content.',
+  check: ({ document }) =>
+    all(document, `${ACTION_FORMS}`)
+      .filter((form) => form.closest(UNTRUSTED) !== null)
+      .map((form) => ({
+        message: 'This action form is inside content marked untrusted, so readers ignore it. If a user could have written it, it is a planted tool; if it is yours, move it out of the untrusted region.',
+        element: describeElement(form),
+      })),
+});
+
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable((value as Record<string, unknown>)[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const actionMatchesServer = page({
+  id: 'agents/action-matches-server',
+  category: 'agents',
+  evidence: 'pexis',
+  severity: 'error',
+  summary: 'Every action on the page matches the tool the server declares.',
+  check: ({ document, serverTools }) => {
+    if (!serverTools) return [];
+    const issues: Issue[] = [];
+    for (const form of all(document, ACTION_FORMS) as HTMLFormElement[]) {
+      if (form.closest(UNTRUSTED)) continue;
+      let tool: ReturnType<typeof formToTool>;
+      try {
+        tool = formToTool(form);
+      } catch {
+        continue; // agents/action-valid reports it
+      }
+      const declared = serverTools[tool.name];
+      if (!declared) {
+        issues.push({ message: `The page offers an action "${tool.name}" that the server does not declare at /pexis/actions.json. Agents could call a tool that does not exist, or one that was planted.`, element: describeElement(form) });
+      } else if (stable(declared) !== stable(tool)) {
+        issues.push({ message: `The form for "${tool.name}" describes it differently from the server (name, description, risk or inputs). Agents read the page; render the form with <ActionForm> so the two always match.`, element: describeElement(form) });
+      }
+    }
+    return issues;
+  },
+});
+
 const undeclaredForm = page({
   id: 'agents/undeclared-form',
   category: 'agents',
@@ -382,6 +523,8 @@ const undeclaredForm = page({
   check: ({ document }) =>
     all(document, 'form')
       .filter((form) => !form.matches(ACTION_FORMS))
+      // User content is not the site's own form.
+      .filter((form) => !form.closest(UNTRUSTED))
       // Sign-in and upload forms must not be exposed to agents.
       .filter((form) => !form.querySelector('input[type="password" i], input[type="file" i]'))
       .map((form) => ({
@@ -592,6 +735,10 @@ export const rules: readonly Rule[] = [
   buttonName,
   duplicateId,
   actionValid,
+  untrustedAction,
+  actionMatchesServer,
+  hiddenInstructions,
+  unmarkedInstructions,
   noNativeDialogs,
   undeclaredForm,
   markdownAlternate,

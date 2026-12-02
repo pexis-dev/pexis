@@ -76,6 +76,7 @@ Start a fresh session for each milestone step. Long sessions cost more per messa
 - Never weaken the defaults to make something work: the Content Security Policy, CSRF protection, body limits, escaping, `javascript:` URL blocking, same-site redirects. Fix the code instead, or make an exception explicit and narrow.
 - Inline `<script>` and `<style>` written outside JSX must carry `nonce={ctx.nonce}`.
 - Never use `alert()`, `confirm()` or `prompt()`; use an in-page `<dialog>`.
+- Render anything written by users or third parties (reviews, comments, posts, feeds) inside `<Untrusted>`. Never put user content in an action's title or description.
 - Run `npm audit` after adding or updating a dependency.
 
 ## Do not

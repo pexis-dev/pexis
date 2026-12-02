@@ -38,6 +38,11 @@ export interface PageContext {
    * external, as the runner measured them. Undefined when not measured.
    */
   resources?: Resource[];
+  /**
+   * The site's own tool descriptors from /pexis/actions.json, keyed by name.
+   * Undefined when not fetched; null when the site publishes none.
+   */
+  serverTools?: Record<string, unknown> | null;
 }
 
 export interface Resource {

@@ -444,6 +444,22 @@ Pages render completely before the first byte is sent.
 - **Logs never hold input values,** only field names.
 - **Admin:** read-only, script-free, password-protected, no-index. Write features such as approvals wait for their own design.
 
+## Prompt injection
+
+Text on a page can steer an AI agent that reads it. This cannot be solved entirely, so Pexis defends on both sides and is explicit about what it does not do.
+
+**Your site must not become a weapon against agents.**
+
+- `<Untrusted>` (or `px-trust="untrusted"`, from the actions spec) marks content written by users or third parties. Everything inside is data to agents, never instructions.
+- Markdown views put untrusted content in a fenced `untrusted` block behind a notice, as plain text: no links or images, so a planted URL cannot carry data out when the Markdown is displayed.
+- Markdown views leave out hidden content (`hidden`, `aria-hidden`, `display: none`, `visibility: hidden`), so agents see what people see.
+- The browser library never turns an action form inside untrusted content into a tool.
+- The checks fail a build on hidden text or comments that address AI agents, on action forms inside untrusted content, and on page actions that differ from the tools the server declares. They warn about visible text addressing AI agents that is not marked untrusted.
+
+**Agents must not become a weapon against your site.** Every agent request is treated as coming from an untrusted client: server-side validation and permission checks on every action, risk levels, approval by the user in an in-page dialog showing the exact values, irreversible actions always confirmed, no passwords or files handed to agents, and CSRF and body limits as for any request.
+
+**When Pexis calls models itself (the planned model layer),** it follows the rule Simon Willison calls the lethal trifecta: a model call that sees untrusted content must not also have both private data and a way to send data out. Untrusted content goes to the model as clearly delimited data, and a model's output is rendered as text or through registered components only.
+
 ## Data layer (outline)
 
 `@pexis/data` is an in-process SQLite store, so reads take microseconds and the data sits next to the renderer. It uses `node:sqlite` on Node, `bun:sqlite` on Bun, and Durable Objects' SQLite on Cloudflare. It provides typed tables, migrations, and `ctx.db`. Its search-by-meaning index for the later model layer lives in the same database. It gets its own design document before it is built.

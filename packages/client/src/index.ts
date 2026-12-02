@@ -235,8 +235,21 @@ export function formToTool(form: HTMLFormElement): ToolDescriptor {
   };
 }
 
+const UNTRUSTED = '[px-trust="untrusted"], [data-px-trust="untrusted"]';
+
+/** True when the element sits inside content from users or third parties. */
+export function isInUntrusted(el: Element): boolean {
+  return el.closest(UNTRUSTED) !== null;
+}
+
+// Action forms the page itself declared. A form inside untrusted content could
+// have been planted by a user, so it never becomes a tool.
 function actionForms(root: ParentNode): HTMLFormElement[] {
-  return Array.from(root.querySelectorAll<HTMLFormElement>('form[px-action], form[data-px-action]'));
+  return Array.from(root.querySelectorAll<HTMLFormElement>('form[px-action], form[data-px-action]')).filter((form) => {
+    if (!isInUntrusted(form)) return true;
+    console.warn(`[pexis] Ignored the action form "${pxAttr(form, 'action')}" because it is inside untrusted content.`);
+    return false;
+  });
 }
 
 /** Every valid action in root. Invalid ones are skipped with a console warning. */
