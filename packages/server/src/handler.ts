@@ -1,5 +1,6 @@
 import { renderForm } from './form.js';
-import { html, htmlResponse, type SafeHtml } from './html.js';
+import { escapeHtml, html, htmlResponse, type SafeHtml } from './html.js';
+import { htmlToMarkdown, markdownPath, pagePathForMarkdown } from './markdown.js';
 import type { Action, ActionResult, Registry } from './registry.js';
 import { validate } from './schema.js';
 
@@ -11,6 +12,11 @@ export interface HandlerOptions {
   routes?: Record<string, RouteHandler>;
   /** Wraps the default result and error pages in the site's layout. */
   layout?: (title: string, body: SafeHtml) => SafeHtml;
+  /**
+   * Serve a Markdown version of every GET page route, at <path>.md and to
+   * clients that ask for text/markdown, and link it from the HTML. Default true.
+   */
+  markdown?: boolean;
 }
 
 export type Outcome =
@@ -114,12 +120,76 @@ function toHtml(action: Action, outcome: Outcome, request: Request, layout: Hand
   return htmlResponse(wrap(action.title, body), { status: STATUS[outcome.kind] });
 }
 
+// q-value for a media type in an Accept header; 0 when it is not listed.
+function quality(accept: string, type: string): number {
+  let best = 0;
+  for (const part of accept.split(',')) {
+    const [media, ...params] = part.trim().toLowerCase().split(';');
+    if (media !== type) continue;
+    const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
+    best = Math.max(best, q ? Number(q.slice(2)) || 0 : 1);
+  }
+  return best;
+}
+
+function prefersMarkdown(request: Request): boolean {
+  const accept = request.headers.get('accept') ?? '';
+  return quality(accept, 'text/markdown') > quality(accept, 'text/html');
+}
+
+function isHtml(response: Response): boolean {
+  return (response.headers.get('content-type') ?? '').includes('text/html');
+}
+
+function addVary(headers: Headers, value: string): void {
+  const vary = headers.get('vary');
+  if (!vary) headers.set('vary', value);
+  else if (!vary.toLowerCase().split(/\s*,\s*/).includes(value.toLowerCase())) headers.set('vary', `${vary}, ${value}`);
+}
+
+// `explicit` is true for a /path.md request, which must only ever return a
+// Markdown view of an HTML page; a negotiated request falls back to the page.
+async function asMarkdown(route: RouteHandler, request: Request, pagePath: string, explicit: boolean): Promise<Response> {
+  const url = new URL(request.url);
+  url.pathname = pagePath;
+  const headers = new Headers(request.headers);
+  headers.set('accept', 'text/html');
+  const page = await route(new Request(url, { method: 'GET', headers }));
+  if (!page.ok || !isHtml(page)) {
+    return explicit ? new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } }) : page;
+  }
+  const markdown = htmlToMarkdown(await page.text(), { url: url.href });
+  const canonical = /^url: "(.*)"$/m.exec(markdown)?.[1];
+  const out = new Headers({ 'content-type': 'text/markdown; charset=utf-8' });
+  // The Markdown is another view of the same page, so search engines should
+  // credit the HTML page rather than index this one separately.
+  if (canonical) out.set('link', `<${canonical}>; rel="canonical"`);
+  addVary(out, 'Accept');
+  return new Response(markdown, { status: 200, headers: out });
+}
+
+// Advertises the Markdown view on an HTML page: a Link header, and a <link>
+// element in the head unless the page already has one.
+async function withMarkdownLink(page: Response, pagePath: string): Promise<Response> {
+  if (!page.ok || !isHtml(page)) return page;
+  const href = markdownPath(pagePath);
+  const headers = new Headers(page.headers);
+  headers.append('link', `<${href}>; rel="alternate"; type="text/markdown"`);
+  addVary(headers, 'Accept');
+  let body = await page.text();
+  if (!/type\s*=\s*["']?text\/markdown/i.test(body) && /<\/head>/i.test(body)) {
+    body = body.replace(/<\/head>/i, `<link rel="alternate" type="text/markdown" href="${escapeHtml(href)}">\n</head>`);
+  }
+  headers.delete('content-length');
+  return new Response(body, { status: page.status, statusText: page.statusText, headers });
+}
+
 /**
  * A web-standard request handler: (Request) => Promise<Response>. Runs on any
  * host that speaks Fetch; see ./node.ts for a Node adapter.
  */
 export function createHandler(options: HandlerOptions): (request: Request) => Promise<Response> {
-  const { registry, routes = {}, layout } = options;
+  const { registry, routes = {}, layout, markdown = true } = options;
 
   return async (request) => {
     const url = new URL(request.url);
@@ -146,7 +216,17 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
     }
 
     const route = routes[`${request.method} ${url.pathname}`];
-    if (route) return route(request);
+    if (route) {
+      if (!markdown || request.method !== 'GET') return route(request);
+      if (prefersMarkdown(request)) return asMarkdown(route, request, url.pathname, false);
+      return withMarkdownLink(await route(request), url.pathname);
+    }
+
+    if (markdown && request.method === 'GET') {
+      const pagePath = pagePathForMarkdown(url.pathname);
+      const pageRoute = pagePath === null ? undefined : routes[`GET ${pagePath}`];
+      if (pagePath !== null && pageRoute) return asMarkdown(pageRoute, request, pagePath, true);
+    }
 
     return htmlResponse((layout ?? defaultLayout)('Not found', html`<h1>Not found</h1><p><a href="/">Home</a></p>`), {
       status: 404,

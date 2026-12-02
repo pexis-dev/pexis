@@ -24,8 +24,18 @@ describe('checkSite', () => {
     expect(formatReport(report)).toMatch(/\d+ errors, \d+ warnings/);
   });
 
-  it('passes the demo app with no errors', async () => {
+  it('passes the demo app with no errors or warnings, Markdown parity included', async () => {
     const report = await checkSite({ handler: demo.handler, origin: demo.origin, paths: demo.paths });
-    expect(report.findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(report.findings).toEqual([]);
+  });
+
+  it('fetches the linked Markdown version and flags a broken one', async () => {
+    const page = '<html lang="en"><head><title>T</title><link rel="alternate" type="text/markdown" href="/index.md"></head><body><main><p>Hello there</p></main></body></html>';
+    const handler = async (request: Request) =>
+      new URL(request.url).pathname === '/'
+        ? new Response(page, { headers: { 'content-type': 'text/html' } })
+        : new Response('Not found', { status: 404 });
+    const report = await checkSite({ handler, origin: 'https://example.com', paths: ['/'] });
+    expect(report.findings.find((f) => f.rule === 'geo/markdown-parity')?.message).toMatch(/answered 404/);
   });
 });

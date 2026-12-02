@@ -6,6 +6,7 @@ export {
   RULESET_VERSION,
   type Category,
   type Evidence,
+  type FetchedText,
   type Finding,
   type Issue,
   type Overrides,

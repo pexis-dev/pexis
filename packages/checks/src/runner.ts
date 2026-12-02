@@ -72,7 +72,18 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
       }
       const parser = new window.DOMParser();
       const document = parser.parseFromString(page.text, 'text/html') as unknown as Document;
-      findings.push(...checkPage({ url, document }, { overrides }));
+      // Fetch the linked Markdown version through the handler, when it is on
+      // this site, so the parity rule can compare the two.
+      const alternate = Array.from(document.querySelectorAll('link[rel~="alternate" i]')).find((l) =>
+        (l.getAttribute('type') ?? '').toLowerCase().startsWith('text/markdown'),
+      );
+      const href = alternate?.getAttribute('href');
+      let markdown: Awaited<ReturnType<typeof fetchText>> | null = null;
+      if (href && URL.canParse(href, url)) {
+        const mdUrl = new URL(href, url);
+        if (mdUrl.origin === url.origin) markdown = await fetchText(options.handler, mdUrl.href, 'text/markdown');
+      }
+      findings.push(...checkPage({ url, document, markdown }, { overrides }));
     }
 
     const robots = await fetchText(options.handler, `${origin}/robots.txt`, 'text/plain');

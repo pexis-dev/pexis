@@ -33,7 +33,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 
 - `packages/spec`: the attribute spec (`actions.md`) and its conformance tests
 - `packages/client`: the browser library that reads the attributes
-- `packages/server`: rendering, the capability registry, the request handler, and robots.txt, sitemap and JSON-LD helpers
+- `packages/server`: rendering, the capability registry, the request handler, Markdown views, and robots.txt, sitemap and JSON-LD helpers
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
 - `packages/admin` (not started): capabilities, agent activity and approvals, model providers, token spend, and the checks below
 - `examples`: runnable demos
@@ -67,7 +67,7 @@ Every build runs a published, versioned ruleset and reports warnings and errors.
 
 Rules are graded by evidence. A check is an error only where a real standard or measured effect backs it. Practices that no major AI platform has committed to reading stay warnings and are labelled as such. `llms.txt` is deliberately not checked.
 
-Not checked yet: Core Web Vitals (needs a real browser run), colour contrast, trust annotations, and parity between a page's Markdown and HTML.
+Not checked yet: Core Web Vitals (needs a real browser run), colour contrast, and trust annotations.
 
 ## Open source and paid
 
@@ -86,11 +86,19 @@ Site: `pexis.intelligant.ai` for now.
 
 First milestone, done: workspace scaffold, the actions draft (`packages/spec/actions.md`), the browser library, the server registry, and a demo where one form works for a person and an agent. A parity test renders every field kind on the server, reads it back with the browser library, and requires identical tool descriptions.
 
-Second milestone, done: the build checks. 27 rules across search, answer engines, generative engines, agents and accessibility, graded by evidence, with per-project overrides. `npm run check` fails on errors; the demo passes with one warning (no Markdown view yet).
+Second milestone, done: the build checks. 28 rules across search, answer engines, generative engines, agents and accessibility, graded by evidence, with per-project overrides. `npm run check` fails on errors.
+
+Third milestone, done: Markdown views. Every GET page route automatically gets a Markdown version, converted from its own rendered HTML:
+
+- served at `/path.md` (`/` becomes `/index.md`), and at the page's own URL when a client prefers `text/markdown`;
+- advertised on the HTML page with a `<link rel="alternate">` element and a `Link` header;
+- marked with the HTML page as canonical, so search engines do not index it twice;
+- forms marked as Pexis actions become a short description with the endpoint, not a list of inputs.
+
+A parity check compares each page with its Markdown version. The demo passes every check with no errors or warnings. Turn the feature off with `createHandler({ markdown: false })`.
 
 Candidates for the next milestone:
 
-- Markdown views of each page, generated from the same source.
 - Showing check results in a dev toolbar and the admin.
 - An MCP endpoint generated from the registry.
 - Trust annotations for untrusted regions of a page.

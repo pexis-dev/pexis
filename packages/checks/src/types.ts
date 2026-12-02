@@ -19,9 +19,20 @@ interface RuleBase {
   summary: string;
 }
 
+export interface FetchedText {
+  status: number;
+  type: string;
+  text: string;
+}
+
 export interface PageContext {
   url: URL;
   document: Document;
+  /**
+   * The page's linked Markdown version: undefined when it was not fetched
+   * (for example in a browser toolbar), null when the page links none.
+   */
+  markdown?: FetchedText | null;
 }
 
 export interface SiteContext {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { clean } from '../src/dom.js';
 import { checkPage, checkSiteFiles } from '../src/engine.js';
 import { rules } from '../src/rules.js';
 
@@ -80,6 +81,20 @@ describe('page rules', () => {
   it('warn when the HTML has little text before JavaScript runs', () => {
     const findings = run(good.replace(/<p>.*?<\/p>/s, '<div id="app"></div><script>render()</script>'));
     expect(ids(findings)).toContain('geo/server-rendered-text');
+  });
+
+  it('compare the page with its Markdown version', () => {
+    const document = new DOMParser().parseFromString(good, 'text/html');
+    const url = new URL('https://example.com/');
+    const parity = (text: string, status = 200, type = 'text/markdown; charset=utf-8') =>
+      checkPage({ url, document, markdown: { status, type, text } }).filter((f) => f.rule === 'geo/markdown-parity');
+
+    const full = clean(document.querySelector('main')!.textContent);
+    expect(parity(full)).toEqual([]);
+    expect(parity('# Aster\n\nNothing else.')[0]?.message).toMatch(/missing \d+% of the page's words/);
+    expect(parity('', 404, 'text/plain')[0]?.message).toMatch(/answered 404/);
+    // Not fetched (for example in a browser toolbar): no finding either way.
+    expect(checkPage({ url, document }).some((f) => f.rule === 'geo/markdown-parity')).toBe(false);
   });
 
   it('let a project change or turn off any rule', () => {

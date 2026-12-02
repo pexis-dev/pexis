@@ -381,6 +381,44 @@ const markdownAlternate = page({
       : [{ message: 'The page offers no Markdown version. Link one with <link rel="alternate" type="text/markdown" href="...">.' }],
 });
 
+// Words of the page's readable content. Form controls are left out: a Markdown
+// view describes a form as an action rather than listing its inputs.
+function contentWords(document: Document): Set<string> {
+  const root = (document.querySelector('main') ?? document.body)?.cloneNode(true) as HTMLElement | undefined;
+  if (!root) return new Set();
+  for (const el of Array.from(root.querySelectorAll('script, style, noscript, template, svg, form, button, select, textarea, input'))) {
+    el.remove();
+  }
+  return new Set(
+    (root.textContent ?? '')
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length >= 3),
+  );
+}
+
+const markdownParity = page({
+  id: 'geo/markdown-parity',
+  category: 'geo',
+  evidence: 'emerging',
+  severity: 'warning',
+  summary: 'The linked Markdown version loads and says what the page says.',
+  check: ({ document, markdown }) => {
+    if (!markdown) return [];
+    if (markdown.status !== 200 || !markdown.type.toLowerCase().includes('text/markdown')) {
+      return [{ message: `The linked Markdown version answered ${markdown.status} ${markdown.type || '(no content type)'}, not Markdown.` }];
+    }
+    const words = contentWords(document);
+    if (words.size === 0) return [];
+    const text = markdown.text.toLowerCase();
+    const missing = [...words].filter((w) => !text.includes(w));
+    const coverage = 1 - missing.length / words.size;
+    return coverage >= 0.9
+      ? []
+      : [{ message: `The Markdown version is missing ${Math.round((1 - coverage) * 100)}% of the page's words, for example: ${missing.slice(0, 6).join(', ')}.` }];
+  },
+});
+
 const serverRenderedText = page({
   id: 'geo/server-rendered-text',
   category: 'geo',
@@ -481,6 +519,7 @@ export const rules: readonly Rule[] = [
   actionValid,
   undeclaredForm,
   markdownAlternate,
+  markdownParity,
   serverRenderedText,
   robotsTxt,
   sitemap,
