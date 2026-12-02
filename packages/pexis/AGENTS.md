@@ -320,6 +320,7 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 | Translations at `/fr/...` | `i18n({ locales, defaultLocale, messages })` | `@pexis/i18n` |
 | A password-protected, read-only admin | `admin({ password: process.env.PEXIS_ADMIN_PASSWORD })` | `@pexis/admin` |
 | Changes by named staff, with an audit log | `admin({ password, staff, audit })` and `staffAction()`, after `auth()` | `@pexis/admin` |
+| Staff approve what visitors wrote before it shows | `moderationQueue({ name, title, path, pending, approve, reject })` | `@pexis/admin` |
 | AI answers with a fallback and a token budget | `models({ large })` | `@pexis/models` |
 | The actions as MCP tools for AI apps | `mcp()` | `@pexis/mcp` |
 | A person approving what an AI app asks for | `approvals()` | `@pexis/approvals` |
@@ -401,6 +402,25 @@ export default staffAction({
 - An irreversible one needs a sign-in in the last five minutes. Put `requireRecentSignIn(ctx)` in the `load` of the page with the form, so staff are asked to sign in again before they get there. `isStaff(ctx)` tells a page whether to show the form.
 - Each call is written to the audit log, at `/pexis/admin/audit`: who, which action, which record (from `record()`), the field names and the outcome, never the values. `record()` should return an id, never personal data.
 - The admin's own pages stay read-only behind its password. Staff make changes on your site's pages.
+
+For content visitors write that staff must approve first (reviews, comments), use a moderation queue instead of writing the page and actions yourself:
+
+```ts
+import { moderationQueue } from '@pexis/admin';
+
+// plugins: [..., admin({ ... }), moderationQueue({
+//   name: 'reviews',
+//   title: 'Reviews waiting',
+//   path: '/staff/reviews',
+//   pending: (ctx, limit) => ctx.db.all(sql`SELECT id, body AS content FROM reviews WHERE state = 'waiting' ORDER BY id LIMIT ${limit}`),
+//   approve: async (id, ctx) => (await ctx.db.run(sql`UPDATE reviews SET state = 'shown' WHERE id = ${id} AND state = 'waiting'`)).changes === 1,
+//   reject: async (id, ctx) => (await ctx.db.run(sql`UPDATE reviews SET state = 'hidden' WHERE id = ${id} AND state = 'waiting'`)).changes === 1,
+// })]
+```
+
+- It adds two staff actions, `reviews_approve` and `reviews_reject`, audited by item id, and a page at `path` that only staff can see (others get "not found"), listing what waits inside `<Untrusted>` with a form per decision. It works without JavaScript.
+- `approve` and `reject` return false when the item is no longer waiting. Make the change conditional on the item still waiting, as above, so two staff deciding at once cannot both apply.
+- The admin shows how many items wait and links to the page; it never shows what visitors wrote.
 
 ### AI
 

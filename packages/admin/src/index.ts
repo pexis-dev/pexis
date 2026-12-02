@@ -11,3 +11,4 @@ export {
   type AuditStore,
   type StaffActionDefinition,
 } from './staff.js';
+export { moderationQueue, type ModerationItem, type ModerationQueueDefinition } from './moderation.js';

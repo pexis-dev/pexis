@@ -42,6 +42,10 @@ export default staffAction({
 - Every call is recorded before it runs: who, which action, which record (from `record()`, an id, never personal data), the field names and the outcome. Never the values. The log is at `/pexis/admin/audit`.
 - `auditStore(db)` from `@pexis/data` keeps the log in the database; `memoryAuditStore()` keeps it in memory, for tests.
 
+## Moderation queues
+
+`moderationQueue({ name, title, path, pending, approve, reject })` is a plugin for content staff approve before it shows, such as reviews. It adds the staff actions `<name>_approve` and `<name>_reject` (audited by item id, never the content), a page at `path` that only staff can see, listing what waits inside `<Untrusted>` with a form per decision, and a count in the admin. `approve` and `reject` return false when the item is no longer waiting; make the change conditional on that, so two decisions at once cannot both apply. Experimental.
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
