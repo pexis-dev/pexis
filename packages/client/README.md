@@ -26,6 +26,8 @@ Node and Bun serve the library from the installed package; `pexis build --target
 
 Agents fill and submit the same form a person would use. Forms inside untrusted content (`px-trust="untrusted"`) are never turned into tools, and actions marked `px-confirm` ask the person to approve the values in an in-page `<dialog>`, never `confirm()`.
 
+Live regions, experimental: `@pexis/client/live` has `defineLive({ name, every, render })` and the `live([...])` plugin. A region renders its current content in the page and is refreshed from the server as HTML by a tiny script sent only to pages that have one. Nothing changes with JavaScript off.
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)

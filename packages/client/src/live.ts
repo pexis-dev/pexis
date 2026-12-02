@@ -1,0 +1,111 @@
+// Live regions: parts of a page that update from the server, HTML first.
+//
+// The page renders the region's current content, so it is complete with
+// JavaScript off. A small script, sent only on pages that have a live region,
+// fetches the region again every few seconds as HTML from the server and
+// swaps it in; it waits while the tab is hidden. The region is aria-live, so
+// screen readers hear updates politely. No client state: the server renders
+// every version.
+// The region has role="status", which announces updates politely.
+//
+// Styles used inside a region are sent with the page, so a fresh copy needs
+// none of its own; use the same css`` classes in every version.
+
+import { definePlugin, escapeHtml, getContext, html, raw, renderToString, type Context, type Markup, type Plugin } from '@pexis/core';
+
+export const LIVE_PATH = '/pexis/live';
+export const LIVE_SCRIPT_PATH = '/pexis/live.js';
+
+export interface LiveDefinition {
+  /** Names the region in its address: lowercase letters, digits and hyphens. */
+  name: string;
+  /** Seconds between updates. Default 30, at least 5. */
+  every?: number;
+  /** The region's content now. params are the region's, from the page; treat them as visitor input. */
+  render(ctx: Context, params: Record<string, string>): Markup | null | undefined;
+}
+
+export interface Live extends Readonly<Required<Pick<LiveDefinition, 'name' | 'every'>>> {
+  readonly render: LiveDefinition['render'];
+  /** The region on a page: its current content, kept up to date. label names it for screen readers. */
+  Region(props: { params?: Record<string, string>; label: string }): Markup;
+}
+
+const NAME = /^[a-z][a-z0-9-]{0,63}$/;
+// Pages that rendered a live region get the script; others stay script-free.
+const usedOn = new WeakSet<Context>();
+
+/** Declares a live region. Experimental. */
+export function defineLive(def: LiveDefinition): Live {
+  if (!NAME.test(def.name)) throw new Error(`defineLive: "${def.name}" must be lowercase letters, digits and hyphens.`);
+  const every = def.every ?? 30;
+  if (!Number.isFinite(every) || every < 5 || every > 3600) throw new Error(`defineLive("${def.name}"): every must be from 5 to 3600 seconds.`);
+  const live: Live = {
+    name: def.name,
+    every,
+    render: def.render,
+    async Region({ params = {}, label }) {
+      const ctx = getContext();
+      usedOn.add(ctx);
+      const query = new URLSearchParams(params).toString();
+      const inner = await renderToString(def.render(ctx, params));
+      return html`<div px-live="${def.name}" px-live-every="${String(every)}"${query ? raw(` px-live-params="${escapeHtml(query)}"`) : ''} role="status" aria-label="${label}">${raw(inner)}</div>`;
+    },
+  };
+  return live;
+}
+
+// The browser side: small, no dependencies, served as a file so the page's
+// Content Security Policy needs no change.
+const SCRIPT = `const attr = (el, n) => el.getAttribute('px-' + n) ?? el.getAttribute('data-px-' + n);
+for (const el of document.querySelectorAll('[px-live],[data-px-live]')) {
+  const name = attr(el, 'live');
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(name ?? '')) continue;
+  const every = Math.max(5, Number(attr(el, 'live-every')) || 30) * 1000;
+  const params = attr(el, 'live-params');
+  const url = '${LIVE_PATH}/' + name + (params ? '?' + params : '');
+  let busy = false;
+  const update = async () => {
+    if (document.hidden || busy) return;
+    busy = true;
+    try {
+      const res = await fetch(url, { headers: { accept: 'text/html' }, credentials: 'same-origin' });
+      if (res.ok) {
+        const fresh = await res.text();
+        if (fresh !== el.innerHTML) {
+          const t = document.createElement('template');
+          t.innerHTML = fresh;
+          el.replaceChildren(t.content);
+        }
+      }
+    } catch {}
+    busy = false;
+  };
+  setInterval(update, every);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+}
+`;
+
+/** Serves live regions' fresh content and their script. Experimental. */
+export function live(regions: readonly Live[]): Plugin {
+  const byName = new Map<string, Live>();
+  for (const r of regions) {
+    if (byName.has(r.name)) throw new Error(`live(): two regions are named "${r.name}".`);
+    byName.set(r.name, r);
+  }
+  return definePlugin({
+    name: 'live',
+    setup(api) {
+      api.route('GET', LIVE_SCRIPT_PATH, () => new Response(SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' } }));
+      api.route('GET', `${LIVE_PATH}/:name`, async (ctx) => {
+        const region = byName.get(ctx.params.name ?? '');
+        if (!region) return new Response('No such live region.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        const params = Object.fromEntries(ctx.url.searchParams);
+        const body = await renderToString(region.render(ctx, params));
+        // A fragment for the page's script, not a page: never cached or indexed.
+        return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+      });
+      api.bodyEnd((ctx) => (usedOn.has(ctx) ? raw(`<script type="module" src="${LIVE_SCRIPT_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
+    },
+  });
+}

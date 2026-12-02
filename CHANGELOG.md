@@ -10,7 +10,7 @@ The package apps install is `@pexis/kit` (was `pexis`): npm refused the bare nam
 
 Toward 0.2 Teams: modules, one folder per team (`module()` in `pexis.config.ts`), with the `structure/modules` boundary check; `ctx.call(action, input)`, so one team's code runs another team's action through the registry as the same person. Writes in the admin: `staffAction()` from `@pexis/admin`, a people-only action for staff named in `admin({ staff: process.env.PEXIS_ADMIN_STAFF })` (user ids, or emails the provider verified), who sign in one by one with `@pexis/auth`; irreversible ones need a sign-in in the last five minutes. Each call is recorded first in an audit log without values (`auditStore(db)` in `@pexis/data`, `memoryAuditStore()` for tests), shown on the admin's new Audit log page. The admin's own pages stay read-only.
 
-Toward 0.5 Scale: streaming pages (`stream: true`).
+Toward 0.5 Scale: streaming pages (`stream: true`); live regions (`@pexis/client/live`).
 
 Toward 0.4 AI and observability: kept answers (`keep: true` on `ctx.ai.answer`, `answerStore(db)`): model output generated once and reused until the question changes. Embeddings in `@pexis/ai` and `searchIndex` in `@pexis/data`: search by words everywhere, by meaning when a model is configured. `@pexis/telemetry`: OpenTelemetry traces and model spend to any collector, with no SDK and no values.
 

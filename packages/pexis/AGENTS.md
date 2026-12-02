@@ -428,6 +428,20 @@ const summary = await ctx.ai.answer({
 
 `keep: true` stores the answer and reuses it until the question changes, so a page costs no tokens per view. Pass `models({ answers: answerStore(db) })` from `@pexis/data` to share kept answers between servers.
 
+### Live regions
+
+Experimental. Part of a page that updates from the server, such as stock or a queue length:
+
+```tsx
+import { defineLive, live } from '@pexis/client/live';
+
+export const stock = defineLive({ name: 'stock', every: 30, render: async (ctx, params) => <p>{await countLeft(params.dish)} left</p> });
+// plugins: [live([stock])]
+// In a page: <stock.Region params={{ dish: 'soup' }} label="Soup in stock" />
+```
+
+The page shows the current content, so it works without JavaScript. A small script, sent only on pages with a region, fetches fresh HTML from the server every `every` seconds (at least 5) while the tab is visible. The region has `role="status"`, so screen readers announce changes politely. Treat `params` as visitor input. Use the same `css` classes in every version, since a fresh copy brings no styles of its own.
+
 ### Components
 
 ```tsx

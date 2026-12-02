@@ -6,7 +6,8 @@
 
 import { createServer } from 'node:http';
 import { oauthServer } from '@pexis/auth/server';
-import { createApp, definePlugin } from '@pexis/core';
+import { defineLive, live } from '@pexis/client/live';
+import { createApp, definePage, definePlugin, html } from '@pexis/core';
 import { serve } from '@pexis/node';
 import { sessions } from '@pexis/sessions';
 
@@ -34,9 +35,15 @@ const signIn = definePlugin({
   },
 });
 
+// A live region for the browser tests: a counter that goes up on each update.
+let ticks = 0;
+const counter = defineLive({ name: 'counter', every: 5, render: () => html`<p>Updates: ${ticks++}</p>` });
+const livePage = definePage({ path: '/live', head: { title: 'Live', description: 'A live region.' }, render: async () => html`<h1>Live</h1>${await counter.Region({ label: 'Counter' })}` });
+
 const app = createApp({
   origin,
-  plugins: [sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+  pages: [livePage],
+  plugins: [live([counter]), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
 const server = serve(app, { port });
