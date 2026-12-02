@@ -184,6 +184,17 @@ describe('pexis new', () => {
     expect(existsSync(join(dir, 'CLAUDE.md'))).toBe(false);
   });
 
+  it('asks for the Pexis packages at the version of the command that created it', () => {
+    // A fixed number here once pinned new apps to 0.0.0, the placeholder that reserved the name on npm.
+    const own = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+    const dir = join(temp(), 'versions');
+    scaffold(dir);
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    const ours = Object.entries({ ...pkg.dependencies, ...pkg.devDependencies }).filter(([name]) => name.startsWith('@pexis/'));
+    expect(ours.map(([name]) => name).sort()).toEqual(['@pexis/cli', '@pexis/kit']);
+    for (const [, range] of ours) expect(range).toBe(`^${own}`);
+  });
+
   it('adds a bridge file only for assistants that do not read AGENTS.md themselves', () => {
     const claude = join(temp(), 'a');
     expect(scaffold(claude, { agent: 'claude' })).toContain('CLAUDE.md');

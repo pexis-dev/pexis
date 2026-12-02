@@ -1,7 +1,13 @@
 // `pexis new`: a small, working starter app that passes every check.
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+
+// Every Pexis package ships at one version, so a new app asks for the version of the
+// command that created it. A number written here would go stale at the next release
+// (and 0.0.0 is the placeholder that reserved @pexis/kit on npm).
+// The path works from both src/ and dist/, one folder below package.json.
+const cliVersion: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const files = (name: string): Record<string, string> => ({
   'package.json': `${JSON.stringify(
@@ -18,9 +24,9 @@ const files = (name: string): Record<string, string> => ({
         prepare: 'pexis routes',
       },
       dependencies: {
-        '@pexis/kit': '0.0.0',
+        '@pexis/kit': `^${cliVersion}`,
       },
-      devDependencies: { '@pexis/cli': '0.0.0', '@types/node': '^26.6.11', typescript: '^7.0.2' },
+      devDependencies: { '@pexis/cli': `^${cliVersion}`, '@types/node': '^26.6.11', typescript: '^7.0.2' },
     },
     null,
     2,
