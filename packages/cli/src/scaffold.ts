@@ -9,7 +9,14 @@ const files = (name: string): Record<string, string> => ({
       name,
       private: true,
       type: 'module',
-      scripts: { dev: 'pexis dev', build: 'pexis build', check: 'pexis check', start: 'NODE_ENV=production node .pexis/build/server.js' },
+      scripts: {
+        dev: 'pexis dev',
+        build: 'pexis build',
+        check: 'pexis check',
+        start: 'NODE_ENV=production node .pexis/build/server.js',
+        // Writes pexis.gen.ts after npm install, so editors see the page and action lists.
+        prepare: 'pexis routes',
+      },
       dependencies: {
         pexis: '0.0.0',
       },
@@ -38,10 +45,13 @@ const files = (name: string): Record<string, string> => ({
     null,
     2,
   )}\n`,
-  '.gitignore': 'node_modules/\n.pexis/\n.env\n',
+  // pexis.gen.ts is rewritten by every pexis command, so it is never committed:
+  // adding a page or an action changes only that page's or action's file.
+  '.gitignore': 'node_modules/\n.pexis/\npexis.gen.ts\n.env\n',
   'app.tsx': `import { createApp, defineLayout, globalCss } from 'pexis';
 import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
-import pages from './pages.gen.js';
+// Every file in pages/ and actions/, found for you. Nothing to add here for a new one.
+import { actions, pages } from './pexis.gen.js';
 
 const base = globalCss\`
   body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }
@@ -56,6 +66,7 @@ export default createApp({
   layout,
   styles: [base],
   pages,
+  actions,
   plugins: [
     markdown(),
     openapi(),
@@ -65,7 +76,22 @@ export default createApp({
   ],
 });
 `,
-  'pages/index.tsx': `import { css, definePage } from 'pexis';
+  'actions/say_hello.ts': `import { defineAction, field } from 'pexis';
+
+// Each file in actions/ is one action, named like the file. It becomes the
+// form on the page, a tool AI agents can call, and the endpoint
+// /actions/say_hello. A read like this is safe to repeat, so it is a GET form.
+export default defineAction({
+  name: 'say_hello',
+  title: 'Say hello',
+  description: 'Greets someone by name. Returns the greeting.',
+  risk: 'read',
+  input: { name: field.text({ label: 'Your name', min: 1, max: 80, autocomplete: 'given-name' }) },
+  run: (input) => ({ message: \`Hello, \${input.name}!\` }),
+});
+`,
+  'pages/index.tsx': `import { ActionForm, css, definePage } from 'pexis';
+import sayHello from '../actions/say_hello.js';
 
 const intro = css\`
   font-size: 1.125rem;
@@ -88,6 +114,9 @@ export default definePage({
       <p>
         Every page here gets its title, description, canonical link and a Markdown version for AI readers without extra work.
       </p>
+      <h2>An action</h2>
+      <p>This form is actions/say_hello.ts. AI agents see the same action as a tool.</p>
+      <ActionForm action={sayHello} />
     </>
   ),
 });
@@ -110,8 +139,10 @@ node_modules/pexis/AGENTS.md. It explains pages, actions, plugins and the rules 
 
 ## Rules that matter most
 
-- Pages are files in pages/; the file name is the URL. Never edit pages.gen.ts.
-- Every change to data goes through an action (defineAction) with permission or public: true.
+- Pages are files in pages/; the file name is the URL.
+- Actions are files in actions/, one per file, named after the action (actions/book_table.ts).
+- pexis.gen.ts is generated from those folders; never edit or commit it.
+- Every change to data goes through an action with permission or public: true.
 - Pages must work without JavaScript. No React hooks or client state.
 - Render anything written by users inside <Untrusted>.
 - Never use alert(), confirm() or prompt().

@@ -98,3 +98,14 @@ describe('validation edge cases from the review', () => {
     expect(validate(fields, {}).ok).toBe(false);
   });
 });
+
+describe('actionFile', () => {
+  it('accepts an action named like its file, and explains anything else', async () => {
+    const { actionFile, defineAction } = await import('../src/registry.js');
+    const book = defineAction({ name: 'book_table', title: 'Book', description: 'Books.', risk: 'write', public: true, input: {}, run: () => ({ message: 'ok' }) });
+    expect(actionFile('actions/book_table.ts', 'book_table', book)).toBe(book);
+    expect(() => actionFile('actions/booking.ts', 'booking', book)).toThrow(/defines the action "book_table". Rename the file to book_table/);
+    expect(() => actionFile('actions/helper.ts', 'helper', { name: 'helper' })).toThrow(/must default-export defineAction/);
+    expect(() => actionFile('actions/nothing.ts', 'nothing', undefined)).toThrow(/must default-export defineAction/);
+  });
+});

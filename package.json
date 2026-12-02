@@ -8,12 +8,13 @@
   ],
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p tsconfig.test.json",
-    "pretest": "tsc -b",
+    "typecheck": "tsc -b && npm run gen && tsc -p tsconfig.test.json",
+    "pretest": "tsc -b && npm run gen",
     "test": "vitest run",
     "check": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js",
     "demo": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js && node examples/basic/dist/server.js",
-    "dev": "node examples/basic/dev.mjs"
+    "dev": "node examples/basic/dev.mjs",
+    "gen": "cd examples/starter && node ../../packages/cli/dist/cli.js routes > /dev/null && cd ../decorators && node ../../packages/cli/dist/cli.js routes > /dev/null"
   },
   "engines": {
     "node": ">=24"

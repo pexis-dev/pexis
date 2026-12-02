@@ -32,7 +32,7 @@ async function compile(name: string, source: string): Promise<Record<string, unk
   return import(pathToFileURL(out).href);
 }
 
-const header = `import { action, actionFor, boolean, choice, controller, controllers, date, fromControllers, integer, kindDecorator, number, page, text } from '@pexis/decorators';
+const header = `import { Action, actionFor, Controller, controllers, Field, fromControllers, Page } from '@pexis/decorators';
 import { ActionForm, createApp, defineFieldKind, html } from '@pexis/core';`;
 
 describe('decorators', () => {
@@ -41,21 +41,21 @@ describe('decorators', () => {
       'basic',
       `${header}
 class Input {
-  @text({ label: 'Name', max: 40 }) name!: string;
-  @integer({ label: 'Guests', min: 1, max: 8 }) guests!: number;
-  @number({ label: 'Tip', min: 0 }) tip!: number;
-  @date({ label: 'Day' }) day!: string;
-  @choice({ label: 'Room', options: [{ value: 'a', label: 'A' }] }) room!: 'a';
-  @boolean({ label: 'Highchair' }) highchair!: boolean;
+  @Field.text({ label: 'Name', max: 40 }) name!: string;
+  @Field.integer({ label: 'Guests', min: 1, max: 8 }) guests!: number;
+  @Field.number({ label: 'Tip', min: 0 }) tip!: number;
+  @Field.date({ label: 'Day' }) day!: string;
+  @Field.choice({ label: 'Room', options: [{ value: 'a', label: 'A' }] }) room!: 'a';
+  @Field.boolean({ label: 'Highchair' }) highchair!: boolean;
 }
-@controller('/shop')
+@Controller('/shop')
 class Shop {
   calls = 0;
-  @page('/', { head: { title: 'Shop', description: 'The shop.' } })
+  @Page('/', { head: { title: 'Shop', description: 'The shop.' } })
   home() { return <><h1>Shop</h1><ActionForm action={actionFor(this.reserve)} /></>; }
-  @page('/items/:id', { head: (d) => ({ title: d, description: 'An item.' }), load: (ctx) => 'Item ' + ctx.params.id, entries: () => [{ id: '7' }] })
+  @Page('/items/:id', { head: (d) => ({ title: d, description: 'An item.' }), load: (ctx) => 'Item ' + ctx.params.id, entries: () => [{ id: '7' }] })
   item({ data }) { return <p>{data}</p>; }
-  @action({ name: 'reserve', title: 'Reserve', description: 'Reserves.', risk: 'write', public: true, input: Input })
+  @Action({ name: 'reserve', title: 'Reserve', description: 'Reserves.', risk: 'write', public: true, input: Input })
   reserve(input, ctx) { this.calls += 1; return { message: input.name + ' x' + input.guests + ' #' + this.calls + ' ' + ctx.url.pathname }; }
 }
 export const parts = fromControllers(Shop);
@@ -95,9 +95,8 @@ const slug = defineFieldKind({
   control: (f, p) => html\`<input type="text"\${p.attributes} pattern="[a-z0-9-]+" value="\${String(p.value ?? '')}">\`,
   parse: (raw) => (typeof raw === 'string' && /^[a-z0-9-]+$/.test(raw) ? { value: raw } : { error: 'Use lowercase letters, digits and hyphens.' }),
 });
-const Slug = kindDecorator(slug);
-class In { @Slug({ label: 'Slug' }) slug!: string; }
-class C { @action({ name: 'go', title: 'Go', description: 'Goes.', risk: 'read', input: In }) go(i) { return { message: i.slug }; } }
+class In { @Field.custom(slug, { label: 'Slug' }) slug!: string; }
+class C { @Action({ name: 'go', title: 'Go', description: 'Goes.', risk: 'read', input: In }) go(i) { return { message: i.slug }; } }
 export const parts = fromControllers(C);`,
     );
     const actions = (mod.parts as { actions: { input: Record<string, { kind: string }> }[] }).actions;
@@ -110,12 +109,12 @@ export const parts = fromControllers(C);`,
       `${header}
 class Empty {}
 class NoFields {}
-class Bad { @action({ name: 'x', title: 'X', description: 'X.', risk: 'read', input: NoFields }) x() { return { message: '' }; } }
+class Bad { @Action({ name: 'x', title: 'X', description: 'X.', risk: 'read', input: NoFields }) x() { return { message: '' }; } }
 export const empty = () => fromControllers(Empty);
 export const noFields = () => fromControllers(Bad);
-export const badController = () => controller('no slash');`,
+export const badController = () => Controller('no slash');`,
     );
-    expect(() => (mod.empty as () => void)()).toThrow(/no @page or @action/);
+    expect(() => (mod.empty as () => void)()).toThrow(/no @Page or @Action/);
     expect(() => (mod.noFields as () => void)()).toThrow(/no decorated fields/);
     expect(() => (mod.badController as () => void)()).toThrow(/use a path/);
   });

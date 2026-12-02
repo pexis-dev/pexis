@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { writePagesModule } from '../src/project.js';
-import { generatePagesModule, pathForFile, scanPages } from '../src/routes.js';
+import { writeGeneratedModule } from '../src/project.js';
+import { generateModule, pathForFile, scanActions, scanControllers, scanPages } from '../src/routes.js';
 import { scaffold } from '../src/scaffold.js';
 
 const dirs: string[] = [];
@@ -58,24 +58,64 @@ describe('file-based routing', () => {
   });
 
   it('generates a plain, readable module and only rewrites it when it changes', () => {
-    expect(generatePagesModule([{ file: 'pages/menu/[dish].tsx', path: '/menu/:dish' }])).toContain(
-      "import page0 from './pages/menu/[dish].js';",
-    );
+    const module = generateModule({ pages: [{ file: 'pages/menu/[dish].tsx', path: '/menu/:dish' }], actions: [{ file: 'actions/book_table.ts', name: 'book_table' }], controllers: [] });
+    expect(module).toContain("import page0 from './pages/menu/[dish].js';");
+    expect(module).toContain('actionFile("actions/book_table.ts", "book_table", action0),');
+    expect(module).not.toContain('@pexis/decorators');
     const root = temp();
     touch(root, 'app.tsx');
     touch(root, 'pages/index.tsx');
-    expect(writePagesModule(root, join(root, 'app.tsx'))).toBe(1);
-    const first = readFileSync(join(root, 'pages.gen.ts'), 'utf8');
+    expect(writeGeneratedModule(root, join(root, 'app.tsx'))?.pages).toHaveLength(1);
+    const first = readFileSync(join(root, 'pexis.gen.ts'), 'utf8');
     expect(first).toContain('atPath("/", page0)');
-    expect(writePagesModule(root, join(root, 'app.tsx'))).toBe(1);
-    expect(readFileSync(join(root, 'pages.gen.ts'), 'utf8')).toBe(first);
+    expect(first).toContain("from '@pexis/core'");
+    writeGeneratedModule(root, join(root, 'app.tsx'));
+    expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toBe(first);
+    // An app that installs the pexis bundle imports from it.
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { pexis: '0.0.0' } }));
+    writeGeneratedModule(root, join(root, 'app.tsx'));
+    expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toContain("from 'pexis'");
+    expect(writeGeneratedModule(temp(), join(temp(), 'app.tsx'))).toBeNull();
+  });
+});
+
+describe('actions/ and controllers/', () => {
+  it('finds one action per file, named after it, in any subfolder', () => {
+    const root = temp();
+    for (const f of ['actions/book_table.ts', 'actions/bookings/cancel_booking.ts', 'actions/_helpers.ts', 'actions/book_table.test.ts']) touch(root, f);
+    expect(scanActions(root)).toEqual([
+      { file: 'actions/book_table.ts', name: 'book_table' },
+      { file: 'actions/bookings/cancel_booking.ts', name: 'cancel_booking' },
+    ]);
+    expect(scanActions(temp())).toEqual([]);
+  });
+
+  it('refuses file names that cannot be action names, and the same name twice', () => {
+    const bad = temp();
+    touch(bad, 'actions/BookTable.ts');
+    expect(() => scanActions(bad)).toThrow(/named after its action/);
+    const twice = temp();
+    touch(twice, 'actions/a/go.ts');
+    touch(twice, 'actions/b/go.ts');
+    expect(() => scanActions(twice)).toThrow(/both named go/);
+  });
+
+  it('adds controller classes through @pexis/decorators', () => {
+    const root = temp();
+    touch(root, 'controllers/bookings.tsx');
+    expect(scanControllers(root)).toEqual(['controllers/bookings.tsx']);
+    const module = generateModule({ pages: [], actions: [], controllers: ['controllers/bookings.tsx'] });
+    expect(module).toContain("import { fromControllers } from '@pexis/decorators';");
+    expect(module).toContain('const controllers = fromControllers(controller0);');
+    expect(module).toContain('  ...controllers.pages,');
+    expect(module).toContain('  ...controllers.actions,');
   });
 });
 
 describe('pexis new', () => {
   it('creates a starter and refuses a folder that is not empty', () => {
     const dir = join(temp(), 'my site');
-    expect(scaffold(dir).sort()).toEqual(['.gitignore', 'AGENTS.md', 'app.tsx', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
+    expect(scaffold(dir).sort()).toEqual(['.gitignore', 'AGENTS.md', 'actions/say_hello.ts', 'app.tsx', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
     expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name).toBe('my-site');
     const odd = join(temp(), '--My  Café--site--');
     scaffold(odd);

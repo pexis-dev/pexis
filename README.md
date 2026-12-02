@@ -56,7 +56,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/mcp`: plugin serving the actions as Model Context Protocol tools at `/pexis/mcp`
 - `packages/approvals`: plugin letting agents stage actions that need approval, for the person to approve on the site
 - `packages/models`: plugin adding `ctx.ai.answer()`: rules first, then a small model, then a large one, with a fallback always, a daily token budget and spend reports
-- `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
+- `packages/decorators`: annotation-style pages and actions (`@Controller`, `@Page`, `@Action`, and `@Field.text()` and the other field decorators)
 - `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`, `translate`) and file-based routing
 - `examples/basic`: the restaurant demo; `examples/starter`: what `pexis new` creates, plus a blog post page
 - `examples`: runnable demos
@@ -157,7 +157,7 @@ Sixth milestone, done: usable base.
 - **Component styles:** `css` next to a component gives it scoped CSS (a generated class with native nesting); `globalCss` for site-wide rules. Each page inlines only the CSS of the components it rendered.
 - **Bundle checks:** JavaScript (100 KB), CSS (50 KB) and page-size (1,400 elements) budgets, measured from each page and its same-origin files.
 - **No native dialogs:** `@pexis/client` asks the user to approve agent actions in an accessible in-page `<dialog>`; a new check flags `alert()`, `confirm()` and `prompt()`.
-- **CLI:** `pexis new` (a starter that passes every check), `pexis dev` (rebuild and restart on save, new page files become routes), `pexis build` (production bundle, dev toolbar off), `pexis check`, and file-based routing from `pages/` into a generated, readable `pages.gen.ts`.
+- **CLI:** `pexis new` (a starter that passes every check), `pexis dev` (rebuild and restart on save, new page files become routes), `pexis build` (production bundle, dev toolbar off), `pexis check`, and file-based routing from `pages/` into a generated, readable list. Since 2 December 2026 this covers `actions/` and `controllers/` too, in `pexis.gen.ts`, which apps do not commit, so adding a page or an action never edits `app.tsx`.
 - **Security defaults:** a strict Content Security Policy with a per-request nonce added automatically to every `<script>` and `<style>`; `nosniff`, referrer policy, framing protection and HSTS; a 1 MB request body limit; only URL-encoded and JSON bodies accepted; CSRF protection; `javascript:` URLs blocked in JSX; `redirect()` refuses other sites unless allowed; parsed JSON can never pass as trusted HTML. `npm audit`: no known vulnerabilities.
 
 Prompt-injection defences, done: `<Untrusted>` marks user and third-party content; Markdown views fence it as plain text and drop hidden content; the browser library ignores action forms inside it; and four checks catch hidden instructions to AI, planted action forms, tools that differ from the server's, and unmarked instruction-like text. See "Prompt injection" in `ARCHITECTURE.md`.

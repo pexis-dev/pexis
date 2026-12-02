@@ -1,3 +1,4 @@
 node_modules/
 .pexis/
+pexis.gen.ts
 .env

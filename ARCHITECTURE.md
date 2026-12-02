@@ -26,7 +26,7 @@ Also built since: component styles (`css`, `globalCss`, per-page CSS), performan
 
 Also built: `@pexis/sessions` and `@pexis/auth` (Google, Microsoft, GitHub, Apple, generic OpenID Connect), `api.trustOrigin()` for providers that post their callback, and DNS-rebinding protection in the Node adapter.
 
-Also built: the OpenAPI plugin; custom field kinds (`defineFieldKind`, values rather than an `api.field` registration); `api.rule` and `api.adminPanel`; `@pexis/decorators` with a `controllers()` plugin; opt-in View Transitions and Speculation Rules; and `STANDARDS.md`.
+Also built: the OpenAPI plugin; custom field kinds (`defineFieldKind`, values rather than an `api.field` registration); `api.rule` and `api.adminPanel`; `@pexis/decorators` (now `@Controller`, `@Page`, `@Action`, `@Field.*`, found in `controllers/`); opt-in View Transitions and Speculation Rules; and `STANDARDS.md`.
 
 Also built: the Bun and Cloudflare adapters with `pexis build --target`, and `@pexis/data` (Node driver, migrations, isolated transactions, `ctx.db`, persistent sessions, an admin Data page).
 
@@ -116,17 +116,18 @@ import { createApp, definePage, defineAction, defineLayout, field, ActionForm } 
 ### App
 
 ```tsx
-// app.tsx
+// app.tsx: site-wide settings only. Pages and actions are files, found for you.
 import { createApp } from 'pexis';
 import { markdown, siteFiles, devtools } from 'pexis/plugins';
 import { admin } from '@pexis/admin';
+import { actions, pages } from './pexis.gen.js'; // generated from pages/, actions/ and controllers/
 
 export default createApp({
   origin: 'https://aster.example',      // used for canonical URLs, sitemap, checks
   lang: 'en',                           // default <html lang>
   layout: SiteLayout,
-  pages: [home, menu, dish],
-  actions: [bookTable],
+  pages,
+  actions,
   plugins: [
     markdown(),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
@@ -199,19 +200,17 @@ export const dish = definePage({
 
 Head data the framework writes for every page: `<html lang>`, charset, viewport, `<title>`, meta description, canonical URL (from `origin` and the path, unless given), JSON-LD with the schema.org context added, robots meta when `index` is false, and any tags plugins contribute. Pages cannot forget these, so the matching checks pass by construction.
 
-**Routing works both ways: declared in code, or from files.**
+**Pages and actions are files in fixed folders.** Adding one never touches `app.tsx`, so `app.tsx` can belong to whoever owns site settings while teams own their folders (CODEOWNERS can assign `pages/bookings/` and `actions/bookings/` to a team).
 
-- **In code:** list pages in `createApp({ pages })`, as above. This is the base the runtime always uses.
-- **From files:** with the CLI, a `pages/` folder maps to paths by file name:
+| Folder | What each file holds | Found as |
+|---|---|---|
+| `pages/` | `export default definePage({...})`, without a path | `pages/index.tsx` is `/`, `pages/menu.tsx` or `pages/menu/index.tsx` is `/menu`, `pages/menu/[dish].tsx` is `/menu/:dish`, `pages/docs/[...rest].tsx` is `/docs/*` |
+| `actions/` | `export default defineAction({...})`, one per file, named like the file | `actions/book_table.ts` is the action `book_table`; subfolders only group |
+| `controllers/` | `export default` one `@Controller` class (see Decorators) | Its `@Page` and `@Action` methods |
 
-  | File | Path |
-  |---|---|
-  | `pages/index.tsx` | `/` |
-  | `pages/menu.tsx` | `/menu` |
-  | `pages/menu/[dish].tsx` | `/menu/:dish` |
-  | `pages/docs/[...rest].tsx` | `/docs/*` |
+Files and folders starting with `_` or `.`, tests and type declarations are skipped. The CLI writes `pexis.gen.ts` from the folders: an ordinary, readable module exporting `pages` and `actions`, which `app.tsx` imports once. Every `pexis` command rewrites it (`pexis routes` lists what it found), and apps do not commit it, so a new page or action changes only its own file. Two pages claiming one path, two actions with one name, or an action file whose action has another name, are errors with a message saying what to rename.
 
-  Each file default-exports `definePage({...})` without a `path`; the path comes from the file name. The CLI writes the list to a generated `pages.gen.ts` that the app imports, so the runtime still sees one explicit list and nothing is hidden. Both styles can be mixed, and two pages claiming the same path is an error at startup.
+The folders are the standard, not a setting. Every Pexis project keeps pages and actions in the same places, so people, coding agents and the checks always know where to look, and an action, which is a public endpoint, exists only by being in `actions/`, where it can be audited. Nothing registers itself on import: importing a file for a helper can never expose an endpoint. A team that wants a self-contained module ships it as a plugin (`api.page`, `api.action`), and small apps and tests can still pass lists to `createApp({ pages, actions })` directly, which is what the generated file does.
 
 ### Layouts and the document shell
 
@@ -320,28 +319,29 @@ How it works, documented where people will look for it:
 
 ### Decorators (annotation style)
 
-For people who prefer Java- or C#-style annotations, `@pexis/decorators` lets pages and actions be declared as decorated classes. It is a thin layer: every decorator compiles down to the same `definePage` and `defineAction` definitions, so the forms, tools, OpenAPI, Markdown, checks and admin behave identically whichever style a team uses.
+For people who prefer Angular-, Java- or C#-style annotations, `@pexis/decorators` lets pages and actions be declared as decorated classes. It is a thin layer: every decorator compiles down to the same `definePage` and `defineAction` definitions, so the forms, tools, OpenAPI, Markdown, checks and admin behave identically whichever style a team uses.
 
 ```tsx
-import { controller, page, action, text, integer, choice } from '@pexis/decorators';
-import type { Context } from 'pexis';
+// controllers/bookings.tsx: found by the CLI like pages/ and actions/.
+import { Action, actionFor, Controller, Field, Page } from '@pexis/decorators';
+import { ActionForm, type Context } from 'pexis';
 
 class BookingInput {
-  @text({ label: 'Your name', max: 80, autocomplete: 'name' }) name!: string;
-  @text({ label: 'Email', format: 'email' }) email!: string;
-  @integer({ label: 'Number of guests', min: 1, max: 12 }) party_size!: number;
-  @choice({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] })
+  @Field.text({ label: 'Your name', max: 80, autocomplete: 'name' }) name!: string;
+  @Field.text({ label: 'Email', format: 'email' }) email!: string;
+  @Field.integer({ label: 'Number of guests', min: 1, max: 12 }) party_size!: number;
+  @Field.choice({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] })
   seating!: 'inside' | 'terrace';
 }
 
-@controller('/bookings')
-export class Bookings {
-  @page('/', { head: { title: 'Book a table at Aster', description: 'Reserve a table at Aster.' } })
+@Controller('/bookings')
+export default class Bookings {
+  @Page('/', { head: { title: 'Book a table at Aster', description: 'Reserve a table at Aster.' } })
   index() {
     return <ActionForm action={actionFor(this.book)} />;
   }
 
-  @action({
+  @Action({
     name: 'book_table',
     title: 'Book a table',
     description: 'Reserve a table. Returns a booking reference.',
@@ -351,19 +351,18 @@ export class Bookings {
     input: BookingInput,
   })
   async book(input: BookingInput, { db }: Context) {
-    const ref = await db.bookings.insert(input);
+    const ref = await saveBooking(db, input);
     return { message: `Booked. Your reference is ${ref}.`, data: { reference: ref } };
   }
 }
-
-export default createApp({ origin: 'https://aster.example', plugins: [controllers(Bookings)] });
 ```
 
 How it fits:
 
 - **Standard decorators only.** Pexis uses the JavaScript standard decorators that TypeScript supports natively, not the older `experimentalDecorators` mode that Angular and NestJS were built on. One consequence: standard decorators cannot annotate function parameters, so action input is a decorated class (`BookingInput` above) rather than annotated parameters.
-- **Input classes are the fields.** Each field decorator (`@text`, `@integer`, `@number`, `@date`, `@choice`, `@boolean`, and any custom field kind a plugin registers) takes exactly the same options as its `field.*` function. The validated input arrives typed as the class.
-- **Collected at startup.** Decorators record their definitions as class metadata; the `controllers(...)` plugin reads it once and registers ordinary pages and actions. `actionFor(this.book)` gives the registered action for a decorated method, to render its form. Mistakes such as a missing `description`, a duplicate action name or a field with no label fail at startup with the same messages as the function style.
+- **Named like Angular, Java and C#:** `@Controller`, `@Page`, `@Action`. Field decorators are `@Field.text()`, `@Field.integer()`, `@Field.number()`, `@Field.date()`, `@Field.choice()`, `@Field.boolean()` and `@Field.custom(kind, options)`, mirroring the function style's `field.*`; a namespace, because `@Number`, `@Boolean` and `@Date` would hide JavaScript's own globals in the files that import them.
+- **Input classes are the fields.** Each field decorator takes exactly the same options as its `field.*` function. The validated input arrives typed as the class.
+- **Collected at startup.** Decorators record their definitions as class metadata; the generated `pexis.gen.ts` passes every class in `controllers/` to `fromControllers()`, which reads it once and returns ordinary pages and actions. (The `controllers(...)` plugin does the same for a plugin that ships its own classes.) `actionFor(this.book)` gives the registered action for a decorated method, to render its form. Mistakes such as a missing `description`, a duplicate action name or a field with no label fail at startup with the same messages as the function style.
 - **Compiled, not run raw.** As far as I know, JavaScript engines do not run decorators natively yet, so decorated files need the CLI's esbuild step. Node's built-in type stripping cannot run them. The decorator metadata symbol is polyfilled by the package where an engine lacks it.
 - **No dependency injection container.** Controllers are instantiated once by `createApp` with no constructor arguments; services come from the request context (`db`, `user`, `getContext()`). A DI container could be a plugin later if there is demand.
 
@@ -569,6 +568,7 @@ Made 1 December 2026:
 | 4 | Context in components | Implicit through `getContext()` on `AsyncLocalStorage`, documented plainly with its host requirements; the explicit `ctx` argument stays |
 | 5 | Admin | Opt-in only, never part of the default bundle, because it exposes an interface to the site |
 | 6 | Annotation style | Supported through `@pexis/decorators` (standard decorators, decorated input classes) as a thin layer over the same definitions; the function style stays canonical in the docs |
+| 7 | Where pages and actions live (2 December 2026) | Fixed folders, not configurable patterns: `pages/`, `actions/` (one action per file, named like it) and `controllers/`, generated into an uncommitted `pexis.gen.ts`, so adding one never edits `app.tsx`. Decorators renamed to `@Controller`, `@Page`, `@Action` and `@Field.*` |
 
 Still open:
 

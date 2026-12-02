@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import * as esbuild from 'esbuild';
-import { generatePagesModule, scanPages } from './routes.js';
+import { generateModule, scanActions, scanControllers, scanPages, type Discovered } from './routes.js';
 
 export const APP_CANDIDATES = ['app.tsx', 'app.ts', 'app.jsx', 'app.js', 'src/app.tsx', 'src/app.ts', 'src/app.jsx', 'src/app.js'];
 
@@ -20,21 +20,23 @@ export function findApp(root: string, explicit?: string): string {
   throw new Error(`No app file found. Create app.tsx that default-exports createApp({...}), or pass --app <file>.`);
 }
 
+export const GENERATED = 'pexis.gen.ts';
+export const FOLDERS = ['pages', 'actions', 'controllers'] as const;
+
 /**
- * Writes pages.gen.ts beside the app when a pages/ folder exists. Returns the
- * number of pages, or null when there is no pages/ folder. Only rewrites the
- * file when its content changes, so watchers do not loop.
+ * Writes pexis.gen.ts beside the app when it has a pages/, actions/ or
+ * controllers/ folder, and returns what was found; null when it has none.
+ * Only rewrites the file when its content changes, so watchers do not loop.
  */
-export function writePagesModule(root: string, appFile: string): number | null {
+export function writeGeneratedModule(root: string, appFile: string): Discovered | null {
   const appDir = join(appFile, '..');
-  const pages = scanPages(appDir);
-  if (pages.length === 0 && !existsSync(join(appDir, 'pages'))) return null;
-  const target = join(appDir, 'pages.gen.ts');
-  const content = generatePagesModule(pages);
+  if (!FOLDERS.some((folder) => existsSync(join(appDir, folder)))) return null;
+  const found: Discovered = { pages: scanPages(appDir), actions: scanActions(appDir), controllers: scanControllers(appDir) };
+  const target = join(appDir, GENERATED);
+  const content = generateModule(found, usesBundle(root) ? 'pexis' : '@pexis/core');
   const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
   if (current !== content) writeFileSync(target, content);
-  void root;
-  return pages.length;
+  return found;
 }
 
 export type Target = 'node' | 'bun' | 'cloudflare';

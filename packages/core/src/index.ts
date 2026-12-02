@@ -33,6 +33,7 @@ export {
 } from './schema.js';
 export {
   defineAction,
+  actionFile,
   describeAction,
   createRegistry,
   type Action,

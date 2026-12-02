@@ -6,7 +6,8 @@
     "dev": "pexis dev",
     "build": "pexis build",
     "check": "pexis check",
-    "start": "NODE_ENV=production node .pexis/build/server.js"
+    "start": "NODE_ENV=production node .pexis/build/server.js",
+    "prepare": "pexis routes"
   },
   "dependencies": {
     "@pexis/bun": "0.0.0",

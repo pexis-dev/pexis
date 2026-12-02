@@ -1,6 +1,7 @@
 import { createApp, defineLayout, globalCss } from 'pexis';
 import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
-import pages from './pages.gen.js';
+// Every file in pages/ and actions/, found for you. Nothing to add here for a new one.
+import { actions, pages } from './pexis.gen.js';
 
 const base = globalCss`
   body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }
@@ -15,6 +16,7 @@ export default createApp({
   layout,
   styles: [base],
   pages,
+  actions,
   plugins: [
     markdown(),
     openapi(),

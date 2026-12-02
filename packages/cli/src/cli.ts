@@ -5,7 +5,7 @@
 //   pexis dev [--port 3000]     build, run, rebuild and restart on changes, and reload open pages
 //   pexis build [--minify] [--target node|bun|cloudflare]   build for production
 //   pexis check [--json]        build, then run the checks against every page
-//   pexis routes                print the routes found in pages/
+//   pexis routes                list the pages and actions found, and write pexis.gen.ts
 //   pexis translate --from en   fill missing translations with the configured model, for review
 //
 // Options: --app <file> picks the app file (default: app.tsx, app.ts, ...).
@@ -16,8 +16,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
-import { bundleOptions, findApp, formatErrors, TARGETS, writePagesModule, type Target } from './project.js';
-import { scanPages } from './routes.js';
+import { bundleOptions, findApp, FOLDERS, formatErrors, GENERATED, TARGETS, writeGeneratedModule, type Target } from './project.js';
 import { AGENT_TOOLS, scaffold, type AgentTool } from './scaffold.js';
 import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
@@ -38,7 +37,7 @@ function fail(message: string, code = 1): never {
 
 async function build(mode: 'development' | 'production', outDir: string, target: Target = 'node'): Promise<string> {
   const appFile = findApp(root, option('app'));
-  writePagesModule(root, appFile);
+  writeGeneratedModule(root, appFile);
   const result = await esbuild.build(bundleOptions({ root, appFile, outDir, mode, minify: flag('minify'), target })).catch((error: { errors?: esbuild.Message[] }) => {
     fail(error.errors ? formatErrors(error.errors) : String(error));
   });
@@ -65,7 +64,7 @@ async function dev(): Promise<void> {
     } else start();
   };
 
-  writePagesModule(root, appFile);
+  writeGeneratedModule(root, appFile);
   const context = await esbuild.context({
     ...bundleOptions({ root, appFile, outDir, mode: 'development' }),
     plugins: [
@@ -86,18 +85,20 @@ async function dev(): Promise<void> {
   });
   await context.watch();
 
-  // New or renamed page files change the route list, which esbuild cannot see
-  // until pages.gen.ts is rewritten.
-  try {
-    watch(join(appFile, '..', 'pages'), { recursive: true }, () => {
-      try {
-        writePagesModule(root, appFile);
-      } catch (error) {
-        console.error((error as Error).message);
-      }
-    });
-  } catch {
-    // No pages/ folder.
+  // New or renamed files change the lists, which esbuild cannot see until
+  // pexis.gen.ts is rewritten.
+  for (const folder of FOLDERS) {
+    try {
+      watch(join(appFile, '..', folder), { recursive: true }, () => {
+        try {
+          writeGeneratedModule(root, appFile);
+        } catch (error) {
+          console.error((error as Error).message);
+        }
+      });
+    } catch {
+      // No such folder.
+    }
   }
 
   const stop = async (): Promise<void> => {
@@ -165,7 +166,8 @@ const help = `Usage: pexis <command>
   build [--minify] [--target node|bun|cloudflare]
                       Build for production (default target: node)
   check [--json]      Build, then check every page; exits 1 on errors
-  routes              List the routes found in pages/
+  routes              List the pages and actions in pages/, actions/ and
+                      controllers/, and write pexis.gen.ts
   translate --from <lang> [--dir messages]
                       Fill missing messages in <dir>/<lang>.json files with the
                       model named by PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, into
@@ -214,8 +216,18 @@ try {
       break;
     case 'routes': {
       const appFile = findApp(root, option('app'));
-      const pages = scanPages(join(appFile, '..'));
-      console.log(pages.length ? pages.map((p) => `${p.path.padEnd(30)} ${p.file}`).join('\n') : 'No pages/ folder, or it is empty.');
+      const found = writeGeneratedModule(root, appFile);
+      if (!found) {
+        console.log('No pages/, actions/ or controllers/ folder.');
+        break;
+      }
+      const lines = [
+        ...found.pages.map((p) => `${p.path.padEnd(30)} ${p.file}`),
+        ...found.actions.map((a) => `${`action ${a.name}`.padEnd(30)} ${a.file}`),
+        ...found.controllers.map((c) => `${'(its @Page and @Action)'.padEnd(30)} ${c}`),
+      ];
+      console.log(lines.length ? lines.join('\n') : 'The folders are empty.');
+      console.log(`\nWrote ${GENERATED}.`);
       break;
     }
     case 'translate': {

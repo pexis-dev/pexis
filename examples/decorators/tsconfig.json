@@ -6,11 +6,24 @@
     "strict": true,
     "jsx": "react-jsx",
     "jsxImportSource": "@pexis/core",
-    "lib": ["ES2023", "ESNext.Decorators", "DOM"],
-    "types": ["node"],
+    "lib": [
+      "ES2023",
+      "ESNext.Decorators",
+      "DOM"
+    ],
+    "types": [
+      "node"
+    ],
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["*.ts", "*.tsx"],
-  "exclude": ["node_modules", ".pexis"]
+  "include": [
+    "*.ts",
+    "*.tsx",
+    "controllers/**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    ".pexis"
+  ]
 }

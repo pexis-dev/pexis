@@ -7,8 +7,28 @@
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
     "jsxImportSource": "@pexis/core",
-    "lib": ["ES2023", "ESNext.Decorators", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "lib": [
+      "ES2023",
+      "ESNext.Decorators",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ]
   },
-  "include": ["packages/*/test/**/*.ts", "packages/*/test/**/*.tsx", "packages/*/src/**/*.ts", "packages/*/src/**/*.tsx", "examples/*/*.ts", "examples/*/*.tsx", "vitest.config.ts"]
+  "include": [
+    "packages/*/test/**/*.ts",
+    "packages/*/test/**/*.tsx",
+    "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx",
+    "vitest.config.ts",
+    "examples/*/**/*.ts",
+    "examples/*/**/*.tsx"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "examples/*/dist",
+    "examples/*/.pexis"
+  ]
 }

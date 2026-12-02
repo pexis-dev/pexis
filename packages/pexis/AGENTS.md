@@ -24,10 +24,11 @@ These keep a Pexis site correct for people, search engines and agents at once. C
 ## The project
 
 ```
-app.tsx          createApp(): the site's settings, layout, actions and plugins
-pages/           one file per page; the file name is the URL
-actions/         your actions (a convention; list them in app.tsx)
-pages.gen.ts     generated from pages/; never edit it
+app.tsx          createApp(): site-wide settings, layout and plugins
+pages/           one page per file; the file name is the URL
+actions/         one action per file, named like the action: actions/book_table.ts
+controllers/     only if you use @pexis/decorators: one @Controller class per file
+pexis.gen.ts     generated from the three folders; never edit or commit it
 .pexis/          build output; never edit it
 ```
 
@@ -40,7 +41,7 @@ Page files map to URLs:
 | `pages/menu/[dish].tsx` | `/menu/:dish` |
 | `pages/docs/[...rest].tsx` | `/docs/*` |
 
-Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files.
+Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. Adding a page or an action is adding its file: never edit `app.tsx` for it. The folders are fixed on purpose, so do not look for a setting to move them; subfolders such as `pages/bookings/` and `actions/bookings/` are how to group work by team or area.
 
 ## Commands
 
@@ -90,8 +91,8 @@ export default definePage({
 // app.tsx
 import { createApp, css, defineLayout, globalCss } from 'pexis';
 import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
-import pages from './pages.gen.js';
-import { bookTable } from './actions/book-table.js';
+// Every file in pages/ and actions/, found by the pexis command.
+import { actions, pages } from './pexis.gen.js';
 
 const base = globalCss`body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }`;
 const shell = css`max-width: 40rem; margin: 0 auto; padding: 1rem;`;
@@ -111,7 +112,7 @@ export default createApp({
   layout,
   styles: [base],
   pages,
-  actions: [bookTable],
+  actions,
   plugins: [markdown(), openapi(), siteFiles(), devtools()],
 });
 ```
@@ -121,10 +122,10 @@ export default createApp({
 ## Actions
 
 ```tsx
-// actions/book-table.ts
+// actions/book_table.ts: the file is named after the action.
 import { defineAction, field } from 'pexis';
 
-export const bookTable = defineAction({
+export default defineAction({
   name: 'book_table', // the tool name agents see: lowercase, digits, underscores
   title: 'Book a table', // the form's name and button text
   description: 'Reserves a table. Needs a name, an email, a date and the number of guests. Returns a booking reference.',
@@ -146,9 +147,39 @@ export const bookTable = defineAction({
 });
 ```
 
-Show it on a page with `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json`, the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords or files in an action.
+Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json`, the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords or files in an action.
 
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
+
+## Decorators (optional)
+
+Teams used to Angular, Java or C# can write pages and actions as classes with `@pexis/decorators`. They compile to the same definitions, so everything above still applies. Put each class in `controllers/`:
+
+```tsx
+// controllers/bookings.tsx
+import { Action, actionFor, Controller, Field, Page } from '@pexis/decorators';
+import { ActionForm } from 'pexis';
+
+class BookingInput {
+  @Field.text({ label: 'Your name', max: 80 }) name!: string;
+  @Field.integer({ label: 'Guests', min: 1, max: 12 }) guests!: number;
+}
+
+@Controller('/bookings')
+export default class Bookings {
+  @Page('/', { head: { title: 'Book a table', description: 'Reserve a table.' } })
+  home() {
+    return <ActionForm action={actionFor(this.book)} />;
+  }
+
+  @Action({ name: 'book_table', title: 'Book a table', description: 'Reserves a table. Returns a reference.', risk: 'write', confirm: true, public: true, input: BookingInput })
+  book(input: BookingInput) {
+    return { message: `Booked for ${input.guests}.` };
+  }
+}
+```
+
+Field decorators are `@Field.text()`, `integer`, `number`, `date`, `choice`, `boolean` and `@Field.custom(kind, options)`. Use one style per project: functions in `pages/` and `actions/`, or classes in `controllers/`.
 
 ## Plugins
 

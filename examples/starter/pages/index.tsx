@@ -1,4 +1,5 @@
-import { css, definePage } from 'pexis';
+import { ActionForm, css, definePage } from 'pexis';
+import sayHello from '../actions/say_hello.js';
 
 const intro = css`
   font-size: 1.125rem;
@@ -16,11 +17,14 @@ export default definePage({
     <>
       <h1>Welcome</h1>
       <p class={intro}>
-        This page was made with Pexis. Edit pages/index.tsx and save; pexis dev rebuilds and restarts the server.
+        This page was made with Pexis. Edit pages/index.tsx and save; pexis dev rebuilds, restarts the server and reloads this page.
       </p>
       <p>
         Every page here gets its title, description, canonical link and a Markdown version for AI readers without extra work.
       </p>
+      <h2>An action</h2>
+      <p>This form is actions/say_hello.ts. AI agents see the same action as a tool.</p>
+      <ActionForm action={sayHello} />
     </>
   ),
 });

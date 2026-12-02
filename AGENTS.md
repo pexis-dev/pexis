@@ -104,16 +104,17 @@ Run from the repository root. Needs Node 24 or later.
 | `npm test` | Builds, then runs all tests once |
 | `npm run check` | Runs the search, answer-engine, agent and accessibility checks on the demo; exits 1 on any error |
 | `npm run demo` | Builds, runs the checks, then serves the demo at http://localhost:3000 with the dev toolbar; the admin is at /pexis/admin and the password is printed at startup. `PORT` and `SITE_ORIGIN` change the port and public origin |
+| `npm run gen` | Writes `pexis.gen.ts` for the example apps (run by `typecheck` and `test`; the file is never committed) |
 | `npm run dev` | Serves the demo for development: rebuilds on every save, restarts the server, and reloads open pages. One admin password for the session, printed at startup |
 
 The `pexis` command (from `@pexis/cli`), run inside an app folder such as `examples/starter`:
 
 | Command | What it does |
 |---|---|
-| `npx pexis dev [--port 3000]` | Builds, runs, and rebuilds and restarts on every save, and open pages reload; new files in `pages/` become routes |
+| `npx pexis dev [--port 3000]` | Builds, runs, and rebuilds and restarts on every save, and open pages reload; new files in `pages/`, `actions/` and `controllers/` are picked up |
 | `npx pexis build [--minify]` | Production bundle in `.pexis/build`; run with `NODE_ENV=production node .pexis/build/server.js` |
 | `npx pexis check [--json]` | Builds, then runs every check on every page; exits 1 on errors |
-| `npx pexis routes` | Lists the routes found in `pages/` |
+| `npx pexis routes` | Lists the pages and actions found in `pages/`, `actions/` and `controllers/`, and writes `pexis.gen.ts` |
 | `npx pexis translate --from en [--dir messages]` | Fills missing messages in each `messages/<lang>.json` with the model named by `PEXIS_AI_PROVIDER` and `PEXIS_AI_MODEL`, into `<lang>.review.json` files for a person to check. Without a model, lists what is missing. Reports token use |
 | `node packages/cli/dist/cli.js new <folder> [--agent claude\|gemini\|none]` | Creates a starter app with an AGENTS.md for coding agents; asks which assistant you use and adds its bridge file (CLAUDE.md, or Gemini CLI settings) only if it needs one |
 

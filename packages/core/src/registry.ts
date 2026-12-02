@@ -86,6 +86,21 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
   };
 }
 
+/**
+ * Checks an action file found in actions/: it must default-export one action,
+ * named like the file. Used by the generated pexis.gen.ts.
+ */
+export function actionFile(file: string, name: string, value: unknown): Action {
+  const action = value as Partial<Action> | undefined;
+  if (!action || typeof action.run !== 'function' || typeof action.name !== 'string' || (action.method !== 'GET' && action.method !== 'POST')) {
+    throw new Error(`${file} must default-export defineAction({ ... }).`);
+  }
+  if (action.name !== name) {
+    throw new Error(`${file} defines the action "${action.name}". Rename the file to ${action.name}, or the action to "${name}", so each action is found by its name.`);
+  }
+  return action as Action;
+}
+
 export function describeAction(action: Action): ToolDescriptor {
   return {
     name: action.name,
