@@ -18,6 +18,8 @@ Protocol 2026-07-28 (stateless) and the earlier 2025 versions, on one endpoint, 
 
 With `oauthServer()` from `@pexis/auth/server`, clients sign in as a person (OAuth 2.1, MCP authorization 2026-07-28). The token is checked only here, the person reaches actions in process, and the core refuses what the token does not allow. Without a token, a call a permission refuses answers `401` with the standard `WWW-Authenticate` challenge; a call beyond the granted scope answers `403` with `insufficient_scope`. `mcp({ signIn: 'required' })` refuses every call without a token.
 
+A site split into separately deployed areas by URL (each its own app, one domain) is still one site to agents: `mcp({ areas: [{ url: process.env.MENU_URL }] })` lists the other areas' tools, read from their `/pexis/actions.json`, and passes a call to the area that has the tool, to its own `/pexis/mcp` with the client's token (or else its cookies). The area checks everything itself. An area that is down is left out of the list until it answers. Tools that need approval stay with their own area.
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)

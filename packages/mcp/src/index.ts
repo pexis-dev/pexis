@@ -18,6 +18,12 @@
 // the person to approve on the site. Without approvals they are left out.
 // People-only actions (agents: false) are always left out.
 //
+// A site split into separately deployed areas by URL (each its own app) is
+// still one site to agents: the app that serves /pexis/mcp lists the other
+// areas' tools too, from their /pexis/actions.json, and passes a call to one
+// of them on to that area's own /pexis/mcp, with the client's token, so the
+// area checks everything itself. See `areas` below.
+//
 // Signing in: with oauthServer() from @pexis/auth/server, a client may send an
 // OAuth access token. It is checked only here (as ctx.bearer), and the person
 // it acts for reaches the actions in process (Connection.agent), never as a
@@ -67,6 +73,16 @@ export interface McpOptions {
    * anyone may call. Experimental.
    */
   signIn?: 'optional' | 'required';
+  /**
+   * Other apps that serve parts of this site, deployed separately behind one
+   * domain (`/bookings/*` here, `/menu/*` there). Their tools are listed here
+   * too, and calls to them are passed on to their own /pexis/mcp, which
+   * checks the token and runs the action. Give each area's internal address,
+   * from configuration. Each area runs mcp() itself, with the same origin and,
+   * for sign-in, oauthServer() on the same store. Tools that need approval stay
+   * with their own area. Experimental.
+   */
+  areas?: readonly { url: string }[];
 }
 
 /** Answered as an HTTP 401 or 403 with WWW-Authenticate, at every protocol version. */
@@ -203,19 +219,142 @@ function toolResult(status: number, body: StagedReply | null): Record<string, un
   return { content: [{ type: 'text', text: lines.join('\n') }], isError: true };
 }
 
+const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+// The protocol version used between areas: stateless, no handshake needed.
+const AREA_VERSION = '2025-06-18';
+const AREA_TIMEOUT_MS = 10_000;
+
+interface AreaTools {
+  at: number;
+  tools: Map<string, { area: string; tool: Record<string, unknown> }>;
+}
+
+/** Parses error and scope from a WWW-Authenticate Bearer challenge. */
+function challengeOf(header: string | null): { error?: 'invalid_token' | 'insufficient_scope'; scope?: string } {
+  const error = /error="(invalid_token|insufficient_scope)"/.exec(header ?? '')?.[1] as 'invalid_token' | 'insufficient_scope' | undefined;
+  const scope = /scope="(actions:read|actions:write)"/.exec(header ?? '')?.[1];
+  return { ...(error ? { error } : {}), ...(scope ? { scope } : {}) };
+}
+
 /**
  * Serves the app's actions as MCP tools at /pexis/mcp.
  *
  * @experimental Still being designed: may change, or go, without a deprecation period. MCP itself is still changing.
  */
 export function mcp(options: McpOptions = {}): Plugin {
+  const areas = (options.areas ?? []).map((area) => {
+    if (typeof area?.url !== 'string' || !/^https?:\/\//.test(area.url) || !URL.canParse(area.url)) {
+      throw new Error('mcp({ areas }): each area needs the url of another app of this site, such as { url: process.env.BOOKINGS_URL }.');
+    }
+    return new URL(area.url).origin;
+  });
   return definePlugin({
     name: 'mcp',
     setup(api: PluginApi) {
       // Known at request time, once every plugin is set up.
       const offered = (action: Action): boolean => action.agents !== false && (!action.confirm || api.hasPlugin('approvals'));
       let tools: Record<string, unknown>[] | undefined;
-      const listTools = () => (tools ??= [...api.actions().filter(offered).map(toolOf), ...(api.hasPlugin('approvals') ? [statusTool] : [])]);
+      const localTools = () => (tools ??= [...api.actions().filter(offered).map(toolOf), ...(api.hasPlugin('approvals') ? [statusTool] : [])]);
+
+      // Other areas' tools, read from their published actions and kept for as
+      // long as clients may cache the list. An area that cannot be reached is
+      // left out until it can, rather than failing the whole list.
+      let remote: AreaTools | undefined;
+      let reading: Promise<AreaTools> | undefined;
+      const reported = new Set<string>();
+      const once = (message: string) => {
+        if (reported.has(message)) return;
+        reported.add(message);
+        console.error(`[pexis] ${message}`);
+      };
+      async function readAreas(): Promise<AreaTools> {
+        const taken = new Set(localTools().map((t) => t.name as string));
+        const found = new Map<string, { area: string; tool: Record<string, unknown> }>();
+        let complete = true;
+        for (const area of areas) {
+          try {
+            const response = await fetch(`${area}/pexis/actions.json`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(AREA_TIMEOUT_MS) });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const body = (await response.json()) as { tools?: unknown };
+            for (const descriptor of Array.isArray(body.tools) ? body.tools : []) {
+              if (!isObject(descriptor) || typeof descriptor.name !== 'string' || !TOOL_NAME.test(descriptor.name)) continue;
+              // Approval links belong to the area that staged them, so those tools stay there.
+              if (descriptor.confirm === true) continue;
+              if (taken.has(descriptor.name)) {
+                once(`mcp({ areas }): ${area} and another area both have a tool named "${descriptor.name}"; only the first is offered. Rename one.`);
+                continue;
+              }
+              taken.add(descriptor.name);
+              const read = descriptor.risk === 'read';
+              found.set(descriptor.name, {
+                area,
+                tool: {
+                  name: descriptor.name,
+                  title: descriptor.title,
+                  description: descriptor.description,
+                  inputSchema: descriptor.inputSchema,
+                  annotations: { title: descriptor.title, readOnlyHint: read, destructiveHint: descriptor.risk === 'irreversible', idempotentHint: read },
+                },
+              });
+            }
+          } catch (error) {
+            complete = false;
+            console.error(`[pexis] mcp({ areas }): could not read the tools of ${area}:`, (error as Error).message);
+          }
+        }
+        // A list with an area missing is tried again on the next request.
+        return { at: complete ? Date.now() : 0, tools: found };
+      }
+      async function areaTools(): Promise<AreaTools['tools']> {
+        if (areas.length === 0) return new Map();
+        if (!remote || Date.now() - remote.at > TTL_MS) {
+          reading ??= readAreas().finally(() => (reading = undefined));
+          remote = await reading;
+        }
+        return remote.tools;
+      }
+      const listTools = async () => [...localTools(), ...[...(await areaTools()).values()].map((t) => t.tool)];
+
+      /** Passes a call on to the area that has the tool: its own endpoint checks and runs it. */
+      async function callArea(area: string, params: Params, ctx: Context): Promise<Record<string, unknown>> {
+        const headers = new Headers({ 'content-type': 'application/json', accept: 'application/json', 'mcp-protocol-version': AREA_VERSION });
+        // As for this app's own tools: the token, which is for this site's
+        // /pexis/mcp and so for the area's too, or else the client's cookies,
+        // which are this site's (one domain). Never both.
+        const names = ctx.request.headers.has('authorization') ? ['authorization', 'accept-language', 'user-agent'] : ['cookie', 'accept-language', 'user-agent'];
+        for (const name of names) {
+          const value = ctx.request.headers.get(name);
+          if (value !== null) headers.set(name, value);
+        }
+        // The area sees the visitor's address if it trusts this app as a proxy (trustedProxies).
+        if (ctx.clientAddress) headers.set('x-forwarded-for', ctx.clientAddress);
+        let response: Response;
+        try {
+          response = await fetch(`${area}${MCP_PATH}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: params.name, arguments: params.arguments ?? {} } }),
+            signal: AbortSignal.timeout(AREA_TIMEOUT_MS),
+            redirect: 'error',
+          });
+        } catch (error) {
+          console.error(`[pexis] mcp({ areas }): ${area} did not answer:`, (error as Error).message);
+          return { content: [{ type: 'text', text: 'This part of the site is not answering. Try again later.' }], isError: true };
+        }
+        if (response.status === 401 || response.status === 403) {
+          const { error, scope } = challengeOf(response.headers.get('www-authenticate'));
+          const body = (await response.json().catch(() => null)) as { error?: { message?: unknown } } | null;
+          const message = typeof body?.error?.message === 'string' ? body.error.message : 'Sign in to use this tool.';
+          throw new Challenge(response.status, message, error, scope);
+        }
+        const body = (await response.json().catch(() => null)) as { result?: unknown; error?: { code?: unknown; message?: unknown } } | null;
+        if (isObject(body?.result)) {
+          const { content, structuredContent, isError } = body.result;
+          return { content, ...(structuredContent === undefined ? {} : { structuredContent }), ...(isError === undefined ? {} : { isError }) };
+        }
+        const message = typeof body?.error?.message === 'string' ? body.error.message : `The action failed (HTTP ${response.status}).`;
+        return { content: [{ type: 'text', text: message }], isError: true };
+      }
 
       const signedInSupported = () => api.hasPlugin('oauth-server');
       const agentOf = (ctx: Context) => (ctx.bearer?.ok ? ctx.bearer.agent : undefined);
@@ -268,6 +407,10 @@ export function mcp(options: McpOptions = {}): Plugin {
         if (!isObject(args)) throw new RpcError(INVALID_PARAMS, 'Tool arguments must be a JSON object.', 400);
         if (name === STATUS_TOOL && api.hasPlugin('approvals')) return approvalStatus(args, ctx);
         const action = api.actions().find((a) => a.name === name);
+        if (!action && areas.length) {
+          const elsewhere = (await areaTools()).get(name);
+          if (elsewhere) return callArea(elsewhere.area, params, ctx);
+        }
         if (!action || !offered(action)) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 64)}`, 400);
         const agent = agentOf(ctx);
         if (agent && !covers(agent.scopes, scopeFor(action))) {
@@ -314,7 +457,7 @@ export function mcp(options: McpOptions = {}): Plugin {
           case 'server/discover':
             return { resultType: 'complete', supportedVersions: SUPPORTED, capabilities: { tools: {} }, ...instructions, ttlMs: TTL_MS, cacheScope: 'public', ...resultMeta };
           case 'tools/list':
-            return { resultType: 'complete', tools: listTools(), ttlMs: TTL_MS, cacheScope: 'public', ...resultMeta };
+            return { resultType: 'complete', tools: await listTools(), ttlMs: TTL_MS, cacheScope: 'public', ...resultMeta };
           case 'tools/call':
             return { resultType: 'complete', ...(await callTool(params, ctx)), ...resultMeta };
           default:
@@ -336,7 +479,7 @@ export function mcp(options: McpOptions = {}): Plugin {
             case 'ping':
               return {};
             case 'tools/list':
-              return { tools: listTools() };
+              return { tools: await listTools() };
             case 'tools/call':
               return await callTool(params, ctx);
             default:

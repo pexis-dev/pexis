@@ -566,6 +566,37 @@ npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 - Several servers share sessions, rate limits, approvals, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others).
 - Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) and the staff list (`PEXIS_ADMIN_STAFF`) come from the environment, never the code.
 
+### Splitting a site into separately deployed areas
+
+Most sites never need this: modules give each team its own folder, review and tests in one deployment, which is cheaper. Split only when a team needs its own release cycle.
+
+Split by URL, never by stitching parts of pages together in the browser:
+
+- Each area is its own app serving its own paths (`/bookings/*` in one, `/menu/*` in another), behind one domain, with path routing at the edge or the load balancer. Every app has the same `origin` (`SITE_ORIGIN`): the public address, not its own.
+- A shared layout package (`@aster/layout`, exporting the `defineLayout` and the global styles) keeps the site looking like one site. Each app lists it in `createApp({ layout, styles })`.
+- One domain and one session store keep people signed in across areas: every app uses `sessions({ store: sessionStore(db) })` on the same database. Sign-in (`auth()`) and `/pexis/*` routes stay with one app, the front app, so route `/auth/*` and `/pexis/*` there.
+- `ctx.call` runs actions of the same app. To use another area's action, call its endpoint over HTTP as the person, passing on their cookie:
+
+```ts
+const res = await fetch(`${process.env.MENU_URL}/actions/check_dish`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json', cookie: ctx.request.headers.get('cookie') ?? '' },
+  body: JSON.stringify({ dish }),
+});
+const found = (await res.json()) as { ok: boolean; message: string };
+```
+
+- Agents still see one site. The front app's `mcp()` lists every area's tools and passes calls to the area that has them, with the client's token:
+
+```ts
+// The front app
+mcp({ areas: [{ url: process.env.MENU_URL }, { url: process.env.BOOKINGS_URL }] })
+// Each area runs mcp() too; with sign-in, oauthServer({ store: oauthStore(db), ... }) on the same database everywhere.
+```
+
+- Each area checks everything itself: the token, scopes, permissions, validation and rate limits. Set `PEXIS_TRUSTED_PROXIES` on an area so it sees the visitor's address that the front app passes on, not the front app's.
+- Tools that need approval stay with their own area: their approval links are that area's. Tool names must be unique across the site; if two areas share one, only the first is offered and the server logs which.
+
 ## Before you say it is done
 
 1. `npx pexis check` passes with no errors.
