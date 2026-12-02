@@ -136,3 +136,62 @@ describe('the guide in AGENTS.md', () => {
     expect(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).toContain('"AGENTS.md"');
   });
 });
+
+describe('the guide’s plugin sections', () => {
+  it('components, translations, MCP and approvals run as written', async () => {
+    const { Accordion, Dialog, inputs } = await import('../../components/src/index.js');
+    const { i18n, LanguageLinks, t } = await import('../../i18n/src/index.js');
+    const { mcp } = await import('../../mcp/src/index.js');
+    const { approvals } = await import('../../approvals/src/index.js');
+
+    const en = { menu: { title: 'Menu', dishes: '{count, plural, one {# dish} other {# dishes}}' } };
+    const fr = { menu: { title: 'Carte', dishes: '{count, plural, one {# plat} other {# plats}}' } };
+    const menu = definePage({
+      path: '/menu',
+      head: { title: 'Menu', description: 'The menu.' },
+      render: () => (
+        <>
+          <h1>{t('menu.title')}</h1>
+          <p>{t('menu.dishes', { count: 3 })}</p>
+          <LanguageLinks />
+          <Dialog title="Opening hours" trigger="See hours">
+            <p>Tuesday to Sunday, 12:00 to 22:00.</p>
+          </Dialog>
+          <Accordion items={[{ title: 'Do you take walk-ins?', content: <p>Yes, until 21:00.</p> }]} />
+        </>
+      ),
+    });
+    const book = defineAction({
+      name: 'book_table',
+      title: 'Book a table',
+      description: 'Reserves a table.',
+      risk: 'write',
+      confirm: true,
+      public: true,
+      input: { time: inputs.time({ label: 'Time' }) },
+      run: (input) => ({ message: `Booked at ${String(input.time)}.` }),
+    });
+    const app = createApp({
+      origin: 'http://localhost:3000',
+      pages: [menu],
+      actions: [book],
+      plugins: [i18n({ locales: ['en', 'fr'], defaultLocale: 'en', messages: { en, fr } }), mcp({ name: 'Aster' }), approvals()],
+    });
+
+    const french = await (await app.fetch(new Request('http://localhost:3000/fr/menu'))).text();
+    expect(french).toContain('<h1>Carte</h1>');
+    expect(french).toContain('<p>3 plats</p>');
+    expect(french).toContain('<dialog');
+    expect(french).toContain('<details');
+
+    const list = await app.fetch(
+      new Request('http://localhost:3000/pexis/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/list' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} } } }),
+      }),
+    );
+    const tools = ((await list.json()) as { result: { tools: { name: string }[] } }).result.tools;
+    expect(tools.map((tool) => tool.name)).toEqual(['book_table']);
+  });
+});

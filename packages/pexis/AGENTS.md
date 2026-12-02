@@ -275,6 +275,60 @@ const summary = await ctx.ai.answer({
 // <Untrusted as="p">{summary.value}</Untrusted>
 ```
 
+### Components
+
+```tsx
+import { Accordion, Dialog, inputs } from '@pexis/components';
+
+<Dialog title="Opening hours" trigger="See hours">
+  <p>Tuesday to Sunday, 12:00 to 22:00.</p>
+</Dialog>
+
+<Accordion items={[{ title: 'Do you take walk-ins?', content: <p>Yes, until 21:00.</p> }]} />
+
+// More field kinds for actions: inputs.time, inputs.radio, inputs.amount, inputs.color, inputs.range
+// time: inputs.time({ label: 'Time' })
+```
+
+They use `<dialog>`, `<details>` and the popover attribute, so they work without JavaScript. Use `<Dialog>`, never `alert()` or `confirm()`.
+
+### Translations
+
+```tsx
+import { i18n, LanguageLinks, t } from '@pexis/i18n';
+// plugins: [i18n({ locales: ['en', 'fr'], defaultLocale: 'en', messages: { en, fr } })]
+// with messages like { menu: { title: 'Menu', dishes: '{count, plural, one {# dish} other {# dishes}}' } }
+
+<h1>{t('menu.title')}</h1>
+<p>{t('menu.dishes', { count: 3 })}</p>
+<LanguageLinks />
+```
+
+The default language has no prefix (`/menu`) and others do (`/fr/menu`). Never redirect by the browser's language. `npx pexis translate --from en` fills missing messages into review files when a model is configured.
+
+### Agents outside the browser: MCP and approvals
+
+```ts
+import { approvals } from '@pexis/approvals';
+import { mcp } from '@pexis/mcp';
+// plugins: [mcp({ name: 'Aster' }), approvals({ store: approvalStore(db) })]
+```
+
+AI apps connect to `/pexis/mcp` and see the same actions as tools, through the same permission checks. An action with `confirm: true` (or `risk: 'irreversible'`) is offered only with `approvals()`: the call returns a link, and the person approves the exact values on your site before anything runs.
+
+## Deploying
+
+```bash
+npx pexis build                      # Node: NODE_ENV=production node .pexis/build/server.js
+npx pexis build --target bun         # Bun: bun .pexis/bun/server.js
+npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
+```
+
+- Set `SITE_ORIGIN` (or `origin` in `createApp`) to the public address: canonical links, the sitemap and the CSRF check use it.
+- Behind a load balancer, set `PEXIS_TRUSTED_PROXIES` to the number of proxies, or rate limits see the proxy's address.
+- Several servers share sessions, rate limits, approvals and model budgets through `@pexis/data` stores (`sessionStore(db)` and the others).
+- Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) come from the environment, never the code.
+
 ## Before you say it is done
 
 1. `npx pexis check` passes with no errors.
