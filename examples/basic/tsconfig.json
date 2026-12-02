@@ -17,6 +17,7 @@
     { "path": "../../packages/markdown" },
     { "path": "../../packages/openapi" },
     { "path": "../../packages/mcp" },
+    { "path": "../../packages/approvals" },
     { "path": "../../packages/site-files" },
     { "path": "../../packages/node" },
     { "path": "../../packages/admin" },

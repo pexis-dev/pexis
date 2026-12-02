@@ -14,5 +14,8 @@
   "files": ["dist"],
   "dependencies": {
     "@pexis/core": "0.0.0"
+  },
+  "devDependencies": {
+    "@pexis/approvals": "0.0.0"
   }
 }

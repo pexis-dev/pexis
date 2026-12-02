@@ -54,6 +54,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/pexis`: the package apps install: the core and the default plugins at one version
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
 - `packages/mcp`: plugin serving the actions as Model Context Protocol tools at `/pexis/mcp`
+- `packages/approvals`: plugin letting agents stage actions that need approval, for the person to approve on the site
 - `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
 - `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`, `translate`) and file-based routing
 - `examples/basic`: the restaurant demo; `examples/starter`: what `pexis new` creates, plus a blog post page
@@ -132,7 +133,7 @@ Fourth milestone, done: the dev toolbar and the admin.
   - Actions: every action with its risk, approval rule and who may call it, and its inputs.
   - Activity: recent action calls in memory, with field names only, never values.
   - Overview: flags write actions that have no permission check and are not declared `public: true`.
-- The admin is read-only for now. Approvals, model providers and token spend come with the model layer.
+- The admin is read-only. With `@pexis/approvals` it shows a log of approval requests; people approve on the site itself. Model providers and token spend come with the model layer.
 
 The demo prints a one-run admin password at startup unless `PEXIS_ADMIN_PASSWORD` is set.
 
@@ -257,16 +258,35 @@ createApp({ actions, plugins: [mcp({ name: 'Aster' })] });
 
 - **One registry.** The tools are the actions agents already see at `/pexis/actions.json`. A tool call is sent to the action's own endpoint as the caller, with their cookies, so permission checks, validation, the rate limit and the admin's activity log treat it exactly like a form.
 - **Current and older clients.** Protocol 2026-07-28, which is stateless, and the `initialize`-era versions 2025-03-26 to 2025-11-25, on one endpoint. Replies are plain JSON; there are no sessions and no event stream, so it runs on every host, Cloudflare Workers included.
-- **Approval stays with people.** Actions with `confirm`, and every irreversible action, are not offered over MCP, because the server cannot know that a client asked the user. They come back with approvals.
+- **Approval stays with people.** Actions with `confirm`, and every irreversible action, are offered only when `@pexis/approvals` is installed: the call returns a link, and the person approves the exact values on the site. Without it they are left out, because the server cannot know that a client asked the user.
 - **Safe by default.** Cross-site browser posts are refused by the CSRF check (MCP's required Origin validation), bodies are limited to 1 MB, batches are refused, and input values are never logged.
 
 Sign-in for MCP clients (OAuth, as the MCP authorization spec describes) is not built yet: a client without the site's cookies can call only public actions.
 
-The demo has a menu search (`find_dishes`, a read action) on `/menu`, which works as a plain GET form, as an agent tool and over MCP. Its booking action needs confirmation, so MCP clients do not see it.
+The demo has a menu search (`find_dishes`, a read action) on `/menu`, which works as a plain GET form, as an agent tool and over MCP. Its booking action needs confirmation, so over MCP it goes through approvals.
+
+Approvals, done (`@pexis/approvals`): an agent outside the person's browser, such as an MCP client, asks for an action that needs approval, and the person approves the exact values on a page of your site.
+
+```tsx
+import { approvals } from '@pexis/approvals';
+import { approvalStore } from '@pexis/data';
+createApp({ actions, plugins: [mcp(), approvals({ store: approvalStore(db) })] });
+```
+
+1. The agent posts `{ "action": "book_table", "input": { ... } }` to `/pexis/approvals` (MCP clients just call the tool). The values are checked against the action's fields first, and the agent gets back a link. Nothing has run.
+2. The person opens the link and sees the action, every value and when the request expires, then presses Approve or Decline. The page works without JavaScript.
+3. Approve sends the values to the action's own endpoint as the person, with their cookies, so the permission check, validation, rate limit and activity log are a form's. The page then shows the action's reply. An agent can read the outcome by fetching the link with `Accept: application/json`.
+
+- **Only actions that need approval.** Others are called directly, and people-only actions are refused.
+- **The link is the key.** 256 random bits, stored only as a hash, kept out of `Referer` headers and caches, good for one decision, expiring after an hour (`expiresInMinutes`). The values are deleted once the request is decided or expires.
+- **Bound to the account that asked.** If the agent asked while signed in, only that person can approve. If the action needs a permission, the person approving needs it.
+- **Decided in a browser.** A decision must come from a button press on the page; the browser's Fetch Metadata headers say so, and scripts or agents posting to the link are refused. A program that forges those headers while holding the person's credentials is not stopped by this, so keep re-authentication for actions where that matters.
+- **The admin shows a log** of requests (action, status, when), never the values. It stays read-only.
+- **Stores:** memory by default, for one server; `approvalStore(db)` from `@pexis/data` when several servers or Cloudflare Workers share the work.
 
 Later:
 
-- Approvals: staging agent writes for a person to approve in the admin.
+- Approvals by the site's own staff in the admin, such as a moderation queue (needs the admin to accept writes, with its own design).
 - The model layer (structured first, model last) with token spend in the toolbar and admin.
 - Trust annotations for untrusted regions of a page.
 - The in-process data layer.

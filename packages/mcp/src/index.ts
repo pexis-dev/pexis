@@ -11,11 +11,12 @@
 // to 2025-03-26 for clients that have not moved yet. No sessions are kept, no
 // event stream is opened, and the server never sends requests of its own.
 //
-// Left out on purpose:
-// - Actions that need the user's approval of the values (confirm, and every
-//   irreversible action). The actions spec requires that approval and MCP
-//   cannot guarantee a client asks for it, so these wait for approvals.
-// - People-only actions (agents: false), as everywhere else.
+// Actions that need the person's approval of the values (confirm, and every
+// irreversible action) are offered only when @pexis/approvals is installed.
+// The actions spec requires that approval, and MCP cannot guarantee a client
+// asks for it, so such a call is staged there and the tool returns a link for
+// the person to approve on the site. Without approvals they are left out.
+// People-only actions (agents: false) are always left out.
 
 import { BodyError, DEFAULT_MAX_BODY_BYTES, definePlugin, describeAction, readBodyText, type Action, type Context, type Plugin, type PluginApi } from '@pexis/core';
 
@@ -90,8 +91,8 @@ function headerValue(raw: string | null): string | null {
   }
 }
 
-/** Actions offered as tools: agent-callable, and not waiting on the user's approval. */
-const offered = (action: Action): boolean => action.agents !== false && !action.confirm;
+const APPROVALS_PATH = '/pexis/approvals';
+const NEEDS_APPROVAL = ' Needs the person’s approval: calling it returns a link for them to check the details and approve, and nothing happens until they do.';
 
 function toolOf(action: Action): Record<string, unknown> {
   const tool = describeAction(action);
@@ -99,11 +100,10 @@ function toolOf(action: Action): Record<string, unknown> {
   return {
     name: tool.name,
     title: tool.title,
-    description: tool.description,
+    description: tool.confirm ? tool.description + NEEDS_APPROVAL : tool.description,
     inputSchema: tool.inputSchema,
-    // Hints only; the server enforces everything itself. Irreversible actions
-    // are never offered, so no offered tool is destructive.
-    annotations: { title: tool.title, readOnlyHint: read, destructiveHint: false, idempotentHint: read },
+    // Hints only; the server enforces everything itself.
+    annotations: { title: tool.title, readOnlyHint: read, destructiveHint: tool.risk === 'irreversible', idempotentHint: read },
   };
 }
 
@@ -120,8 +120,16 @@ interface ActionReply {
   errors?: unknown;
 }
 
-function toolResult(status: number, body: ActionReply | null): Record<string, unknown> {
+interface StagedReply extends ActionReply {
+  approval?: { url?: unknown; expiresAt?: unknown };
+}
+
+function toolResult(status: number, body: StagedReply | null): Record<string, unknown> {
   const message = typeof body?.message === 'string' ? body.message : `The action failed (HTTP ${status}).`;
+  if (status === 202 && body?.ok === true && typeof body.approval?.url === 'string') {
+    const staged = { status: 'pending', approvalUrl: body.approval.url, expiresAt: body.approval.expiresAt };
+    return { content: [{ type: 'text', text: `${message}\nLink: ${staged.approvalUrl}\nExpires: ${String(staged.expiresAt)}` }], structuredContent: staged };
+  }
   if (status === 200 && body?.ok === true) {
     if (body.data === undefined) return { content: [{ type: 'text', text: message }] };
     const structured = { message, data: body.data };
@@ -137,6 +145,8 @@ export function mcp(options: McpOptions = {}): Plugin {
   return definePlugin({
     name: 'mcp',
     setup(api: PluginApi) {
+      // Known at request time, once every plugin is set up.
+      const offered = (action: Action): boolean => action.agents !== false && (!action.confirm || api.hasPlugin('approvals'));
       let tools: Record<string, unknown>[] | undefined;
       const listTools = () => (tools ??= api.actions().filter(offered).map(toolOf));
       const serverInfo = () => ({ name: options.name ?? new URL(api.config.origin).hostname, version: options.version ?? '1.0.0' });
@@ -150,22 +160,27 @@ export function mcp(options: McpOptions = {}): Plugin {
         const action = api.actions().find((a) => a.name === name);
         if (!action || !offered(action)) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 64)}`, 400);
 
-        // Through the action endpoint, as this client, so nothing is skipped.
-        const target = new URL(`/actions/${action.name}`, ctx.url);
+        // Through the action endpoint, or to approvals for the person to
+        // decide, as this client, so nothing is skipped.
+        const staged = action.confirm;
+        const target = new URL(staged ? APPROVALS_PATH : `/actions/${action.name}`, ctx.url);
         const headers = new Headers({ accept: 'application/json' });
         for (const header of FORWARDED) {
           const value = ctx.request.headers.get(header);
           if (value !== null) headers.set(header, value);
         }
-        const init: RequestInit = { method: action.method, headers };
-        if (action.method === 'GET') {
+        const init: RequestInit = { method: staged ? 'POST' : action.method, headers };
+        if (staged) {
+          headers.set('content-type', 'application/json');
+          init.body = JSON.stringify({ action: action.name, input: args });
+        } else if (action.method === 'GET') {
           for (const [key, value] of Object.entries(args)) addQuery(target.searchParams, key, value);
         } else {
           headers.set('content-type', 'application/json');
           init.body = JSON.stringify(args);
         }
         const response = await api.fetch(new Request(target, init), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
-        const body = (await response.json().catch(() => null)) as ActionReply | null;
+        const body = (await response.json().catch(() => null)) as StagedReply | null;
         return toolResult(response.status, body);
       }
 

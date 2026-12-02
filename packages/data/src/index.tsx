@@ -4,7 +4,7 @@
 //   parameter;
 // - migrations run once each, in order, recorded in a table;
 // - ctx.db in every page, action and plugin;
-// - a persistent session store for @pexis/sessions;
+// - persistent stores for @pexis/sessions, rate limits and @pexis/approvals;
 // - an admin page listing tables and row counts.
 // Drivers adapt a database: @pexis/data/node (node:sqlite), @pexis/data/bun
 // (bun:sqlite), @pexis/data/d1 (Cloudflare D1), @pexis/data/libsql (Turso),
@@ -13,6 +13,7 @@
 // server database needs that database's client installed by the app.
 
 import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
+import { APPROVAL_RETENTION_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval } from '@pexis/approvals';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import { splitStatements } from './split.js';
 import { isSql, render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
@@ -278,6 +279,78 @@ export function rateLimitStore(db: Database): RateLimitStore {
       await init();
       const row = await db.get<Counted>(sql`SELECT count, reset_at FROM pexis_rate_limits WHERE ${key} = ${id} AND reset_at > ${Date.now()}`);
       return row ? { count: Number(row.count), resetAt: Number(row.reset_at) } : null;
+    },
+  };
+}
+
+// --- Approvals ---------------------------------------------------------------------
+
+/**
+ * Keeps @pexis/approvals requests in the database, so a request staged on one
+ * server can be approved on another: approvals({ store: approvalStore(db) }).
+ * Every decision is one conditional UPDATE, so two clicks cannot both win.
+ */
+export function approvalStore(db: Database): ApprovalStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-approvals-001',
+          sql: `CREATE TABLE pexis_approvals (id_hash VARCHAR(64) PRIMARY KEY, action VARCHAR(64) NOT NULL, input TEXT NOT NULL, user_id VARCHAR(255), status VARCHAR(16) NOT NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, decided_at BIGINT, message TEXT); CREATE INDEX pexis_approvals_created ON pexis_approvals (created_at);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  type Stored = { id_hash: string; action: string; input: string; user_id: string | null; status: string; created_at: number; expires_at: number; decided_at: number | null; message: string | null };
+  const toApproval = (r: Stored): StoredApproval => ({
+    key: r.id_hash,
+    action: r.action,
+    input: JSON.parse(r.input) as Record<string, unknown>,
+    userId: r.user_id,
+    status: r.status as ApprovalStatus,
+    createdAt: Number(r.created_at),
+    expiresAt: Number(r.expires_at),
+    decidedAt: r.decided_at === null ? null : Number(r.decided_at),
+    message: r.message,
+  });
+  let lastSweep = 0;
+  return {
+    async create(a) {
+      await init();
+      await db.run(
+        sql`INSERT INTO pexis_approvals (id_hash, action, input, user_id, status, created_at, expires_at, decided_at, message)
+            VALUES (${a.key}, ${a.action}, ${JSON.stringify(a.input)}, ${a.userId}, ${a.status}, ${a.createdAt}, ${a.expiresAt}, ${a.decidedAt}, ${a.message})`,
+      );
+      // Now and then: forget the values of requests nobody decided, and drop old ones.
+      const now = Date.now();
+      if (now - lastSweep > 10 * 60 * 1000) {
+        lastSweep = now;
+        await db.batch([
+          sql`UPDATE pexis_approvals SET status = 'expired', input = '{}' WHERE status = 'pending' AND expires_at <= ${now}`,
+          sql`DELETE FROM pexis_approvals WHERE created_at <= ${now - APPROVAL_RETENTION_MS}`,
+        ]);
+      }
+    },
+    async get(key) {
+      await init();
+      const row = await db.get<Stored>(sql`SELECT * FROM pexis_approvals WHERE id_hash = ${key}`);
+      return row ? toApproval(row) : undefined;
+    },
+    async update(key, from, change) {
+      await init();
+      let sets = sql`status = ${change.status}`;
+      if (change.message !== undefined) sets = sql`${sets}, message = ${change.message}`;
+      if (change.decidedAt !== undefined) sets = sql`${sets}, decided_at = ${change.decidedAt}`;
+      if (change.clearInput) sets = sql`${sets}, input = '{}'`;
+      const fresh = from === 'pending' ? sql` AND expires_at > ${Date.now()}` : sql``;
+      const result = await db.run(sql`UPDATE pexis_approvals SET ${sets} WHERE id_hash = ${key} AND status = ${from}${fresh}`);
+      return result.changes === 1;
+    },
+    async recent(limit) {
+      await init();
+      const rows = await db.all<Stored>(sql`SELECT action, status, created_at, expires_at, decided_at FROM pexis_approvals ORDER BY created_at DESC LIMIT ${limit}`);
+      return rows.map((r) => ({ action: r.action, status: r.status as ApprovalStatus, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at), decidedAt: r.decided_at === null ? null : Number(r.decided_at) }));
     },
   };
 }

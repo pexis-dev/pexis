@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@pexis/admin": "0.0.0",
+    "@pexis/approvals": "0.0.0",
     "@pexis/client": "0.0.0",
     "@pexis/components": "0.0.0",
     "@pexis/core": "0.0.0",

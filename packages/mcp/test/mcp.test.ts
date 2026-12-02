@@ -1,5 +1,6 @@
 import { createApp, defineAction, field, type ActionEvent } from '@pexis/core';
 import { describe, expect, it } from 'vitest';
+import { approvals } from '@pexis/approvals';
 import { mcp } from '../src/index.js';
 
 const ORIGIN = 'https://shop.example';
@@ -282,5 +283,32 @@ describe('mcp plugin, transport and safety', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ action: 'leave_note', via: 'json', outcome: 'done', fields: ['text'], userAgent: 'TestClient/1' });
     expect(JSON.stringify(events)).not.toContain('secret recipe');
+  });
+});
+
+describe('mcp plugin with approvals', () => {
+  const app = createApp({ origin: ORIGIN, actions: [search, book, cancel, peopleOnly], plugins: [mcp(), approvals()] });
+
+  it('offers the actions that need approval, saying so', async () => {
+    const { result } = await (await app.fetch(current('tools/list'))).json();
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['search', 'book', 'cancel']);
+    const [, bookTool, cancelTool] = result.tools;
+    expect(bookTool.description).toMatch(/^Books a table\. Needs the person’s approval: calling it returns a link/);
+    expect(bookTool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(cancelTool.annotations).toMatchObject({ destructiveHint: true });
+  });
+
+  it('stages the call and returns the link, running nothing', async () => {
+    const { result } = await (await app.fetch(current('tools/call', { name: 'book', arguments: {} }))).json();
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toMatchObject({ status: 'pending', approvalUrl: expect.stringMatching(/^https:\/\/shop\.example\/pexis\/approvals\/[\w-]{43}$/) });
+    expect(result.content[0].text).toContain(result.structuredContent.approvalUrl);
+    const status = await (await app.fetch(new Request(result.structuredContent.approvalUrl, { headers: { accept: 'application/json' } }))).json();
+    expect(status.approval).toMatchObject({ action: 'book', status: 'pending' });
+  });
+
+  it('still leaves out people-only actions', async () => {
+    const res = await app.fetch(current('tools/call', { name: 'people_only', arguments: {} }));
+    expect((await res.json()).error.message).toBe('Unknown tool: people_only');
   });
 });

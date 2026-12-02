@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { admin } from '@pexis/admin';
+import { approvals } from '@pexis/approvals';
 import { devtools } from '@pexis/devtools';
 import {
   ActionForm,
@@ -363,6 +364,8 @@ export default createApp({
     markdown(),
     openapi({ title: 'Aster', version: '1.0.0' }),
     mcp({ name: 'Aster' }),
+    // MCP clients can ask to book; the guest approves the details on the site.
+    approvals(),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
     admin({ password: adminPassword }),
     devtools(),

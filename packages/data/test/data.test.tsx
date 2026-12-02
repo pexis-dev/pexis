@@ -5,7 +5,8 @@ import { createApp, defineAction, definePage, field } from '@pexis/core';
 import { sessions } from '@pexis/sessions';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admin } from '../../admin/src/admin.js';
-import { data, rateLimitStore, sessionStore, sql } from '../src/index.js';
+import { approvals } from '@pexis/approvals';
+import { approvalStore, data, rateLimitStore, sessionStore, sql } from '../src/index.js';
 import { sqlite } from '../src/node.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-data-'));
@@ -231,6 +232,74 @@ describe('migration failures', () => {
       console.error = quiet;
     }
     expect((await app.fetch(new Request('https://example.com/'))).status).toBe(200);
+    db.close();
+  });
+});
+
+describe('approvalStore', () => {
+  const book = () => {
+    const booked: unknown[] = [];
+    const action = defineAction({
+      name: 'book',
+      title: 'Book',
+      description: 'Books a table.',
+      risk: 'write',
+      confirm: true,
+      public: true,
+      input: { guests: field.integer({ label: 'Guests', min: 1 }) },
+      run: (input) => {
+        booked.push(input);
+        return { message: `Booked for ${input.guests}.` };
+      },
+    });
+    return { action, booked };
+  };
+
+  it('lets one server stage a request and another approve it, once', async () => {
+    const file = join(dir, 'approvals.db');
+    const servers = [0, 1].map(() => {
+      const db = sqlite({ file });
+      const { action, booked } = book();
+      return { db, booked, app: createApp({ origin: 'https://example.com', actions: [action], plugins: [approvals({ store: approvalStore(db) })] }) };
+    });
+    const staged = await servers[0]!.app.fetch(
+      new Request('https://example.com/pexis/approvals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'book', input: { guests: 3 } }) }),
+    );
+    const url = (await staged.json()).approval.url as string;
+    const decide = (i: number) =>
+      servers[i]!.app.fetch(
+        new Request(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://example.com', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' },
+          body: 'decision=approve',
+        }),
+      );
+    // Two clicks on two servers at once: only one runs the action.
+    await Promise.all([decide(1), decide(0)]);
+    expect(servers[0]!.booked.length + servers[1]!.booked.length).toBe(1);
+    const status = await (await servers[0]!.app.fetch(new Request(url, { headers: { accept: 'application/json' } }))).json();
+    expect(status.approval).toMatchObject({ action: 'book', status: 'done', message: 'Booked for 3.' });
+
+    const stored = await servers[0]!.db.all(sql`SELECT * FROM pexis_approvals`);
+    expect(stored).toHaveLength(1);
+    // Only the hash of the link's secret is kept, and the values are gone once decided.
+    expect(stored[0]!.id_hash).not.toBe(url.split('/').pop());
+    expect(stored[0]!.input).toBe('{}');
+    expect(await approvalStore(servers[1]!.db).recent(5)).toEqual([{ action: 'book', status: 'done', createdAt: expect.any(Number), expiresAt: expect.any(Number), decidedAt: expect.any(Number) }]);
+    for (const s of servers) s.db.close();
+  });
+
+  it('does not change an expired request', async () => {
+    const db = sqlite({ file: ':memory:' });
+    const store = approvalStore(db);
+    const base = { action: 'book', input: { guests: 2 }, userId: null, createdAt: Date.now(), decidedAt: null, message: null };
+    await store.create({ ...base, key: 'old', status: 'pending', expiresAt: Date.now() - 1 });
+    await store.create({ ...base, key: 'new', status: 'pending', expiresAt: Date.now() + 60_000 });
+    expect(await store.update('old', 'pending', { status: 'running' })).toBe(false);
+    expect(await store.update('new', 'pending', { status: 'running', decidedAt: 1 })).toBe(true);
+    expect(await store.update('new', 'pending', { status: 'running' })).toBe(false);
+    expect(await store.update('new', 'running', { status: 'done', message: 'ok', clearInput: true })).toBe(true);
+    expect(await store.get('new')).toMatchObject({ status: 'done', message: 'ok', input: {}, decidedAt: 1 });
     db.close();
   });
 });

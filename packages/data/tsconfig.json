@@ -9,5 +9,5 @@
     "jsxImportSource": "@pexis/core"
   },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../sessions" }]
+  "references": [{ "path": "../core" }, { "path": "../sessions" }, { "path": "../approvals" }]
 }

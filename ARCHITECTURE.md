@@ -47,6 +47,15 @@ Also built, milestone 5 begun: `@pexis/mcp`. Decided while building:
 - **Actions that need approval are not offered.** `confirm` actions, and every irreversible one, need the user to approve the exact values. MCP has no way for the server to know a client asked, so these wait for `@pexis/approvals`. MCP annotations are hints a client may ignore; they are not a substitute.
 - **Opt-in, not in the `pexis` bundle,** like the other later plugins.
 
+Also built: `@pexis/approvals`, with `approvalStore(db)` in `@pexis/data`. Decided while building:
+
+- **The person the agent acts for approves, on the site, not the site's staff in the admin.** The actions spec asks for the user's approval of the values, and that person is the one who can say "yes, book this". The admin stays read-only and shows a values-free log. Staff approval (moderation queues) is a different feature and waits for an admin that accepts writes.
+- **Through the action endpoint, never around it.** Staging only stores values that pass the action's validation; approving sends them to `/actions/<name>` through `api.fetch` with the approver's cookies. The plugin never calls `run`.
+- **The link is a bearer secret,** so it is treated like a session ID: 256 random bits, stored as SHA-256, never logged, `Referrer-Policy: no-referrer` and `Cache-Control: no-store` on the page, one decision (a conditional update, so two clicks cannot both win), an expiry, and values deleted once decided.
+- **Bound when it can be.** A request staged by a signed-in user can be decided only by that user. A request staged anonymously can be decided by whoever holds the link, which is no more than that person filling in the public form.
+- **Decisions need a browser's Fetch Metadata** (`Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode: navigate`). This stops agents and scripts that follow the link from approving their own request, by accident or because text they read told them to. It cannot stop a program built to forge headers while holding the person's credentials; that needs credentials the agent does not have (OAuth for MCP clients, later) or re-authentication.
+- **MCP offers approval-needing tools only when approvals is installed,** found with `api.hasPlugin('approvals')`, and says in the tool description that a call returns a link.
+
 ## Packages
 
 | Package | Purpose | Depends on |
@@ -69,7 +78,8 @@ Also built, milestone 5 begun: `@pexis/mcp`. Decided while building:
 | `@pexis/node`, `@pexis/bun`, `@pexis/cloudflare` | Hosting adapters | `core` |
 | `@pexis/cli` | `pexis new`, `dev`, `build`, `check` | `core`, `checks` |
 | `@pexis/mcp` | The actions as Model Context Protocol tools (plugin) | `core` |
-| Later: `@pexis/approvals`, `@pexis/models` | Plugins | `core` |
+| `@pexis/approvals` | Agents stage actions that need approval; the person approves on the site (plugin) | `core` |
+| Later: `@pexis/models` | Plugin | `core` |
 
 ### Rules that keep it modular without fragmenting
 
@@ -470,7 +480,7 @@ Pages render completely before the first byte is sent.
 - **Sessions and sign-in:** see `@pexis/sessions` and `@pexis/auth`. Session cookies are `HttpOnly`, `SameSite=Lax` and `__Host-` prefixed on https; sign-in uses PKCE, browser-bound single-use state, nonces and verified ID tokens.
 - **CORS:** off by default. `security: { cors: { origins } }` shares only the API surface (action endpoints and `/pexis/actions.json`), never pages. Named origins may read and write, with cookies only when `credentials` is set; `"*"` is read-only and never with cookies; only `Content-Type` and `Accept` headers are allowed. Named origins are trusted by the CSRF check too.
 - **People-only content and actions:** `<HumanOnly>` (`px-agent="exclude"`) leaves content out of Markdown views and tool lists; `agents: false` keeps an action out of the tool list, renders a plain form, and refuses JSON calls. Neither hides anything from browser agents that act as the user, so sensitive actions need re-authentication on the server.
-- **Admin:** read-only, script-free, password-protected, no-index. Write features such as approvals wait for their own design.
+- **Admin:** read-only, script-free, password-protected, no-index. Write features wait for their own design; approvals do not need one, because people approve on the site's own pages.
 
 ## Prompt injection
 
