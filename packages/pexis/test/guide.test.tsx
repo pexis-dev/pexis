@@ -175,6 +175,48 @@ describe('the guide in AGENTS.md', () => {
     expect(guide).toContain('const found = await ctx.call(checkDish, { dish });');
   });
 
+  it('staff changes run as written, and land in the audit log', async () => {
+    const { admin, staffAction } = await import('../../admin/src/index.js');
+    const { auth, oidc } = await import('../../auth/src/index.js');
+    const { auditStore } = await import('../../data/src/index.js');
+    const { sessions } = await import('pexis/plugins');
+    const db = await connect(`file:${join(dir, 'staff.db')}`);
+    // actions/cancel-booking.ts, as in the guide.
+    const cancelBooking = staffAction({
+      name: 'cancel_booking',
+      title: 'Cancel booking',
+      description: 'Cancels a booking.',
+      risk: 'irreversible',
+      input: { booking: field.integer({ label: 'Booking', min: 1 }) },
+      record: (input) => `booking:${input.booking}`,
+      async run(input, ctx) {
+        await ctx.db.run(sql`DELETE FROM bookings WHERE id = ${input.booking}`);
+        return { message: 'Booking cancelled.' };
+      },
+    });
+    // Stands in for signing in with a provider, which needs a real one.
+    const signIn = defineAction({ name: 'test_sign_in', title: 'Sign in', description: 'Test only.', risk: 'write', public: true, input: {}, run: (_i, ctx) => (ctx.session.signIn({ id: 'google:1098765432' }), { message: 'in' }) });
+    const app = createApp({
+      origin: 'http://localhost:3000',
+      actions: [cancelBooking, signIn],
+      plugins: [
+        sessions(),
+        auth({ providers: [oidc({ id: 'google', name: 'Google', clientId: 'client', clientSecret: 'test-secret', issuer: 'https://accounts.google.com' })] }),
+        data({ db, migrations: [{ id: '001-bookings', sql: 'CREATE TABLE bookings (id INTEGER PRIMARY KEY, name TEXT NOT NULL); INSERT INTO bookings (id, name) VALUES (7, \'Ada\')' }] }),
+        admin({ password: 'correct horse battery', staff: 'google:1098765432,ada@example.com', audit: auditStore(db) }),
+      ],
+    });
+    const browser = { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' };
+    const cookie = (await app.fetch(new Request('http://localhost:3000/actions/test_sign_in', { method: 'POST', headers: browser }))).headers.get('set-cookie')!.split(';')[0]!;
+    const cancel = (headers: Record<string, string>) => app.fetch(new Request('http://localhost:3000/actions/cancel_booking', { method: 'POST', headers: { ...headers, cookie }, body: 'booking=7' }));
+    expect((await cancel({ ...browser, accept: 'application/json' })).status).toBe(403);
+    expect((await cancel(browser)).status).toBe(200);
+    expect(await db.all(sql`SELECT id FROM bookings`)).toEqual([]);
+    expect(await auditStore(db).recent(1)).toMatchObject([{ actor: 'google:1098765432', action: 'cancel_booking', record: 'booking:7', fields: ['booking'], outcome: 'done' }]);
+    expect(guide).toContain('record: (input) => `booking:${input.booking}`,');
+    db.close();
+  });
+
   it('names only commands, plugins and files that exist', () => {
     for (const command of ['pexis dev', 'pexis check', 'pexis build', 'pexis routes']) expect(guide).toContain(command);
     expect(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).toContain('"AGENTS.md"');

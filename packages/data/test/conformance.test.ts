@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { rateLimitStore, sessionStore, sql, type Database } from '../src/index.js';
+import { auditStore, rateLimitStore, sessionStore, sql, type Database } from '../src/index.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-conformance-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -113,6 +113,18 @@ for (const target of targets) {
       const counts = await Promise.all(Array.from({ length: 25 }, () => limits.hit('client', 60_000)));
       expect(counts.map((c) => c.count).sort((x, y) => x - y)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
       expect((await limits.get('client'))?.count).toBe(25);
+    });
+
+    it('keeps the audit log, newest first, and sets each outcome once', async () => {
+      const audit = auditStore(db);
+      const first = await audit.begin({ at: 1000, actor: 'google:1', action: 'edit_booking', record: 'booking:7', fields: ['booking', 'note'] });
+      const second = await audit.begin({ at: 2000, actor: 'google:2', action: 'delete_booking', record: null, fields: [] });
+      await audit.finish(first, 'done');
+      await audit.finish(first, 'failed');
+      expect(await audit.recent(10)).toEqual([
+        { id: second, at: 2000, actor: 'google:2', action: 'delete_booking', record: null, fields: [], outcome: 'started' },
+        { id: first, at: 1000, actor: 'google:1', action: 'edit_booking', record: 'booking:7', fields: ['booking', 'note'], outcome: 'done' },
+      ]);
     });
   });
 }

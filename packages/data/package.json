@@ -59,6 +59,7 @@
     "provenance": true
   },
   "dependencies": {
+    "@pexis/admin": "0.0.0",
     "@pexis/approvals": "0.0.0",
     "@pexis/core": "0.0.0",
     "@pexis/models": "0.0.0",
@@ -82,6 +83,7 @@
   },
   "devDependencies": {
     "@libsql/client": "^0.18.0",
+    "@pexis/auth": "0.0.0",
     "@types/pg": "^8.23.1",
     "mysql2": "^3.26.0",
     "pg": "^8.23.1"

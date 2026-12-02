@@ -86,7 +86,7 @@ Every export of the core is listed in the [API reference](packages/core/API.md),
 - **Found and understood:** head tags, structured data, a sitemap and robots.txt with AI-use preferences ([`@pexis/site-files`](packages/site-files/README.md)), Markdown copies ([`@pexis/markdown`](packages/markdown/README.md)), OpenAPI ([`@pexis/openapi`](packages/openapi/README.md)), and checks that fail the build when any would come out wrong ([`@pexis/checks`](packages/checks/README.md)).
 - **Agents, safely:** browser agents ([`@pexis/client`](packages/client/README.md)), MCP ([`@pexis/mcp`](packages/mcp/README.md)), and the person approving what an agent asks for ([`@pexis/approvals`](packages/approvals/README.md)). Content written by users is marked untrusted, so it cannot steer an agent.
 - **AI, structured first:** rules, then models, with a fallback always, a token budget and spend reports ([`@pexis/models`](packages/models/README.md), [`@pexis/ai`](packages/ai/README.md)).
-- **The rest of a site:** sessions and sign-in ([`@pexis/sessions`](packages/sessions/README.md), [`@pexis/auth`](packages/auth/README.md)), a data layer on SQLite, Postgres, MySQL, libSQL or D1 ([`@pexis/data`](packages/data/README.md)), translations ([`@pexis/i18n`](packages/i18n/README.md)), components on native HTML ([`@pexis/components`](packages/components/README.md)), a read-only admin ([`@pexis/admin`](packages/admin/README.md)), a dev toolbar ([`@pexis/devtools`](packages/devtools/README.md)).
+- **The rest of a site:** sessions and sign-in ([`@pexis/sessions`](packages/sessions/README.md), [`@pexis/auth`](packages/auth/README.md)), a data layer on SQLite, Postgres, MySQL, libSQL or D1 ([`@pexis/data`](packages/data/README.md)), translations ([`@pexis/i18n`](packages/i18n/README.md)), components on native HTML ([`@pexis/components`](packages/components/README.md)), a read-only admin with an audit log of staff changes ([`@pexis/admin`](packages/admin/README.md)), a dev toolbar ([`@pexis/devtools`](packages/devtools/README.md)).
 - **Runs anywhere:** Node, Bun and Cloudflare Workers ([`@pexis/node`](packages/node/README.md), [`@pexis/bun`](packages/bun/README.md), [`@pexis/cloudflare`](packages/cloudflare/README.md)), built with the `pexis` command ([`@pexis/cli`](packages/cli/README.md)).
 
 ## Design principles
@@ -126,7 +126,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/sessions`: cookie sessions with a server-side store; `ctx.session`, `ctx.user`, `signedIn`
 - `packages/auth`: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
-- `packages/admin`: the admin plugin (checks, actions, recent activity, plugin panels), with sign-in lockout
+- `packages/admin`: the admin plugin (checks, actions, recent activity, the staff audit log, plugin panels), with sign-in lockout, and `staffAction()` for changes by named staff
 - `packages/devtools`: the development toolbar plugin
 - `packages/i18n`: translations, with one URL per language, `hreflang`, `t()` with plurals, and locale-aware formatting
 - `packages/components`: common components on native HTML (dialog, popover menu, accordion, tabs, notice, image, button, card, theme), and more input kinds (time, date and time, colour, slider, money amount, radio buttons), none of which ship JavaScript

@@ -1,6 +1,8 @@
 // The Pexis admin: server-rendered, no JavaScript, behind a password. It shows
-// the site's checks, the actions it exposes to agents, and recent action calls.
-// Read-only for now, so it changes nothing and needs no CSRF protection.
+// the site's checks, the actions it exposes to agents, recent action calls and
+// the staff audit log. Its pages are read-only, so they need no CSRF
+// protection: staff changes are actions (staffAction), made on the site's own
+// pages through the action endpoint by people signed in one by one.
 
 import { checkSite, RULESET_VERSION, type Finding, type Overrides, type Report, type Rule } from '@pexis/checks';
 import {
@@ -24,6 +26,7 @@ import {
 /** Answers requests the admin owns, or returns undefined to pass them on. */
 export type Extension = (request: Request, ctx?: Context) => Response | undefined | Promise<Response | undefined>;
 import { hasPassword, MIN_PASSWORD_LENGTH } from './auth.js';
+import { installStaff, isStaffAction, parseStaff, RECENT_SIGN_IN_SECONDS, type AuditEntry, type AuditStore } from './staff.js';
 
 // Ten wrong passwords from one address lock it out for fifteen minutes.
 const SIGN_IN_LIMIT = { limit: 10, windowSeconds: 15 * 60 };
@@ -49,6 +52,8 @@ export interface AdminOptions {
   basePath?: string;
   /** How many action calls to keep in memory. Default 200. */
   historySize?: number;
+  /** The staff audit log, shown on the Audit log page. */
+  audit?: AuditStore;
 }
 
 export interface Admin {
@@ -96,6 +101,7 @@ const styles = raw(`
 type Page = string;
 
 let panelLinks: readonly AdminPanel[] = [];
+let auditLink = false;
 
 function layout(base: string, current: Page, title: string, body: SafeHtml): SafeHtml {
   const link = (page: Page, label: string, href: string) =>
@@ -116,6 +122,7 @@ ${link('overview', 'Overview', base)}
 ${link('checks', 'Checks', `${base}/checks`)}
 ${link('actions', 'Actions', `${base}/actions`)}
 ${link('activity', 'Activity', `${base}/activity`)}
+${auditLink ? link('audit', 'Audit log', `${base}/audit`) : ''}
 ${panelLinks.map((p) => link(p.path, p.title, `${base}/${p.path}`))}
 </ul></nav>
 </header>
@@ -238,7 +245,9 @@ function actionSection(action: Action): SafeHtml {
   <dt>Offered to agents</dt><dd>${action.agents === false ? 'No: people only' : 'Yes'}</dd>
   <dt>Agent needs approval</dt><dd>${action.confirm ? 'Yes, the user must approve each call' : 'No'}</dd>
   <dt>Who can call it</dt><dd>${
-    action.permission
+    isStaffAction(action)
+      ? `Signed-in staff, from a form on this site${action.risk === 'irreversible' ? `, within ${RECENT_SIGN_IN_SECONDS / 60} minutes of signing in` : ''}; recorded in the audit log`
+      : action.permission
       ? 'Only requests that pass its permission check'
       : action.public === true
         ? 'Anyone (declared public)'
@@ -288,6 +297,32 @@ function activity(history: readonly ActionEvent[], size: number): SafeHtml {
       <td>${e.status}</td>
       <td>${e.durationMs} ms</td>
       <td>${e.fields.join(', ')}</td>
+    </tr>`,
+  )}</tbody>
+</table></section>`;
+}
+
+async function auditLog(store: AuditStore): Promise<SafeHtml> {
+  const entries: AuditEntry[] = await store.recent(200);
+  if (entries.length === 0) return html`<p>No staff changes yet. Each change a staff member makes through a staff action is recorded here.</p>`;
+  const label: Record<AuditEntry['outcome'], SafeHtml> = {
+    done: html`<span class="ok">Done</span>`,
+    invalid: html`<span class="warning">Invalid input, nothing changed</span>`,
+    failed: html`<span class="error">Failed</span>`,
+    started: html`<span class="warning">Did not finish</span>`,
+  };
+  return html`<p>The last ${plural(entries.length, 'change')} made by staff, newest first: who did what to which record, and when. Only field names are recorded, never the values.</p>
+<section><table>
+<caption>Staff changes</caption>
+<thead><tr><th scope="col">Time (UTC)</th><th scope="col">Staff member</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Fields sent</th><th scope="col">Outcome</th></tr></thead>
+<tbody>${entries.map(
+    (e) => html`<tr>
+      <td>${new Date(e.at).toISOString().replace('T', ' ').slice(0, 19)}</td>
+      <td><code>${e.actor}</code></td>
+      <td><code>${e.action}</code></td>
+      <td>${e.record === null ? '' : html`<code>${e.record}</code>`}</td>
+      <td>${e.fields.join(', ')}</td>
+      <td>${label[e.outcome]}</td>
     </tr>`,
   )}</tbody>
 </table></section>`;
@@ -343,6 +378,7 @@ export function createAdmin(options: AdminOptions): Admin {
 
     const sub = trimSlashes(pathname.slice(base.length));
     panelLinks = options.panels?.() ?? [];
+    auditLink = options.audit !== undefined;
     switch (sub) {
       case '':
         return respond(layout(base, 'overview', 'Overview', overview(options, history, base)));
@@ -352,6 +388,9 @@ export function createAdmin(options: AdminOptions): Admin {
         return respond(layout(base, 'actions', 'Actions', actions(options)));
       case '/activity':
         return respond(layout(base, 'activity', 'Activity', activity(history, size)));
+      case '/audit':
+        if (options.audit) return respond(layout(base, 'audit', 'Audit log', await auditLog(options.audit)));
+        break;
       default: {
         const panel = options.panels?.().find((p) => `/${p.path}` === sub);
         if (panel && ctx) {
@@ -359,9 +398,9 @@ export function createAdmin(options: AdminOptions): Admin {
           const body = await panel.render(ctx);
           return respond(layout(base, panel.path, panel.title, raw((await body).value)));
         }
-        return respond(layout(base, 'overview', 'Not found', html`<p><a href="${base}">Back to the overview</a></p>`), 404);
       }
     }
+    return respond(layout(base, 'overview', 'Not found', html`<p><a href="${base}">Back to the overview</a></p>`), 404);
   };
 
   return { extension, record };
@@ -374,6 +413,16 @@ export interface AdminPluginOptions {
   basePath?: string;
   /** How many action calls to keep in memory. Default 200. */
   historySize?: number;
+  /**
+   * Who may make changes through staff actions: user ids (ctx.user.id, such as
+   * "google:1098765432") or email addresses, which count only when the sign-in
+   * provider verified them, separated by commas. Read it from the environment,
+   * for example process.env.PEXIS_ADMIN_STAFF, never from source code. Empty
+   * or unset: nobody.
+   */
+  staff?: string | undefined;
+  /** Where staff changes are recorded: auditStore(db) from @pexis/data. Required with staff. */
+  audit?: AuditStore;
 }
 
 /**
@@ -386,6 +435,19 @@ export function admin(options: AdminPluginOptions): Plugin {
     setup(api) {
       if (!options.password) {
         throw new Error('admin(): set a password, for example admin({ password: process.env.PEXIS_ADMIN_PASSWORD }), and make sure that variable is set.');
+      }
+      if (options.staff !== undefined && typeof options.staff !== 'string') {
+        throw new Error('admin(): staff is a list separated by commas, read from the environment, for example admin({ staff: process.env.PEXIS_ADMIN_STAFF }).');
+      }
+      if ('staff' in options && !options.audit) {
+        throw new Error('admin(): staff changes are recorded in an audit log. Add audit: auditStore(db) from @pexis/data, or memoryAuditStore() while trying it out.');
+      }
+      if (options.audit) {
+        // Staff sign in one by one; there is no shared password for changes.
+        if (!api.hasPlugin('sessions') || !api.hasPlugin('auth')) {
+          throw new Error('admin(): staff sign in with @pexis/auth. List sessions() and auth({ providers }) before admin().');
+        }
+        installStaff(api.config, { staff: parseStaff(options.staff), audit: options.audit });
       }
       // Read actions lazily: plugins listed later may still add some.
       const registry: Registry = {
@@ -406,6 +468,7 @@ export function admin(options: AdminPluginOptions): Plugin {
         panels: () => api.adminPanels(),
         ...(options.basePath ? { basePath: options.basePath } : {}),
         ...(options.historySize ? { historySize: options.historySize } : {}),
+        ...(options.audit ? { audit: options.audit } : {}),
       });
       api.onAction(instance.record);
       api.use(async (ctx, next) => (await instance.extension(ctx.request, ctx)) ?? next());

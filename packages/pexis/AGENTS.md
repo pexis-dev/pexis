@@ -317,6 +317,7 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 | A database at `ctx.db` | `data({ db, migrations })` | `@pexis/data` |
 | Translations at `/fr/...` | `i18n({ locales, defaultLocale, messages })` | `@pexis/i18n` |
 | A password-protected, read-only admin | `admin({ password: process.env.PEXIS_ADMIN_PASSWORD })` | `@pexis/admin` |
+| Changes by named staff, with an audit log | `admin({ password, staff, audit })` and `staffAction()`, after `auth()` | `@pexis/admin` |
 | AI answers with a fallback and a token budget | `models({ large })` | `@pexis/models` |
 | The actions as MCP tools for AI apps | `mcp()` | `@pexis/mcp` |
 | A person approving what an AI app asks for | `approvals()` | `@pexis/approvals` |
@@ -358,6 +359,37 @@ import { signedInWithin } from '@pexis/sessions';
 ```
 
 The provider is asked for the person's credentials again (`prompt=login`), and providers that speak OpenID Connect (Google, Microsoft, Apple, `oidc()`) must prove it with a recent `auth_time`. GitHub does not speak OpenID Connect, so it cannot prove it.
+
+### Staff changes and the audit log
+
+Changes the site's staff make (cancelling a booking, hiding a review) are actions like any other, made with `staffAction()` instead of `defineAction()`, in `actions/`. Staff sign in one by one with `@pexis/auth`; there is no shared password for changes.
+
+```ts
+import { admin, staffAction } from '@pexis/admin';
+import { auditStore } from '@pexis/data';
+// plugins: [sessions(), auth({ providers }), data({ db }), admin({ password: process.env.PEXIS_ADMIN_PASSWORD, staff: process.env.PEXIS_ADMIN_STAFF, audit: auditStore(db) })]
+// PEXIS_ADMIN_STAFF=google:1098765432,ada@example.com
+
+// actions/cancel-booking.ts
+export default staffAction({
+  name: 'cancel_booking',
+  title: 'Cancel booking',
+  description: 'Cancels a booking.',
+  risk: 'irreversible',
+  input: { booking: field.integer({ label: 'Booking', min: 1 }) },
+  record: (input) => `booking:${input.booking}`,
+  async run(input, ctx) {
+    await ctx.db.run(sql`DELETE FROM bookings WHERE id = ${input.booking}`);
+    return { message: 'Booking cancelled.' };
+  },
+});
+```
+
+- The staff list comes from the environment: user ids (`ctx.user.id`, such as `google:1098765432`) or email addresses, which count only when the provider verified them. Ids are safer: they never change hands.
+- A staff action is for people only. Agents never see it, JSON calls are refused, and it runs only from a form a browser submits on your site.
+- An irreversible one needs a sign-in in the last five minutes. Put `requireRecentSignIn(ctx)` in the `load` of the page with the form, so staff are asked to sign in again before they get there. `isStaff(ctx)` tells a page whether to show the form.
+- Each call is written to the audit log, at `/pexis/admin/audit`: who, which action, which record (from `record()`), the field names and the outcome, never the values. `record()` should return an id, never personal data.
+- The admin's own pages stay read-only behind its password. Staff make changes on your site's pages.
 
 ### AI
 
@@ -437,8 +469,8 @@ npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 - The built server reads `PORT` (default 3000) and `HOST` (default localhost; use `0.0.0.0` in a container). It says it is running only once the port is open, and stops with a clear message if the port is taken.
 - Set `SITE_ORIGIN` (or `origin` in `createApp`) to the public address, including the port when it is not the default: canonical links, the sitemap and the CSRF check use it.
 - Behind a load balancer, set `PEXIS_TRUSTED_PROXIES` to the number of proxies, or rate limits see the proxy's address.
-- Several servers share sessions, rate limits, approvals and model budgets through `@pexis/data` stores (`sessionStore(db)` and the others).
-- Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) come from the environment, never the code.
+- Several servers share sessions, rate limits, approvals, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others).
+- Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) and the staff list (`PEXIS_ADMIN_STAFF`) come from the environment, never the code.
 
 ## Before you say it is done
 

@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { createApp, defineAction, definePage, field } from '@pexis/core';
 import { sessions } from '@pexis/sessions';
 import { afterAll, describe, expect, it } from 'vitest';
-import { admin } from '../../admin/src/admin.js';
+import { admin, staffAction } from '@pexis/admin';
+import { auth, oidc } from '@pexis/auth';
 import { approvals } from '@pexis/approvals';
 import { scriptedModel } from '@pexis/ai';
 import { models } from '@pexis/models';
-import { approvalStore, data, usageStore, rateLimitStore, sessionStore, sql } from '../src/index.js';
+import { approvalStore, auditStore, data, usageStore, rateLimitStore, sessionStore, sql } from '../src/index.js';
 import { sqlite } from '../src/node.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-data-'));
@@ -333,5 +334,61 @@ describe('usageStore', () => {
     expect(recent[2]).toMatchObject({ kind: 'call', task: 'greeting', provider: 'scripted', model: 'scripted', outcome: 'accepted' });
     expect(JSON.stringify(recent)).not.toContain('hello');
     for (const s of servers) s.db.close();
+  });
+});
+
+describe('auditStore', () => {
+  it('records staff changes made on one server for the admin on another, without values', async () => {
+    const file = join(dir, 'audit.db');
+    const note = 'card ending 4242';
+    const edit = staffAction({
+      name: 'edit_note',
+      title: 'Edit note',
+      description: 'Changes a booking’s note.',
+      risk: 'write',
+      input: { booking: field.integer({ label: 'Booking' }), note: field.text({ label: 'Note' }) },
+      record: (input) => `booking:${input.booking}`,
+      run: () => ({ message: 'Saved.' }),
+    });
+    const login = defineAction({ name: 'login', title: 'Log in', description: 'Signs in a test user.', risk: 'write', public: true, input: {}, run: (_i, ctx) => (ctx.session.signIn({ id: 'test:ada' }), { message: 'in' }) });
+    const servers = [0, 1].map(() => {
+      const db = sqlite({ file });
+      const app = createApp({
+        origin: 'https://example.com',
+        actions: [login, edit],
+        plugins: [
+          data({ db }),
+          sessions({ store: sessionStore(db) }),
+          auth({ providers: [oidc({ id: 'test', name: 'Test ID', clientId: 'client', clientSecret: 'test-secret', issuer: 'https://id.example' })] }),
+          admin({ password: 'correct horse battery', staff: 'test:ada', audit: auditStore(db) }),
+        ],
+      });
+      return { db, app };
+    });
+    const browser = { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' };
+    const signedIn = await servers[0]!.app.fetch(new Request('https://example.com/actions/login', { method: 'POST', headers: browser, body: '' }));
+    const cookie = signedIn.headers.get('set-cookie')!.split(';')[0]!;
+    const res = await servers[0]!.app.fetch(new Request('https://example.com/actions/edit_note', { method: 'POST', headers: { ...browser, cookie }, body: new URLSearchParams({ booking: '7', note }) }));
+    expect(res.status).toBe(200);
+
+    const page = await (await servers[1]!.app.fetch(new Request('https://example.com/pexis/admin/audit', { headers: { authorization: `Basic ${btoa('admin:correct horse battery')}` } }))).text();
+    expect(page).toContain('<code>booking:7</code>');
+    expect(page).not.toContain('4242');
+    const entries = await auditStore(servers[1]!.db).recent(10);
+    expect(entries).toEqual([{ id: expect.any(String), at: expect.any(Number), actor: 'test:ada', action: 'edit_note', record: 'booking:7', fields: ['booking', 'note'], outcome: 'done' }]);
+    const rows = await servers[1]!.db.all(sql`SELECT * FROM pexis_audit`);
+    expect(JSON.stringify(rows)).not.toContain(note);
+    for (const s of servers) s.db.close();
+  });
+
+  it('sets an outcome once', async () => {
+    const db = sqlite({ file: join(dir, 'audit-once.db') });
+    const store = auditStore(db);
+    const id = await store.begin({ at: 1, actor: 'test:ada', action: 'delete_booking', record: null, fields: [] });
+    expect((await store.recent(1))[0]).toMatchObject({ id, outcome: 'started', record: null });
+    await store.finish(id, 'done');
+    await store.finish(id, 'failed');
+    expect((await store.recent(1))[0]!.outcome).toBe('done');
+    db.close();
   });
 });

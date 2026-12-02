@@ -1,6 +1,6 @@
 # @pexis/admin
 
-Pexis admin: checks, actions, recent activity and plugin panels, read-only and behind a password.
+Pexis admin: checks, actions, recent activity, the staff audit log and plugin panels, read-only and behind a password. Changes by the site's staff are people-only actions, made by staff who sign in one by one.
 
 ```bash
 npm install @pexis/admin
@@ -12,6 +12,35 @@ createApp({ plugins: [admin({ password: process.env.PEXIS_ADMIN_PASSWORD })] });
 ```
 
 At `/pexis/admin`. Opt-in only, never part of the `pexis` bundle. Read-only and script-free; the password must be at least 12 characters and come from the environment. An address is locked out for 15 minutes after 10 wrong passwords. Activity shows field names only, never values.
+
+## Staff changes
+
+```ts
+import { admin, staffAction } from '@pexis/admin';
+import { auditStore, sql } from '@pexis/data';
+
+// After sessions() and auth({ providers }):
+admin({ password: process.env.PEXIS_ADMIN_PASSWORD, staff: process.env.PEXIS_ADMIN_STAFF, audit: auditStore(db) });
+
+// actions/hide-review.ts
+export default staffAction({
+  name: 'hide_review',
+  title: 'Hide review',
+  description: 'Hides a review from the site.',
+  risk: 'write',
+  input: { review: field.integer({ label: 'Review', min: 1 }) },
+  record: (input) => `review:${input.review}`,
+  async run(input, ctx) {
+    await ctx.db.run(sql`UPDATE reviews SET hidden = 1 WHERE id = ${input.review}`);
+    return { message: 'Review hidden.' };
+  },
+});
+```
+
+- `staff` lists user ids (`ctx.user.id`, such as `google:1098765432`) or email addresses, separated by commas. An email counts only when the sign-in provider verified it. Read it from the environment, never from source code; unset means nobody.
+- A staff action is an ordinary action with `agents: false`. It runs only for a signed-in member of the staff list, only from a form a browser submits on the site (Fetch Metadata), and, when its risk is `irreversible`, only within five minutes of signing in. Put `requireRecentSignIn(ctx)` from `@pexis/auth` on the page with the form. `isStaff(ctx)` tells a page whether to show it.
+- Every call is recorded before it runs: who, which action, which record (from `record()`, an id, never personal data), the field names and the outcome. Never the values. The log is at `/pexis/admin/audit`.
+- `auditStore(db)` from `@pexis/data` keeps the log in the database; `memoryAuditStore()` keeps it in memory, for tests.
 
 ## More
 

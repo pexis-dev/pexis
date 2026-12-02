@@ -235,8 +235,8 @@ export function createApp(options: AppOptions): App {
     transformEntries: (fn) => void entryTransforms.push(fn),
     rule: addRule,
     adminPanel: (panel) => {
-      if (!/^[a-z0-9-]+$/.test(panel.path) || ['checks', 'actions', 'activity'].includes(panel.path)) {
-        throw new Error(`Admin panel path "${panel.path}" must be lowercase letters, digits and hyphens, and not checks, actions or activity.`);
+      if (!/^[a-z0-9-]+$/.test(panel.path) || ['checks', 'actions', 'activity', 'audit'].includes(panel.path)) {
+        throw new Error(`Admin panel path "${panel.path}" must be lowercase letters, digits and hyphens, and not checks, actions, activity or audit.`);
       }
       if (adminPanels.some((p) => p.path === panel.path)) throw new Error(`Two admin panels use the path "${panel.path}".`);
       adminPanels.push(panel);

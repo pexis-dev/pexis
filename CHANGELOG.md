@@ -6,7 +6,7 @@ What was built, in order, with the decisions made at the time. Nothing is publis
 
 Work toward 0.1 Foundation since the milestones below: the core review's fixes, ctx.response and error pages, static files from public/, time limits, fairer rate limiting, re-authentication, invalid(), agentTools(), pexis.config.ts, package READMEs and the API reference, browser tests on Chromium, Firefox and WebKit, the install test, the code of conduct and DCO sign-off.
 
-Toward 0.2 Teams: modules, one folder per team (`module()` in `pexis.config.ts`), with the `structure/modules` boundary check; `ctx.call(action, input)`, so one team's code runs another team's action through the registry as the same person.
+Toward 0.2 Teams: modules, one folder per team (`module()` in `pexis.config.ts`), with the `structure/modules` boundary check; `ctx.call(action, input)`, so one team's code runs another team's action through the registry as the same person. Writes in the admin: `staffAction()` from `@pexis/admin`, a people-only action for staff named in `admin({ staff: process.env.PEXIS_ADMIN_STAFF })` (user ids, or emails the provider verified), who sign in one by one with `@pexis/auth`; irreversible ones need a sign-in in the last five minutes. Each call is recorded first in an audit log without values (`auditStore(db)` in `@pexis/data`, `memoryAuditStore()` for tests), shown on the admin's new Audit log page. The admin's own pages stay read-only.
 
 ## Before 0.1
 

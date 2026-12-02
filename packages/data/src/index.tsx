@@ -4,8 +4,8 @@
 //   parameter;
 // - migrations run once each, in order, recorded in a table;
 // - ctx.db in every page, action and plugin;
-// - persistent stores for @pexis/sessions, rate limits, @pexis/approvals and
-//   @pexis/models usage;
+// - persistent stores for @pexis/sessions, rate limits, @pexis/approvals,
+//   @pexis/models usage and the @pexis/admin audit log;
 // - an admin page listing tables and row counts.
 // Drivers adapt a database: @pexis/data/node (node:sqlite), @pexis/data/bun
 // (bun:sqlite), @pexis/data/d1 (Cloudflare D1), @pexis/data/libsql (Turso),
@@ -14,6 +14,7 @@
 // server database needs that database's client installed by the app.
 
 import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
+import type { AuditEntry, AuditOutcome, AuditStore } from '@pexis/admin';
 import { APPROVAL_RETENTION_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval } from '@pexis/approvals';
 import { dayOf, type AnswerSource, type CallRecord, type UsageRecord, type UsageStore } from '@pexis/models';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
@@ -429,6 +430,60 @@ export function usageStore(db: Database): UsageStore {
               outputTokens: Number(r.output_tokens),
               durationMs: Number(r.duration_ms),
             },
+      );
+    },
+  };
+}
+
+// --- Audit log ---------------------------------------------------------------------
+
+/**
+ * Keeps the @pexis/admin audit log of staff changes in the database:
+ * admin({ staff, audit: auditStore(db) }). Holds who, which action, which
+ * record, field names and the outcome, never values. Nothing is deleted:
+ * how long to keep the log is the site's decision.
+ */
+export function auditStore(db: Database): AuditStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-audit-001',
+          sql: `CREATE TABLE pexis_audit (id VARCHAR(36) PRIMARY KEY, at BIGINT NOT NULL, actor VARCHAR(255) NOT NULL, action VARCHAR(64) NOT NULL, record_ref VARCHAR(200), field_names TEXT NOT NULL, outcome VARCHAR(16) NOT NULL); CREATE INDEX pexis_audit_at ON pexis_audit (at);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  type Stored = { id: string; at: number; actor: string; action: string; record_ref: string | null; field_names: string; outcome: string };
+  return {
+    async begin(e) {
+      await init();
+      const id = crypto.randomUUID();
+      await db.run(
+        sql`INSERT INTO pexis_audit (id, at, actor, action, record_ref, field_names, outcome)
+            VALUES (${id}, ${e.at}, ${e.actor}, ${e.action}, ${e.record}, ${JSON.stringify(e.fields)}, ${'started'})`,
+      );
+      return id;
+    },
+    async finish(id, outcome) {
+      await init();
+      // Only once: an entry's outcome never changes after it is set.
+      await db.run(sql`UPDATE pexis_audit SET outcome = ${outcome} WHERE id = ${id} AND outcome = ${'started'}`);
+    },
+    async recent(limit) {
+      await init();
+      const rows = await db.all<Stored>(sql`SELECT * FROM pexis_audit ORDER BY at DESC, id DESC LIMIT ${limit}`);
+      return rows.map(
+        (r): AuditEntry => ({
+          id: r.id,
+          at: Number(r.at),
+          actor: r.actor,
+          action: r.action,
+          record: r.record_ref,
+          fields: JSON.parse(r.field_names) as string[],
+          outcome: r.outcome as AuditOutcome,
+        }),
       );
     },
   };
