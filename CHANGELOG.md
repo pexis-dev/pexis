@@ -8,7 +8,7 @@ Work toward 0.1 Foundation since the milestones below: the core review's fixes, 
 
 Toward 0.2 Teams: modules, one folder per team (`module()` in `pexis.config.ts`), with the `structure/modules` boundary check; `ctx.call(action, input)`, so one team's code runs another team's action through the registry as the same person. Writes in the admin: `staffAction()` from `@pexis/admin`, a people-only action for staff named in `admin({ staff: process.env.PEXIS_ADMIN_STAFF })` (user ids, or emails the provider verified), who sign in one by one with `@pexis/auth`; irreversible ones need a sign-in in the last five minutes. Each call is recorded first in an audit log without values (`auditStore(db)` in `@pexis/data`, `memoryAuditStore()` for tests), shown on the admin's new Audit log page. The admin's own pages stay read-only.
 
-Toward 0.3 Agents: MCP clients can check an approval's outcome with the `pexis-approval-status` tool. The first part of MCP sign-in: an agent identity in the core (`ctx.agent`), with approval, people-only and scope refusals where the action runs; approvals never forward `Authorization` and never take a decision from an agent.
+Toward 0.3 Agents: MCP clients can check an approval's outcome with the `pexis-approval-status` tool. The first part of MCP sign-in: an agent identity in the core (`ctx.agent`), with approval, people-only and scope refusals where the action runs; approvals never forward `Authorization` and never take a decision from an agent. The OAuth store, `publicFetch` for URLs others choose, and the client metadata loader.
 
 ## Before 0.1
 

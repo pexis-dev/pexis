@@ -22,6 +22,10 @@
     "./static": {
       "types": "./dist/static.d.ts",
       "default": "./dist/static.js"
+    },
+    "./public-fetch": {
+      "types": "./dist/public-fetch.d.ts",
+      "default": "./dist/public-fetch.js"
     }
   },
   "files": [
