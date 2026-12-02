@@ -278,6 +278,6 @@ describe('the guide’s plugin sections', () => {
       }),
     );
     const tools = ((await list.json()) as { result: { tools: { name: string }[] } }).result.tools;
-    expect(tools.map((tool) => tool.name)).toEqual(['book_table']);
+    expect(tools.map((tool) => tool.name)).toEqual(['book_table', 'pexis-approval-status']);
   });
 });
