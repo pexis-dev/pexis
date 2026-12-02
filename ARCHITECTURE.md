@@ -592,6 +592,9 @@ Made 1 December 2026:
 | 7 | Where pages and actions live (2 December 2026) | Standard folders by default: `pages/`, `actions/` (one action per file, named like it) and `controllers/`, generated into an uncommitted `pexis.gen.ts`, so adding one never edits `app.tsx`. An optional `pexis.config.ts` lists other sources, flexible per area and never per file, with the same rules inside each. Decorators renamed to `@Controller`, `@Page`, `@Action` and `@Field.*` |
 | 8 | Attribute prefix (2 December 2026) | `px-`, with `data-px-` accepted by readers for strict HTML validators |
 | 9 | Project layout (2 December 2026) | `components/`, `layouts/` and `lib/` beside `pages/` and `actions/`, with import rules between them reported by `pexis check` as warnings (`structure/layers`) until the standard settles; `pexis new` and `examples/starter` follow it |
+| 10 | Modules (2 December 2026) | Folders first: `module('modules/<name>', { base })` in `pexis.config.ts` finds a team's pages, actions and migrations, and `structure/modules` warns when one module imports another's internals instead of its `index.ts`. Separate packages per module come later, when a module must be shared between apps |
+| 11 | Calling another team's action (2 December 2026) | `ctx.call(action, input)` runs the action in the same process through the same path as a form or agent: validation, the permission check, an action event. It runs as the person making the request, never with more rights; there is no "as system" mode in the first version |
+| 12 | Writes in the admin (2 December 2026) | Admin changes are ordinary actions marked `agents: false`, needing a signed-in staff member (per-person sign-in through `@pexis/auth`, a recent sign-in for destructive ones), and each is written to an audit log of who did what to which record, without values. The shared password stays for the read-only views |
 
 Still open:
 
