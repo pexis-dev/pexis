@@ -17,3 +17,4 @@ pexis.gen.ts
 *.sqlite-shm
 test-results/
 playwright-report/
+.wrangler/

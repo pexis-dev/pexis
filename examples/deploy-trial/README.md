@@ -37,6 +37,17 @@ docker run --rm -p 8080:8080 -e SITE_ORIGIN=http://localhost:8080 pexis-trial
 node scripts/smoke.mjs http://localhost:8080
 ```
 
+Cloudflare's own runtime, on this computer, without an account (Wrangler is a dev dependency of this folder):
+
+```bash
+cd examples/deploy-trial
+npm run dev:cloudflare        # or dev:cloudflare:d1, with a local D1
+# in another terminal:
+node scripts/smoke.mjs http://localhost:8787   # add --database with D1
+```
+
+Locally, the streaming check fails, and says why: Wrangler's simulator compresses HTML the way Cloudflare's edge does, and its compression holds a stream back until it ends ([workers-sdk #7725](https://github.com/cloudflare/workers-sdk/issues/7725)). Uncompressed, the page streams. Whether the real edge does the same is what the trial must find out. If it does, the fix is to send streamed pages with `Cache-Control: no-transform`, which Cloudflare does not compress.
+
 ## Trial 1: Cloudflare Workers
 
 Needs a Cloudflare account; the free Workers plan is enough, D1 included. Wrangler, Cloudflare's command, runs through `npx` and signs in through the browser.

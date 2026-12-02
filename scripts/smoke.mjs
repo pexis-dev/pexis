@@ -126,9 +126,10 @@ await check('live region: fragment and script', async () => {
   expect(script.res.status === 200 && (script.res.headers.get('content-type') ?? '').includes('javascript'), `script status ${script.res.status}`);
 });
 
-await check('streaming: the head arrives before the slow part', async () => {
+/** How long before the end the head of /stream arrives, in ms; small means the response was held back. */
+async function streamGap(encoding) {
   const started = performance.now();
-  const res = await fetch(url('/stream'), { signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(url('/stream'), { headers: { 'accept-encoding': encoding }, signal: AbortSignal.timeout(20_000) });
   expect(res.status === 200, `status ${res.status}`);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -139,17 +140,24 @@ await check('streaming: the head arrives before the slow part', async () => {
     if (done) break;
     text += decoder.decode(value, { stream: true });
     // The head and the layout's start go out first; the page's own content follows in order.
-    if (!firstAt && text.includes('<title>Streamed page')) {
-      firstAt = performance.now();
-      expect(!text.includes('The slow part arrived.'), 'the slow part came with the head: the page was not streamed');
-    }
+    if (!firstAt && text.includes('<title>Streamed page')) firstAt = performance.now();
   }
   const endAt = performance.now();
   expect(text.includes('The slow part arrived.') && text.trimEnd().endsWith('</html>'), 'the page is incomplete');
-  const gap = Math.round(endAt - firstAt);
-  // The slow part takes 1.5 s; a host that holds the response back sends it all at once.
-  expect(gap >= 800, `the start arrived only ${gap} ms before the end: the host or a proxy buffers responses`);
-  return `start ${Math.round(firstAt - started)} ms, end ${Math.round(endAt - started)} ms`;
+  return { gap: Math.round(endAt - firstAt), start: Math.round(firstAt - started), end: Math.round(endAt - started) };
+}
+
+await check('streaming: the head arrives before the slow part, compressed as browsers ask', async () => {
+  // The slow part takes 1.5 s; a response held back arrives all at once.
+  const browser = await streamGap('gzip, deflate, br');
+  if (browser.gap >= 800) return `start ${browser.start} ms, end ${browser.end} ms`;
+  const plain = await streamGap('identity');
+  expect(
+    false,
+    plain.gap >= 800
+      ? `held back only when compressed (${browser.gap} ms apart; uncompressed ${plain.gap} ms): the host's compression buffers the stream`
+      : `the head arrived only ${browser.gap} ms before the end, compressed or not: the host or a proxy buffers responses`,
+  );
 });
 
 await check(wantDatabase ? 'database: a saved note is read back' : 'no database expected', async () => {

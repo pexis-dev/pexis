@@ -15,3 +15,4 @@ logos
 proposals
 test-results
 playwright-report
+**/.wrangler
