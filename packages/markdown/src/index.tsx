@@ -62,9 +62,14 @@ export function markdown(): Plugin {
         // /menu.md, /index.md, /menu/leek-soup.md. Checked before the matched
         // route, because "/menu/:dish" would otherwise claim "leek-soup.md".
         const pagePath = pagePathForMarkdown(url.pathname);
-        if (pagePath !== null) {
-          const page = await api.renderPage(pagePath, ctx);
-          if (page && page.ok && isHtml(page) && !page.headers.get('x-robots-tag')?.includes('noindex')) {
+        if (pagePath !== null && pagePath.startsWith('/') && !pagePath.startsWith('//')) {
+          // The HTML page goes through the whole app, middleware included, with
+          // the visitor's own headers, so the Markdown version is only ever what
+          // that visitor could see as HTML.
+          const headers = new Headers(request.headers);
+          headers.set('accept', 'text/html');
+          const page = await api.fetch(new Request(new URL(pagePath, url), { headers }));
+          if (page.ok && isHtml(page) && !page.headers.get('x-robots-tag')?.includes('noindex')) {
             return toMarkdown(page, new URL(pagePath, url));
           }
         }

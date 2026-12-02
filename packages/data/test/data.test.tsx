@@ -112,6 +112,36 @@ describe('sqlite on node:sqlite', () => {
   });
 });
 
+describe('concurrency on one connection', () => {
+  it('runs two transactions that start together one after the other', async () => {
+    const db = sqlite({ file: ':memory:' });
+    await db.migrate([{ id: '001', sql: 'CREATE TABLE t (v TEXT)' }]);
+    const write = (v: string) => db.transaction(async (tx) => {
+      await tx.run(sql`INSERT INTO t VALUES (${v})`);
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    await Promise.all([write('a'), write('b'), write('c')]);
+    expect((await db.all<{ v: string }>(sql`SELECT v FROM t ORDER BY v`)).map((r) => r.v)).toEqual(['a', 'b', 'c']);
+    db.close();
+  });
+
+  it('keeps a write issued just before another request’s transaction rolls back', async () => {
+    const db = sqlite({ file: ':memory:' });
+    await db.migrate([{ id: '001', sql: 'CREATE TABLE t (v TEXT)' }]);
+    const plain = db.run(sql`INSERT INTO t VALUES (${'kept'})`);
+    const failing = db
+      .transaction(async (tx) => {
+        await tx.run(sql`INSERT INTO t VALUES (${'dropped'})`);
+        throw new Error('roll back');
+      })
+      .catch(() => {});
+    expect((await plain).changes).toBe(1);
+    await failing;
+    expect((await db.all<{ v: string }>(sql`SELECT v FROM t`)).map((r) => r.v)).toEqual(['kept']);
+    db.close();
+  });
+});
+
 describe('persistent sessions and the data plugin', () => {
   it('keeps sessions across restarts in the same database file', async () => {
     const file = join(dir, 'sessions.sqlite');
@@ -182,6 +212,25 @@ describe('shared rate-limit store', () => {
     expect(results.map((r) => r.count).sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
     expect((await store.get('k'))?.count).toBe(50);
     expect(await store.get('other')).toBeNull();
+    db.close();
+  });
+});
+
+describe('migration failures', () => {
+  it('are retried on the next request instead of failing until a restart', async () => {
+    const db = sqlite({ file: ':memory:' });
+    let attempts = 0;
+    const flaky = { ...db, migrate: async (m: Parameters<typeof db.migrate>[0]) => (++attempts === 1 ? Promise.reject(new Error('database busy')) : db.migrate(m)) };
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p>ok</p> });
+    const app = createApp({ origin: 'https://example.com', pages: [page], plugins: [data({ db: flaky, migrations: [] })] });
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      expect((await app.fetch(new Request('https://example.com/'))).status).toBe(500);
+    } finally {
+      console.error = quiet;
+    }
+    expect((await app.fetch(new Request('https://example.com/'))).status).toBe(200);
     db.close();
   });
 });

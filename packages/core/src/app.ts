@@ -390,6 +390,8 @@ export function createApp(options: AppOptions): App {
   }
 
   async function renderPageAt(path: string, ctx: Context): Promise<Response | null> {
+    // Only a path on this site: "//host" or "https://host" would resolve elsewhere.
+    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return null;
     const url = new URL(path, ctx.url);
     const rewritten = applyRewrites(url);
     const found = matchPage(rewritten.pathname);
@@ -516,6 +518,12 @@ export function createApp(options: AppOptions): App {
 
   async function fetch(request: Request, connection: Connection = {}): Promise<Response> {
     const url = new URL(request.url);
+    // A path with an empty segment ("//evil.example/x") is read as a host by
+    // anything that resolves it against the site (links, redirects, canonical
+    // URLs), so it never reaches routing: it is sent to its collapsed form.
+    if (url.pathname.includes('//')) {
+      return new Response(null, { status: 308, headers: { location: url.pathname.replace(/\/{2,}/g, '/') + url.search } });
+    }
     const preflight = cors?.preflight(request, url.pathname);
     if (preflight) return preflight;
     const method = request.method === 'HEAD' ? 'GET' : request.method;

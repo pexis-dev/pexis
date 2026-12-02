@@ -85,3 +85,10 @@ describe('rate limit building blocks', () => {
     expect(() => rateLimiter({ limit: 0, windowSeconds: 1 })).toThrow();
   });
 });
+
+describe('event handler props', () => {
+  it('are refused in any letter case', async () => {
+    const { jsx } = await import('../src/jsx-runtime.js');
+    for (const name of ['onclick', 'onClick', 'ONCLICK', 'OnLoad']) expect(() => jsx('button', { [name]: 'x' }), name).toThrow(/event handler/);
+  });
+});

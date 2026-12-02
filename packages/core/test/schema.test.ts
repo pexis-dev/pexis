@@ -82,3 +82,19 @@ describe('toJsonSchema', () => {
     expect(schema.properties.guests).toEqual({ title: 'Guests', type: 'integer', minimum: 1, maximum: 12 });
   });
 });
+
+describe('validation edge cases from the review', () => {
+  it('accepts numbers only in the form a browser sends', () => {
+    const fields = { n: field.integer({ label: 'N' }), x: field.number({ label: 'X', optional: true }) };
+    for (const bad of ['   ', '0x10', 'Infinity', '1e', '+1', '1.']) expect(validate(fields, { n: bad }).ok, bad).toBe(false);
+    expect(validate(fields, { n: '100', x: '-0.5' })).toEqual({ ok: true, value: { n: 100, x: -0.5 } });
+    expect(validate(fields, { n: '1e2' })).toEqual({ ok: true, value: { n: 100 } });
+    expect(validate(fields, { n: 7 })).toEqual({ ok: true, value: { n: 7 } });
+  });
+
+  it('reads only the input’s own keys', () => {
+    const fields = { constructor: field.text({ label: 'C', optional: true }), toString: field.text({ label: 'S' }) };
+    expect(validate(fields, { toString: 'ok' })).toEqual({ ok: true, value: { toString: 'ok' } });
+    expect(validate(fields, {}).ok).toBe(false);
+  });
+});

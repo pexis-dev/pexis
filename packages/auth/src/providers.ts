@@ -97,9 +97,12 @@ export function google(options: Credentials): Provider {
 }
 
 export function microsoft(options: Credentials & { tenant?: string }): Provider {
-  const tenant = options.tenant ?? 'common';
-  if (!/^[A-Za-z0-9.-]+$/.test(tenant)) throw new Error('microsoft(): tenant must be "common", "organizations", "consumers", a domain or a tenant ID.');
+  const tenant = (options.tenant ?? 'common').toLowerCase();
   const multi = ['common', 'organizations', 'consumers'].includes(tenant);
+  // Tokens name their tenant by ID only, so a domain could never be checked.
+  if (!multi && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(tenant)) {
+    throw new Error('microsoft(): tenant must be "common", "organizations", "consumers" or a tenant ID (a GUID, shown as "Directory (tenant) ID" in the Azure portal).');
+  }
   return {
     id: 'microsoft',
     name: 'Microsoft',
@@ -227,7 +230,9 @@ export function oidc(options: OidcOptions): Provider {
     clientId: options.clientId,
     clientSecret: options.clientSecret,
     scopes: options.scopes ?? ['openid', 'email', 'profile'],
-    issuer: options.issuer.replace(/\/$/, ''),
+    // Kept exactly as given: some issuers end in "/" (Auth0), and the ID
+    // token's iss claim must match it character for character.
+    issuer: options.issuer,
     oidc: true,
     ...(options.authorizationParams ? { authorizationParams: options.authorizationParams } : {}),
     profile: async ({ claims }) => claimsProfile(claims),

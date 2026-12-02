@@ -69,7 +69,8 @@ function attributes(tag: string, props: Props): string {
   let out = '';
   for (const [name, value] of Object.entries(props)) {
     if (name === 'children' || name === 'key') continue;
-    if (/^on[A-Za-z]/.test(name)) {
+    // HTML attribute names are case-insensitive, so ONCLICK is onclick.
+    if (/^on[a-z]/i.test(name)) {
       throw new Error(
         `<${tag} ${name}>: Pexis renders HTML on the server, so there are no event handler props. Use an action for things that change data, or a plain <script> for behaviour in the browser.`,
       );

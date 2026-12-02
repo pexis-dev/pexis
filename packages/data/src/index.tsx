@@ -12,7 +12,7 @@
 import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import { splitStatements } from './split.js';
-import { sql, type Sql, type SqlValue } from './sql.js';
+import { isSql, sql, type Sql, type SqlValue } from './sql.js';
 
 export { sql, type Sql, type SqlValue } from './sql.js';
 
@@ -66,7 +66,7 @@ const MIGRATION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 export function createDatabase(driver: Driver): Database {
   const assertQuery = (query: Sql): void => {
-    if (typeof query !== 'object' || query === null || typeof (query as Sql).text !== 'string') {
+    if (!isSql(query)) {
       throw new Error('Queries must be written as sql`...`, so values are bound parameters.');
     }
   };
@@ -123,6 +123,15 @@ export function createDatabase(driver: Driver): Database {
   return db;
 }
 
+/**
+ * A one-time setup promise that is forgotten if it fails, so the next request
+ * tries again instead of failing until the server restarts.
+ */
+function retryable<T>(promise: Promise<T>, forget: () => void): Promise<T> {
+  promise.catch(forget);
+  return promise;
+}
+
 // --- Sessions ----------------------------------------------------------------------
 
 /**
@@ -132,12 +141,12 @@ export function createDatabase(driver: Driver): Database {
 export function sessionStore(db: Database): SessionStore {
   let ready: Promise<unknown> | undefined;
   const init = () =>
-    (ready ??= db.migrate([
+    (ready ??= retryable(db.migrate([
       {
         id: 'pexis-sessions-001',
         sql: 'CREATE TABLE pexis_sessions (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NOT NULL); CREATE INDEX pexis_sessions_expiry ON pexis_sessions (expires_at);',
       },
-    ]));
+    ]), () => (ready = undefined)));
   let lastSweep = 0;
   return {
     async get(key) {
@@ -180,9 +189,10 @@ export function sessionStore(db: Database): SessionStore {
 export function rateLimitStore(db: Database): RateLimitStore {
   let ready: Promise<unknown> | undefined;
   const init = () =>
-    (ready ??= db.migrate([
-      { id: 'pexis-rate-limits-001', sql: 'CREATE TABLE pexis_rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)' },
-    ]));
+    (ready ??= retryable(
+      db.migrate([{ id: 'pexis-rate-limits-001', sql: 'CREATE TABLE pexis_rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)' }]),
+      () => (ready = undefined),
+    ));
   let lastSweep = 0;
   return {
     async hit(key, windowMs) {
@@ -226,7 +236,7 @@ export function data(options: DataOptions): Plugin {
       let migrated: Promise<unknown> | undefined;
       api.use(async (ctx: Context, next) => {
         // Migrations finish before any request reads the database.
-        await (migrated ??= options.db.migrate(options.migrations ?? []));
+        await (migrated ??= retryable(options.db.migrate(options.migrations ?? []), () => (migrated = undefined)));
         ctx.db = options.db;
         return next();
       });

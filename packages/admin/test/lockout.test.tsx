@@ -23,3 +23,13 @@ describe('admin sign-in lockout', () => {
   });
 });
 
+
+describe('admin password encoding', () => {
+  it('accepts a correct password with non-ASCII characters, sent as UTF-8', async () => {
+    const password = 'Pässwörd-über-12';
+    const app = createApp({ origin, pages: [home], plugins: [admin({ password })] });
+    const basic = (pass: string) => `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`a:${pass}`)))}`;
+    expect((await app.fetch(new Request(`${origin}/pexis/admin`, { headers: { authorization: basic(password) } }))).status).toBe(200);
+    expect((await app.fetch(new Request(`${origin}/pexis/admin`, { headers: { authorization: basic('Passwort-uber-12') } }))).status).toBe(401);
+  });
+});

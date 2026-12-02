@@ -30,31 +30,24 @@ export function singleConnectionDriver(engine: SyncEngine): Driver {
   // Resolves when the open transaction (if any) ends.
   let open: Promise<void> = Promise.resolve();
 
-  const waitForOpen = async (): Promise<void> => {
-    let current: Promise<void>;
-    do {
-      current = open;
+  // Runs fn as soon as no other flow's transaction is open. The check and fn
+  // happen in the same synchronous step after the last await, so no other
+  // request can open a transaction in between.
+  const whenFree = async <T>(fn: () => T): Promise<T> => {
+    for (;;) {
+      const current = open;
       await current;
-    } while (current !== open);
+      if (current === open) return fn();
+    }
   };
-  // Statements outside a transaction wait for any open one to finish.
-  const outside = async (): Promise<void> => {
-    if (!owner.getStore()) await waitForOpen();
-  };
+  // Statements outside a transaction wait for any open one to finish;
+  // statements inside the flow's own transaction run straight away.
+  const outside = <T>(fn: () => T): Promise<T> => (owner.getStore() ? Promise.resolve().then(fn) : whenFree(fn));
 
   return {
-    async all(text, params) {
-      await outside();
-      return engine.all(text, params);
-    },
-    async run(text, params) {
-      await outside();
-      return engine.run(text, params);
-    },
-    async exec(text) {
-      await outside();
-      engine.exec(text);
-    },
+    all: (text, params) => outside(() => engine.all(text, params)),
+    run: (text, params) => outside(() => engine.run(text, params)),
+    exec: (text) => outside(() => engine.exec(text)),
     async transaction(fn) {
       const store = owner.getStore();
       if (store) {
@@ -73,14 +66,22 @@ export function singleConnectionDriver(engine: SyncEngine): Driver {
           store.depth -= 1;
         }
       }
-      // Wait for any open transaction, then claim the connection.
+      // Wait for any open transaction, then claim the connection and BEGIN in
+      // the same synchronous step.
       let release!: () => void;
       const mine = new Promise<void>((resolve) => (release = resolve));
-      await waitForOpen();
-      open = mine;
+      const started = whenFree(() => {
+        open = mine;
+        engine.exec('BEGIN');
+      });
+      try {
+        await started;
+      } catch (error) {
+        release();
+        throw error;
+      }
       try {
         return await owner.run({ depth: 1 }, async () => {
-          engine.exec('BEGIN');
           try {
             const result = await fn();
             engine.exec('COMMIT');

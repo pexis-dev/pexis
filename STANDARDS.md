@@ -60,7 +60,8 @@ These are not yet supported everywhere. Pexis uses them as progressive enhanceme
 | Cookie prefixes (`__Host-`), `SameSite`, `HttpOnly`, `Secure` (RFC 6265bis) | Session and sign-in cookies. | A `__Host-` cookie cannot be set by a subdomain or sent over plain HTTP. |
 | HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` | Sent with every page. | Standard hardening, on by default. |
 | CORS | Off by default; an allowlist when needed. `"*"` is read-only. | Cross-origin access is a decision, not an accident. |
-| Host header checking | The Node adapter answers only its own and loopback host names. | Stops DNS rebinding against a local dev server, the lesson Vite learned in 2025. |
+| Host header checking | The Node and Bun adapters answer only their own and loopback host names, and refuse malformed Host headers and proxy-style request targets. | Stops DNS rebinding against a local dev server, the lesson Vite learned in 2025, and keeps a forged header out of every URL the app builds. |
+| URL path normalisation | A path with an empty segment (`//evil.example/x`) is redirected to its collapsed form before routing. | Such a path resolves to another host wherever it is used as a URL: redirects, canonical links, Markdown links and the cross-site check. |
 | HTTP semantics (RFC 9110) | 303 after a POST, 405 with `Allow`, 413 and 415 for bodies, 422 for invalid input, `Vary` where responses differ. | Clients, caches and agents can rely on status codes. |
 | `429 Too Many Requests` with `Retry-After` (RFC 6585, RFC 9110) | Action calls are rate limited per client address by default; the admin locks out repeated wrong passwords. | Agents and scripts can back off by the number of seconds they are told, instead of guessing. Brute force and floods are slowed with no setup. |
 

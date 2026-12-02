@@ -85,7 +85,15 @@ export class KeySet {
     this.fetch = fetcher;
   }
 
-  private async load(): Promise<void> {
+  private loading: Promise<void> | null = null;
+
+  // Concurrent callers share one request for the key set.
+  private load(): Promise<void> {
+    this.loading ??= this.fetchKeys().finally(() => (this.loading = null));
+    return this.loading;
+  }
+
+  private async fetchKeys(): Promise<void> {
     const res = await this.fetch(this.url, { headers: { accept: 'application/json' } });
     if (!res.ok) throw new JwtError(`Could not fetch signing keys (${res.status}).`);
     const body = (await res.json()) as { keys?: Jwk[] };
@@ -95,11 +103,11 @@ export class KeySet {
   }
 
   async get(kid: string): Promise<Jwk> {
-    const age = Date.now() - this.fetchedAt;
-    if (age > 3_600_000) await this.load();
+    if (Date.now() - this.fetchedAt > 3_600_000) await this.load();
     let key = this.keys.get(kid);
     // Keys rotate: refetch once for an unknown key id, at most once a minute.
-    if (!key && age > 60_000) {
+    // Measured after any load above, so a key set fetched just now is not fetched again.
+    if (!key && Date.now() - this.fetchedAt > 60_000) {
       await this.load();
       key = this.keys.get(kid);
     }

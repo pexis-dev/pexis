@@ -6,6 +6,7 @@ export { css, globalCss, minifyCss, isStyleSheet, type StyleSheet, type GlobalSt
 export { crossSiteRefusal } from './csrf.js';
 export { createCors, type CorsOptions } from './cors.js';
 export { contentSecurityPolicy, DEFAULT_ACTION_RATE_LIMIT, DEFAULT_MAX_BODY_BYTES, type CspDirective, type SecurityOptions } from './security.js';
+export { hostFromHeader } from './host.js';
 export { clientKey, forwardedClient, memoryRateStore, rateLimiter, type RateLimitDecision, type RateLimiter, type RateLimitRule, type RateLimitStore } from './rate-limit.js';
 export {
   field,

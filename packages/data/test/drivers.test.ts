@@ -145,3 +145,10 @@ describe('Bun driver', () => {
     db.close();
   });
 });
+
+describe('review fixes in the data layer', () => {
+  it('only runs queries built with sql``', async () => {
+    const db = d1(fakeD1());
+    await expect(db.run({ text: 'DROP TABLE x', params: [] } as never)).rejects.toThrow(/sql`/);
+  });
+});

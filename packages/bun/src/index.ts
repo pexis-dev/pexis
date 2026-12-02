@@ -3,7 +3,7 @@
 // getContext() works without setup: Bun provides AsyncLocalStorage, which the
 // core finds through process.getBuiltinModule.
 
-import { forwardedClient, type Connection } from '@pexis/core';
+import { forwardedClient, hostFromHeader, type Connection } from '@pexis/core';
 
 export type FetchHandler = (request: Request, connection?: Connection) => Response | Promise<Response>;
 
@@ -29,11 +29,8 @@ interface BunGlobal {
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 
 export function hostAllowed(request: Request, allowed: ReadonlySet<string>): boolean {
-  const header = request.headers.get('host');
-  if (!header) return false;
-  const value = header.trim().toLowerCase();
-  const host = value.startsWith('[') ? value.slice(0, value.indexOf(']') + 1) : value.split(':')[0];
-  return !!host && allowed.has(host);
+  const host = hostFromHeader(request.headers.get('host') ?? undefined);
+  return host !== null && allowed.has(host);
 }
 
 /** Wraps an app's fetch with Host checking. Exported for tests and custom servers. */

@@ -243,6 +243,11 @@ const EMAIL =
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+// The HTML definition of a valid floating-point number, which is what a
+// browser's number input sends. Number() alone would also take "", " ",
+// "0x10" and "Infinity".
+const DECIMAL = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+
 function isValidDate(s: string): boolean {
   const m = ISO_DATE.exec(s);
   if (!m) return false;
@@ -282,7 +287,7 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
     }
     case 'integer':
     case 'number': {
-      const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+      const n = typeof raw === 'number' ? raw : typeof raw === 'string' && DECIMAL.test(raw) ? Number(raw) : NaN;
       if (!Number.isFinite(n)) return { error: `${f.label} must be a number.` };
       if (f.kind === 'integer' && !Number.isInteger(n))
         return { error: `${f.label} must be a whole number.` };
@@ -321,7 +326,8 @@ export function validate<F extends Fields>(
   const value: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
   for (const [name, f] of Object.entries(fields)) {
-    const result = checkField(f, input[name]);
+    // Own keys only: a field named "constructor" must not read Object.prototype.
+    const result = checkField(f, Object.hasOwn(input, name) ? input[name] : undefined);
     if (result.error !== undefined) errors[name] = result.error;
     else if (result.value !== undefined) value[name] = result.value;
   }

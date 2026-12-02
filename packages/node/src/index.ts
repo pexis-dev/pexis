@@ -5,7 +5,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Readable } from 'node:stream';
-import { forwardedClient, setContextStorage, type Connection, type Context } from '@pexis/core';
+import { forwardedClient, hostFromHeader, setContextStorage, type Connection, type Context } from '@pexis/core';
 
 export type FetchHandler = (request: Request, connection?: Connection) => Response | Promise<Response>;
 
@@ -41,18 +41,10 @@ export interface ServeOptions {
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 
-/** The host name from a Host header, without the port, lowercased. */
-export function hostName(header: string | undefined): string | null {
-  if (!header) return null;
-  const value = header.trim().toLowerCase();
-  if (value.startsWith('[')) {
-    const end = value.indexOf(']');
-    return end === -1 ? null : value.slice(0, end + 1);
-  }
-  return value.split(':')[0] || null;
-}
+/** The host name from a Host header, without the port, lowercased; null if the header is malformed. */
+export const hostName = hostFromHeader;
 
-function toRequest(req: IncomingMessage, origin: string): Request {
+function toRequest(req: IncomingMessage, base: string): Request {
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
     if (Array.isArray(value)) for (const v of value) headers.append(key, v);
@@ -64,7 +56,10 @@ function toRequest(req: IncomingMessage, origin: string): Request {
     init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
     init.duplex = 'half';
   }
-  return new Request(new URL(req.url ?? '/', origin), init);
+  // Concatenated, not resolved: resolving "//evil.example/x" against the base
+  // would make evil.example the host. The path is checked to start with "/"
+  // before this is called.
+  return new Request(new URL(`${base}${req.url}`), init);
 }
 
 /** Serves an app (anything with a fetch method) or a plain fetch handler. */
@@ -76,8 +71,9 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
   const allowed = new Set(
     [...LOOPBACK, hostname, ...(appHost ? [appHost] : []), ...(options.allowedHosts ?? [])].map((h) => h.toLowerCase()),
   );
-  // A fixed origin, not the Host header, so a forged Host cannot change URLs.
-  const origin = `http://${hostname}:${port}`;
+  // The public origin, for requests to the app's own host name, so links,
+  // redirects and the cross-site check see the real scheme behind a TLS proxy.
+  const publicOrigin = typeof app === 'function' || !app.config?.origin ? null : new URL(app.config.origin);
 
   const server = createServer(async (req, res) => {
     const host = hostName(req.headers.host);
@@ -87,10 +83,20 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
       res.end(`Blocked request: this server does not answer to the host "${String(req.headers.host ?? '').slice(0, 100)}". Add it to allowedHosts if it is yours.`);
       return;
     }
+    // Only origin-form targets ("/path?query"). Proxy-style absolute URLs and
+    // "*" are refused, so the URL is always built from a checked host.
+    if (!req.url?.startsWith('/')) {
+      res.statusCode = 400;
+      res.setHeader('content-type', 'text/plain; charset=utf-8');
+      res.end('Bad request target.');
+      return;
+    }
+    // The Host header has passed the allowlist above, so it can name the base.
+    const base = publicOrigin && host === publicOrigin.hostname.toLowerCase() ? publicOrigin.origin : `http://${String(req.headers.host).trim().toLowerCase()}`;
     try {
       const forwarded = req.headers['x-forwarded-for'];
       const clientAddress = forwardedClient(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? null), options.trustedProxies ?? 0);
-      const response = await handler(toRequest(req, origin), clientAddress ? { clientAddress } : {});
+      const response = await handler(toRequest(req, base), clientAddress ? { clientAddress } : {});
       const cookies = response.headers.getSetCookie();
       response.headers.forEach((value, key) => {
         if (key !== 'set-cookie') res.setHeader(key, value);

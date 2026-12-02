@@ -14,6 +14,7 @@ import {
   type Child,
   definePlugin,
   getContext,
+  rateLimiter,
   redirect,
   type Context,
   type Markup,
@@ -59,6 +60,37 @@ interface Discovered {
 
 const FLOW_TTL_MS = 10 * 60 * 1000;
 const MAX_FLOWS = 10_000;
+// A provider's form_post callback carries a code, a state and perhaps an ID
+// token and a user object: a few kilobytes.
+const MAX_CALLBACK_BYTES = 64_000;
+const START_LIMIT = { limit: 20, windowSeconds: 10 * 60 };
+
+/** Reads a request body as text, or returns null once it passes max bytes, without reading the rest. */
+async function readLimited(request: Request, max: number): Promise<string | null> {
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (declared > max) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) {
+    bytes.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
 
 /** Only paths on this site: never another origin, never "//host". */
 export function safeReturnTo(value: string | null | undefined, fallback = '/'): string {
@@ -116,6 +148,7 @@ export function auth(options: AuthOptions): Plugin {
   if (!/^\/[a-z0-9/_-]*$/.test(basePath)) throw new Error('auth(): basePath must be a simple path such as /auth.');
   const doFetch = options.fetch ?? fetch;
   const flows = new Map<string, Flow>();
+  const startLimiter = rateLimiter(START_LIMIT);
   const discovered = new Map<string, Promise<Discovered>>();
 
   async function endpoints(p: Provider): Promise<Discovered> {
@@ -124,7 +157,7 @@ export function auth(options: AuthOptions): Plugin {
       pending = (async () => {
         let found: Discovered;
         if (p.issuer && (!p.authorizationEndpoint || !p.tokenEndpoint || (p.oidc && !p.jwksUri))) {
-          const res = await doFetch(`${p.issuer}/.well-known/openid-configuration`, { headers: { accept: 'application/json' } });
+          const res = await doFetch(`${p.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`, { headers: { accept: 'application/json' } });
           if (!res.ok) throw new Error(`${p.name}: discovery failed (${res.status}).`);
           const doc = (await res.json()) as { issuer?: string; authorization_endpoint?: string; token_endpoint?: string; jwks_uri?: string };
           // A fixed issuer must match exactly; multi-tenant providers check per token.
@@ -191,9 +224,17 @@ export function auth(options: AuthOptions): Plugin {
       api.route('GET', `${basePath}/:provider/start`, async (ctx) => {
         const p = providers.get(ctx.params.provider ?? '');
         if (!p) return new Response('Unknown sign-in provider.', { status: 404 });
+        // Each start stores a flow for ten minutes, so one client may only
+        // start so many; otherwise anyone could fill the table for everyone.
+        const limited = await startLimiter.hit(ctx.clientAddress, 'sign-in-start');
+        if (!limited.allowed) return new Response('Too many sign-in attempts. Try again shortly.', { status: 429, headers: { 'retry-after': String(limited.retryAfter) } });
         const found = await endpoints(p);
         if (flows.size >= MAX_FLOWS) sweepFlows();
-        if (flows.size >= MAX_FLOWS) return new Response('Too many sign-ins in progress. Try again shortly.', { status: 503, headers: { 'retry-after': '60' } });
+        // Still full: drop the oldest flows rather than refuse everyone.
+        for (const state of flows.keys()) {
+          if (flows.size < MAX_FLOWS) break;
+          flows.delete(state);
+        }
 
         const state = randomToken();
         const verifier = randomToken(48);
@@ -228,7 +269,8 @@ export function auth(options: AuthOptions): Plugin {
         if (!p) return new Response('Unknown sign-in provider.', { status: 404 });
         let fields: Record<string, string>;
         if (ctx.request.method === 'POST') {
-          const text = (await ctx.request.text()).slice(0, 64_000);
+          const text = await readLimited(ctx.request, MAX_CALLBACK_BYTES);
+          if (text === null) return new Response('Request body too large.', { status: 413 });
           fields = Object.fromEntries(new URLSearchParams(text));
         } else {
           fields = Object.fromEntries(ctx.url.searchParams);

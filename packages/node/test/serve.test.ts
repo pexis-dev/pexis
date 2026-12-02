@@ -1,5 +1,5 @@
 import { connect } from 'node:net';
-import { createApp, definePage } from '@pexis/core';
+import { createApp, definePage, redirect } from '@pexis/core';
 import { describe, expect, it } from 'vitest';
 import { hostName, serve } from '../src/index.js';
 
@@ -67,5 +67,36 @@ describe('serve: client address', () => {
     await s.get('6.6.6.6, 203.0.113.7');
     expect(s.seen[0]).toBe('203.0.113.7');
     await s.close();
+  });
+});
+
+describe('serve: request URL', () => {
+  const rawRequest = (port: number, lines: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const socket = connect(port, '127.0.0.1', () => socket.write(`${lines}\r\nConnection: close\r\n\r\n`));
+      let data = '';
+      socket.on('data', (c) => (data += c));
+      socket.on('end', () => resolve(data));
+      socket.on('error', reject);
+    });
+
+  it('never takes the host from the path, a malformed Host, or a proxy-style target', async () => {
+    const gate = definePage({ path: '/gate', head: { title: 'Gate', description: 'Redirects.' }, load: () => redirect('/sign-in'), render: () => null });
+    const app = createApp({ origin: 'https://shop.example', pages: [gate] });
+    const server = serve(app, { port: 0, hostname: '127.0.0.1' });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+
+    const doubled = await rawRequest(port, `GET //evil.example/gate HTTP/1.1\r\nHost: localhost:${port}`);
+    expect(doubled).toMatch(/^HTTP\/1\.1 308/);
+    expect(doubled).toMatch(/location: \/evil\.example\/gate/i);
+
+    // Requests for the app's own name get the public origin; others their own host.
+    expect(await rawRequest(port, 'GET /gate HTTP/1.1\r\nHost: shop.example')).toMatch(/location: https:\/\/shop\.example\/sign-in/i);
+    expect(await rawRequest(port, `GET /gate HTTP/1.1\r\nHost: localhost:${port}`)).toMatch(new RegExp(`location: http://localhost:${port}/sign-in`, 'i'));
+
+    expect(await rawRequest(port, 'GET /gate HTTP/1.1\r\nHost: localhost:80@evil.example')).toMatch(/^HTTP\/1\.1 403/);
+    expect(await rawRequest(port, 'GET http://evil.example/gate HTTP/1.1\r\nHost: localhost')).toMatch(/^HTTP\/1\.1 400/);
+    await new Promise((r) => server.close(r));
   });
 });

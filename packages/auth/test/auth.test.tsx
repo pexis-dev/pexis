@@ -2,6 +2,7 @@ import { createApp, definePage } from '@pexis/core';
 import { memoryStore, sessions } from '@pexis/sessions';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { auth, oidc, requireUser, safeReturnTo } from '../src/index.js';
+import { microsoft } from '../src/providers.js';
 import { base64urlEncode } from '../src/jwt.js';
 
 const origin = 'https://app.example';
@@ -200,5 +201,55 @@ describe('sign-in flow', () => {
 
   it('needs the sessions plugin listed first', () => {
     expect(() => createApp({ origin, plugins: [auth({ providers: [] })] })).toThrow(/needs "sessions"/);
+  });
+});
+
+describe('sign-in hardening', () => {
+  it('limits how many sign-ins one client can start', async () => {
+    const app = makeApp();
+    const begin = () => app.fetch(new Request(`${origin}/auth/test/start`), { clientAddress: '203.0.113.7' });
+    for (let i = 0; i < 20; i++) expect((await begin()).status).toBe(303);
+    const refused = await begin();
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('retry-after')).toBeTruthy();
+    // Someone else can still sign in.
+    expect((await app.fetch(new Request(`${origin}/auth/test/start`), { clientAddress: '198.51.100.1' })).status).toBe(303);
+  });
+
+  it('refuses an oversized callback body without reading it all', async () => {
+    const app = makeApp();
+    const huge = new URLSearchParams({ state: 'x', code: 'y'.repeat(70_000) }).toString();
+    const res = await app.fetch(new Request(`${origin}/auth/test/callback`, { method: 'POST', body: huge, headers: { 'content-type': 'application/x-www-form-urlencoded' } }));
+    expect(res.status).toBe(413);
+  });
+
+  it('keeps an issuer that ends in "/" exactly, as Auth0 publishes it', async () => {
+    const slashed = 'https://tenant.id.example/';
+    const seen: string[] = [];
+    const discovery = (async (input: string | URL | Request) => {
+      const url = String(input instanceof Request ? input.url : input);
+      seen.push(url);
+      return Response.json({ issuer: slashed, authorization_endpoint: `${slashed}authorize`, token_endpoint: `${slashed}oauth/token`, jwks_uri: `${slashed}.well-known/jwks.json` });
+    }) as typeof fetch;
+    const app = createApp({ origin, pages: [account], plugins: [sessions({ store: memoryStore() }), auth({ providers: [oidc({ id: 'auth0', name: 'Auth0', issuer: slashed, clientId: 'c', clientSecret: 's' })], fetch: discovery })] });
+    const res = await app.fetch(new Request(`${origin}/auth/auth0/start`));
+    expect(res.status).toBe(303);
+    expect(seen[0]).toBe('https://tenant.id.example/.well-known/openid-configuration');
+  });
+
+  it('asks for a Microsoft tenant ID, since tokens never carry the domain', () => {
+    expect(() => microsoft({ clientId: 'c', clientSecret: 's', tenant: 'contoso.com' })).toThrow(/tenant ID/);
+    expect(microsoft({ clientId: 'c', clientSecret: 's', tenant: '72F988BF-86F1-41AF-91AB-2D7CD011DB47' }).issuer).toContain('72f988bf-86f1-41af-91ab-2d7cd011db47');
+    expect(microsoft({ clientId: 'c', clientSecret: 's' }).issuer).toContain('/common/');
+  });
+});
+
+describe('signing keys', () => {
+  it('share one fetch when many tokens arrive with an unknown key at once', async () => {
+    const { KeySet } = await import('../src/jwt.js');
+    let calls = 0;
+    const keys = new KeySet('https://id.example/jwks', (async () => (calls++, await new Promise((r) => setTimeout(r, 5)), Response.json({ keys: [] }))) as unknown as typeof fetch);
+    await Promise.allSettled(Array.from({ length: 20 }, () => keys.get('unknown')));
+    expect(calls).toBe(1);
   });
 });

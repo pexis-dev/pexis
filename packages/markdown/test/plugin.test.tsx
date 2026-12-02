@@ -44,3 +44,32 @@ describe('markdown plugin', () => {
     expect((await get('/drafts.md')).status).toBe(404);
   });
 });
+
+describe('Markdown views and the app’s own middleware', () => {
+  it('give an agent only what the same visitor could see as HTML', async () => {
+    const secret = definePage({ path: '/members', head: { title: 'Members', description: 'For members only, behind a middleware check.' }, render: () => <p>The members-only offer is twenty percent off.</p> });
+    const app = createApp({
+      origin: 'https://example.com',
+      pages: [secret],
+      plugins: [markdown()],
+      // A guard written as app middleware, not in the page.
+      middleware: [async (ctx, next) => (ctx.url.pathname === '/members' && ctx.request.headers.get('cookie') !== 'member=1' ? new Response('Sign in first.', { status: 401 }) : next())],
+    });
+    expect((await app.fetch(new Request('https://example.com/members'))).status).toBe(401);
+    const md = await app.fetch(new Request('https://example.com/members.md'));
+    expect(md.status).not.toBe(200);
+    expect(await md.text()).not.toContain('twenty percent');
+    const allowed = await app.fetch(new Request('https://example.com/members.md', { headers: { cookie: 'member=1' } }));
+    expect(await allowed.text()).toContain('twenty percent');
+  });
+});
+
+describe('Markdown views of "//host" paths', () => {
+  it('are redirected to the site’s own path, so their links can never point elsewhere', async () => {
+    const page = definePage({ path: '/:slug', head: { title: 'Page', description: 'A page with a parameter.' }, render: () => <a href="/account">Account</a> });
+    const app = createApp({ origin: 'https://example.com', pages: [page], plugins: [markdown()] });
+    const res = await app.fetch(new Request('https://example.com//evil.example.md'));
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('/evil.example.md');
+  });
+});

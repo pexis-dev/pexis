@@ -16,7 +16,9 @@ export function hasPassword(request: Request, password: string): boolean {
   if (!match) return false;
   let decoded: string;
   try {
-    decoded = atob(match[1]!);
+    // atob gives one character per byte; decode those bytes as UTF-8, which
+    // the admin's WWW-Authenticate header asks browsers to use.
+    decoded = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(match[1]!), (c) => c.charCodeAt(0)));
   } catch {
     return false;
   }

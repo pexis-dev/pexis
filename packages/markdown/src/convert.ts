@@ -325,12 +325,27 @@ function list(el: ElementNode, ctx: Ctx): string {
 }
 
 function table(el: ElementNode, ctx: Ctx): string {
+  let untrusted = false;
   const rows = findAll(el, (n) => n.tag === 'tr').map((tr) =>
     tr.children
       .filter((c): c is ElementNode => c.type === 'element' && (c.tag === 'td' || c.tag === 'th'))
-      .map((cell) => paragraph(inline(cell.children, ctx)).replace(/\n/g, ' ')),
+      .map((cell) => {
+        if (isUntrusted(cell) || isUntrusted(tr)) {
+          // User content in a cell is shown as a code span, like inline user
+          // content elsewhere; a pipe would end the cell, so it is escaped.
+          untrusted = true;
+          const text = plainText(cell).replace(/\s+/g, ' ').trim();
+          return text ? codeSpan(text).replace(/\|/g, '\\|') : '';
+        }
+        return paragraph(inline(cell.children, ctx)).replace(/\n/g, ' ');
+      }),
   );
   if (rows.length === 0) return '';
+  if (untrusted) return [UNTRUSTED_NOTICE, '', tableLines(rows)].join('\n');
+  return tableLines(rows);
+}
+
+function tableLines(rows: string[][]): string {
   const width = Math.max(...rows.map((r) => r.length));
   const pad = (r: string[]): string[] => [...r, ...Array<string>(width - r.length).fill('')];
   const line = (r: string[]): string => `| ${pad(r).join(' | ')} |`;
