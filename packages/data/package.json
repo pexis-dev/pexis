@@ -2,7 +2,7 @@
   "name": "@pexis/data",
   "version": "0.0.0",
   "private": true,
-  "description": "Pexis data layer: SQLite next to the renderer (Node, Bun or Cloudflare D1), injection-safe queries, migrations, ctx.db, and a persistent session store.",
+  "description": "Pexis data layer: SQLite next to the renderer, or Postgres, MySQL, libSQL/Turso or Cloudflare D1; injection-safe queries, migrations, ctx.db, and persistent sessions and rate limits.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -21,6 +21,22 @@
     "./d1": {
       "types": "./dist/d1.d.ts",
       "default": "./dist/d1.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "default": "./dist/postgres.js"
+    },
+    "./mysql": {
+      "types": "./dist/mysql.d.ts",
+      "default": "./dist/mysql.js"
+    },
+    "./libsql": {
+      "types": "./dist/libsql.d.ts",
+      "default": "./dist/libsql.js"
+    },
+    "./connect": {
+      "types": "./dist/connect.d.ts",
+      "default": "./dist/connect.js"
     }
   },
   "files": [
@@ -29,5 +45,27 @@
   "dependencies": {
     "@pexis/core": "0.0.0",
     "@pexis/sessions": "0.0.0"
+  },
+  "devDependencies": {
+    "@libsql/client": "^0.18.0",
+    "@types/pg": "^8.23.1",
+    "mysql2": "^3.26.0",
+    "pg": "^8.23.1"
+  },
+  "peerDependencies": {
+    "@libsql/client": ">=0.18.0",
+    "mysql2": ">=3.26.0",
+    "pg": ">=8.23.1"
+  },
+  "peerDependenciesMeta": {
+    "@libsql/client": {
+      "optional": true
+    },
+    "mysql2": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    }
   }
 }

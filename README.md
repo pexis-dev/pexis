@@ -42,7 +42,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/site-files`: plugin serving robots.txt (with AI-use preferences) and a sitemap built from the app's pages
 - `packages/node`: Node adapter (`serve(app)`), with DNS-rebinding protection
 - `packages/bun`, `packages/cloudflare`: adapters for Bun and Cloudflare Workers
-- `packages/data`: SQLite next to the renderer (`sql` queries with bound parameters, migrations, `ctx.db`, a persistent session store)
+- `packages/data`: the data layer (`sql` queries with bound parameters, migrations, `ctx.db`, persistent sessions and rate limits) on SQLite built into Node and Bun, Cloudflare D1, libSQL/Turso, Postgres or MySQL
 - `packages/sessions`: cookie sessions with a server-side store; `ctx.session`, `ctx.user`, `signedIn`
 - `packages/auth`: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
@@ -195,7 +195,25 @@ createApp({ plugins: [data({ db, migrations }), sessions({ store: sessionStore(d
 const dish = await ctx.db.get(sql`SELECT * FROM dishes WHERE slug = ${slug}`);
 ```
 
-Every value in a `sql` query is a bound parameter; table names go through `sql.id()`. Migrations run once each, atomically. Transactions on Node's single connection are isolated per request, so one request's rollback never discards another's writes. Sessions persist across restarts. Drivers: `@pexis/data/node` (Node's built-in `node:sqlite`), `@pexis/data/bun` (`bun:sqlite`) and `@pexis/data/d1` (Cloudflare D1). `db.batch([...])` runs writes atomically on every driver. D1 has no transactions that wait on other work, so there `db.transaction()` explains that and points to `db.batch()`; migrations on D1 run as one atomic batch each.
+Every value in a `sql` query is a bound parameter; table names go through `sql.id()`. Migrations run once each, atomically. Transactions on Node's single connection are isolated per request, so one request's rollback never discards another's writes. Sessions persist across restarts. `db.batch([...])` runs writes atomically on every driver. D1 has no transactions that wait on other work, so there `db.transaction()` explains that and points to `db.batch()`; migrations on D1 run as one atomic batch each.
+
+The database is configuration. `connect(url)` picks the driver from the URL and loads only that one, so an app installs just the client it uses:
+
+```ts
+import { connect } from '@pexis/data/connect';
+const db = await connect(process.env.DATABASE_URL);
+```
+
+| `DATABASE_URL` | Database | Install |
+|---|---|---|
+| `file:data.db`, `data.sqlite` or `:memory:` | SQLite built into Node or Bun | nothing |
+| `postgres://…` | PostgreSQL: RDS, Aurora, Supabase, Neon, Railway, or Workers through Hyperdrive | `pg` |
+| `mysql://…` | MySQL or MariaDB | `mysql2` |
+| `libsql://…` | Turso (token in `DATABASE_AUTH_TOKEN`) | `@libsql/client` |
+
+Cloudflare D1 is a Worker binding, not a URL: use `d1(() => env.DB)` from `@pexis/data/d1`. Each driver can also be imported directly (`@pexis/data/postgres`, `/mysql`, `/libsql`, `/node`, `/bun`). Queries are written once: placeholders (`?` or `$1`) and identifier quotes (`"name"` or `` `name` ``) are written out for each database, and the session and rate-limit stores use each database's own upsert. Migrations are plain SQL you write for your database. MySQL commits schema changes as it runs them, so a failing migration there can leave earlier statements applied.
+
+The same conformance suite runs on every driver. SQLite and libSQL always run; to include real Postgres and MySQL servers, set `PEXIS_TEST_POSTGRES_URL` and `PEXIS_TEST_MYSQL_URL` before `npm test`.
 
 Translations, done (`@pexis/i18n`): `/menu` in the default language and `/fr/menu` in French, with no language redirects; `<html lang>` per request; `hreflang` alternates with `x-default` on every page; every language in the sitemap and in Markdown; `t('key', { name, count })` with ICU-style plurals using each language's rules; `formatNumber`, `formatCurrency`, `formatDate`; and `<LanguageLinks />`. A new `seo/hreflang` check keeps alternates valid. Model-assisted translation of missing messages is next.
 

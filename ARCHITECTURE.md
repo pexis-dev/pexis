@@ -52,7 +52,7 @@ Also built: `rateLimitStore(db)` in `@pexis/data`, so servers sharing a database
 | `@pexis/markdown` | Markdown views (plugin) | `core` |
 | `@pexis/site-files` | robots.txt, sitemap (plugin) | `core` |
 | `@pexis/sessions` | Signed cookie sessions, `ctx.session` and `ctx.user` (plugin) | `core` |
-| `@pexis/data` | In-process SQLite data layer (plugin) | `core` |
+| `@pexis/data` | Data layer (plugin): SQLite by default; D1, libSQL, Postgres and MySQL drivers, each client an optional peer | `core` |
 | `@pexis/admin` | Admin pages and panel API (plugin) | `core`, `checks` |
 | `@pexis/devtools` | Development toolbar (plugin) | `core`, `checks`, `client` |
 | `@pexis/openapi` | OpenAPI 3.1 description of the actions (plugin) | `core` |

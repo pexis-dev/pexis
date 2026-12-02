@@ -35,12 +35,12 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 - The server core uses only web-standard APIs (`Request`, `Response`, `fetch`, streams), so it runs on Node, Bun and Cloudflare Workers. Host-specific code goes in an adapter, never in the core.
 - The browser library has no runtime dependencies.
 - No new dependency without asking first. Say what it is for and what it costs in size.
+- Databases are configuration too. `connect(url)` from `@pexis/data/connect` picks the driver from the URL (`postgres://`, `mysql://`, `libsql://`, `file:`), and an app installs only that database's client; the clients are optional peer dependencies of `@pexis/data`. SQLite built into Node and Bun needs nothing installed and stays the default. Drivers stay thin: no ORM, no query builder beyond `sql`.
 - Models are configuration, never code. A feature that can use a model gets it from `@pexis/ai` (`createModel` or `configFromEnv`), works without one, and reports token use. Each vendor is its own provider package wrapping that vendor's official SDK, so apps install only what they use.
 
 ## Not decided yet: ask before building on these
 
 - **Attribute prefix.** The draft uses `px-*`, with `data-px-*` accepted as an equivalent for strict HTML validators. Not final; keep it in one place per package so it is easy to change.
-- **Data layer.** In-process SQLite is the intended default. The reference host is not chosen.
 - **The paid split** described in `README.md`.
 
 ## How to work
