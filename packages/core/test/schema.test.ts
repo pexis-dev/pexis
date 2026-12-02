@@ -138,3 +138,13 @@ describe('actions never take passwords or files', () => {
     expect(make({ colour: kind('color')({ label: 'Colour' }), email: field.text({ label: 'Email', autocomplete: 'email' }) } as never)).not.toThrow();
   });
 });
+
+describe('smaller validation fixes', () => {
+  it('counts characters as people do, and keeps integers exact', () => {
+    const fields = { name: field.text({ label: 'Name', min: 2, max: 3 }), count: field.integer({ label: 'Count' }) };
+    expect(validate(fields, { name: '😀😀', count: 1 }).ok).toBe(true);
+    expect(validate(fields, { name: '😀😀😀😀', count: 1 }).ok).toBe(false);
+    expect(validate(fields, { name: 'ab', count: 1e30 })).toEqual({ ok: false, errors: { count: 'Count is too large.' } });
+    expect(validate(fields, { name: 'ab', count: Number.MAX_SAFE_INTEGER }).ok).toBe(true);
+  });
+});

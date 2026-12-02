@@ -273,9 +273,12 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
   switch (f.kind) {
     case 'text': {
       if (typeof raw !== 'string') return { error: `${f.label} must be text.` };
-      if (f.min !== undefined && raw.length < f.min)
+      // Counted in characters as people and JSON Schema count them, so an
+      // emoji is one character, not two.
+      const length = [...raw].length;
+      if (f.min !== undefined && length < f.min)
         return { error: `${f.label} must be at least ${f.min} characters.` };
-      if (f.max !== undefined && raw.length > f.max)
+      if (f.max !== undefined && length > f.max)
         return { error: `${f.label} must be at most ${f.max} characters.` };
       if (f.format === 'email' && !EMAIL.test(raw))
         return { error: `${f.label} must be an email address.` };
@@ -293,6 +296,9 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
       if (!Number.isFinite(n)) return { error: `${f.label} must be a number.` };
       if (f.kind === 'integer' && !Number.isInteger(n))
         return { error: `${f.label} must be a whole number.` };
+      // Beyond this, JavaScript numbers lose whole-number precision.
+      if (f.kind === 'integer' && !Number.isSafeInteger(n))
+        return { error: `${f.label} is too large.` };
       if (f.min !== undefined && n < f.min) return { error: `${f.label} must be at least ${f.min}.` };
       if (f.max !== undefined && n > f.max) return { error: `${f.label} must be at most ${f.max}.` };
       return { value: n };

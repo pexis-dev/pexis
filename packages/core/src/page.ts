@@ -25,16 +25,22 @@ export function atPath(path: string, page: UnroutedPage | Page): Page {
   return routedPage({ ...page.definition, path } as PageDefinition<string, unknown>);
 }
 
-function routedPage<P extends string, D>(def: PageDefinition<P, D>): Page {
-  if (!PATH.test(def.path)) {
-    throw new Error(`Page path "${def.path}" is not valid. Use segments like /menu, /menu/:dish or /docs/*.`);
-  }
-  const segments = def.path.split('/').filter(Boolean);
+/**
+ * Checks a page or route path: segments like /menu, /menu/:dish or /docs/*,
+ * a * only last, no parameter twice. Returns whether it has parameters.
+ */
+export function checkPath(path: string, what: string): boolean {
+  if (!PATH.test(path)) throw new Error(`${what} "${path}" is not valid. Use segments like /menu, /menu/:dish or /docs/*.`);
+  const segments = path.split('/').filter(Boolean);
   const star = segments.indexOf('*');
-  if (star !== -1 && star !== segments.length - 1) throw new Error(`In "${def.path}", * must be the last segment.`);
+  if (star !== -1 && star !== segments.length - 1) throw new Error(`In "${path}", * must be the last segment.`);
   const names = segments.filter((s) => s.startsWith(':')).map((s) => s.slice(1));
-  if (new Set(names).size !== names.length) throw new Error(`Page path "${def.path}" repeats a parameter name.`);
-  const hasParams = names.length > 0 || star !== -1;
+  if (new Set(names).size !== names.length) throw new Error(`${what} "${path}" repeats a parameter name.`);
+  return names.length > 0 || star !== -1;
+}
+
+function routedPage<P extends string, D>(def: PageDefinition<P, D>): Page {
+  const hasParams = checkPath(def.path, 'Page path');
   if (typeof def.head === 'object' && (!def.head.title?.trim() || !def.head.description?.trim())) {
     throw new Error(`Page "${def.path}" needs a non-empty head title and description.`);
   }
@@ -65,7 +71,11 @@ export function notFound(): NotFound {
  * pass { external: true }, so a URL taken from user input cannot turn your
  * site into an open redirect.
  */
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
 export function redirect(location: string, status: Redirect['status'] = 303, options: { external?: boolean } = {}): Redirect {
+  // Checked here too, for JavaScript callers the types cannot help.
+  if (!REDIRECT_STATUSES.has(status)) throw new Error(`redirect(): ${String(status)} is not a redirect status. Use 301, 302, 303, 307 or 308.`);
   return { pexisSignal: 'redirect', location, status, external: options.external === true };
 }
 
@@ -102,7 +112,9 @@ export function compilePath(path: string): CompiledPath {
           // otherwise "/*" would also answer "/" and hide the home page.
           const rest = parts.slice(i);
           if (rest.length === 0) return null;
-          params['*'] = rest.map(safeDecode).join('/');
+          // An encoded slash stays encoded, so "a%2F..%2Fb" cannot become a
+          // path with ".." in it for code that maps the value to files.
+          params['*'] = rest.map((part) => (/%2f/i.test(part) ? part : safeDecode(part))).join('/');
           return params;
         }
         const part = parts[i];

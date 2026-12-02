@@ -421,14 +421,14 @@ export function markdown(options: MarkdownOptions = {}): Plugin {
           ? <link rel="alternate" type="text/markdown" href={markdownPath(ctx.url.pathname)} />
           : null,
       );
+      // /menu.md, or a page asked for as text/markdown: the page's HTML,
+      // fetched through the whole app as this visitor, turned into Markdown.
       api.use(async (ctx, next) => {
-        if (!wantsMarkdown(ctx)) return next();
-        const page = await next();
-        return toMarkdownResponse(page, ctx);
+        const pagePath = pagePathForMarkdown(ctx.url.pathname);
+        if (pagePath) return toMarkdown(await api.fetch(new Request(new URL(pagePath, ctx.url), { headers: ctx.request.headers })));
+        if (!prefersMarkdown(ctx.request)) return next();
+        return toMarkdown(await next());
       });
-      api.route('GET', '/*.md', async (ctx) =>
-        toMarkdownResponse(await api.renderPage(pagePathForMarkdown(ctx.url.pathname), ctx), ctx),
-      );
     },
   });
 }
@@ -438,7 +438,8 @@ The plugin API:
 
 | Method | Purpose | Example user |
 |---|---|---|
-| `api.route(method, path, handler)` | Add a route outside the page model | site-files (`/robots.txt`), admin |
+| `api.route(method, path, handler)` | Add a route outside the page model. Paths are checked like page paths, and a route that clashes with another or hides a page is an error | site-files (`/robots.txt`), admin |
+| `api.maxBodyBytes`, `api.noPrefetch(prefix)` | The app's body limit for routes that read a body; paths browsers must not prefetch | mcp, auth |
 | `api.page(page)` | Add a page | A docs plugin |
 | `api.action(action)` | Add an action | A newsletter plugin |
 | `api.use(middleware)` | Add middleware | sessions, markdown |

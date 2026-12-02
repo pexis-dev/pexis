@@ -110,7 +110,11 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeH
 /** Waits for any async components and returns the final markup. */
 export async function renderToString(markup: Markup | null | undefined): Promise<string> {
   if (markup === null || markup === undefined) return '';
-  return (await markup).value;
+  const value: unknown = await markup;
+  // Plain text or a number, as a .jsx render might return: shown as escaped text.
+  if (typeof value === 'string' || typeof value === 'number') return escapeHtml(String(value));
+  if (!isSafeHtml(value)) throw new Error(`A render returned ${typeof value}, not markup. Return JSX, html\`...\`, text or null.`);
+  return value.value;
 }
 
 export function htmlResponse(body: SafeHtml, init: ResponseInit = {}): Response {

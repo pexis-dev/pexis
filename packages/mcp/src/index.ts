@@ -18,7 +18,7 @@
 // the person to approve on the site. Without approvals they are left out.
 // People-only actions (agents: false) are always left out.
 
-import { BodyError, DEFAULT_MAX_BODY_BYTES, definePlugin, describeAction, readBodyText, type Action, type Context, type Plugin, type PluginApi } from '@pexis/core';
+import { BodyError, definePlugin, describeAction, readBodyText, type Action, type Context, type Plugin, type PluginApi } from '@pexis/core';
 
 export const MCP_PATH = '/pexis/mcp';
 
@@ -241,7 +241,7 @@ export function mcp(options: McpOptions = {}): Plugin {
         if (type !== 'application/json') return failure(null, new RpcError(INVALID_REQUEST, 'Send a JSON-RPC message as application/json.', 415));
         let message: unknown;
         try {
-          message = JSON.parse(await readBodyText(ctx.request, DEFAULT_MAX_BODY_BYTES));
+          message = JSON.parse(await readBodyText(ctx.request, api.maxBodyBytes));
         } catch (error) {
           if (error instanceof BodyError) return failure(null, new RpcError(INVALID_REQUEST, error.message, error.status));
           return failure(null, new RpcError(PARSE_ERROR, 'The body is not valid JSON.', 400));

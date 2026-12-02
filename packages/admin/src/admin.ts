@@ -273,6 +273,7 @@ function activity(history: readonly ActionEvent[], size: number): SafeHtml {
     invalid: html`<span class="warning">Invalid input</span>`,
     forbidden: html`<span class="error">Not allowed</span>`,
     failed: html`<span class="error">Failed</span>`,
+    refused: html`<span class="warning">Refused</span>`,
   };
   return html`<p>The last ${plural(Math.min(history.length, size), 'call')}, newest first, kept in memory. Only field names are recorded, never the values people or agents sent.</p>
 <section><table>

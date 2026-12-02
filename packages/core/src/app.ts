@@ -3,7 +3,7 @@ import { createCors } from './cors.js';
 import { crossSiteRefusal, isSafeMethod } from './csrf.js';
 import { renderForm } from './form.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
-import { compilePath, isSignal, type CompiledPath } from './page.js';
+import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
 import { createRegistry, type Action, type ActionResult } from './registry.js';
 import { validate } from './schema.js';
@@ -175,6 +175,8 @@ export function createApp(options: AppOptions): App {
   const pages: Page[] = [...(options.pages ?? [])];
   const actions: Action[] = [...(options.actions ?? [])];
   const pluginRoutes: PluginRoute[] = [];
+  // Paths where a visit has an effect or is private, never prefetched.
+  const prefetchExclusions = new Set(['/actions/', '/pexis/']);
   const pluginMiddleware: Middleware[] = [];
   const heads: HeadContribution[] = [];
   const bodyEnds: HeadContribution[] = [];
@@ -205,7 +207,15 @@ export function createApp(options: AppOptions): App {
   const api: PluginApi = {
     config,
     use: (mw) => void pluginMiddleware.push(mw),
-    route: (method, path, handler) => void pluginRoutes.push({ method, compiled: compilePath(path), handler }),
+    maxBodyBytes,
+    noPrefetch: (prefix) => {
+      if (!/^\/[A-Za-z0-9._~/-]*\/$/.test(prefix)) throw new Error(`noPrefetch("${prefix}"): give a path prefix that starts and ends with /, such as "/auth/".`);
+      prefetchExclusions.add(prefix);
+    },
+    route: (method, path, handler) => {
+      checkPath(path, `Plugin route ${method}`);
+      pluginRoutes.push({ method, compiled: compilePath(path), handler });
+    },
     page: (page) => void pages.push(page),
     action: (action) => void actions.push(action),
     head: (fn) => void heads.push(fn),
@@ -255,6 +265,16 @@ export function createApp(options: AppOptions): App {
     byPath.set(key, page);
     if (page.hasParams && page.index && !page.entries) {
       console.warn(`[pexis] Page "${page.path}" has parameters but no entries(), so it is left out of the sitemap and the checks.`);
+    }
+  }
+  // A route that would never be reached, or would hide a page, is a mistake.
+  const routeKeys = new Map<string, string>();
+  for (const route of pluginRoutes) {
+    const key = `${route.method} ${route.compiled.path.replace(/:[^/]+/g, ':')}`;
+    if (routeKeys.has(key)) throw new Error(`Two plugin routes claim ${route.method} ${route.compiled.path}.`);
+    routeKeys.set(key, route.compiled.path);
+    if (route.method === 'GET' && byPath.has(route.compiled.path.replace(/:[^/]+/g, ':'))) {
+      throw new Error(`A plugin route claims GET ${route.compiled.path}, which is also a page. Rename one of them.`);
     }
   }
   const orderedPages = [...pages].sort((a, b) => compiled.get(b)!.score - compiled.get(a)!.score);
@@ -349,7 +369,7 @@ export function createApp(options: AppOptions): App {
       doc.index ? '' : '<meta name="robots" content="noindex">',
       ...structured.map((data) => `<script type="application/ld+json">${jsonLd(data)}</script>`),
       css ? `<style nonce="${ctx.nonce}">${css}</style>` : '',
-      prefetch ? `<script type="speculationrules" nonce="${ctx.nonce}">${speculationRules(prefetch, ['/actions/', '/auth/', '/pexis/'])}</script>` : '',
+      prefetch ? `<script type="speculationrules" nonce="${ctx.nonce}">${speculationRules(prefetch, [...prefetchExclusions])}</script>` : '',
       extra,
       ...contributed,
     ].filter(Boolean);
@@ -486,22 +506,37 @@ export function createApp(options: AppOptions): App {
     return response;
   }
 
+  /** A call turned away before it ran, recorded so the admin sees floods and bad requests. */
+  function refused(action: Action, ctx: Context, response: Response): Response {
+    emit({
+      action: action.name,
+      at: new Date().toISOString(),
+      via: (ctx.request.headers.get('accept') ?? '').includes('application/json') ? 'json' : 'form',
+      outcome: 'refused',
+      status: response.status,
+      durationMs: 0,
+      fields: [],
+      userAgent: ctx.request.headers.get('user-agent'),
+    });
+    return response;
+  }
+
   async function actionResponse(action: Action, ctx: Context): Promise<Response> {
     const method = ctx.request.method === 'HEAD' ? 'GET' : ctx.request.method;
     if (method !== action.method) {
-      return new Response('Method not allowed', { status: 405, headers: { allow: action.method } });
+      return refused(action, ctx, new Response('Method not allowed', { status: 405, headers: { allow: action.method } }));
     }
     // Counted before the body is read, so a flood costs as little as possible.
     const limited = await actionLimiter?.hit(ctx.clientAddress, 'actions');
-    if (limited && !limited.allowed) return tooManyRequests(ctx, limited.retryAfter);
+    if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, limited.retryAfter));
     if (action.agents === false && (ctx.request.headers.get('accept') ?? '').includes('application/json')) {
-      return json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403);
+      return refused(action, ctx, json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403));
     }
     let input: Record<string, unknown>;
     try {
       input = await readActionInput(ctx.request, ctx.url, maxBodyBytes);
     } catch (error) {
-      if (error instanceof BodyError) return json({ ok: false, message: error.message }, error.status);
+      if (error instanceof BodyError) return refused(action, ctx, json({ ok: false, message: error.message }, error.status));
       throw error;
     }
     const started = performance.now();

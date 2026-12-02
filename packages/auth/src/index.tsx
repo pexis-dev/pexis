@@ -194,6 +194,8 @@ export function auth(options: AuthOptions): Plugin {
     requires: ['sessions'],
     setup(api) {
       base = basePath;
+      // Starting a sign-in has an effect, so browsers must not prefetch it.
+      api.noPrefetch(`${basePath}/`);
       const origin = api.config.origin;
       const secure = origin.startsWith('https://');
       const bindingName = secure ? '__Host-pexis_auth' : 'pexis_auth';

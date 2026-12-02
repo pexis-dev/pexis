@@ -158,7 +158,8 @@ export interface ActionEvent {
   at: string;
   /** "json" for scripts and agents asking for JSON, "form" for a plain form submission. */
   via: 'json' | 'form';
-  outcome: 'done' | 'invalid' | 'forbidden' | 'failed';
+  /** refused: turned away before running (rate limit, wrong method, a body too large or malformed, people only). */
+  outcome: 'done' | 'invalid' | 'forbidden' | 'failed' | 'refused';
   status: number;
   durationMs: number;
   /** Names of the input fields that were sent. Values are never recorded. */
@@ -191,6 +192,10 @@ export interface PluginApi {
   readonly config: AppConfig;
   /** Add middleware. Plugin middleware runs before the app's, in plugin order. */
   use(middleware: Middleware): void;
+  /** The app's request body limit, in bytes, for plugin routes that read a body. */
+  readonly maxBodyBytes: number;
+  /** Keeps browsers from prefetching paths under this prefix (with navigation.prefetch on), such as "/auth/", where a visit has an effect. */
+  noPrefetch(prefix: string): void;
   /** Add a route outside the page model, such as /robots.txt. */
   route(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, handler: RouteHandler): void;
   /** Add a page. */

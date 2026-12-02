@@ -305,7 +305,8 @@ describe('navigation enhancements', () => {
   });
 
   it('add CSS view transitions, respecting reduced motion, and prefetch rules that skip actions and sign-in', async () => {
-    const app = createApp({ origin, pages: [page], navigation: { viewTransitions: true, prefetch: 'moderate' } });
+    const signIn = definePlugin({ name: 'sign-in', setup: (api) => api.noPrefetch('/account/') });
+    const app = createApp({ origin, pages: [page], plugins: [signIn], navigation: { viewTransitions: true, prefetch: 'moderate' } });
     const res = await app.fetch(new Request(`${origin}/`));
     const nonce = /'nonce-([^']+)'/.exec(res.headers.get('content-security-policy')!)![1];
     const body = await res.text();
@@ -313,7 +314,8 @@ describe('navigation enhancements', () => {
     expect(body).toContain('prefers-reduced-motion: reduce');
     const rules = JSON.parse(new RegExp(`<script type="speculationrules" nonce="${nonce!.replace(/[+/]/g, '\\$&')}">(.*?)</script>`).exec(body)![1]!);
     expect(rules.prefetch[0].eagerness).toBe('moderate');
-    expect(rules.prefetch[0].where.and[1].not.href_matches).toEqual(['/actions/*', '/auth/*', '/pexis/*']);
+    expect(rules.prefetch[0].where.and[1].not.href_matches).toEqual(['/actions/*', '/pexis/*', '/account/*']);
+    expect(() => createApp({ origin, plugins: [definePlugin({ name: 'bad', setup: (api) => api.noPrefetch('account') })] })).toThrow(/starts and ends with \//);
     expect(rules.prerender).toBeUndefined();
   });
 });
@@ -441,5 +443,57 @@ describe('error pages', () => {
     } finally {
       console.error = error;
     }
+  });
+});
+
+describe('plugin routes', () => {
+  const page = definePage({ path: '/about', head: { title: 'About', description: 'About.' }, render: () => <p>About</p> });
+  let n = 0;
+  const withRoute = (method: 'GET' | 'POST', path: string) => definePlugin({ name: `route-${++n}`, setup: (api) => api.route(method, path, () => new Response('ok')) });
+
+  it('are checked like page paths, and may not clash or hide a page', () => {
+    expect(() => createApp({ origin, plugins: [withRoute('GET', '/*.md')] })).toThrow(/Plugin route GET "\/\*\.md" is not valid/);
+    expect(() => createApp({ origin, plugins: [withRoute('GET', '/a/*/b')] })).toThrow(/\* must be the last segment/);
+    expect(() => createApp({ origin, plugins: [definePlugin({ name: 'twice', setup: (api) => { api.route('GET', '/x/:id', () => new Response()); api.route('GET', '/x/:slug', () => new Response()); } })] })).toThrow(/Two plugin routes claim GET \/x\/:slug/);
+    expect(() => createApp({ origin, pages: [page], plugins: [withRoute('GET', '/about')] })).toThrow(/also a page/);
+    // The same path under another method is fine.
+    expect(() => createApp({ origin, pages: [page], plugins: [withRoute('POST', '/about')] })).not.toThrow();
+  });
+
+  it('get the app body limit', () => {
+    let seen = 0;
+    createApp({ origin, security: { maxBodyBytes: 2048 }, plugins: [definePlugin({ name: 'reader', setup: (api) => void (seen = api.maxBodyBytes) })] });
+    expect(seen).toBe(2048);
+  });
+});
+
+describe('refused action calls', () => {
+  it('are recorded, so floods and bad requests show in the admin', async () => {
+    const events: ActionEvent[] = [];
+    const ping = defineAction({ name: 'ping', title: 'Ping', description: 'Pings.', risk: 'write', public: true, input: {}, run: () => ({ message: 'pong' }) });
+    const app = createApp({
+      origin,
+      actions: [ping],
+      // The 405 is turned away before the limit counts; the 413 is the one call allowed.
+      security: { maxBodyBytes: 10, rateLimit: { actions: { limit: 1, windowSeconds: 60 } } },
+      plugins: [definePlugin({ name: 'listen', setup: (api) => api.onAction((e) => events.push(e)) })],
+    });
+    const call = (init: RequestInit) => app.fetch(new Request(`${origin}/actions/ping`, { headers: { accept: 'application/json', origin, 'content-type': 'application/json' }, ...init }), { clientAddress: '203.0.113.5' });
+    expect((await call({ method: 'GET' })).status).toBe(405);
+    expect((await call({ method: 'POST', body: JSON.stringify({ a: 'far too long a body' }) })).status).toBe(413);
+    expect((await call({ method: 'POST', body: '{}' })).status).toBe(429);
+    expect(events.map((e) => `${e.outcome} ${e.status}`)).toEqual(['refused 405', 'refused 413', 'refused 429']);
+    expect(events.every((e) => e.fields.length === 0)).toBe(true);
+  });
+});
+
+describe('smaller routing and rendering fixes', () => {
+  it('checks redirect statuses, renders plain text, and keeps encoded slashes in catch-alls', async () => {
+    expect(() => redirect('/x', 999 as never)).toThrow(/999 is not a redirect status/);
+    const text = definePage({ path: '/text', head: { title: 'T', description: 'T.' }, render: () => 'Fish & chips' as never });
+    const files = definePage({ path: '/files/*', head: { title: 'F', description: 'F.' }, entries: () => [], render: ({ params }) => <p>{params['*']}</p> });
+    const app = createApp({ origin, pages: [text, files] });
+    expect(await (await get(app, '/text')).text()).toContain('<main>Fish &amp; chips</main>');
+    expect(await (await get(app, '/files/a%2F..%2Fb/c%20d')).text()).toContain('<p>a%2F..%2Fb/c d</p>');
   });
 });
