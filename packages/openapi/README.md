@@ -1,0 +1,21 @@
+# @pexis/openapi
+
+Pexis plugin: an OpenAPI 3.1 description of the app's actions at `/pexis/openapi.json`.
+
+```bash
+npm install @pexis/openapi
+```
+
+```ts
+import { openapi } from '@pexis/openapi'; // also in pexis/plugins
+createApp({ plugins: [openapi({ title: 'Aster', version: '1.0.0' })] });
+```
+
+Generated from the same action definitions as the forms and agent tools, so the three never disagree. People-only actions (`agents: false`) are left out.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

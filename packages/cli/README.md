@@ -1,0 +1,24 @@
+# @pexis/cli
+
+The `pexis` command: new, dev, build, check, routes and translate.
+
+```bash
+npm install --save-dev @pexis/cli
+```
+
+```bash
+npx pexis new my-site     # a starter that passes every check; asks which coding assistant you use
+npx pexis dev             # runs the site; saving a file rebuilds, restarts and reloads the page
+npx pexis check           # every check on every page; exits 1 on errors
+npx pexis build           # production build (--target bun or cloudflare)
+npx pexis routes          # the pages and actions found in pages/, actions/ and controllers/
+```
+
+Pages are files in `pages/` (the file name is the URL) and actions are files in `actions/` (named like the action). An optional `pexis.config.ts`, with `files()` and `controllers()` from `@pexis/cli/config`, lets areas of an app keep them elsewhere. Compiles with esbuild.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

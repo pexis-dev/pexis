@@ -1,0 +1,22 @@
+# @pexis/approvals
+
+Pexis plugin: an agent asks for an action that needs approval, and the person approves the exact values on a page of the site.
+
+```bash
+npm install @pexis/approvals
+```
+
+```ts
+import { approvals } from '@pexis/approvals';
+import { approvalStore } from '@pexis/data';
+createApp({ plugins: [mcp(), approvals({ store: approvalStore(db) })] });
+```
+
+The agent gets a link; nothing runs until the person opens it, checks every value and approves. Approval runs the action as that person. The link is a 256-bit secret stored as a hash, good for one decision, expiring after an hour; values are deleted once decided. A request made while signed in can be approved only by that account.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

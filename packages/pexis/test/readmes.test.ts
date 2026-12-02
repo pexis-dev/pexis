@@ -1,0 +1,41 @@
+// Every package has a README, and every name its examples import from a
+// Pexis package really is exported, so the docs on npm cannot drift from the code.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const packagesDir = new URL('../../', import.meta.url).pathname;
+const packages = readdirSync(packagesDir).filter((d) => existsSync(join(packagesDir, d, 'package.json')));
+
+describe('package READMEs', () => {
+  it('exist for every package, with an example and a link to the guide', () => {
+    for (const dir of packages) {
+      const file = join(packagesDir, dir, 'README.md');
+      expect(existsSync(file), `${dir} has no README.md`).toBe(true);
+      const text = readFileSync(file, 'utf8');
+      const name = (JSON.parse(readFileSync(join(packagesDir, dir, 'package.json'), 'utf8')) as { name: string }).name;
+      expect(text.startsWith(`# ${name}\n`), `${dir} README starts with its package name`).toBe(true);
+      expect(text, dir).toContain('```');
+      expect(text, dir).toContain('packages/pexis/AGENTS.md');
+    }
+  });
+
+  it('import only names the packages export', async () => {
+    const problems: string[] = [];
+    for (const dir of packages) {
+      const text = readFileSync(join(packagesDir, dir, 'README.md'), 'utf8');
+      const blocks = [...text.matchAll(/```(?:ts|tsx)\n([\s\S]*?)```/g)].map((m) => m[1]!);
+      for (const block of blocks) {
+        for (const [, names, from] of block.matchAll(/import\s*\{([^}]*)\}\s*from\s*'((?:@pexis\/[a-z-]+|pexis)(?:\/[a-z-]+)?)'/g)) {
+          const mod = (await import(from!)) as Record<string, unknown>;
+          for (const raw of names!.split(',')) {
+            const name = raw.trim().replace(/^type\s+/, '');
+            if (!name || raw.trim().startsWith('type ')) continue;
+            if (!(name in mod)) problems.push(`${dir}/README.md imports ${name} from ${from}, which does not export it`);
+          }
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});

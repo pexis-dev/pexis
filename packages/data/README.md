@@ -1,0 +1,28 @@
+# @pexis/data
+
+The Pexis data layer: SQLite next to the renderer, or Postgres, MySQL, libSQL or Cloudflare D1; injection-safe queries, migrations and `ctx.db`.
+
+```bash
+npm install @pexis/data
+```
+
+```ts
+import { data, sql } from '@pexis/data';
+import { connect } from '@pexis/data/connect';
+
+// file:data.db (SQLite, built into Node and Bun), postgres://, mysql:// or libsql://.
+const db = await connect(process.env.DATABASE_URL ?? 'file:data.db');
+createApp({ plugins: [data({ db, migrations: [{ id: '001-bookings', sql: 'CREATE TABLE bookings (id INTEGER PRIMARY KEY, name TEXT NOT NULL)' }] })] });
+
+// In load() or run(): every ${value} is a bound parameter.
+await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);
+```
+
+No ORM and no query builder beyond `sql`. Install only your database's client (`pg`, `mysql2` or `@libsql/client`); SQLite needs nothing. Shared stores for several servers: `sessionStore(db)`, `rateLimitStore(db)`, `approvalStore(db)`, `usageStore(db)`.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

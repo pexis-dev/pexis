@@ -1,0 +1,23 @@
+# @pexis/node
+
+Pexis adapter for Node: serves an app with `node:http`, with Host checking, client addresses and public files.
+
+```bash
+npm install @pexis/node
+```
+
+```ts
+import { serve } from '@pexis/node'; // also pexis/node
+import app from './app.js';
+
+serve(app, { port: 3000, trustedProxies: 1, publicDir: './public' });
+```
+
+Answers only the app's own host and loopback names (stops DNS rebinding). `trustedProxies` reads the client address from that many `X-Forwarded-For` entries from the right, for rate limiting. `publicDir` serves files as they are, never HTML or dotfiles. `pexis build` writes a server that sets all of this.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

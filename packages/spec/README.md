@@ -1,0 +1,26 @@
+# @pexis/spec
+
+The Pexis attribute spec: HTML attributes that declare what a page can do, and its conformance tests.
+
+```bash
+npm install @pexis/spec
+```
+
+The spec is [`actions.md`](https://github.com/pexis-dev/pexis/blob/main/packages/spec/actions.md). It is language-neutral (HTML attributes and JSON Schema), so a PHP, Python or Go site can emit conforming pages without Pexis.
+
+```html
+<form method="post" action="/actions/book_table" px-action="book_table" px-description="Reserves a table." px-risk="write" px-confirm>
+  <label for="guests">Guests</label>
+  <input id="guests" name="guests" type="number" min="1" max="12" required>
+  <button type="submit">Book a table</button>
+</form>
+```
+
+Spec text is CC BY 4.0. The attribute prefix (`px-`, with `data-px-` accepted) is not final.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

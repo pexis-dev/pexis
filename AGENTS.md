@@ -1,6 +1,6 @@
 # Working on Pexis
 
-Instructions for coding agents and people working in this repository. The guide for people building apps with Pexis is `packages/pexis/AGENTS.md`, which ships in the `pexis` package and is tested by `packages/pexis/test/guide.test.tsx`; a change to the public API updates it in the same change. Read `README.md` first, and `STANDARDS.md` before adding anything the platform might already do: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
+Instructions for coding agents and people working in this repository. The guide for people building apps with Pexis is `packages/pexis/AGENTS.md`, which ships in the `pexis` package and is tested by `packages/pexis/test/guide.test.tsx`; a change to the public API updates it in the same change, along with the package's `README.md` (what npm shows; `packages/pexis/test/readmes.test.ts` checks every name its examples import). Read `README.md` first, and `STANDARDS.md` before adding anything the platform might already do: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
 
 ## Current state
 

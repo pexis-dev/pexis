@@ -1,0 +1,23 @@
+# @pexis/ai
+
+Pexis model providers: one interface for any model, chosen by configuration. No configuration means no AI.
+
+```bash
+npm install @pexis/ai
+```
+
+```ts
+import { configFromEnv, loadModel } from '@pexis/ai';
+
+// PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5 (or openai, or any OpenAI-compatible server with PEXIS_AI_BASE_URL)
+const model = await loadModel(configFromEnv(process.env)); // null when nothing is configured
+```
+
+Anthropic and OpenAI are built in, each on its vendor's SDK, which you install only if you configure that provider. API keys stay in each provider's own environment variable. Add others with `defineProvider()`. Most apps use models through `@pexis/models`, not directly.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

@@ -1,0 +1,21 @@
+# @pexis/site-files
+
+Pexis plugin: robots.txt with your AI-use preferences, and a sitemap built from the app's pages.
+
+```bash
+npm install @pexis/site-files
+```
+
+```ts
+import { siteFiles } from '@pexis/site-files'; // also in pexis/plugins
+createApp({ plugins: [siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } })] });
+```
+
+`/sitemap.xml` lists every public page (pages with `index: false` are left out). `/robots.txt` names the sitemap, keeps crawlers away from action endpoints and `/pexis/`, and states your preferences for search, AI answers and AI training as a Content-Signal line.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

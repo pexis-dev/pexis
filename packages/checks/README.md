@@ -1,0 +1,27 @@
+# @pexis/checks
+
+Pexis build checks: search, answer engines, AI agents and accessibility, run against the HTML a site actually sends.
+
+```bash
+npm install @pexis/checks
+```
+
+Run by `pexis check`, the dev toolbar and the admin. Usable on its own against any app with a fetch handler.
+
+```ts
+import { checkSite, formatReport } from '@pexis/checks';
+import app from './dist/app.js';
+
+const report = await checkSite({ handler: (request) => app.fetch(request), origin: app.config.origin, paths: await app.entries() });
+console.log(formatReport(report));
+process.exit(report.errors > 0 ? 1 : 0);
+```
+
+The rules, and why each exists: [`RULES.md`](https://github.com/pexis-dev/pexis/blob/main/packages/checks/RULES.md). Emerging practices are warnings, never errors by default.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

@@ -1,0 +1,25 @@
+# @pexis/sessions
+
+Pexis plugin: secure cookie sessions with a server-side store, `ctx.session` and `ctx.user`.
+
+```bash
+npm install @pexis/sessions
+```
+
+```ts
+import { sessions } from '@pexis/sessions'; // also in pexis/plugins
+createApp({ plugins: [sessions()] });
+
+// In load() or run():
+ctx.session.set('theme', 'dark');
+if (ctx.user) { /* signed in */ }
+```
+
+Cookies are `HttpOnly`, `SameSite=Lax` and `__Host-` prefixed on https. The store is keyed by a hash of the session ID, so a leaked store holds no usable IDs, and signing in replaces the ID. Memory store by default; `sessionStore(db)` from `@pexis/data` shares sessions across servers.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

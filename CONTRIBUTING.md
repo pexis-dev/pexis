@@ -29,7 +29,7 @@ npm run dev
 
 1. One concern per pull request. If it touches the attribute spec, the browser library and the server, say why in one line.
 2. New behaviour comes with a test. A bug fix comes with a test that fails without the fix. A new field kind needs a parity case in `packages/spec/test/`.
-3. A change to the public API updates the guide for app builders, `packages/pexis/AGENTS.md`, whose examples run in `packages/pexis/test/guide.test.tsx`.
+3. A change to the public API updates the guide for app builders, `packages/pexis/AGENTS.md` (its examples run in `packages/pexis/test/guide.test.tsx`), and the package's `README.md` (a test checks every name its examples import).
 4. A change to a check rule updates `packages/checks/RULES.md`. Never loosen or skip a check to make something pass; fix the page, or propose the rule change openly with a reason.
 5. Accessibility is part of done: labels on every control, alt text on every image, headings in order, everything usable from the keyboard.
 6. Docs and comments in plain language. Comments explain why, not what.

@@ -1,0 +1,40 @@
+# @pexis/decorators
+
+Annotation-style pages and actions for Pexis: `@Controller`, `@Page`, `@Action` and `@Field`.
+
+```bash
+npm install @pexis/decorators
+```
+
+```tsx
+// controllers/bookings.tsx (found by the pexis command)
+import { Action, actionFor, Controller, Field, Page } from '@pexis/decorators';
+import { ActionForm } from 'pexis';
+
+class BookingInput {
+  @Field.text({ label: 'Your name', max: 80 }) name!: string;
+  @Field.integer({ label: 'Guests', min: 1, max: 12 }) guests!: number;
+}
+
+@Controller('/bookings')
+export default class Bookings {
+  @Page('/', { head: { title: 'Book a table', description: 'Reserve a table.' } })
+  home() {
+    return <ActionForm action={actionFor(this.book)} />;
+  }
+
+  @Action({ name: 'book_table', title: 'Book a table', description: 'Reserves a table.', risk: 'write', confirm: true, public: true, input: BookingInput })
+  book(input: BookingInput) {
+    return { message: `Booked for ${input.guests}.` };
+  }
+}
+```
+
+JavaScript's standard decorators, compiled by `pexis dev` and `pexis build`. They become the same definitions as the function style, so forms, tools, checks and the admin behave the same.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.
