@@ -458,6 +458,27 @@ import { mcp } from '@pexis/mcp';
 
 AI apps connect to `/pexis/mcp` and see the same actions as tools, through the same permission checks. An action with `confirm: true` (or `risk: 'irreversible'`) is offered only with `approvals()`: the call returns a link, and the person approves the exact values on your site before anything runs. The app can then check the outcome with the built-in `pexis-approval-status` tool, which reads only this site's own approval links.
 
+### Letting AI apps sign in as a person
+
+Experimental. With `oauthServer()` an MCP client can sign in, so it can call actions that need a permission, as the person who allowed it:
+
+```ts
+import { oauthServer } from '@pexis/auth/server';
+import { oauthStore } from '@pexis/data';
+// plugins: [sessions(), auth({ providers }), oauthServer({
+//   loadUser: (id) => findUser(id),                  // checked again on every request; null ends the grant
+//   clients: ['https://claude.ai/oauth/mcp-client-metadata.json'], // only these apps may sign in
+//   store: oauthStore(db),
+// }), mcp(), approvals()]
+```
+
+- The app sends the person to your site. They sign in as usual and see which app is asking (by its address), what it may do (look things up, or also make changes), and Allow or Deny.
+- The app gets a token that works only at `/pexis/mcp`, as that person. Actions see `ctx.user` as usual, and `ctx.agent` tells them an app is acting: `permission: (ctx) => !ctx.agent && isStaff(ctx.user)` keeps an action for people.
+- The token never reaches actions that need approval (they go through `approvals()`, and only the person can approve them), people-only actions, or `requireRecentSignIn`.
+- People see and remove their apps at `/account/connected-apps`.
+- `clients` lists the apps you allow, by `client_id` URL or host. To allow any app, use `clients: 'any'` with `fetchMetadata: publicFetch` from `@pexis/node/public-fetch`, which refuses addresses inside your network.
+- `mcp({ signIn: 'required' })` refuses every tool call without a token.
+
 ## Deploying
 
 ```bash

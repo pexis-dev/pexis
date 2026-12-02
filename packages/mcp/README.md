@@ -16,6 +16,8 @@ createApp({ plugins: [mcp({ name: 'Aster' })] });
 
 Protocol 2026-07-28 (stateless) and the earlier 2025 versions, on one endpoint, JSON only, so it runs on every host. Every tool call goes through the action's own endpoint as the caller, so permission checks, validation, rate limits and the activity log apply. Actions that need approval are offered only with `@pexis/approvals`, together with a `pexis-approval-status` tool that tells the client whether the person approved.
 
+With `oauthServer()` from `@pexis/auth/server`, clients sign in as a person (OAuth 2.1, MCP authorization 2026-07-28). The token is checked only here, the person reaches actions in process, and the core refuses what the token does not allow. Without a token, a call a permission refuses answers `401` with the standard `WWW-Authenticate` challenge; a call beyond the granted scope answers `403` with `insufficient_scope`. `mcp({ signIn: 'required' })` refuses every call without a token.
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `pexis` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)

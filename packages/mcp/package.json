@@ -34,6 +34,8 @@
     "@pexis/core": "0.0.0"
   },
   "devDependencies": {
-    "@pexis/approvals": "0.0.0"
+    "@pexis/approvals": "0.0.0",
+    "@pexis/auth": "0.0.0",
+    "@pexis/sessions": "0.0.0"
   }
 }

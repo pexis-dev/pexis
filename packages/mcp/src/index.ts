@@ -17,6 +17,14 @@
 // asks for it, so such a call is staged there and the tool returns a link for
 // the person to approve on the site. Without approvals they are left out.
 // People-only actions (agents: false) are always left out.
+//
+// Signing in: with oauthServer() from @pexis/auth/server, a client may send an
+// OAuth access token. It is checked only here (as ctx.bearer), and the person
+// it acts for reaches the actions in process (Connection.agent), never as a
+// header: the core then refuses actions outside the token's scopes, actions
+// that need approval, and people-only actions. Without a token, tools work as
+// before for actions anyone may call, and a call a permission check refuses
+// answers 401 with the standard challenge, so the client knows to sign in.
 
 import { BodyError, definePlugin, describeAction, readBodyText, type Action, type Context, type Plugin, type PluginApi } from '@pexis/core';
 
@@ -40,8 +48,11 @@ const HEADER_MISMATCH = -32020;
 const UNSUPPORTED_VERSION = -32022;
 
 // Request headers the action endpoint needs to treat the call as this client's:
-// who is signed in, which language, and which program is calling.
+// who is signed in, which language, and which program is calling. With a
+// token, only the language and program: the person comes from the token.
 const FORWARDED = ['cookie', 'authorization', 'accept-language', 'user-agent'];
+const FORWARDED_WITH_TOKEN = ['accept-language', 'user-agent'];
+const UNAUTHORIZED = -32001;
 
 export interface McpOptions {
   /** Server name shown by clients. Default: the site's host name. */
@@ -50,7 +61,30 @@ export interface McpOptions {
   version?: string;
   /** Guidance for the model on how to use these tools. Never put user content here. */
   instructions?: string;
+  /**
+   * 'required' refuses every call without a valid token from oauthServer()
+   * (@pexis/auth/server). Default 'optional': anonymous calls work for actions
+   * anyone may call. Experimental.
+   */
+  signIn?: 'optional' | 'required';
 }
+
+/** Answered as an HTTP 401 or 403 with WWW-Authenticate, at every protocol version. */
+class Challenge extends Error {
+  readonly status: 401 | 403;
+  readonly error: 'invalid_token' | 'insufficient_scope' | undefined;
+  readonly scope: string | undefined;
+  constructor(status: 401 | 403, message: string, error?: 'invalid_token' | 'insufficient_scope', scope?: string) {
+    super(message);
+    this.status = status;
+    this.error = error;
+    this.scope = scope;
+  }
+}
+
+/** The scope an action needs: actions:write includes reading. */
+const scopeFor = (action: Action): string => (action.risk === 'read' ? 'actions:read' : 'actions:write');
+const covers = (scopes: readonly string[], needed: string) => scopes.includes(needed) || scopes.includes('actions:write');
 
 type Id = string | number;
 type Params = Record<string, unknown>;
@@ -183,9 +217,18 @@ export function mcp(options: McpOptions = {}): Plugin {
       let tools: Record<string, unknown>[] | undefined;
       const listTools = () => (tools ??= [...api.actions().filter(offered).map(toolOf), ...(api.hasPlugin('approvals') ? [statusTool] : [])]);
 
+      const signedInSupported = () => api.hasPlugin('oauth-server');
+      const agentOf = (ctx: Context) => (ctx.bearer?.ok ? ctx.bearer.agent : undefined);
+      const connectionOf = (ctx: Context) => {
+        const agent = agentOf(ctx);
+        return { ...(ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {}), ...(agent ? { agent } : {}) };
+      };
+
       function forwardedHeaders(ctx: Context): Headers {
         const headers = new Headers({ accept: 'application/json' });
-        for (const header of FORWARDED) {
+        // With sign-in installed, Authorization is never passed on: a token is for this endpoint only.
+        const names = agentOf(ctx) ? FORWARDED_WITH_TOKEN : signedInSupported() ? FORWARDED.filter((h) => h !== 'authorization') : FORWARDED;
+        for (const header of names) {
           const value = ctx.request.headers.get(header);
           if (value !== null) headers.set(header, value);
         }
@@ -205,7 +248,7 @@ export function mcp(options: McpOptions = {}): Plugin {
         // itself, never to the URL as given, so nothing here fetches elsewhere.
         const secret = link && link.origin === new URL(api.config.origin).origin && !link.search && !link.hash ? APPROVAL_LINK.exec(link.pathname)?.[1] : undefined;
         if (!secret) return { content: [{ type: 'text', text: 'Pass the approvalUrl this site returned when the request was staged.' }], isError: true };
-        const response = await api.fetch(new Request(new URL(`${APPROVALS_PATH}/${secret}`, ctx.url), { headers: forwardedHeaders(ctx) }), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
+        const response = await api.fetch(new Request(new URL(`${APPROVALS_PATH}/${secret}`, ctx.url), { headers: forwardedHeaders(ctx) }), connectionOf(ctx));
         const body = (await response.json().catch(() => null)) as { approval?: Record<string, unknown> } | null;
         const approval = body?.approval;
         if (response.status !== 200 || !isObject(approval) || !STATUSES.includes(String(approval.status))) {
@@ -226,6 +269,10 @@ export function mcp(options: McpOptions = {}): Plugin {
         if (name === STATUS_TOOL && api.hasPlugin('approvals')) return approvalStatus(args, ctx);
         const action = api.actions().find((a) => a.name === name);
         if (!action || !offered(action)) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 64)}`, 400);
+        const agent = agentOf(ctx);
+        if (agent && !covers(agent.scopes, scopeFor(action))) {
+          throw new Challenge(403, `${action.name} needs the ${scopeFor(action)} scope, which the person did not grant.`, 'insufficient_scope', scopeFor(action));
+        }
 
         // Through the action endpoint, or to approvals for the person to
         // decide, as this client, so nothing is skipped.
@@ -242,8 +289,12 @@ export function mcp(options: McpOptions = {}): Plugin {
           headers.set('content-type', 'application/json');
           init.body = JSON.stringify(args);
         }
-        const response = await api.fetch(new Request(target, init), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
+        const response = await api.fetch(new Request(target, init), connectionOf(ctx));
         const body = (await response.json().catch(() => null)) as StagedReply | null;
+        // Refused by a permission check, with no token: say how to sign in.
+        if (response.status === 403 && !agent && signedInSupported()) {
+          throw new Challenge(401, `${action.name} needs you to sign in.`, undefined, scopeFor(action));
+        }
         return toolResult(response.status, body);
       }
 
@@ -297,7 +348,23 @@ export function mcp(options: McpOptions = {}): Plugin {
         }
       }
 
+      const resourceMetadata = () => `${new URL(api.config.origin).origin}/.well-known/oauth-protected-resource${MCP_PATH}`;
+      function challenged(id: Id | null, challenge: Challenge): Response {
+        const params = [`resource_metadata="${resourceMetadata()}"`];
+        if (challenge.error) params.push(`error="${challenge.error}"`);
+        if (challenge.scope) params.push(`scope="${challenge.scope}"`);
+        const response = reply(id, { error: { code: UNAUTHORIZED, message: challenge.message } }, challenge.status);
+        response.headers.set('www-authenticate', `Bearer ${params.join(', ')}`);
+        return response;
+      }
+
       api.route('POST', MCP_PATH, async (ctx) => {
+        // A token that is not valid is never treated as no token.
+        if (ctx.bearer && !ctx.bearer.ok) return challenged(null, new Challenge(401, 'The access token is not valid. Sign in again.', 'invalid_token'));
+        if (!ctx.bearer && options.signIn === 'required') {
+          if (!signedInSupported()) console.error("[pexis] mcp({ signIn: 'required' }) needs oauthServer() from @pexis/auth/server.");
+          return challenged(null, new Challenge(401, 'Sign in to use these tools.', undefined, 'actions:read'));
+        }
         // Cross-site browser posts were already refused by the core's CSRF
         // check, which is the Origin validation MCP asks servers to do.
         const type = (ctx.request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
@@ -331,6 +398,7 @@ export function mcp(options: McpOptions = {}): Plugin {
           const result = versioned ? await current(method, params, ctx) : await legacy(method, params, ctx);
           return reply(id as Id, { result });
         } catch (error) {
+          if (error instanceof Challenge) return challenged(id as Id, error);
           if (error instanceof RpcError) return failure(id as Id, error);
           throw error;
         }
