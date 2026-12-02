@@ -84,7 +84,8 @@ Every export of `@pexis/core`, which `pexis` re-exports. For how to use them tog
 
 | Export | What it is |
 |---|---|
-| `Context` | What pages, actions, middleware and plugins receive: `request`, `url`, `params`, `route`, `app`, `nonce`, `lang`, `clientAddress`, `response`, `signal`, and fields plugins add (`db`, `user`, `session`, `ai`). |
+| `Context` | What pages, actions, middleware and plugins receive: `request`, `url`, `params`, `route`, `app`, `nonce`, `lang`, `clientAddress`, `response`, `signal`, `call` (experimental), and fields plugins add (`db`, `user`, `session`, `ai`). |
+| `CallResult` | What `ctx.call(action, input)` returns: `{ ok: true, message, data }`, or `{ ok: false, outcome, message }` with `errors` when the outcome is `invalid`. Experimental. |
 | `getContext()` | The current request's context, from anywhere in the request. |
 | `RouteMatch` | What `ctx.route` holds: the page, action or route matched. |
 | `setContextStorage(storage)`, `runWithContext(ctx, fn)`, `ContextStorage` | How adapters provide request context. For plugins and adapters. |

@@ -21,6 +21,7 @@ import { usedStyles, type GlobalStyle } from './styles.js';
 import type {
   ActionEvent,
   AdminPanel,
+  CallResult,
   CheckRuleLike,
   AppConfig,
   Connection,
@@ -133,6 +134,10 @@ type Outcome =
   | { kind: 'failed' };
 
 const STATUS: Record<Outcome['kind'], number> = { done: 200, invalid: 422, forbidden: 403, failed: 500 };
+
+const RISK_ORDER: Record<Action['risk'], number> = { read: 0, write: 1, irreversible: 2 };
+/** Calls one request may make, so actions calling each other in a circle stop. */
+const MAX_CALLS = 100;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -578,6 +583,55 @@ export function createApp(options: AppOptions): App {
     return response;
   }
 
+  /**
+   * ctx.call: the action endpoint's path without HTTP. The checks below are
+   * mistakes in code, so they throw; what the called action decides
+   * (forbidden, invalid, failed) is returned, as an agent would get it.
+   */
+  async function callAction(ctx: Context, target: Action, input: Record<string, unknown>, count: () => number): Promise<CallResult> {
+    if (registry.get(target.name) !== target) {
+      throw new Error(`ctx.call: "${target.name}" is not an action of this app. Register it (in actions/ or a module) and import it from where it is defined.`);
+    }
+    if (count() > MAX_CALLS) throw new Error(`ctx.call: more than ${MAX_CALLS} calls in one request. Do actions call each other in a circle?`);
+    // A call never carries more risk than the request it runs in. GET requests
+    // skip the cross-site check and are prefetched, so they may only read.
+    const caller = ctx.route.kind === 'action' ? ctx.route.action : null;
+    const callerRisk = caller ? caller.risk : isSafeMethod(ctx.request.method) ? 'read' : 'write';
+    const from = caller ? `action "${caller.name}"` : `a ${ctx.request.method} request`;
+    if (RISK_ORDER[target.risk] > RISK_ORDER[callerRisk]) {
+      throw new Error(`ctx.call: ${from} (risk "${callerRisk}") cannot call "${target.name}" (risk "${target.risk}"). Call it from an action with that risk or more.`);
+    }
+    if (target.confirm && !caller?.confirm) {
+      throw new Error(`ctx.call: "${target.name}" needs approval before it runs, so it can be called only from an action that needs approval too (confirm: true).`);
+    }
+    const started = performance.now();
+    const viaJson = (ctx.request.headers.get('accept') ?? '').includes('application/json');
+    const outcome: Outcome | { kind: 'refused' } =
+      target.agents === false && viaJson ? { kind: 'refused' } : await runAction(target, ctx, input, true);
+    emit({
+      action: target.name,
+      at: new Date().toISOString(),
+      via: 'call',
+      outcome: outcome.kind,
+      status: outcome.kind === 'refused' ? 403 : STATUS[outcome.kind],
+      durationMs: Math.round((performance.now() - started) * 10) / 10,
+      fields: Object.keys(input).filter((key) => Object.hasOwn(target.input, key)),
+      userAgent: ctx.request.headers.get('user-agent'),
+    });
+    switch (outcome.kind) {
+      case 'done':
+        return { ok: true, message: outcome.result.message, data: outcome.result.data };
+      case 'invalid':
+        return { ok: false, outcome: 'invalid', message: 'Some values need fixing.', errors: outcome.errors };
+      case 'forbidden':
+        return { ok: false, outcome: 'forbidden', message: 'You are not allowed to do this.' };
+      case 'failed':
+        return { ok: false, outcome: 'failed', message: 'Something went wrong. Nothing was changed.' };
+      case 'refused':
+        return { ok: false, outcome: 'refused', message: 'This action is for people only.' };
+    }
+  }
+
   // --- Dispatch ------------------------------------------------------------------
 
   async function handle(ctx: Context): Promise<Response> {
@@ -688,6 +742,7 @@ export function createApp(options: AppOptions): App {
     const rewritten = applyRewrites(url);
     const route = matchRoute(method, rewritten.pathname);
     const controller = new AbortController();
+    let calls = 0;
     const ctx: Context = {
       ...rewritten.context,
       request,
@@ -698,6 +753,11 @@ export function createApp(options: AppOptions): App {
       nonce: createNonce(),
       response: { headers: new Headers() },
       signal: controller.signal,
+      // Copies of the context (a rewritten page's) share this request's count
+      // but check against their own route.
+      call(action, input) {
+        return callAction(this ?? ctx, action as unknown as Action, input as Record<string, unknown>, () => ++calls);
+      },
       ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
     };
 

@@ -283,7 +283,7 @@ function activity(history: readonly ActionEvent[], size: number): SafeHtml {
     (e) => html`<tr>
       <td>${e.at.replace('T', ' ').slice(0, 19)}</td>
       <td><code>${e.action}</code></td>
-      <td>${e.via === 'json' ? 'Agent or script (JSON)' : 'Form'}</td>
+      <td>${e.via === 'json' ? 'Agent or script (JSON)' : e.via === 'call' ? 'Another action (ctx.call)' : 'Form'}</td>
       <td>${label[e.outcome]}</td>
       <td>${e.status}</td>
       <td>${e.durationMs} ms</td>

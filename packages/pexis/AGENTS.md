@@ -99,7 +99,7 @@ export default defineConfig({
 
 - The module's pages are served under `base` (`modules/bookings/pages/index.tsx` is `/bookings`), and its actions are registered like any other.
 - The same import rules apply inside a module.
-- Another module is used only through its `index.ts`. `pexis check` warns (`structure/modules`) when one module imports another's files directly.
+- Another module is used only through its `index.ts`. `pexis check` warns (`structure/modules`) when one module imports another's files directly. To use another team's action, export it from their `index.ts` and run it with `ctx.call` (see "Using another team's action" below).
 - Each `.sql` file in `migrations/` becomes a migration with the id `<module>.<file name>`. `pexis.gen.ts` exports them as `migrations`; pass them on with `data({ db, migrations: [...yours, ...migrations] })`.
 
 Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever owns the app.
@@ -243,6 +243,34 @@ Show it on a page with `import bookTable from '../actions/book_table.js'` and `<
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
 
 AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. To also offer the tools as `window.pexis` and through WebMCP where a browser supports it, with approval in an in-page dialog, add `agentTools()` from `@pexis/client/plugin`: it puts one small module script on every page, so it is opt-in.
+
+### Using another team's action: `ctx.call`
+
+When code needs what another action does, call the action rather than its files. Experimental.
+
+```tsx
+// modules/bookings/actions/book_dish.ts
+import { defineAction, field, invalid } from 'pexis';
+import { checkDish } from '../../menu/index.js'; // the menu team exports its action
+
+export default defineAction({
+  name: 'book_dish',
+  title: 'Book a dish',
+  description: 'Reserves a dish for collection today. Returns a reference.',
+  risk: 'write',
+  public: true,
+  input: { dish: field.text({ label: 'Dish', max: 40 }) },
+  async run({ dish }, ctx) {
+    const found = await ctx.call(checkDish, { dish });
+    if (!found.ok) return invalid({ dish: found.message });
+    return { message: `Reserved ${dish}.` };
+  },
+});
+```
+
+`ctx.call` runs the other action's permission check and validation, as the person making this request, never with more rights, and records it in the activity log. It returns what an agent would get: `{ ok: true, message, data }`, or `{ ok: false, outcome, message }` (with `errors` when the outcome is `invalid`).
+
+A call cannot carry more risk than the request it is in. A page's `load` may call only `read` actions; an action may call actions of the same risk or lower; an action with `confirm: true` only from another that has it. Breaking these throws, because it is a mistake in the code.
 
 ## Decorators (optional)
 

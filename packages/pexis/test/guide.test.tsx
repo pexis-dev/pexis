@@ -143,6 +143,38 @@ describe('the guide in AGENTS.md', () => {
     db.close();
   });
 
+  it('ctx.call runs another team\'s action as written', async () => {
+    // modules/menu: the action the menu team exports from its index.ts.
+    const checkDish = defineAction({
+      name: 'check_dish',
+      title: 'Check a dish',
+      description: 'Says whether a dish is on the menu today.',
+      risk: 'read',
+      input: { dish: field.text({ label: 'Dish', max: 40 }) },
+      run: ({ dish }) => (dish === 'soup' ? { message: 'Soup is on.' } : invalid({ dish: 'Not on the menu today.' })),
+    });
+    // modules/bookings/actions/book_dish.ts, as in the guide.
+    const bookDish = defineAction({
+      name: 'book_dish',
+      title: 'Book a dish',
+      description: 'Reserves a dish for collection today. Returns a reference.',
+      risk: 'write',
+      public: true,
+      input: { dish: field.text({ label: 'Dish', max: 40 }) },
+      async run({ dish }, ctx) {
+        const found = await ctx.call(checkDish, { dish });
+        if (!found.ok) return invalid({ dish: found.message });
+        return { message: `Reserved ${dish}.` };
+      },
+    });
+    const app = createApp({ origin: 'http://localhost:3000', actions: [checkDish, bookDish] });
+    const book = (dish: string) =>
+      app.fetch(new Request('http://localhost:3000/actions/book_dish', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ dish }) }));
+    expect(await (await book('soup')).json()).toMatchObject({ ok: true, message: 'Reserved soup.' });
+    expect((await book('cake')).status).toBe(422);
+    expect(guide).toContain('const found = await ctx.call(checkDish, { dish });');
+  });
+
   it('names only commands, plugins and files that exist', () => {
     for (const command of ['pexis dev', 'pexis check', 'pexis build', 'pexis routes']) expect(guide).toContain(command);
     expect(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).toContain('"AGENTS.md"');

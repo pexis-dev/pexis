@@ -52,6 +52,7 @@ export { renderForm, type FormState, type FormOptions } from './form.js';
 export type {
   ActionEvent,
   AdminPanel,
+  CallResult,
   CheckRuleLike,
   AppConfig,
   Connection,

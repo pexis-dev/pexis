@@ -1,5 +1,6 @@
 import type { Markup } from './html.js';
 import type { Action } from './registry.js';
+import type { Fields, Infer } from './schema.js';
 
 // --- Context -----------------------------------------------------------------
 
@@ -64,7 +65,29 @@ export interface Context {
    * fetch(url, { signal: ctx.signal }).
    */
   readonly signal: AbortSignal;
+  /**
+   * Runs another action of this app, the way a form or an agent would: its
+   * permission check (as the person making this request, never with more
+   * rights), validation and an action event, but no rate limit, since this
+   * request was already counted. For one team's code to use another team's
+   * action without reaching into its files. Experimental.
+   *
+   *   const found = await ctx.call(checkDish, { dish: 'soup' });
+   *   if (!found.ok) return invalid({ dish: found.message });
+   *
+   * A call cannot carry more risk than the request it runs in: a page or a
+   * GET request calls only read actions, an action calls only actions of
+   * the same risk or lower, and an action that needs approval only from one
+   * that needs it too. Breaking these throws, since it is a mistake in code.
+   */
+  call<F extends Fields>(action: Action<F>, input: Infer<F>): Promise<CallResult>;
 }
+
+/** What ctx.call returns: the same answer an agent gets as JSON. Experimental. */
+export type CallResult =
+  | { readonly ok: true; readonly message: string; readonly data: unknown }
+  | { readonly ok: false; readonly outcome: 'invalid'; readonly message: string; readonly errors: Readonly<Record<string, string>> }
+  | { readonly ok: false; readonly outcome: 'forbidden' | 'failed' | 'refused'; readonly message: string };
 
 /** What the adapter knows about the connection a request came in on. */
 export interface Connection {
@@ -162,8 +185,8 @@ export interface ActionEvent {
   action: string;
   /** ISO timestamp. */
   at: string;
-  /** "json" for scripts and agents asking for JSON, "form" for a plain form submission. */
-  via: 'json' | 'form';
+  /** "json" for scripts and agents asking for JSON, "form" for a plain form submission, "call" for ctx.call from code. */
+  via: 'json' | 'form' | 'call';
   /** refused: turned away before running (rate limit, wrong method, a body too large or malformed, people only). */
   outcome: 'done' | 'invalid' | 'forbidden' | 'failed' | 'refused';
   status: number;
