@@ -3,3 +3,6 @@ contact_links:
   - name: Report a security problem
     url: https://github.com/pexis-dev/pexis/security/advisories/new
     about: Privately, so it can be fixed before it is public.
+  - name: Ask a question
+    url: https://github.com/pexis-dev/pexis/discussions
+    about: Questions and ideas that are not yet a bug or a proposal.

@@ -4,6 +4,7 @@ Thank you for helping. Pexis is early: the API can still change between minor ve
 
 ## Before you start
 
+- **Questions:** ask in [Discussions](https://github.com/pexis-dev/pexis/discussions).
 - **Bugs:** open an issue with the bug form. A small app or test that shows the problem helps most.
 - **Security problems:** never in a public issue. See [SECURITY.md](SECURITY.md).
 - **New features:** open an issue first and describe the problem it solves. Pexis keeps one way to do each thing, so a feature that adds a second way, an option nobody asked for, or a new dependency is usually declined. Agreeing first saves you work.
