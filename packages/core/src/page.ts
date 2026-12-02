@@ -98,7 +98,11 @@ export function compilePath(path: string): CompiledPath {
       for (let i = 0; i < segments.length; i++) {
         const s = segments[i]!;
         if (s === '*') {
-          params['*'] = parts.slice(i).map(safeDecode).join('/');
+          // A catch-all needs at least one segment, as [...rest] does elsewhere:
+          // otherwise "/*" would also answer "/" and hide the home page.
+          const rest = parts.slice(i);
+          if (rest.length === 0) return null;
+          params['*'] = rest.map(safeDecode).join('/');
           return params;
         }
         const part = parts[i];
@@ -113,7 +117,12 @@ export function compilePath(path: string): CompiledPath {
     },
     fill(params) {
       const filled = segments.map((s) => {
-        if (s === '*') return params['*'] ?? '';
+        if (s === '*') {
+          const value = params['*'];
+          if (!value) throw new Error(`Missing value for * in ${path}.`);
+          // Each segment is encoded, so sitemap URLs never hold raw spaces or other characters.
+          return value.split('/').map(encodeURIComponent).join('/');
+        }
         if (s.startsWith(':')) {
           const value = params[s.slice(1)];
           if (value === undefined || value === '') throw new Error(`Missing value for :${s.slice(1)} in ${path}.`);

@@ -68,6 +68,20 @@ describe('pages and routing', () => {
     expect(await (await get(app, '/docs/a/b%20c')).text()).toContain('<p>a/b c</p>');
   });
 
+  it('never lets a catch-all page answer for its own base path or the home page', async () => {
+    const page = (path: string, text: string) => definePage({ path, head: { title: text, description: `${text}.` }, render: () => <h1>{text}</h1>, ...(path.includes('*') ? { entries: () => [{ '*': 'a b/c' }] } : {}) });
+    const site = createApp({ origin, pages: [page('/*', 'Catch-all'), page('/', 'Home'), page('/docs', 'Docs home'), page('/docs/*', 'Docs page')] });
+    expect(await (await get(site, '/')).text()).toContain('<h1>Home</h1>');
+    expect(await (await get(site, '/docs')).text()).toContain('<h1>Docs home</h1>');
+    expect(await (await get(site, '/docs/intro')).text()).toContain('<h1>Docs page</h1>');
+    expect(await (await get(site, '/anything/else')).text()).toContain('<h1>Catch-all</h1>');
+    // Without a page of its own, the base path is not found rather than caught.
+    const docsOnly = createApp({ origin, pages: [page('/docs/*', 'Docs page')] });
+    expect((await get(docsOnly, '/docs')).status).toBe(404);
+    // Catch-all values in the sitemap are encoded segment by segment.
+    expect(await site.entries()).toContain('/docs/a%20b/c');
+  });
+
   it('marks unindexed pages noindex and lists only indexed URLs in entries()', async () => {
     const res = await get(app, '/drafts');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');

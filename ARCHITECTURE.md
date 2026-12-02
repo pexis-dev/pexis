@@ -204,7 +204,7 @@ Head data the framework writes for every page: `<html lang>`, charset, viewport,
 
 | Folder | What each file holds | Found as |
 |---|---|---|
-| `pages/` | `export default definePage({...})`, without a path | `pages/index.tsx` is `/`, `pages/menu.tsx` or `pages/menu/index.tsx` is `/menu`, `pages/menu/[dish].tsx` is `/menu/:dish`, `pages/docs/[...rest].tsx` is `/docs/*` |
+| `pages/` | `export default definePage({...})`, without a path | `pages/index.tsx` is `/`, `pages/menu.tsx` or `pages/menu/index.tsx` is `/menu`, `pages/menu/[dish].tsx` is `/menu/:dish`, `pages/docs/[...rest].tsx` is `/docs/*` (one or more segments; `/docs` itself is its own page) |
 | `actions/` | `export default defineAction({...})`, one per file, named like the file | `actions/book_table.ts` is the action `book_table`; subfolders only group |
 | `controllers/` | `export default` one `@Controller` class (see Decorators) | Its `@Page` and `@Action` methods |
 

@@ -39,7 +39,7 @@ Page files map to URLs:
 | `pages/index.tsx` | `/` |
 | `pages/menu.tsx` or `pages/menu/index.tsx` | `/menu` |
 | `pages/menu/[dish].tsx` | `/menu/:dish` |
-| `pages/docs/[...rest].tsx` | `/docs/*` |
+| `pages/docs/[...rest].tsx` | `/docs/*`: one or more segments, so `/docs` itself needs its own page |
 
 Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. Adding a page or an action is adding its file: never edit `app.tsx` for it. Subfolders such as `pages/bookings/` and `actions/bookings/` group work by team or area.
 

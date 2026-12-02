@@ -32,6 +32,18 @@ export type Child = Markup | string | number | bigint | boolean | null | undefin
 type Props = Record<string, unknown> & { children?: unknown };
 type Component = (props: never) => Markup | null | undefined;
 
+/**
+ * Marks a promise as handled without changing it: whoever awaits it still sees
+ * its error. JSX runs components while it builds arguments, so an async
+ * component's promise can exist before anything awaits it; if a sibling then
+ * throws, the render fails and nothing ever would. Unhandled, that rejection
+ * would stop the whole Node process, not just fail one page.
+ */
+function handled<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => {});
+  return promise;
+}
+
 function collect(child: unknown, out: (string | Promise<string>)[]): void {
   if (child === null || child === undefined || child === false || child === true) return;
   if (Array.isArray(child)) {
@@ -43,7 +55,8 @@ function collect(child: unknown, out: (string | Promise<string>)[]): void {
     return;
   }
   if (child instanceof Promise) {
-    out.push(child.then((value) => join(value)));
+    handled(child);
+    out.push(handled(child.then((value) => join(value))));
     return;
   }
   if (typeof child === 'object' || typeof child === 'function') {
@@ -62,7 +75,7 @@ function renderChildren(children: unknown): Markup {
   const parts: (string | Promise<string>)[] = [];
   collect(children, parts);
   if (parts.every((p): p is string => typeof p === 'string')) return raw(parts.join(''));
-  return Promise.all(parts).then((p) => raw(p.join('')));
+  return handled(Promise.all(parts).then((p) => raw(p.join(''))));
 }
 
 function attributes(tag: string, props: Props): string {
@@ -127,7 +140,7 @@ function element(tag: string, props: Props): Markup {
     return raw(`${open}${children ? (children as SafeHtml).value : ''}</${tag}>`);
   }
   const inner = renderChildren(props.children);
-  return isSafeHtml(inner) ? raw(`${open}${inner.value}</${tag}>`) : inner.then((c) => raw(`${open}${c.value}</${tag}>`));
+  return isSafeHtml(inner) ? raw(`${open}${inner.value}</${tag}>`) : handled(inner.then((c) => raw(`${open}${c.value}</${tag}>`)));
 }
 
 export function Fragment(props: { children?: Child }): Markup {
@@ -138,7 +151,7 @@ export function jsx(type: string | Component, props: Props, _key?: unknown): Mar
   if (typeof type === 'function') {
     const result = (type as (p: Props) => Markup | null | undefined)(props);
     if (result === null || result === undefined) return raw('');
-    return result;
+    return result instanceof Promise ? handled(result) : result;
   }
   return element(type, props);
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { html, raw, renderToString, type Markup } from '../src/html.js';
+import { createApp } from '../src/app.js';
+import { definePage } from '../src/page.js';
 
 const text = async (markup: Markup) => renderToString(markup);
 
@@ -104,5 +106,39 @@ describe('Untrusted', () => {
     const { Untrusted } = await import('../src/components.js');
     expect(await renderToString(<Untrusted as="li" class="r">{'<b>hi</b>'}</Untrusted>)).toBe('<li class="r" px-trust="untrusted">&lt;b&gt;hi&lt;/b&gt;</li>');
     expect(await renderToString(<Untrusted>x</Untrusted>)).toBe('<div px-trust="untrusted">x</div>');
+  });
+});
+
+describe('render failures', () => {
+  it('fail the page without leaving a promise to crash the process', async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', listener);
+    const errors = console.error;
+    console.error = () => {};
+    try {
+      const AsyncFail = (): Markup => new Promise((_, reject) => setTimeout(() => reject(new Error('async failure')), 5));
+      const SyncFail = (): Markup => {
+        throw new Error('sync failure');
+      };
+      const page = definePage({
+        path: '/',
+        head: { title: 'T', description: 'D.' },
+        render: () => (
+          <div>
+            <AsyncFail />
+            <SyncFail />
+          </div>
+        ),
+      });
+      const app = createApp({ origin: 'https://example.com', pages: [page] });
+      expect((await app.fetch(new Request('https://example.com/'))).status).toBe(500);
+      // Give the async component time to reject.
+      await new Promise((r) => setTimeout(r, 30));
+      expect(unhandled).toEqual([]);
+    } finally {
+      console.error = errors;
+      process.off('unhandledRejection', listener);
+    }
   });
 });
