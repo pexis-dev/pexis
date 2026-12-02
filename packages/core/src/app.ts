@@ -168,6 +168,8 @@ export function createApp(options: AppOptions): App {
   const globalStyles = options.styles ?? [];
   const cspExtra = options.security?.csp;
   const maxBodyBytes = options.security?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const timeout = options.security?.timeoutSeconds ?? 30;
+  if (timeout !== false && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error('security.timeoutSeconds must be a number of seconds above 0, or false.');
   const limits = options.security?.rateLimit;
   const actionLimiter: RateLimiter | null = limits === false ? null : rateLimiter(limits?.actions ?? DEFAULT_ACTION_RATE_LIMIT, limits?.store);
   if (cspExtra !== false) contentSecurityPolicy('check', cspExtra ?? {}); // validate sources at startup
@@ -587,6 +589,34 @@ export function createApp(options: AppOptions): App {
     }
   }
 
+  /**
+   * The response, or 503 once the time limit passes. The slow work cannot be
+   * stopped from outside, so ctx.signal is aborted for code that listens, and
+   * the work's eventual result or error is dropped.
+   */
+  async function withinTime(ctx: Context, controller: AbortController, work: Promise<Response>): Promise<Response> {
+    if (timeout === false) return work;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<'expired'>((resolve) => {
+      timer = setTimeout(() => resolve('expired'), timeout * 1000);
+    });
+    work.catch(() => {});
+    try {
+      const result = await Promise.race([work, expired]);
+      if (result !== 'expired') return result;
+    } finally {
+      clearTimeout(timer);
+    }
+    controller.abort(new Error(`The request took more than ${timeout} seconds.`));
+    console.error(`[pexis] ${ctx.request.method} ${ctx.url.pathname} took more than ${timeout} seconds; answered 503.`);
+    const message = 'This took too long. Please try again in a moment.';
+    const response = (ctx.request.headers.get('accept') ?? '').includes('application/json')
+      ? json({ ok: false, message }, 503)
+      : await simplePage(ctx, 503, 'Took too long', 'The server took too long to answer.', html`<h1>This took too long</h1><p role="alert">${message}</p>`);
+    response.headers.set('retry-after', '5');
+    return response;
+  }
+
   // Headers a page or action may not set through ctx.response.
   const PROTECTED_HEADERS = new Set(['content-security-policy', 'content-security-policy-report-only', 'x-content-type-options', 'strict-transport-security', 'x-frame-options', 'content-type']);
 
@@ -639,6 +669,7 @@ export function createApp(options: AppOptions): App {
     const method = request.method === 'HEAD' ? 'GET' : request.method;
     const rewritten = applyRewrites(url);
     const route = matchRoute(method, rewritten.pathname);
+    const controller = new AbortController();
     const ctx: Context = {
       ...rewritten.context,
       request,
@@ -648,6 +679,7 @@ export function createApp(options: AppOptions): App {
       app: config,
       nonce: createNonce(),
       response: { headers: new Headers() },
+      signal: controller.signal,
       ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
     };
 
@@ -658,7 +690,7 @@ export function createApp(options: AppOptions): App {
           if (refused) return refused;
         }
         const dispatch = (i: number): Promise<Response> => (i < chain.length ? chain[i]!(ctx, () => dispatch(i + 1)) : handle(ctx).then((r) => withContextResponse(ctx, r)));
-        return await dispatch(0);
+        return await withinTime(ctx, controller, dispatch(0));
       } catch (error) {
         console.error(`[pexis] ${request.method} ${url.pathname} failed:`, error);
         const custom = options.errorPages?.serverError;

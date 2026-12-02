@@ -58,6 +58,12 @@ export interface Context {
    * type cannot be set here. Redirects use redirect(), not a 3xx status.
    */
   readonly response: { status?: number; readonly headers: Headers };
+  /**
+   * Aborted when the request runs out of time (security.timeoutSeconds).
+   * Pass it on, so slow work stops with the request instead of running on:
+   * fetch(url, { signal: ctx.signal }).
+   */
+  readonly signal: AbortSignal;
 }
 
 /** What the adapter knows about the connection a request came in on. */

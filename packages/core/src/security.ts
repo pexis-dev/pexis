@@ -107,6 +107,12 @@ export interface SecurityOptions {
    * per process unless you pass a shared store. false turns it off.
    */
   rateLimit?: false | { actions?: RateLimitRule; store?: RateLimitStore };
+  /**
+   * How long a page, action or plugin route may take before the visitor gets
+   * 503 "took too long". Default 30 seconds; false for no limit. ctx.signal
+   * is aborted at the same moment, so calls given it stop too.
+   */
+  timeoutSeconds?: number | false;
 }
 
 export const DEFAULT_ACTION_RATE_LIMIT: RateLimitRule = { limit: 60, windowSeconds: 60 };

@@ -144,3 +144,36 @@ describe('custom field kinds over HTTP', () => {
   });
 });
 
+
+describe('time limits', () => {
+  it('answer 503 when a page takes too long, and abort ctx.signal for work that listens', async () => {
+    let aborted = false;
+    const slow = definePage({
+      path: '/slow',
+      head: { title: 'Slow', description: 'Slow.' },
+      load: (ctx) =>
+        new Promise<string>((resolve) => {
+          ctx.signal.addEventListener('abort', () => (aborted = true));
+          setTimeout(() => resolve('late'), 300);
+        }),
+      render: () => <p>late</p>,
+    });
+    const app = createApp({ origin, pages: [slow], security: { timeoutSeconds: 0.05 } });
+    const error = console.error;
+    console.error = () => {};
+    try {
+      const res = await get(app, '/slow');
+      expect(res.status).toBe(503);
+      expect(res.headers.get('retry-after')).toBe('5');
+      expect(await res.text()).toContain('This took too long');
+      expect(aborted).toBe(true);
+      const asJson = await get(app, '/slow', { headers: { accept: 'application/json' } });
+      expect(await asJson.json()).toEqual({ ok: false, message: 'This took too long. Please try again in a moment.' });
+    } finally {
+      console.error = error;
+    }
+    const patient = createApp({ origin, pages: [slow], security: { timeoutSeconds: false } });
+    expect((await get(patient, '/slow')).status).toBe(200);
+    expect(() => createApp({ origin, security: { timeoutSeconds: 0 } })).toThrow(/timeoutSeconds/);
+  });
+});
