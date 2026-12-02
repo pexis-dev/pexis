@@ -1,7 +1,6 @@
 {
   "name": "@pexis/auth",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Pexis plugin: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/auth#readme",
@@ -35,7 +34,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.0.0",
-    "@pexis/sessions": "0.0.0"
+    "@pexis/core": "0.1.0",
+    "@pexis/sessions": "0.1.0"
   }
 }

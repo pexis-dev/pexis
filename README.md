@@ -2,7 +2,7 @@
 
 An open-source web framework and markup convention that makes a site usable by people and by AI agents from one definition. Built by Intelligant AI.
 
-Status: milestones 1 to 5 built, working towards the 0.1 release (2 December 2026). Nothing is published to npm yet.
+Status: 0.1.0, the first release (2 December 2026). Install it from npm as `@pexis/kit`; APIs marked experimental may still change.
 
 ## What it is
 
@@ -15,7 +15,7 @@ The attribute spec is language-neutral (HTML attributes plus JSON Schema), so a 
 
 ## Quick start
 
-Needs Node 24 or later. Once the packages are on npm:
+Needs Node 24 or later.
 
 ```bash
 npx @pexis/cli new my-site
@@ -25,7 +25,7 @@ npx pexis dev     # http://localhost:3000; saving a file reloads the page
 npx pexis check   # search, AI-agent and accessibility checks on every page
 ```
 
-They are not published yet. Until then, try the starter app inside this repository, which is what `pexis new` creates:
+To work on Pexis itself, or to try the starter app that `pexis new` creates from this repository:
 
 ```bash
 git clone https://github.com/pexis-dev/pexis.git

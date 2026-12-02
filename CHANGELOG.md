@@ -1,8 +1,10 @@
 # Changelog
 
-What was built, in order, with the decisions made at the time. Nothing is published to npm yet; releases start at 0.1 (see the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap)). The reasons behind the design are in [ARCHITECTURE.md](ARCHITECTURE.md), and the commit history has the detail.
+What was built, in order, with the decisions made at the time. The first published version is 0.1.0; everything built before it ships in it (see the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap)). The reasons behind the design are in [ARCHITECTURE.md](ARCHITECTURE.md), and the commit history has the detail.
 
 ## Unreleased
+
+## 0.1.0 (2026-12-02)
 
 Work toward 0.1 Foundation since the milestones below: the core review's fixes, ctx.response and error pages, static files from public/, time limits, fairer rate limiting, re-authentication, invalid(), agentTools(), pexis.config.ts, package READMEs and the API reference, browser tests on Chromium, Firefox and WebKit, the install test, the code of conduct and DCO sign-off.
 

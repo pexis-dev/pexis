@@ -1,7 +1,6 @@
 {
   "name": "@pexis/kit",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "The Pexis web framework: the core and the default plugins, at one version. Install this.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/pexis#readme",
@@ -48,12 +47,12 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.0.0",
-    "@pexis/devtools": "0.0.0",
-    "@pexis/markdown": "0.0.0",
-    "@pexis/node": "0.0.0",
-    "@pexis/openapi": "0.0.0",
-    "@pexis/sessions": "0.0.0",
-    "@pexis/site-files": "0.0.0"
+    "@pexis/core": "0.1.0",
+    "@pexis/devtools": "0.1.0",
+    "@pexis/markdown": "0.1.0",
+    "@pexis/node": "0.1.0",
+    "@pexis/openapi": "0.1.0",
+    "@pexis/sessions": "0.1.0",
+    "@pexis/site-files": "0.1.0"
   }
 }

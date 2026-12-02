@@ -1,6 +1,6 @@
 # Contributing to Pexis
 
-Thank you for helping. Pexis is early: the API can still change between minor versions, and nothing is published to npm yet.
+Thank you for helping. Pexis is early: the API can still change between minor versions, and APIs marked experimental can change in any release.
 
 ## Before you start
 

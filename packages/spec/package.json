@@ -1,7 +1,6 @@
 {
   "name": "@pexis/spec",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "The Pexis attribute spec and its conformance tests.",
   "license": "CC-BY-4.0",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/spec#readme",

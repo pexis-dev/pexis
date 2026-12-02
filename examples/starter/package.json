@@ -9,12 +9,12 @@
     "start": "NODE_ENV=production node .pexis/build/server.js"
   },
   "dependencies": {
-    "@pexis/bun": "0.0.0",
-    "@pexis/cloudflare": "0.0.0",
-    "@pexis/kit": "0.0.0"
+    "@pexis/bun": "0.1.0",
+    "@pexis/cloudflare": "0.1.0",
+    "@pexis/kit": "0.1.0"
   },
   "devDependencies": {
-    "@pexis/cli": "0.0.0",
+    "@pexis/cli": "0.1.0",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   }

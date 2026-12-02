@@ -1,7 +1,6 @@
 {
   "name": "@pexis/cloudflare",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Pexis adapter for Cloudflare Workers.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/cloudflare#readme",
@@ -31,6 +30,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.0.0"
+    "@pexis/core": "0.1.0"
   }
 }

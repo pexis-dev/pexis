@@ -1,7 +1,6 @@
 {
   "name": "@pexis/mcp",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Pexis plugin: the app's actions as Model Context Protocol tools at /pexis/mcp.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/mcp#readme",
@@ -31,11 +30,11 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.0.0"
+    "@pexis/core": "0.1.0"
   },
   "devDependencies": {
-    "@pexis/approvals": "0.0.0",
-    "@pexis/auth": "0.0.0",
-    "@pexis/sessions": "0.0.0"
+    "@pexis/approvals": "0.1.0",
+    "@pexis/auth": "0.1.0",
+    "@pexis/sessions": "0.1.0"
   }
 }

@@ -1,7 +1,6 @@
 {
   "name": "@pexis/cli",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "The pexis command: new, dev, build, check, routes, translate, and file-based routing.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/cli#readme",
@@ -38,9 +37,9 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/ai": "0.0.0",
-    "@pexis/checks": "0.0.0",
-    "@pexis/i18n": "0.0.0",
+    "@pexis/ai": "0.1.0",
+    "@pexis/checks": "0.1.0",
+    "@pexis/i18n": "0.1.0",
     "esbuild": "^0.28.2"
   }
 }
