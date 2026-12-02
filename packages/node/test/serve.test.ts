@@ -100,3 +100,38 @@ describe('serve: request URL', () => {
     await new Promise((r) => server.close(r));
   });
 });
+
+describe('serve: streamed responses', () => {
+  it('cancels the body when the client goes away', async () => {
+    let cancelled = false;
+    const server = serve(() => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('event: boot\ndata: 1\n\n'));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+    }, { port: 0, hostname: '127.0.0.1' });
+    await new Promise((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const socket = connect(port, '127.0.0.1', () => socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n'));
+        socket.on('data', (chunk) => {
+          if (String(chunk).includes('data: 1')) {
+            socket.destroy();
+            resolve();
+          }
+        });
+        socket.on('error', reject);
+      });
+      for (let i = 0; i < 50 && !cancelled; i++) await new Promise((r) => setTimeout(r, 10));
+      expect(cancelled).toBe(true);
+    } finally {
+      server.close();
+    }
+  });
+});

@@ -2,7 +2,7 @@
 // The pexis command.
 //
 //   pexis new <folder>          create a starter app
-//   pexis dev [--port 3000]     build, run, and rebuild and restart on changes
+//   pexis dev [--port 3000]     build, run, rebuild and restart on changes, and reload open pages
 //   pexis build [--minify] [--target node|bun|cloudflare]   build for production
 //   pexis check [--json]        build, then run the checks against every page
 //   pexis routes                print the routes found in pages/
@@ -134,7 +134,8 @@ async function check(): Promise<void> {
 const help = `Usage: pexis <command>
 
   new <folder>        Create a starter app
-  dev [--port 3000]   Build, run, and rebuild and restart on every change
+  dev [--port 3000]   Build, run, rebuild and restart on every change, and
+                      reload open pages (with the dev toolbar plugin)
   build [--minify] [--target node|bun|cloudflare]
                       Build for production (default target: node)
   check [--json]      Build, then check every page; exits 1 on errors

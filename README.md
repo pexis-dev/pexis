@@ -317,6 +317,8 @@ const summary = await ctx.ai.answer({
 
 The demo's home page summarises its guest reviews this way, including the review that tries to give AI assistants orders. With no model configured it says how many reviews there are.
 
+Reload on save, done: with `pexis dev` (or `npm run dev` for the demo), saving a file rebuilds the app, restarts the server and reloads every open page. The dev toolbar plugin streams the name of each server run over Server-Sent Events (`/pexis/dev/reload`); a page that sees a new name reloads, and the browser keeps its scroll position. It works with JavaScript-free pages too, since only the dev script listens, and is off in production with the rest of the toolbar. Pages reload rather than patch in place: Pexis renders on the server, so a full reload is the one way to be sure the page matches the new code.
+
 Later:
 
 - Approvals by the site's own staff in the admin, such as a moderation queue (needs the admin to accept writes, with its own design).

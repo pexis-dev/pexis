@@ -104,7 +104,20 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
       if (cookies.length > 0) res.setHeader('set-cookie', cookies);
       res.statusCode = response.status;
       if (response.body) {
-        for await (const chunk of response.body) res.write(chunk);
+        // A client that goes away cancels the body, so a long-lived stream
+        // (server-sent events) stops producing instead of running forever.
+        const reader = response.body.getReader();
+        const cancel = (): void => void reader.cancel().catch(() => {});
+        res.once('close', cancel);
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            res.write(value);
+          }
+        } finally {
+          res.off('close', cancel);
+        }
       }
       res.end();
     } catch (error) {

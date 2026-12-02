@@ -12,7 +12,8 @@
     "pretest": "tsc -b",
     "test": "vitest run",
     "check": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js",
-    "demo": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js && node examples/basic/dist/server.js"
+    "demo": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js && node examples/basic/dist/server.js",
+    "dev": "node examples/basic/dev.mjs"
   },
   "engines": {
     "node": ">=24"

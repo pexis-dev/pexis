@@ -113,9 +113,35 @@ describe('devtools plugin', () => {
     }
   });
 
+  it('adds the reload script to every page, with or without the toolbar', async () => {
+    const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
+    const script = '<script type="module" src="/pexis/dev/reload-entry.js"></script>';
+    expect(await (await get(app, '/')).text()).toContain(script);
+    expect(await (await get(app, '/drafts')).text()).toContain(script);
+    expect(await (await get(app, '/', { 'x-pexis-devtools': 'off' })).text()).not.toContain(script);
+  });
+
+  it('streams the name of this server run, different for each run', async () => {
+    const first = async () => {
+      const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
+      const res = await get(app, '/pexis/dev/reload');
+      expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const reader = res.body!.getReader();
+      const text = new TextDecoder().decode((await reader.read()).value);
+      // Closing the connection cancels the stream and its timer.
+      await reader.cancel();
+      return /^retry: 500\n\nevent: boot\ndata: ([0-9a-f-]{36})\n\n$/.exec(text)![1];
+    };
+    const [a, b] = [await first(), await first()];
+    expect(a).not.toBe(b);
+  });
+
   it('does nothing when disabled', async () => {
     const app = createApp({ origin, pages, plugins: [devtools({ enabled: false })] });
     expect(await (await get(app, '/')).text()).not.toContain('importmap');
     expect((await get(app, '/pexis/dev/toolbar.js')).status).toBe(404);
+    expect((await get(app, '/pexis/dev/reload')).status).toBe(404);
+    expect(await (await get(app, '/')).text()).not.toContain('reload-entry');
   });
 });

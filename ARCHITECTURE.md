@@ -64,6 +64,10 @@ Also built, completing milestone 5: `@pexis/models`, with `usageStore(db)` in `@
 - **Records hold counts and names only.** The daily budget is a per-UTC-day token total, checked before each call; concurrent calls can overshoot it by the calls already in flight.
 - **Per-page use goes out as `Server-Timing`,** a standard header the dev toolbar reads from the page's own navigation entry, so the toolbar never repeats a model call. It is sent only when `NODE_ENV` is not "production".
 
+Also built: reload on save. Decided while building:
+
+- **Reload on save is the dev toolbar's job, not the CLI's.** The CLI only restarts the server; the devtools plugin streams a per-run id over Server-Sent Events and pages that see a new id reload. Any way of restarting (`pexis dev`, `node --watch`, the demo's `npm run dev`) gets reloads with no messages between processes. The Node adapter now cancels a response body when the client disconnects, so long-lived streams end with their connection.
+
 ## Packages
 
 | Package | Purpose | Depends on |
