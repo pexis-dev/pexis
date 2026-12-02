@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "pexis dev",
     "build": "pexis build",
-    "check": "pexis check",
-    "prepare": "pexis routes"
+    "check": "pexis check"
   },
   "dependencies": {
     "@pexis/core": "0.0.0",
