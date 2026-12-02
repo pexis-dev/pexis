@@ -1,6 +1,6 @@
 # Pexis architecture
 
-Status: **approved design, not yet built**. The open decisions were settled on 1 December 2026 (see Decisions at the end). Nothing below the "Today" section is built yet.
+Status: **approved design; milestones 1 to 5 built** (2 December 2026). The open decisions were settled on 1 December 2026 (see Decisions at the end). "Progress" below records what is built and where the code differs from the original design.
 
 This document sets out how Pexis is put together: the packages, the public API, how a request flows through it, and how people extend it. It is the plan for making the framework solid before adding MCP, approvals or models.
 
@@ -511,9 +511,9 @@ Text on a page can steer an AI agent that reads it. This cannot be solved entire
 
 **When Pexis calls models itself (`@pexis/models`),** it follows the rule Simon Willison calls the lethal trifecta: a model call that sees untrusted content must not also have both private data and a way to send data out. Untrusted content goes to the model as clearly delimited data, and a model's output is rendered as text or through registered components only.
 
-## Data layer (outline)
+## Data layer
 
-`@pexis/data` is an in-process SQLite store, so reads take microseconds and the data sits next to the renderer. It uses `node:sqlite` on Node, `bun:sqlite` on Bun, and Durable Objects' SQLite on Cloudflare. It provides typed tables, migrations, and `ctx.db`. Its search-by-meaning index for the later model layer lives in the same database. It gets its own design document before it is built.
+`@pexis/data` (built) keeps data next to the renderer: SQLite through `node:sqlite` on Node and `bun:sqlite` on Bun, so reads take microseconds, or Cloudflare D1, libSQL, Postgres and MySQL, chosen by `connect(url)`. It provides `sql` templates where every value is a bound parameter, migrations, transactions, `ctx.db`, and shared stores for sessions, rate limits, approvals and model usage. There is no ORM. A search-by-meaning index for the model layer is planned for the same database.
 
 ## CLI
 
