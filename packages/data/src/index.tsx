@@ -6,10 +6,12 @@
 // - ctx.db in every page, action and plugin;
 // - a persistent session store for @pexis/sessions;
 // - an admin page listing tables and row counts.
-// Drivers adapt a SQLite engine; @pexis/data/node uses Node's built-in node:sqlite.
+// Drivers adapt a SQLite engine: @pexis/data/node (node:sqlite), @pexis/data/bun
+// (bun:sqlite) and @pexis/data/d1 (Cloudflare D1).
 
 import { definePlugin, type Context, type Plugin } from '@pexis/core';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
+import { splitStatements } from './split.js';
 import { sql, type Sql, type SqlValue } from './sql.js';
 
 export { sql, type Sql, type SqlValue } from './sql.js';
@@ -24,6 +26,11 @@ export interface Driver {
   exec(text: string): Promise<void>;
   /** Runs fn in a transaction: commit on success, roll back on error. */
   transaction<T>(fn: () => Promise<T>): Promise<T>;
+  /**
+   * Runs statements atomically, all or none. For engines whose only atomic
+   * unit is a batch (Cloudflare D1). Without it, a transaction is used.
+   */
+  batch?(statements: { text: string; params: SqlValue[] }[]): Promise<void>;
   close?(): void;
 }
 
@@ -41,6 +48,8 @@ export interface Database {
   /** For INSERT, UPDATE and DELETE. */
   run(query: Sql): Promise<{ changes: number; lastInsertRowid?: number | bigint }>;
   transaction<T>(fn: (db: Database) => Promise<T>): Promise<T>;
+  /** Runs writes atomically, all or none. Works on every driver, including D1, which has no transaction(). */
+  batch(queries: readonly Sql[]): Promise<void>;
   /** Applies migrations that have not run yet, in order. Returns the ids applied. */
   migrate(migrations: readonly Migration[]): Promise<string[]>;
   close(): void;
@@ -75,6 +84,14 @@ export function createDatabase(driver: Driver): Database {
       return driver.run(query.text, query.params);
     },
     transaction: (fn) => driver.transaction(() => fn(db)),
+    async batch(queries) {
+      queries.forEach(assertQuery);
+      const statements = queries.map((q) => ({ text: q.text, params: q.params }));
+      if (driver.batch) return driver.batch(statements);
+      await driver.transaction(async () => {
+        for (const s of statements) await driver.run(s.text, s.params);
+      });
+    },
     async migrate(migrations) {
       const ids = new Set<string>();
       for (const m of migrations) {
@@ -87,10 +104,16 @@ export function createDatabase(driver: Driver): Database {
       const applied: string[] = [];
       for (const m of migrations) {
         if (done.has(m.id)) continue;
-        await driver.transaction(async () => {
-          await driver.exec(m.sql);
-          await driver.run('INSERT INTO pexis_migrations (id, applied_at) VALUES (?, ?)', [m.id, new Date().toISOString()]);
-        });
+        const record = { text: 'INSERT INTO pexis_migrations (id, applied_at) VALUES (?, ?)', params: [m.id, new Date().toISOString()] };
+        if (driver.batch) {
+          // One atomic batch: every statement of the migration plus its record.
+          await driver.batch([...splitStatements(m.sql).map((text) => ({ text, params: [] })), record]);
+        } else {
+          await driver.transaction(async () => {
+            await driver.exec(m.sql);
+            await driver.run(record.text, record.params);
+          });
+        }
         applied.push(m.id);
       }
       return applied;
@@ -171,7 +194,7 @@ export function data(options: DataOptions): Plugin {
         title: 'Data',
         async render() {
           const tables = await options.db.all<{ name: string }>(
-            sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+            sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite!_%' ESCAPE '!' AND name NOT LIKE '!_cf!_%' ESCAPE '!' ORDER BY name`,
           );
           const counts = await Promise.all(
             tables.map(async (t) => ({ name: t.name, rows: Number((await options.db.get<{ n: number }>(sql`SELECT count(*) AS n FROM ${sql.id(t.name)}`))?.n ?? 0) })),

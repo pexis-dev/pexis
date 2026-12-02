@@ -1,0 +1,99 @@
+// A Driver over one synchronous SQLite connection (node:sqlite, bun:sqlite).
+// Statements run in microseconds and are wrapped in promises to match the
+// Driver interface.
+//
+// One connection serves every request, so transactions need care: while one
+// request has a transaction open and is awaiting something, another request's
+// statements would otherwise run inside it (and vanish if it rolls back). The
+// driver tracks which async flow owns the open transaction; statements from
+// any other flow wait until it ends. Nested transactions in the same flow use
+// savepoints.
+
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Driver, Row, SqlValue } from './index.js';
+
+export interface SyncEngine {
+  all(text: string, params: SqlValue[]): Row[];
+  run(text: string, params: SqlValue[]): { changes: number; lastInsertRowid?: number | bigint };
+  /** Several statements of trusted SQL. */
+  exec(text: string): void;
+  close(): void;
+}
+
+export function singleConnectionDriver(engine: SyncEngine): Driver {
+  // Write-ahead logging, enforced foreign keys, and a short wait instead of an
+  // error when another process holds a lock.
+  engine.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+  // The nesting depth of the transaction this async flow owns, if any.
+  const owner = new AsyncLocalStorage<{ depth: number }>();
+  // Resolves when the open transaction (if any) ends.
+  let open: Promise<void> = Promise.resolve();
+
+  const waitForOpen = async (): Promise<void> => {
+    let current: Promise<void>;
+    do {
+      current = open;
+      await current;
+    } while (current !== open);
+  };
+  // Statements outside a transaction wait for any open one to finish.
+  const outside = async (): Promise<void> => {
+    if (!owner.getStore()) await waitForOpen();
+  };
+
+  return {
+    async all(text, params) {
+      await outside();
+      return engine.all(text, params);
+    },
+    async run(text, params) {
+      await outside();
+      return engine.run(text, params);
+    },
+    async exec(text) {
+      await outside();
+      engine.exec(text);
+    },
+    async transaction(fn) {
+      const store = owner.getStore();
+      if (store) {
+        // Nested: a savepoint inside the transaction this flow already owns.
+        const name = `pexis_sp_${store.depth}`;
+        engine.exec(`SAVEPOINT ${name}`);
+        store.depth += 1;
+        try {
+          const result = await fn();
+          engine.exec(`RELEASE ${name}`);
+          return result;
+        } catch (error) {
+          engine.exec(`ROLLBACK TO ${name}; RELEASE ${name}`);
+          throw error;
+        } finally {
+          store.depth -= 1;
+        }
+      }
+      // Wait for any open transaction, then claim the connection.
+      let release!: () => void;
+      const mine = new Promise<void>((resolve) => (release = resolve));
+      await waitForOpen();
+      open = mine;
+      try {
+        return await owner.run({ depth: 1 }, async () => {
+          engine.exec('BEGIN');
+          try {
+            const result = await fn();
+            engine.exec('COMMIT');
+            return result;
+          } catch (error) {
+            engine.exec('ROLLBACK');
+            throw error;
+          }
+        });
+      } finally {
+        release();
+      }
+    },
+    close: () => engine.close(),
+  };
+}

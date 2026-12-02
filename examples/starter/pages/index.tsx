@@ -1,4 +1,4 @@
-import { css, definePage } from '@pexis/core';
+import { css, definePage } from 'pexis';
 
 const intro = css`
   font-size: 1.125rem;

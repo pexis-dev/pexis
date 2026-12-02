@@ -32,14 +32,17 @@ declare module '@pexis/core' {
 // Bindings for each request, looked up by the Request object itself.
 const bindings = new WeakMap<Request, CloudflareBindings>();
 
-type AppLike = { fetch(request: Request): Promise<Response> };
+type AppLike = { fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response> };
 
 /** The Worker's default export. */
 export function worker<Env = Record<string, unknown>>(app: AppLike): { fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> } {
   return {
     fetch(request, env, ctx) {
       bindings.set(request, { env: env as Record<string, unknown>, waitUntil: (p) => ctx.waitUntil(p) });
-      return app.fetch(request);
+      // Cloudflare sets CF-Connecting-IP at its edge and overwrites any value a
+      // client sends, so on Workers it is the real client address.
+      const clientAddress = request.headers.get('cf-connecting-ip');
+      return app.fetch(request, clientAddress ? { clientAddress } : {});
     },
   };
 }

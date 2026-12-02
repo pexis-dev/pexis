@@ -9,6 +9,7 @@ import {
   html,
   htmlResponse,
   raw,
+  rateLimiter,
   type Action,
   type ActionEvent,
   type AdminPanel,
@@ -23,6 +24,9 @@ import {
 /** Answers requests the admin owns, or returns undefined to pass them on. */
 export type Extension = (request: Request, ctx?: Context) => Response | undefined | Promise<Response | undefined>;
 import { hasPassword, MIN_PASSWORD_LENGTH } from './auth.js';
+
+// Ten wrong passwords from one address lock it out for fifteen minutes.
+const SIGN_IN_LIMIT = { limit: 10, windowSeconds: 15 * 60 };
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
 
@@ -297,6 +301,7 @@ export function createAdmin(options: AdminOptions): Admin {
   const base = (options.basePath ?? '/pexis/admin').replace(/\/+$/, '');
   const size = options.historySize ?? 200;
   const history: ActionEvent[] = [];
+  const signInLimiter = rateLimiter(SIGN_IN_LIMIT);
 
   const record = (event: ActionEvent): void => {
     history.push(event);
@@ -307,7 +312,18 @@ export function createAdmin(options: AdminOptions): Admin {
     const { pathname } = new URL(request.url);
     if (pathname !== base && !pathname.startsWith(`${base}/`)) return undefined;
 
+    // A locked-out address is refused before the password is looked at, so
+    // the reply never shows whether a guess was right.
+    const lockout = await signInLimiter.check(ctx?.clientAddress, 'admin-sign-in');
+    if (!lockout.allowed) {
+      return new Response(`Too many failed sign-ins. Try again in ${Math.ceil(lockout.retryAfter / 60)} minutes.`, {
+        status: 429,
+        headers: { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8', 'retry-after': String(lockout.retryAfter) },
+      });
+    }
     if (!hasPassword(request, options.password)) {
+      // Only attempts that send a password count; the browser's first request has none.
+      if (request.headers.has('authorization')) await signInLimiter.hit(ctx?.clientAddress, 'admin-sign-in');
       return new Response('Sign in to the Pexis admin.', {
         status: 401,
         headers: { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8', 'www-authenticate': 'Basic realm="Pexis admin", charset="UTF-8"' },

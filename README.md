@@ -46,10 +46,13 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/sessions`: cookie sessions with a server-side store; `ctx.session`, `ctx.user`, `signedIn`
 - `packages/auth`: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
-- `packages/admin`: the admin plugin (checks, actions, recent activity) and the development toolbar plugin
+- `packages/admin`: the admin plugin (checks, actions, recent activity, plugin panels), with sign-in lockout
+- `packages/devtools`: the development toolbar plugin
 - `packages/i18n`: translations, with one URL per language, `hreflang`, `t()` with plurals, and locale-aware formatting
 - `packages/components`: common components on native HTML (dialog, popover menu, accordion, tabs, notice, image, button, card, theme), and more input kinds (time, date and time, colour, slider, money amount, radio buttons), none of which ship JavaScript
 - `packages/ai`: one interface for any model provider, chosen by configuration; no configuration means no AI
+- `packages/pexis`: the package apps install: the core and the default plugins at one version
+- `packages/ai-anthropic`, `packages/ai-openai`: model providers wrapping each vendor's official SDK
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
 - `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
 - `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`) and file-based routing
@@ -123,7 +126,7 @@ A parity check compares each page with its Markdown version. The demo passes eve
 
 Fourth milestone, done: the dev toolbar and the admin.
 
-- **Dev toolbar** (`withDevToolbar` from `@pexis/admin/dev`): in development, every HTML page gets a small panel. It re-fetches the page's server HTML, runs the same page checks as the build in the browser, and lists the page's agent actions, with links to the Markdown version and the admin. Off when `NODE_ENV=production`.
+- **Dev toolbar** (`devtools()` from `@pexis/devtools`): in development, every HTML page gets a small panel. It re-fetches the page's server HTML, runs the same page checks as the build in the browser, and lists the page's agent actions, with links to the Markdown version and the admin. Off when `NODE_ENV=production`.
 - **Admin** (`createAdmin` from `@pexis/admin`, at `/pexis/admin`): server-rendered, no JavaScript, behind a password (HTTP Basic; serve over HTTPS outside local development). Pages:
   - Checks: runs the site checks on demand.
   - Actions: every action with its risk, approval rule and who may call it, and its inputs.
@@ -192,7 +195,7 @@ createApp({ plugins: [data({ db, migrations }), sessions({ store: sessionStore(d
 const dish = await ctx.db.get(sql`SELECT * FROM dishes WHERE slug = ${slug}`);
 ```
 
-Every value in a `sql` query is a bound parameter; table names go through `sql.id()`. Migrations run once each, atomically. Transactions on Node's single connection are isolated per request, so one request's rollback never discards another's writes. Sessions persist across restarts. Drivers exist for Node's built-in `node:sqlite`; Bun and Cloudflare D1 drivers are not written yet.
+Every value in a `sql` query is a bound parameter; table names go through `sql.id()`. Migrations run once each, atomically. Transactions on Node's single connection are isolated per request, so one request's rollback never discards another's writes. Sessions persist across restarts. Drivers: `@pexis/data/node` (Node's built-in `node:sqlite`), `@pexis/data/bun` (`bun:sqlite`) and `@pexis/data/d1` (Cloudflare D1). `db.batch([...])` runs writes atomically on every driver. D1 has no transactions that wait on other work, so there `db.transaction()` explains that and points to `db.batch()`; migrations on D1 run as one atomic batch each.
 
 Translations, done (`@pexis/i18n`): `/menu` in the default language and `/fr/menu` in French, with no language redirects; `<html lang>` per request; `hreflang` alternates with `x-default` on every page; every language in the sitemap and in Markdown; `t('key', { name, count })` with ICU-style plurals using each language's rules; `formatNumber`, `formatCurrency`, `formatDate`; and `<LanguageLinks />`. A new `seo/hreflang` check keeps alternates valid. Model-assisted translation of missing messages is next.
 
@@ -218,9 +221,13 @@ Model-assisted translation, done (`@pexis/ai` and `pexis translate`): which mode
 PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5 npx pexis translate --from en
 ```
 
-Providers are separate packages so an app installs only the vendor it uses, and anyone can write one with `defineProvider()`. The Anthropic and OpenAI provider packages (`@pexis/ai-anthropic`, `@pexis/ai-openai`) are not written yet; until they are, `pexis translate` explains how to install them and otherwise works without AI.
+Providers are separate packages so an app installs only the vendor it uses, and anyone can write one with `defineProvider()`. Two are written, each wrapping its vendor's official SDK: `@pexis/ai-anthropic` (Claude; reads `ANTHROPIC_API_KEY` or an `ant auth login` profile) and `@pexis/ai-openai` (OpenAI, and through `PEXIS_AI_BASE_URL` any server that speaks its chat format: Ollama, Groq, Mistral, OpenRouter, vLLM). A provider that is configured but not installed is an error that says what to install.
 
-Next: the provider packages.
+Rate limiting, on by default: each client address can call actions 60 times a minute, then gets `429 Too Many Requests` with `Retry-After` (a page for people, JSON for agents). Change it with `security: { rateLimit: { actions: { limit, windowSeconds } } }`, share counts across servers with a `store`, or turn it off with `false`. IPv6 clients are counted by their /64, since one client can rotate addresses inside it. The admin locks an address out for 15 minutes after 10 wrong passwords, and refuses a locked-out address before looking at the password, so the reply never shows whether a guess was right.
+
+The client address comes from the adapter, never from a header the app reads: the socket on Node and Bun, `CF-Connecting-IP` on Cloudflare. Behind a load balancer, tell the adapter how many proxies append to `X-Forwarded-For` (`serve(app, { trustedProxies: 1 })`, or `PEXIS_TRUSTED_PROXIES=1` for `pexis build` output); only that many entries from the right are trusted, because anything further left can be forged.
+
+`pexis` is now the one package apps install: `pexis` for the core, `pexis/plugins` for the default plugins (`markdown`, `siteFiles`, `openapi`, `sessions`, `devtools`), `pexis/node` for the server, and `"jsxImportSource": "pexis"`. `pexis new` uses it, and the CLI follows it for JSX and the server. The admin, data, translations, components and AI packages stay opt-in under `@pexis/*`. The dev toolbar moved to its own package, `@pexis/devtools`.
 
 Later:
 

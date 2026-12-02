@@ -7,7 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { admin } from '@pexis/admin';
-import { devtools } from '@pexis/admin/dev';
+import { devtools } from '@pexis/devtools';
 import {
   ActionForm,
   Untrusted,

@@ -1,4 +1,4 @@
-import { definePage, notFound } from '@pexis/core';
+import { definePage, notFound } from 'pexis';
 
 const posts: Record<string, { title: string; body: string }> = {
   'hello-world': { title: 'Hello, world', body: 'The first post on this site, written to show file-based routing with a parameter.' },

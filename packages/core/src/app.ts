@@ -4,12 +4,14 @@ import { crossSiteRefusal, isSafeMethod } from './csrf.js';
 import { renderForm } from './form.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { compilePath, isSignal, type CompiledPath } from './page.js';
+import { rateLimiter, type RateLimiter } from './rate-limit.js';
 import { createRegistry, type Action, type ActionResult } from './registry.js';
 import { validate } from './schema.js';
 import {
   BodyError,
   contentSecurityPolicy,
   createNonce,
+  DEFAULT_ACTION_RATE_LIMIT,
   DEFAULT_MAX_BODY_BYTES,
   documentSecurityHeaders,
   readActionInput,
@@ -21,6 +23,7 @@ import type {
   AdminPanel,
   CheckRuleLike,
   AppConfig,
+  Connection,
   Context,
   HeadContribution,
   HeadData,
@@ -96,8 +99,11 @@ export function speculationRules(eagerness: 'conservative' | 'moderate' | 'eager
 }
 
 export interface App {
-  /** The whole site, as one web-standard request handler. */
-  fetch(request: Request): Promise<Response>;
+  /**
+   * The whole site, as one web-standard request handler. Adapters pass what
+   * they know about the connection, such as the client's address.
+   */
+  fetch(request: Request, connection?: Connection): Promise<Response>;
   readonly config: AppConfig;
   readonly pages: readonly Page[];
   readonly actions: readonly Action[];
@@ -159,6 +165,8 @@ export function createApp(options: AppOptions): App {
   const globalStyles = options.styles ?? [];
   const cspExtra = options.security?.csp;
   const maxBodyBytes = options.security?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const limits = options.security?.rateLimit;
+  const actionLimiter: RateLimiter | null = limits === false ? null : rateLimiter(limits?.actions ?? DEFAULT_ACTION_RATE_LIMIT, limits?.store);
   if (cspExtra !== false) contentSecurityPolicy('check', cspExtra ?? {}); // validate sources at startup
 
   const pages: Page[] = [...(options.pages ?? [])];
@@ -443,11 +451,23 @@ export function createApp(options: AppOptions): App {
     }
   }
 
+  async function tooManyRequests(ctx: Context, retryAfter: number): Promise<Response> {
+    const message = `Too many requests. Please wait ${retryAfter} seconds and try again.`;
+    const response = (ctx.request.headers.get('accept') ?? '').includes('application/json')
+      ? json({ ok: false, message }, 429)
+      : await simplePage(ctx, 429, 'Too many requests', 'Please wait a moment and try again.', html`<h1>Too many requests</h1><p role="alert">${message}</p>`);
+    response.headers.set('retry-after', String(retryAfter));
+    return response;
+  }
+
   async function actionResponse(action: Action, ctx: Context): Promise<Response> {
     const method = ctx.request.method === 'HEAD' ? 'GET' : ctx.request.method;
     if (method !== action.method) {
       return new Response('Method not allowed', { status: 405, headers: { allow: action.method } });
     }
+    // Counted before the body is read, so a flood costs as little as possible.
+    const limited = await actionLimiter?.hit(ctx.clientAddress, 'actions');
+    if (limited && !limited.allowed) return tooManyRequests(ctx, limited.retryAfter);
     if (action.agents === false && (ctx.request.headers.get('accept') ?? '').includes('application/json')) {
       return json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403);
     }
@@ -494,14 +514,23 @@ export function createApp(options: AppOptions): App {
 
   const chain = [...pluginMiddleware, ...(options.middleware ?? [])];
 
-  async function fetch(request: Request): Promise<Response> {
+  async function fetch(request: Request, connection: Connection = {}): Promise<Response> {
     const url = new URL(request.url);
     const preflight = cors?.preflight(request, url.pathname);
     if (preflight) return preflight;
     const method = request.method === 'HEAD' ? 'GET' : request.method;
     const rewritten = applyRewrites(url);
     const route = matchRoute(method, rewritten.pathname);
-    const ctx: Context = { ...rewritten.context, request, url, params: 'params' in route ? route.params : {}, route, app: config, nonce: createNonce() };
+    const ctx: Context = {
+      ...rewritten.context,
+      request,
+      url,
+      params: 'params' in route ? route.params : {},
+      route,
+      app: config,
+      nonce: createNonce(),
+      ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
+    };
 
     let response = await runWithContext(ctx, async () => {
       try {

@@ -17,13 +17,30 @@ describe('@pexis/bun', () => {
   });
 
   it('serves through Bun.serve with the guarded handler', async () => {
-    let captured: { port: number; hostname: string; fetch: (r: Request) => Response | Promise<Response> } | undefined;
+    type Server = { requestIP(r: Request): { address: string } | null };
+    let captured: { port: number; hostname: string; fetch: (r: Request, server: Server) => Response | Promise<Response> } | undefined;
     (globalThis as { Bun?: unknown }).Bun = { serve: (o: typeof captured) => ((captured = o), { port: o!.port, stop() {} }) };
     serve(app, { port: 4000 });
+    const server: Server = { requestIP: () => ({ address: '203.0.113.7' }) };
     expect(captured?.port).toBe(4000);
     expect(captured?.hostname).toBe('localhost');
-    expect((await captured!.fetch(req('evil.example'))).status).toBe(403);
-    expect((await captured!.fetch(req('localhost'))).status).toBe(200);
+    expect((await captured!.fetch(req('evil.example'), server)).status).toBe(403);
+    expect((await captured!.fetch(req('localhost'), server)).status).toBe(200);
+  });
+
+  it('passes the client address from Bun, behind the trusted number of proxies', async () => {
+    const seen: (string | undefined)[] = [];
+    type Server = { requestIP(r: Request): { address: string } | null };
+    let captured: { fetch: (r: Request, server: Server) => Response | Promise<Response> } | undefined;
+    (globalThis as { Bun?: unknown }).Bun = { serve: (o: typeof captured) => ((captured = o), { port: 0, stop() {} }) };
+    const handler = (_r: Request, c?: { clientAddress?: string }) => (seen.push(c?.clientAddress), new Response('ok'));
+    const server: Server = { requestIP: () => ({ address: '10.0.0.1' }) };
+    const forwarded = new Request('http://x/', { headers: { host: 'localhost', 'x-forwarded-for': '6.6.6.6, 203.0.113.7' } });
+    serve(handler);
+    await captured!.fetch(forwarded, server);
+    serve(handler, { trustedProxies: 1 });
+    await captured!.fetch(forwarded, server);
+    expect(seen).toEqual(['10.0.0.1', '203.0.113.7']);
   });
 
   it('explains when not running on Bun', () => {

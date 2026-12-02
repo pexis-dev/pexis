@@ -80,6 +80,7 @@ Start a fresh session for each milestone step. Long sessions cost more per messa
 - Render anything written by users or third parties (reviews, comments, posts, feeds) inside `<Untrusted>`. Never put user content in an action's title or description.
 - Provider secrets and the admin password come from environment variables, never source code. Never log tokens, codes or session IDs.
 - Never widen CORS to make something work: name the origins, never combine `"*"` with credentials.
+- Never read `X-Forwarded-For` or similar headers to identify a client. Use `ctx.clientAddress`, which the adapter sets, and configure `trustedProxies` there.
 - Do not rely on `<HumanOnly>` or `agents: false` for security; browser agents act as the user. Protect sensitive actions on the server.
 - Run `npm audit` after adding or updating a dependency.
 

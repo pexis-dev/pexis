@@ -39,6 +39,17 @@ export interface Context {
   readonly nonce: string;
   /** The page language for this request, when a plugin sets one (translations). Overrides the app's default. */
   lang?: string;
+  /**
+   * The client's network address, as the adapter saw it (the socket, or a
+   * proxy header the adapter was told to trust). Undefined when the adapter
+   * cannot know it. Used for rate limiting; never read X-Forwarded-For yourself.
+   */
+  readonly clientAddress?: string;
+}
+
+/** What the adapter knows about the connection a request came in on. */
+export interface Connection {
+  clientAddress?: string;
 }
 
 /**

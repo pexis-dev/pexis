@@ -1,0 +1,134 @@
+// Fixed-window rate limiting, keyed by client address.
+//
+// The client address comes from the adapter (the socket, or a proxy header the
+// adapter was told to trust), never from a request header the app reads
+// itself, so a client cannot claim to be someone else. With no address (an
+// adapter that cannot know it), nothing is limited.
+//
+// The default store keeps counts in memory, per process. Several processes or
+// servers each count separately; pass a shared store to count across them.
+
+export interface RateLimitStore {
+  /** Counts one hit on key in the current window and returns the count and when the window ends (ms since epoch). */
+  hit(key: string, windowMs: number): Promise<{ count: number; resetAt: number }>;
+  /** The current window's count without adding to it, or null if there is none. */
+  get(key: string): Promise<{ count: number; resetAt: number } | null>;
+}
+
+export interface RateLimitRule {
+  /** Most hits allowed per window. */
+  limit: number;
+  /** Window length, in seconds. */
+  windowSeconds: number;
+}
+
+export interface RateLimitDecision {
+  allowed: boolean;
+  /** Seconds until the window resets, for the Retry-After header. */
+  retryAfter: number;
+}
+
+export interface RateLimiter {
+  /** Counts a hit for this client and says whether it is within the limit. Always allowed with no address. */
+  hit(clientAddress: string | undefined, scope?: string): Promise<RateLimitDecision>;
+  /** Whether this client is already over the limit, without counting a hit. */
+  check(clientAddress: string | undefined, scope?: string): Promise<RateLimitDecision>;
+}
+
+/**
+ * In-memory counts with a cap on how many clients are tracked, so a flood of
+ * distinct addresses cannot exhaust memory. When full, expired entries are
+ * dropped first, then the oldest.
+ */
+export function memoryRateStore(options: { maxKeys?: number } = {}): RateLimitStore {
+  const maxKeys = options.maxKeys ?? 100_000;
+  const entries = new Map<string, { count: number; resetAt: number }>();
+  return {
+    async hit(key, windowMs) {
+      const now = Date.now();
+      let entry = entries.get(key);
+      if (!entry || entry.resetAt <= now) {
+        if (entry) entries.delete(key);
+        if (entries.size >= maxKeys) {
+          for (const [k, e] of entries) if (e.resetAt <= now) entries.delete(k);
+          // Maps keep insertion order, so the first keys are the oldest windows.
+          for (const k of entries.keys()) {
+            if (entries.size < maxKeys) break;
+            entries.delete(k);
+          }
+        }
+        entry = { count: 0, resetAt: now + windowMs };
+        entries.set(key, entry);
+      }
+      entry.count += 1;
+      return { count: entry.count, resetAt: entry.resetAt };
+    },
+    async get(key) {
+      const entry = entries.get(key);
+      return entry && entry.resetAt > Date.now() ? { ...entry } : null;
+    },
+  };
+}
+
+/**
+ * The part of an address that identifies one client. IPv6 clients usually
+ * hold a whole /64 and can switch addresses inside it at will, so they are
+ * counted by that prefix.
+ */
+export function clientKey(address: string): string {
+  const plain = address.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(plain);
+  if (mapped) return mapped[1]!;
+  if (!plain.includes(':')) return plain;
+  const [head = '', tail = ''] = plain.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = plain.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => (g.replace(/^0+/, '') || '0'))
+    .join(':')}::/64`;
+}
+
+/**
+ * The client's address behind a known number of proxies. Each proxy appends
+ * the address it received the request from to X-Forwarded-For, so with N
+ * trusted proxies the client is the Nth entry from the right, counting the
+ * socket's address. Entries further left were written by the client and can
+ * be forged, so they are never used.
+ */
+export function forwardedClient(socketAddress: string | undefined, forwardedFor: string | null, trustedProxies: number): string | undefined {
+  if (!socketAddress || trustedProxies <= 0) return socketAddress;
+  const chain = [
+    ...(forwardedFor ?? '')
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean),
+    socketAddress,
+  ];
+  // Fewer entries than proxies means the request skipped a proxy; use the
+  // furthest address we have rather than guess.
+  return chain[Math.max(0, chain.length - 1 - trustedProxies)];
+}
+
+export function rateLimiter(rule: RateLimitRule, store: RateLimitStore = memoryRateStore()): RateLimiter {
+  if (!(rule.limit > 0) || !(rule.windowSeconds > 0)) throw new Error('rateLimiter: limit and windowSeconds must be positive.');
+  const windowMs = rule.windowSeconds * 1000;
+  const decide = (count: number, resetAt: number): RateLimitDecision => ({
+    allowed: count <= rule.limit,
+    retryAfter: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
+  });
+  return {
+    async hit(clientAddress, scope = '') {
+      if (!clientAddress) return { allowed: true, retryAfter: 0 };
+      const { count, resetAt } = await store.hit(`${scope}|${clientKey(clientAddress)}`, windowMs);
+      return decide(count, resetAt);
+    },
+    async check(clientAddress, scope = '') {
+      if (!clientAddress) return { allowed: true, retryAfter: 0 };
+      const entry = await store.get(`${scope}|${clientKey(clientAddress)}`);
+      // At the limit already means the next attempt would be over it.
+      return entry ? decide(entry.count + 1, entry.resetAt) : { allowed: true, retryAfter: 0 };
+    },
+  };
+}

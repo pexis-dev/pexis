@@ -62,6 +62,7 @@ These are not yet supported everywhere. Pexis uses them as progressive enhanceme
 | CORS | Off by default; an allowlist when needed. `"*"` is read-only. | Cross-origin access is a decision, not an accident. |
 | Host header checking | The Node adapter answers only its own and loopback host names. | Stops DNS rebinding against a local dev server, the lesson Vite learned in 2025. |
 | HTTP semantics (RFC 9110) | 303 after a POST, 405 with `Allow`, 413 and 415 for bodies, 422 for invalid input, `Vary` where responses differ. | Clients, caches and agents can rely on status codes. |
+| `429 Too Many Requests` with `Retry-After` (RFC 6585, RFC 9110) | Action calls are rate limited per client address by default; the admin locks out repeated wrong passwords. | Agents and scripts can back off by the number of seconds they are told, instead of guessing. Brute force and floods are slowed with no setup. |
 
 ## Identity
 

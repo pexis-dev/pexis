@@ -1,0 +1,64 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { createModel } from '@pexis/ai';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadModel } from '../../cli/src/translate.js';
+import { provider } from '../src/index.js';
+
+// A local stand-in for the Messages API, so the real SDK runs end to end
+// without a network call or a real key.
+let server: Server;
+let baseUrl: string;
+const seen: { path: string; auth: string | undefined; body: Record<string, unknown> }[] = [];
+let reply: Record<string, unknown>;
+
+beforeAll(async () => {
+  vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+  server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      seen.push({ path: req.url ?? '', auth: req.headers.authorization, body: JSON.parse(raw) });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(reply));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  server.close();
+});
+
+const message = (text: string, stop_reason: string) => ({
+  id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason, stop_sequence: null,
+  content: [{ type: 'text', text }], usage: { input_tokens: 120, output_tokens: 30 },
+});
+
+describe('anthropic provider', () => {
+  it('sends the system prompt and material, and returns text with token use', async () => {
+    reply = message('{"book":"Réserver"}', 'end_turn');
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    const result = await model.generate({ system: 'Translate.', prompt: '{"book":"Book"}', maxTokens: 500 });
+    expect(result).toEqual({ text: '{"book":"Réserver"}', usage: { inputTokens: 120, outputTokens: 30 }, incomplete: false });
+    expect(seen[0]!.path).toBe('/v1/messages');
+    expect(seen[0]!.auth).toBe('Bearer test-key');
+    expect(seen[0]!.body).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 500, system: 'Translate.', messages: [{ role: 'user', content: '{"book":"Book"}' }] });
+  });
+
+  it('marks cut-off and declined replies as incomplete', async () => {
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    reply = message('{"bo', 'max_tokens');
+    expect((await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).incomplete).toBe(true);
+    reply = message('', 'refusal');
+    expect((await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).incomplete).toBe(true);
+  });
+
+  it('is found by pexis translate from configuration alone', async () => {
+    const root = fileURLToPath(new URL('../../..', import.meta.url));
+    const model = await loadModel(root, { PEXIS_AI_PROVIDER: 'anthropic', PEXIS_AI_MODEL: 'claude-opus-5-5' });
+    expect(model?.provider).toBe('anthropic');
+    expect(model?.model).toBe('claude-opus-5-5');
+  });
+});

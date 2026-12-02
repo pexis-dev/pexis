@@ -5,7 +5,8 @@ export { ActionForm, HumanOnly, Untrusted, type ActionFormProps, type UntrustedP
 export { css, globalCss, minifyCss, isStyleSheet, type StyleSheet, type GlobalStyle } from './styles.js';
 export { crossSiteRefusal } from './csrf.js';
 export { createCors, type CorsOptions } from './cors.js';
-export { contentSecurityPolicy, DEFAULT_MAX_BODY_BYTES, type CspDirective, type SecurityOptions } from './security.js';
+export { contentSecurityPolicy, DEFAULT_ACTION_RATE_LIMIT, DEFAULT_MAX_BODY_BYTES, type CspDirective, type SecurityOptions } from './security.js';
+export { clientKey, forwardedClient, memoryRateStore, rateLimiter, type RateLimitDecision, type RateLimiter, type RateLimitRule, type RateLimitStore } from './rate-limit.js';
 export {
   field,
   toJsonSchema,
@@ -49,6 +50,7 @@ export type {
   AdminPanel,
   CheckRuleLike,
   AppConfig,
+  Connection,
   Context,
   HeadContribution,
   HeadData,

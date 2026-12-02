@@ -90,6 +90,7 @@ describe('build targets', () => {
     expect(cf.packages).toBeUndefined();
     expect(cf.platform).toBe('neutral');
     expect(cf.conditions).toContain('workerd');
+    expect(cf.external).toEqual(['node:*', 'cloudflare:*']);
     expect(Object.keys(cf.entryPoints as Record<string, string>)).toEqual(['worker']);
     expect(readFileSync((cf.entryPoints as Record<string, string>).worker!, 'utf8')).toContain('export default worker(app);');
     for (const target of ['node', 'bun'] as const) {
@@ -97,6 +98,19 @@ describe('build targets', () => {
       expect(o.packages).toBe('external');
       expect(readFileSync((o.entryPoints as Record<string, string>).server!, 'utf8')).toContain(`from '@pexis/${target}'`);
       expect(o.define).toEqual({ 'process.env.NODE_ENV': '"production"' });
+      expect(readFileSync((o.entryPoints as Record<string, string>).server!, 'utf8')).toContain('process.env.PEXIS_TRUSTED_PROXIES');
     }
+    expect(bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' }).jsxImportSource).toBe('@pexis/core');
+  });
+
+  it('uses the pexis bundle for JSX and the server when the app installs it', async () => {
+    const { bundleOptions, usesBundle } = await import('../src/project.js');
+    const root = temp();
+    touch(root, 'app.tsx');
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { pexis: '0.0.0' } }));
+    expect(usesBundle(root)).toBe(true);
+    const o = bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' });
+    expect(o.jsxImportSource).toBe('pexis');
+    expect(readFileSync((o.entryPoints as Record<string, string>).server!, 'utf8')).toContain("from 'pexis/node'");
   });
 });

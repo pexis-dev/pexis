@@ -1,0 +1,38 @@
+// Claude models for Pexis, through Anthropic's official SDK.
+//
+// Configure with PEXIS_AI_PROVIDER=anthropic and PEXIS_AI_MODEL, for example
+// claude-opus-5-5. The SDK finds credentials itself: ANTHROPIC_API_KEY, or a
+// profile from `ant auth login`. PEXIS_AI_BASE_URL points it at a gateway or
+// proxy instead of the Anthropic API.
+
+import Anthropic from '@anthropic-ai/sdk';
+import { defineProvider, type Model } from '@pexis/ai';
+
+export const provider = defineProvider({
+  name: 'anthropic',
+  create(model, options): Model {
+    const client = new Anthropic(options.baseUrl ? { baseURL: options.baseUrl } : {});
+    return {
+      provider: 'anthropic',
+      model,
+      async generate(request) {
+        const response = await client.messages.create({
+          model,
+          max_tokens: request.maxTokens,
+          system: request.system,
+          messages: [{ role: 'user', content: request.prompt }],
+        });
+        const text = response.content
+          .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+          .map((block) => block.text)
+          .join('');
+        return {
+          text,
+          usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
+          // A reply cut off at max_tokens, or declined, may be partial.
+          incomplete: response.stop_reason !== 'end_turn' && response.stop_reason !== 'stop_sequence',
+        };
+      },
+    };
+  },
+});

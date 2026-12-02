@@ -1,8 +1,5 @@
-import { devtools } from '@pexis/admin/dev';
-import { createApp, defineLayout, globalCss } from '@pexis/core';
-import { markdown } from '@pexis/markdown';
-import { openapi } from '@pexis/openapi';
-import { siteFiles } from '@pexis/site-files';
+import { createApp, defineLayout, globalCss } from 'pexis';
+import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
 import pages from './pages.gen.js';
 
 const base = globalCss`

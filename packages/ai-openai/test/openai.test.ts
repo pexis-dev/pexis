@@ -1,0 +1,69 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { createModel } from '@pexis/ai';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadModel } from '../../cli/src/translate.js';
+import { provider } from '../src/index.js';
+
+// A local stand-in for an OpenAI-compatible server (as Ollama or vLLM would
+// be), so the real SDK runs end to end without a network call or a real key.
+let server: Server;
+let baseUrl: string;
+const seen: { path: string; auth: string | undefined; body: Record<string, unknown> }[] = [];
+let reply: Record<string, unknown>;
+
+beforeAll(async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'test-key');
+  server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      seen.push({ path: req.url ?? '', auth: req.headers.authorization, body: JSON.parse(raw) });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(reply));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  server.close();
+});
+
+const completion = (content: string | null, finish_reason: string, usage?: object) => ({
+  id: 'c1', object: 'chat.completion', created: 0, model: 'llama3',
+  choices: [{ index: 0, finish_reason, message: { role: 'assistant', content, refusal: null } }],
+  ...(usage ? { usage } : {}),
+});
+
+describe('openai provider', () => {
+  it('talks to an OpenAI-compatible server and reports token use', async () => {
+    reply = completion('{"book":"Buchen"}', 'stop', { prompt_tokens: 80, completion_tokens: 12, total_tokens: 92 });
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    const result = await model.generate({ system: 'Translate.', prompt: '{"book":"Book"}', maxTokens: 300 });
+    expect(result).toEqual({ text: '{"book":"Buchen"}', usage: { inputTokens: 80, outputTokens: 12 }, incomplete: false });
+    expect(seen[0]!.path).toBe('/v1/chat/completions');
+    expect(seen[0]!.auth).toBe('Bearer test-key');
+    expect(seen[0]!.body).toMatchObject({
+      model: 'llama3',
+      max_tokens: 300,
+      messages: [
+        { role: 'system', content: 'Translate.' },
+        { role: 'user', content: '{"book":"Book"}' },
+      ],
+    });
+  });
+
+  it('reports zero tokens when a server leaves usage out, and flags cut-off replies', async () => {
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    reply = completion('{"bo', 'length');
+    expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toEqual({ text: '{"bo', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true });
+  });
+
+  it('is found by pexis translate from configuration alone', async () => {
+    const root = fileURLToPath(new URL('../../..', import.meta.url));
+    const model = await loadModel(root, { PEXIS_AI_PROVIDER: 'openai', PEXIS_AI_MODEL: 'gpt-model', PEXIS_AI_BASE_URL: baseUrl });
+    expect(model?.provider).toBe('openai');
+  });
+});

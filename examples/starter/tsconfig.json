@@ -5,7 +5,7 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "@pexis/core",
+    "jsxImportSource": "pexis",
     "lib": [
       "ES2023",
       "DOM"

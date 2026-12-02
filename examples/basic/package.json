@@ -11,6 +11,7 @@
     "@pexis/client": "0.0.0",
     "@pexis/components": "0.0.0",
     "@pexis/core": "0.0.0",
+    "@pexis/devtools": "0.0.0",
     "@pexis/markdown": "0.0.0",
     "@pexis/node": "0.0.0",
     "@pexis/openapi": "0.0.0",

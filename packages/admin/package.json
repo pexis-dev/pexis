@@ -2,17 +2,13 @@
   "name": "@pexis/admin",
   "version": "0.0.0",
   "private": true,
-  "description": "Pexis admin pages and the development toolbar.",
+  "description": "Pexis admin pages: checks, actions, recent activity and plugin panels, behind a password.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./dev": {
-      "types": "./dist/dev.d.ts",
-      "default": "./dist/dev.js"
     }
   },
   "files": [
@@ -20,7 +16,6 @@
   ],
   "dependencies": {
     "@pexis/checks": "0.0.0",
-    "@pexis/client": "0.0.0",
     "@pexis/core": "0.0.0"
   }
 }

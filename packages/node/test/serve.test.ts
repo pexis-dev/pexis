@@ -41,3 +41,31 @@ describe('serve: DNS rebinding protection', () => {
     }
   });
 });
+
+describe('serve: client address', () => {
+  const start = async (trustedProxies?: number) => {
+    const seen: (string | undefined)[] = [];
+    const server = serve((_request, connection) => {
+      seen.push(connection?.clientAddress);
+      return new Response('ok');
+    }, { port: 0, hostname: '127.0.0.1', ...(trustedProxies === undefined ? {} : { trustedProxies }) });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    const get = (forwardedFor?: string) => fetch(`http://127.0.0.1:${port}/`, { headers: forwardedFor ? { 'x-forwarded-for': forwardedFor } : {} });
+    return { seen, get, close: () => new Promise((r) => server.close(r)) };
+  };
+
+  it('uses the socket address and ignores X-Forwarded-For by default', async () => {
+    const s = await start();
+    await s.get('6.6.6.6');
+    expect(s.seen[0]).toMatch(/127\.0\.0\.1$/);
+    await s.close();
+  });
+
+  it('reads the client behind the trusted number of proxies', async () => {
+    const s = await start(1);
+    await s.get('6.6.6.6, 203.0.113.7');
+    expect(s.seen[0]).toBe('203.0.113.7');
+    await s.close();
+  });
+});

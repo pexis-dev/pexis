@@ -5,9 +5,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Readable } from 'node:stream';
-import { setContextStorage, type Context } from '@pexis/core';
+import { forwardedClient, setContextStorage, type Connection, type Context } from '@pexis/core';
 
-export type FetchHandler = (request: Request) => Response | Promise<Response>;
+export type FetchHandler = (request: Request, connection?: Connection) => Response | Promise<Response>;
 
 const storage = new AsyncLocalStorage<Context>();
 
@@ -30,6 +30,13 @@ export interface ServeOptions {
    * passes the original Host.
    */
   allowedHosts?: string[];
+  /**
+   * How many proxies (load balancers, CDNs) sit in front of this server and
+   * append to X-Forwarded-For. The client's address, used for rate limiting,
+   * is read that many entries from the right. Default 0: the socket's
+   * address. Set it only to the exact number, or clients can forge their address.
+   */
+  trustedProxies?: number;
 }
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
@@ -62,7 +69,7 @@ function toRequest(req: IncomingMessage, origin: string): Request {
 
 /** Serves an app (anything with a fetch method) or a plain fetch handler. */
 export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { origin: string } }, options: ServeOptions = {}): Server {
-  const handler: FetchHandler = typeof app === 'function' ? app : (request) => app.fetch(request);
+  const handler: FetchHandler = typeof app === 'function' ? app : (request, connection) => app.fetch(request, connection);
   const port = options.port ?? 3000;
   const hostname = options.hostname ?? 'localhost';
   const appHost = typeof app === 'function' ? undefined : app.config?.origin ? new URL(app.config.origin).hostname : undefined;
@@ -81,7 +88,9 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
       return;
     }
     try {
-      const response = await handler(toRequest(req, origin));
+      const forwarded = req.headers['x-forwarded-for'];
+      const clientAddress = forwardedClient(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? null), options.trustedProxies ?? 0);
+      const response = await handler(toRequest(req, origin), clientAddress ? { clientAddress } : {});
       const cookies = response.headers.getSetCookie();
       response.headers.forEach((value, key) => {
         if (key !== 'set-cookie') res.setHeader(key, value);

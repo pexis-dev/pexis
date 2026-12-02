@@ -1,4 +1,5 @@
 import type { CorsOptions } from './cors.js';
+import type { RateLimitRule, RateLimitStore } from './rate-limit.js';
 
 // Security defaults: request body limits, accepted content types, a per-request
 // nonce, a strict Content Security Policy, and response headers.
@@ -99,7 +100,16 @@ export interface SecurityOptions {
    * Off by default: other sites' scripts can neither read nor call it.
    */
   cors?: CorsOptions;
+  /**
+   * Limits how often one client can call actions. On by default: 60 calls a
+   * minute per client address, then 429 with Retry-After. The address comes
+   * from the adapter; with none, nothing is limited. Counts are kept in memory
+   * per process unless you pass a shared store. false turns it off.
+   */
+  rateLimit?: false | { actions?: RateLimitRule; store?: RateLimitStore };
 }
+
+export const DEFAULT_ACTION_RATE_LIMIT: RateLimitRule = { limit: 60, windowSeconds: 60 };
 
 export type CspDirective =
   | 'default-src'

@@ -11,12 +11,7 @@ const files = (name: string): Record<string, string> => ({
       type: 'module',
       scripts: { dev: 'pexis dev', build: 'pexis build', check: 'pexis check', start: 'NODE_ENV=production node .pexis/build/server.js' },
       dependencies: {
-        '@pexis/admin': '0.0.0',
-        '@pexis/core': '0.0.0',
-        '@pexis/markdown': '0.0.0',
-        '@pexis/node': '0.0.0',
-        '@pexis/openapi': '0.0.0',
-        '@pexis/site-files': '0.0.0',
+        pexis: '0.0.0',
       },
       devDependencies: { '@pexis/cli': '0.0.0', '@types/node': '^26.6.11', typescript: '^7.0.2' },
     },
@@ -31,7 +26,7 @@ const files = (name: string): Record<string, string> => ({
         moduleResolution: 'NodeNext',
         strict: true,
         jsx: 'react-jsx',
-        jsxImportSource: '@pexis/core',
+        jsxImportSource: 'pexis',
         lib: ['ES2023', 'DOM'],
         types: ['node'],
         noEmit: true,
@@ -44,11 +39,8 @@ const files = (name: string): Record<string, string> => ({
     2,
   )}\n`,
   '.gitignore': 'node_modules/\n.pexis/\n.env\n',
-  'app.tsx': `import { devtools } from '@pexis/admin/dev';
-import { createApp, defineLayout, globalCss } from '@pexis/core';
-import { markdown } from '@pexis/markdown';
-import { openapi } from '@pexis/openapi';
-import { siteFiles } from '@pexis/site-files';
+  'app.tsx': `import { createApp, defineLayout, globalCss } from 'pexis';
+import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
 import pages from './pages.gen.js';
 
 const base = globalCss\`
@@ -73,7 +65,7 @@ export default createApp({
   ],
 });
 `,
-  'pages/index.tsx': `import { css, definePage } from '@pexis/core';
+  'pages/index.tsx': `import { css, definePage } from 'pexis';
 
 const intro = css\`
   font-size: 1.125rem;

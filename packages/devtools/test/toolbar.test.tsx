@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { createApp, definePage } from '@pexis/core';
 import { describe, expect, it, vi } from 'vitest';
-import { admin } from '../src/admin.js';
-import { devtools } from '../src/dev.js';
+import { admin } from '../../admin/src/admin.js';
+import { devtools } from '../src/index.js';
 import { collect, render, type ToolbarData } from '../src/toolbar.js';
 
 const data: ToolbarData = {

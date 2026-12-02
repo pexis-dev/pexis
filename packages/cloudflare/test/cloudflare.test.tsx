@@ -19,6 +19,13 @@ describe('@pexis/cloudflare', () => {
     expect(waited).toHaveLength(1);
   });
 
+  it('passes the client address Cloudflare sets at its edge', async () => {
+    const page = definePage({ path: '/', head: { title: 'T', description: 'D.' }, render: ({ ctx }) => <p>{ctx.clientAddress ?? 'none'}</p> });
+    const w = worker(createApp({ origin: 'https://site.example', pages: [page] }));
+    const res = await w.fetch(new Request('https://site.example/', { headers: { 'cf-connecting-ip': '203.0.113.7' } }), {}, { waitUntil() {} });
+    expect(await res.text()).toContain('<p>203.0.113.7</p>');
+  });
+
   it('keeps bindings to their own request', async () => {
     const page = definePage({ path: '/', head: { title: 'T', description: 'D.' }, render: ({ ctx }) => <p>{String(ctx.cloudflare?.env.N)}</p> });
     const w = worker(createApp({ origin: 'https://site.example', pages: [page], plugins: [cloudflare()] }));
