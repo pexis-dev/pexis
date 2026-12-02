@@ -4,7 +4,7 @@ Instructions for coding agents and people working in this repository. The guide 
 
 ## Current state
 
-Built: see `ARCHITECTURE.md`, "Progress". The admin must stay read-only, script-free and behind its password; approvals happen on the site's own pages, so a write-capable admin still needs its own design (CSRF, audit). Never log action input values anywhere; field names only. The ruleset the checks enforce is `packages/checks/RULES.md`; a rule change updates that file in the same change, and an emerging practice is never an error by default. Public repository: github.com/pexis-dev/pexis, default branch `main`. Whoever adds a command adds it to the commands section in the same change.
+Built: see `ARCHITECTURE.md`, "Progress", and `CHANGELOG.md` for the history. The admin must stay read-only, script-free and behind its password; approvals happen on the site's own pages, so a write-capable admin still needs its own design (CSRF, audit). Never log action input values anywhere; field names only. The ruleset the checks enforce is `packages/checks/RULES.md`; a rule change updates that file in the same change, and an emerging practice is never an error by default. Public repository: github.com/pexis-dev/pexis, default branch `main`. Whoever adds a command adds it to the commands section in the same change.
 
 The docs site and the paid hosted app do not belong in this repository. They live in Intelligant AI's private repositories.
 

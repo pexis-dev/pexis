@@ -2,7 +2,7 @@
 
 An open-source web framework and markup convention that makes a site usable by people and by AI agents from one definition. Built by Intelligant AI.
 
-Status: milestones 1 to 5 of `ARCHITECTURE.md` built (2 December 2026). Nothing is published to npm yet. This file records the decisions made so far.
+Status: milestones 1 to 5 built, working towards the 0.1 release (2 December 2026). Nothing is published to npm yet.
 
 ## What it is
 
@@ -12,6 +12,69 @@ Two things that ship together:
 2. **A framework** that lets a developer define each capability once and emits everything from it: the accessible form for a person, the callable tool for an agent, structured data for search, and a Markdown view of the page.
 
 The attribute spec is language-neutral (HTML attributes plus JSON Schema), so a PHP, Python or Go backend can emit conforming pages without this framework.
+
+## Quick start
+
+Needs Node 24 or later. Until the packages are published, run it from this repository (see "Working on Pexis" below).
+
+```bash
+npx pexis new my-site
+cd my-site
+npm install
+npx pexis dev     # http://localhost:3000; saving a file reloads the page
+npx pexis check   # search, AI-agent and accessibility checks on every page
+```
+
+A page is a file in `pages/`, and an action, anything that changes data, is a file in `actions/`:
+
+```tsx
+// actions/book_table.ts
+import { defineAction, field } from 'pexis';
+
+export default defineAction({
+  name: 'book_table',
+  title: 'Book a table',
+  description: 'Reserves a table. Returns a booking reference.',
+  risk: 'write',
+  confirm: true, // an agent shows the person the values before sending
+  public: true,
+  input: {
+    name: field.text({ label: 'Your name', max: 80 }),
+    guests: field.integer({ label: 'Guests', min: 1, max: 12 }),
+  },
+  run: (input) => ({ message: `Booked for ${input.guests}.` }),
+});
+```
+
+```tsx
+// pages/index.tsx
+import { ActionForm, definePage } from 'pexis';
+import bookTable from '../actions/book_table.js';
+
+export default definePage({
+  head: { title: 'Aster', description: 'A small restaurant. Book a table.' },
+  render: () => (
+    <>
+      <h1>Aster</h1>
+      <ActionForm action={bookTable} />
+    </>
+  ),
+});
+```
+
+That one action is the form people fill in (with no JavaScript needed), a tool AI agents in the browser can call, an MCP tool, a JSON endpoint and an OpenAPI operation, all with the same validation, permission check and rate limit. The page gets its title, description, canonical link, structured data and a Markdown copy for AI readers without extra work.
+
+**The guide** for building with Pexis, for people and coding agents alike, is [`packages/pexis/AGENTS.md`](packages/pexis/AGENTS.md). It ships inside the `pexis` package, and `pexis new` points each app's own `AGENTS.md` at it.
+
+## What you get
+
+- **Pages and actions** defined once, as files ([`pexis`](packages/pexis/README.md), [`@pexis/core`](packages/core/README.md)); or as decorated classes ([`@pexis/decorators`](packages/decorators/README.md)).
+- **Secure by default:** escaping, a nonce-based Content Security Policy, CSRF protection with Fetch Metadata, body limits, rate limits, time limits, no `javascript:` URLs, same-site redirects.
+- **Found and understood:** head tags, structured data, a sitemap and robots.txt with AI-use preferences ([`@pexis/site-files`](packages/site-files/README.md)), Markdown copies ([`@pexis/markdown`](packages/markdown/README.md)), OpenAPI ([`@pexis/openapi`](packages/openapi/README.md)), and checks that fail the build when any would come out wrong ([`@pexis/checks`](packages/checks/README.md)).
+- **Agents, safely:** browser agents ([`@pexis/client`](packages/client/README.md)), MCP ([`@pexis/mcp`](packages/mcp/README.md)), and the person approving what an agent asks for ([`@pexis/approvals`](packages/approvals/README.md)). Content written by users is marked untrusted, so it cannot steer an agent.
+- **AI, structured first:** rules, then models, with a fallback always, a token budget and spend reports ([`@pexis/models`](packages/models/README.md), [`@pexis/ai`](packages/ai/README.md)).
+- **The rest of a site:** sessions and sign-in ([`@pexis/sessions`](packages/sessions/README.md), [`@pexis/auth`](packages/auth/README.md)), a data layer on SQLite, Postgres, MySQL, libSQL or D1 ([`@pexis/data`](packages/data/README.md)), translations ([`@pexis/i18n`](packages/i18n/README.md)), components on native HTML ([`@pexis/components`](packages/components/README.md)), a read-only admin ([`@pexis/admin`](packages/admin/README.md)), a dev toolbar ([`@pexis/devtools`](packages/devtools/README.md)).
+- **Runs anywhere:** Node, Bun and Cloudflare Workers ([`@pexis/node`](packages/node/README.md), [`@pexis/bun`](packages/bun/README.md), [`@pexis/cloudflare`](packages/cloudflare/README.md)), built with the `pexis` command ([`@pexis/cli`](packages/cli/README.md)).
 
 ## Design principles
 
@@ -31,7 +94,11 @@ Intended fit: content, commerce and form-driven sites. Not a fit for highly inte
 
 Pexis builds on web standards rather than around them, and adopts newer ones early as progressive enhancements. [STANDARDS.md](STANDARDS.md) lists every standard it uses, why, and what that gives a site that other frameworks do not by default.
 
-## Parts
+## Roadmap
+
+[ARCHITECTURE.md](ARCHITECTURE.md#roadmap) has the plan: 0.1 Foundation (a solid core, and docs a newcomer can build from) is the first public release, then 0.2 Teams, 0.3 Agents, 0.4 AI and observability, and 0.5 Scale. What has been built so far, in order, is in [CHANGELOG.md](CHANGELOG.md).
+
+## Packages
 
 This repository is open source, TypeScript, with npm workspaces. It is meant for the public GitHub organization `pexis-dev`:
 
@@ -68,7 +135,7 @@ Kept in Intelligant AI's private repositories instead:
 
 Likely to split out later: a WordPress plugin (thin PHP adapter), and the spec if it moves to a W3C Community Group.
 
-## Running it
+## Working on Pexis
 
 Needs Node 24 or later.
 
@@ -89,7 +156,7 @@ The demo serves a restaurant booking page at http://localhost:3000. The form wor
 
 ## Built-in checks: search, answer engines and agents
 
-Every build runs a published, versioned ruleset and reports warnings and errors. The full list is in `packages/checks/RULES.md`. Results will also appear in the dev toolbar and the admin once those exist.
+Every build runs a published, versioned ruleset and reports warnings and errors. The full list is in `packages/checks/RULES.md`. Results also show in the dev toolbar and the admin.
 
 - **Errors (standards, or a direct documented effect on search):** title, meta description, canonical URL, viewport, language, image alt text, labels on controls and buttons, duplicate ids, valid JSON-LD, crawlable links, a sitemap, pages answering 200, and valid Pexis actions.
 - **Warnings:** title and description length, one `<h1>`, heading order, `noindex`, links without `href`, structured data present, a `<main>` region, pages missing from the sitemap, a robots.txt, and the emerging practices: a Markdown version of each page, AI-use preferences in robots.txt, forms declared as agent actions, and text present without JavaScript.
@@ -114,216 +181,6 @@ Proposed split, not yet decided:
 Default: host-neutral. The server is a standard web request-and-response handler that runs on Node, Bun and Cloudflare Workers. The docs site can be static. Anything with form submissions, the agent endpoint, live pages or the admin needs a running server. The in-process data layer needs a host with a persistent disk or an equivalent.
 
 Site: `pexis.intelligant.ai` for now.
-
-## Milestones
-
-First milestone, done: workspace scaffold, the actions draft (`packages/spec/actions.md`), the browser library, the server registry, and a demo where one form works for a person and an agent. A parity test renders every field kind on the server, reads it back with the browser library, and requires identical tool descriptions.
-
-Second milestone, done: the build checks. Now 38 rules across search, answer engines, generative engines, agents and accessibility, graded by evidence, with per-project overrides. `npm run check` fails on errors.
-
-Third milestone, done: Markdown views. Every GET page route automatically gets a Markdown version, converted from its own rendered HTML:
-
-- served at `/path.md` (`/` becomes `/index.md`), and at the page's own URL when a client prefers `text/markdown`;
-- advertised on the HTML page with a `<link rel="alternate">` element and a `Link` header;
-- marked with the HTML page as canonical, so search engines do not index it twice;
-- forms marked as Pexis actions become a short description with the endpoint, not a list of inputs.
-
-A parity check compares each page with its Markdown version. The demo passes every check with no errors or warnings. Turn the feature off with `createHandler({ markdown: false })`.
-
-Fourth milestone, done: the dev toolbar and the admin.
-
-- **Dev toolbar** (`devtools()` from `@pexis/devtools`): in development, every HTML page gets a small panel. It re-fetches the page's server HTML, runs the same page checks as the build in the browser, and lists the page's agent actions, with links to the Markdown version and the admin. Off when `NODE_ENV=production`.
-- **Admin** (`createAdmin` from `@pexis/admin`, at `/pexis/admin`): server-rendered, no JavaScript, behind a password (HTTP Basic; serve over HTTPS outside local development). Pages:
-  - Checks: runs the site checks on demand.
-  - Actions: every action with its risk, approval rule and who may call it, and its inputs.
-  - Activity: recent action calls in memory, with field names only, never values.
-  - Overview: flags write actions that have no permission check and are not declared `public: true`.
-- The admin is read-only. With `@pexis/approvals` it shows a log of approval requests; people approve on the site itself. With `@pexis/models` it shows models, the daily token budget and spend by task.
-
-The demo prints a one-run admin password at startup unless `PEXIS_ADMIN_PASSWORD` is set.
-
-Fifth milestone, done: the core architecture from `ARCHITECTURE.md`, milestone 1, plus most of milestone 2.
-
-- `createApp`, `definePage` (route parameters, `load`, `notFound()`, `redirect()`, `entries()` for the sitemap and checks), `defineLayout`, and `<ActionForm>`.
-- Every page gets `lang`, charset, viewport, title, description, canonical URL and JSON-LD from its declared head data, so the SEO checks pass by construction.
-- A server-only JSX runtime: typed elements (`<img>` requires `alt`, unknown attributes are errors), escaping by default, async components, and clear errors for React habits such as `onClick` and `className`.
-- `getContext()` in any component, on `AsyncLocalStorage`, detected without host-specific imports.
-- CSRF protection on every state-changing request, with Fetch Metadata and no form tokens.
-- A plugin API (routes, pages, actions, middleware, head and body contributions, action events, `renderPage`). Markdown, site files, the admin and the dev toolbar are now plugins built on it.
-- The demo is written in TSX, with a menu and a dish page per menu item.
-
-Sixth milestone, done: usable base.
-
-- **Component styles:** `css` next to a component gives it scoped CSS (a generated class with native nesting); `globalCss` for site-wide rules. Each page inlines only the CSS of the components it rendered.
-- **Bundle checks:** JavaScript (100 KB), CSS (50 KB) and page-size (1,400 elements) budgets, measured from each page and its same-origin files.
-- **No native dialogs:** `@pexis/client` asks the user to approve agent actions in an accessible in-page `<dialog>`; a new check flags `alert()`, `confirm()` and `prompt()`.
-- **CLI:** `pexis new` (a starter that passes every check), `pexis dev` (rebuild and restart on save, new page files become routes), `pexis build` (production bundle, dev toolbar off), `pexis check`, and file-based routing from `pages/` into a generated, readable list. Since 2 December 2026 this covers `actions/` and `controllers/` too, in `pexis.gen.ts`, which apps do not commit, so adding a page or an action never edits `app.tsx`. An optional `pexis.config.ts` lets different areas of an app keep pages and actions elsewhere, or write them as decorated classes, each area following one set of rules.
-- **Security defaults:** a strict Content Security Policy with a per-request nonce added automatically to every `<script>` and `<style>`; `nosniff`, referrer policy, framing protection and HSTS; a 1 MB request body limit; only URL-encoded and JSON bodies accepted; CSRF protection; `javascript:` URLs blocked in JSX; `redirect()` refuses other sites unless allowed; parsed JSON can never pass as trusted HTML. `npm audit`: no known vulnerabilities.
-
-Prompt-injection defences, done: `<Untrusted>` marks user and third-party content; Markdown views fence it as plain text and drop hidden content; the browser library ignores action forms inside it; and four checks catch hidden instructions to AI, planted action forms, tools that differ from the server's, and unmarked instruction-like text. See "Prompt injection" in `ARCHITECTURE.md`.
-
-Also: a CORS allowlist for the API (off by default; `"*"` is read-only), and people-only controls: `<HumanOnly>` keeps content out of agent views, and `agents: false` keeps an action from being offered to agents.
-
-Sessions and sign-in, done:
-
-```tsx
-createApp({
-  plugins: [
-    sessions(),
-    auth({
-      providers: [
-        google({ clientId: env.GOOGLE_ID, clientSecret: env.GOOGLE_SECRET }),
-        github({ clientId: env.GITHUB_ID, clientSecret: env.GITHUB_SECRET }),
-      ],
-    }),
-  ],
-});
-```
-
-- **Sessions:** the cookie holds only a random 256-bit ID (`HttpOnly`, `SameSite=Lax`, and `Secure` with the `__Host-` prefix on https). The store is keyed by a hash of the ID, so a leaked store holds no usable cookies. The ID changes on sign-in and sign-out, sessions expire after 7 days idle and 30 days total, anonymous visitors get no cookie, and personal responses are never cached.
-- **Sign-in:** authorization code with PKCE, single-use state bound to the browser, nonce, and ID tokens verified against the provider's keys (RS256 and ES256 only; issuer, audience, expiry and nonce checked). Return addresses must be on this site. `/auth/sign-in` lists the providers; `requireUser(ctx)` protects pages; `permission: signedIn` protects actions; sign-out is a POST.
-- **Host checking:** the Node adapter refuses requests for host names it does not serve, which stops DNS rebinding against a local dev server.
-
-The in-memory session store is for development and single servers; production needs a shared store, which comes with the data layer.
-
-Also: an OpenAPI 3.1 description of the actions (`@pexis/openapi`); extension points for custom field kinds (`defineFieldKind`), check rules (`api.rule`) and admin pages (`api.adminPanel`); and opt-in cross-document View Transitions and Speculation Rules (`navigation: { viewTransitions, prefetch }`).
-
-Decorators, done: see `examples/decorators`, a site written entirely as decorated classes, built and checked by the CLI.
-
-Adapters, done: `pexis build --target node|bun|cloudflare`. The Cloudflare target bundles one Worker file and prints the Wrangler settings (`nodejs_compat` is required); `cloudflare()` exposes bindings as `ctx.cloudflare`. The Bun adapter checks hosts like the Node one. Neither has run on its real runtime yet: they are tested against stand-ins, and the Worker bundle was exercised by calling its `fetch` the way Workers do.
-
-Data layer, done (`@pexis/data`, `@pexis/data/node`):
-
-```ts
-const db = sqlite({ file: 'data.sqlite' });
-createApp({ plugins: [data({ db, migrations }), sessions({ store: sessionStore(db) })] });
-// in a page or action:
-const dish = await ctx.db.get(sql`SELECT * FROM dishes WHERE slug = ${slug}`);
-```
-
-Every value in a `sql` query is a bound parameter; table names go through `sql.id()`. Migrations run once each, atomically. Transactions on Node's single connection are isolated per request, so one request's rollback never discards another's writes. Sessions persist across restarts. `db.batch([...])` runs writes atomically on every driver. D1 has no transactions that wait on other work, so there `db.transaction()` explains that and points to `db.batch()`; migrations on D1 run as one atomic batch each.
-
-The database is configuration. `connect(url)` picks the driver from the URL and loads only that one, so an app installs just the client it uses:
-
-```ts
-import { connect } from '@pexis/data/connect';
-const db = await connect(process.env.DATABASE_URL);
-```
-
-| `DATABASE_URL` | Database | Install |
-|---|---|---|
-| `file:data.db`, `data.sqlite` or `:memory:` | SQLite built into Node or Bun | nothing |
-| `postgres://…` | PostgreSQL: RDS, Aurora, Supabase, Neon, Railway, or Workers through Hyperdrive | `pg` |
-| `mysql://…` | MySQL or MariaDB | `mysql2` |
-| `libsql://…` | Turso (token in `DATABASE_AUTH_TOKEN`) | `@libsql/client` |
-
-Cloudflare D1 is a Worker binding, not a URL: use `d1(() => env.DB)` from `@pexis/data/d1`. Each driver can also be imported directly (`@pexis/data/postgres`, `/mysql`, `/libsql`, `/node`, `/bun`). Queries are written once: placeholders (`?` or `$1`) and identifier quotes (`"name"` or `` `name` ``) are written out for each database, and the session and rate-limit stores use each database's own upsert. Migrations are plain SQL you write for your database. MySQL commits schema changes as it runs them, so a failing migration there can leave earlier statements applied.
-
-The same conformance suite runs on every driver. SQLite and libSQL always run; to include real Postgres and MySQL servers, set `PEXIS_TEST_POSTGRES_URL` and `PEXIS_TEST_MYSQL_URL` before `npm test`.
-
-Translations, done (`@pexis/i18n`): `/menu` in the default language and `/fr/menu` in French, with no language redirects; `<html lang>` per request; `hreflang` alternates with `x-default` on every page; every language in the sitemap and in Markdown; `t('key', { name, count })` with ICU-style plurals using each language's rules; `formatNumber`, `formatCurrency`, `formatDate`; and `<LanguageLinks />`. A new `seo/hreflang` check keeps alternates valid. Model-assisted translation of missing messages is next.
-
-Components, done (`@pexis/components`): each one is the browser's own element. `<Dialog>` is a native modal `<dialog>` opened by invoker commands (`commandfor`), so it traps focus, closes on Escape and makes the page behind it inert with no script. `<Menu>` and `<Popover>` use the `popover` attribute. `<Accordion>` is exclusive `<details name>`, so search engines and agents read every answer. `<Tabs>` are links to real URLs. `<Notice>` uses `role="status"` or `role="alert"`. `<Image>` requires alt text, width and height, and lazy-loads. `theme()` sets colours and radius once as CSS custom properties. Each component brings only its own CSS, on the pages that use it.
-
-```tsx
-import { Dialog, inputs } from '@pexis/components';
-
-<Dialog title="Allergen information" trigger="Allergens"><p>The tart contains almonds.</p></Dialog>
-
-input: {
-  time: inputs.time({ label: 'Time' }),
-  seating: inputs.radio({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] }),
-  tip: inputs.amount({ label: 'Tip', currency: 'USD', optional: true }),
-}
-```
-
-The input kinds are built on `defineFieldKind`, and each has a parity test: the form a person sees and the tool an agent reads describe the same input, and the server checks it again. Field kinds that are groups (radio buttons) render as a `<fieldset>` with a `<legend>`. There is no password input: the actions spec forbids agents from filling one; use sign-in through `@pexis/auth`. Markdown views now include the content of closed dialogs, as they already did for closed `<details>`.
-
-Model-assisted translation, done (`@pexis/ai` and `pexis translate`): which model to use is configuration, never code. Set `PEXIS_AI_PROVIDER` and `PEXIS_AI_MODEL` (and `PEXIS_AI_BASE_URL` for an OpenAI-compatible server such as Ollama); API keys stay in each provider's own environment variable. With nothing set, there is no AI: `pexis translate` lists the missing messages and the site falls back to the default language. With a model set, it sends only the missing messages, checks every reply (same placeholders and plural variables, plausible length, no control or text-direction characters), writes what passes to `messages/<lang>.review.json` for a person to check, and reports the tokens used. It never edits the catalogs the site serves.
-
-```bash
-PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5 npx pexis translate --from en
-```
-
-Two providers are built into `@pexis/ai`, each on its vendor's official SDK, which is an optional peer dependency: `anthropic` (Claude; install `@anthropic-ai/sdk`; reads `ANTHROPIC_API_KEY` or an `ant auth login` profile) and `openai` (install `openai`; also any server that speaks its chat format through `PEXIS_AI_BASE_URL`: Ollama, Groq, Mistral, OpenRouter, vLLM). `loadModel(configFromEnv(process.env))` imports only the configured provider; a missing SDK is an error that names the package to install. Anyone can add another with `defineProvider()`.
-
-Rate limiting, on by default: each client address can make 60 reads and 60 changes a minute, counted separately so heavy searching never blocks a booking, then gets `429 Too Many Requests` with `Retry-After` (a page for people, JSON for agents). Change it with `security: { rateLimit: { actions: { limit, windowSeconds } } }`, share counts across servers with `store: rateLimitStore(db)` from `@pexis/data` (any driver, including D1), or turn it off with `false`. IPv6 clients are counted by their /64, since one client can rotate addresses inside it. The admin locks an address out for 15 minutes after 10 wrong passwords, and refuses a locked-out address before looking at the password, so the reply never shows whether a guess was right.
-
-The client address comes from the adapter, never from a header the app reads: the socket on Node and Bun, `CF-Connecting-IP` on Cloudflare. Behind a load balancer, tell the adapter how many proxies append to `X-Forwarded-For` (`serve(app, { trustedProxies: 1 })`, or `PEXIS_TRUSTED_PROXIES=1` for `pexis build` output); only that many entries from the right are trusted, because anything further left can be forged.
-
-`pexis` is now the one package apps install: `pexis` for the core, `pexis/plugins` for the default plugins (`markdown`, `siteFiles`, `openapi`, `sessions`, `devtools`), `pexis/node` for the server, and `"jsxImportSource": "pexis"`. `pexis new` uses it, and the CLI follows it for JSX and the server. The admin, data, translations, components and AI packages stay opt-in under `@pexis/*`. The dev toolbar moved to its own package, `@pexis/devtools`.
-
-MCP, done (`@pexis/mcp`): the same actions as Model Context Protocol tools, for desktop assistants and agent frameworks.
-
-```tsx
-import { mcp } from '@pexis/mcp';
-createApp({ actions, plugins: [mcp({ name: 'Aster' })] });
-// MCP clients connect to https://your.site/pexis/mcp
-```
-
-- **One registry.** The tools are the actions agents already see at `/pexis/actions.json`. A tool call is sent to the action's own endpoint as the caller, with their cookies, so permission checks, validation, the rate limit and the admin's activity log treat it exactly like a form.
-- **Current and older clients.** Protocol 2026-07-28, which is stateless, and the `initialize`-era versions 2025-03-26 to 2025-11-25, on one endpoint. Replies are plain JSON; there are no sessions and no event stream, so it runs on every host, Cloudflare Workers included.
-- **Approval stays with people.** Actions with `confirm`, and every irreversible action, are offered only when `@pexis/approvals` is installed: the call returns a link, and the person approves the exact values on the site. Without it they are left out, because the server cannot know that a client asked the user.
-- **Safe by default.** Cross-site browser posts are refused by the CSRF check (MCP's required Origin validation), bodies are limited to 1 MB, batches are refused, and input values are never logged.
-
-Sign-in for MCP clients (OAuth, as the MCP authorization spec describes) is not built yet: a client without the site's cookies can call only public actions.
-
-The demo has a menu search (`find_dishes`, a read action) on `/menu`, which works as a plain GET form, as an agent tool and over MCP. Its booking action needs confirmation, so over MCP it goes through approvals.
-
-Approvals, done (`@pexis/approvals`): an agent outside the person's browser, such as an MCP client, asks for an action that needs approval, and the person approves the exact values on a page of your site.
-
-```tsx
-import { approvals } from '@pexis/approvals';
-import { approvalStore } from '@pexis/data';
-createApp({ actions, plugins: [mcp(), approvals({ store: approvalStore(db) })] });
-```
-
-1. The agent posts `{ "action": "book_table", "input": { ... } }` to `/pexis/approvals` (MCP clients just call the tool). The values are checked against the action's fields first, and the agent gets back a link. Nothing has run.
-2. The person opens the link and sees the action, every value and when the request expires, then presses Approve or Decline. The page works without JavaScript.
-3. Approve sends the values to the action's own endpoint as the person, with their cookies, so the permission check, validation, rate limit and activity log are a form's. The page then shows the action's reply. An agent can read the outcome by fetching the link with `Accept: application/json`.
-
-- **Only actions that need approval.** Others are called directly, and people-only actions are refused.
-- **The link is the key.** 256 random bits, stored only as a hash, kept out of `Referer` headers and caches, good for one decision, expiring after an hour (`expiresInMinutes`). The values are deleted once the request is decided or expires.
-- **Bound to the account that asked.** If the agent asked while signed in, only that person can approve. If the action needs a permission, the person approving needs it.
-- **Decided in a browser.** A decision must come from a button press on the page; the browser's Fetch Metadata headers say so, and scripts or agents posting to the link are refused. A program that forges those headers while holding the person's credentials is not stopped by this, so keep re-authentication for actions where that matters.
-- **The admin shows a log** of requests (action, status, when), never the values. It stays read-only.
-- **Stores:** memory by default, for one server; `approvalStore(db)` from `@pexis/data` when several servers or Cloudflare Workers share the work.
-
-The model layer, done (`@pexis/models`): structured first, model last, as one call.
-
-```tsx
-import { configFromEnv, loadModel } from '@pexis/ai';
-import { models, text } from '@pexis/models';
-
-const model = await loadModel(configFromEnv(process.env)); // null when nothing is configured
-createApp({ plugins: [models({ large: model, tokensPerDay: 200_000 })] });
-
-// In a page's load or an action's run:
-const summary = await ctx.ai.answer({
-  task: 'review-summary',
-  rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
-  ask: {
-    system: 'Summarise restaurant reviews in one plain sentence.',
-    prompt: 'Summarise what these guests say.',
-    untrusted: reviews.map((r) => r.text),
-    parse: text({ max: 240 }),
-  },
-  fallback: () => `${reviews.length} guests have left a review.`,
-});
-// summary.value, and summary.source: "rule", "cache", "model" or "fallback"
-```
-
-- **Cheapest answer first.** The rule answers if it can. Then the small model (`small`), then the large one (`large`) if the small one's reply was rejected or cut off, then the fallback. The fallback is required, so every feature works with no model, with the budget spent or with the provider down.
-- **Replies are untrusted.** Each goes through `parse`; `text({ max })` rejects empty or overlong replies and hidden control or text-reordering characters, `choice([...])` accepts only the given words. Render model text inside `<Untrusted>`, as the demo does.
-- **User content stays data.** `untrusted` items are sent between tags with a random name the content cannot guess, so it cannot close the tag, and the model is told never to follow them. The model gets no tools, so it cannot act or send anything anywhere.
-- **Cost.** `tokensPerDay` caps spend across all calls (checked before each call); identical questions within 10 minutes reuse the reply.
-- **Spend you can see.** Every call is recorded with its task, model, outcome and tokens, never its prompt or reply. The admin's AI page shows today's tokens against the budget, answers by task and source, and the latest calls; in development, each page's AI use is in its `Server-Timing` header and in the dev toolbar. `usageStore(db)` from `@pexis/data` shares the budget and the records across servers.
-
-The demo's home page summarises its guest reviews this way, including the review that tries to give AI assistants orders. With no model configured it says how many reviews there are.
-
-Reload on save, done: with `pexis dev` (or `npm run dev` for the demo), saving a file rebuilds the app, restarts the server and reloads every open page. The dev toolbar plugin streams the name of each server run over Server-Sent Events (`/pexis/dev/reload`); a page that sees a new name reloads, and the browser keeps its scroll position. It works with JavaScript-free pages too, since only the dev script listens, and is off in production with the rest of the toolbar. Pages reload rather than patch in place: Pexis renders on the server, so a full reload is the one way to be sure the page matches the new code.
-
-Next: the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap). 0.1 Foundation (a solid core and docs a newcomer can build from) is the first public release; then 0.2 Teams, 0.3 Agents, 0.4 AI and observability, and 0.5 Scale.
 
 ## Open items
 

@@ -20,10 +20,11 @@ describe('package READMEs', () => {
     }
   });
 
-  it('import only names the packages export', async () => {
+  it('import only names the packages export, and so does the root README', async () => {
     const problems: string[] = [];
-    for (const dir of packages) {
-      const text = readFileSync(join(packagesDir, dir, 'README.md'), 'utf8');
+    const files = [...packages.map((dir) => ({ dir, path: join(packagesDir, dir, 'README.md') })), { dir: '(root)', path: join(packagesDir, '..', 'README.md') }];
+    for (const { dir, path } of files) {
+      const text = readFileSync(path, 'utf8');
       const blocks = [...text.matchAll(/```(?:ts|tsx)\n([\s\S]*?)```/g)].map((m) => m[1]!);
       for (const block of blocks) {
         for (const [, names, from] of block.matchAll(/import\s*\{([^}]*)\}\s*from\s*'((?:@pexis\/[a-z-]+|pexis)(?:\/[a-z-]+)?)'/g)) {
