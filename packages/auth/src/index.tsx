@@ -21,7 +21,7 @@ import {
   type Plugin,
   type Redirect,
 } from '@pexis/core';
-import { parseCookies, randomToken, sha256, type User } from '@pexis/sessions';
+import { parseCookies, randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
 import { KeySet, verifyJwt, type Claims } from './jwt.js';
 import type { Profile, Provider, TokenResponse } from './providers.js';
 
@@ -49,6 +49,9 @@ interface Flow {
   returnTo: string;
   bindingHash: string;
   expiresAt: number;
+  /** Signing in again before something sensitive: the provider must ask for credentials. */
+  fresh: boolean;
+  startedAt: number;
 }
 
 interface Discovered {
@@ -106,13 +109,17 @@ const MESSAGES: Record<string, string> = {
   expired: 'That sign-in took too long or was already used. Please try again.',
   failed: 'Sign-in could not be completed. Please try again.',
   refused: 'This account cannot sign in here.',
+  stale: 'The sign-in provider did not ask for your password again. Please try again.',
 };
 
 let base = '/auth';
 
 /** A link that starts signing in with a provider. */
-export function SignInLink({ provider, returnTo, children }: { provider: string; returnTo?: string; children?: Child }): Markup {
-  const query = returnTo ? `?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}` : '';
+export function SignInLink({ provider, returnTo, fresh, children }: { provider: string; returnTo?: string; fresh?: boolean; children?: Child }): Markup {
+  const params = new URLSearchParams();
+  if (returnTo) params.set('returnTo', safeReturnTo(returnTo));
+  if (fresh) params.set('fresh', '1');
+  const query = params.size ? `?${params}` : '';
   return <a href={`${base}/${encodeURIComponent(provider)}/start${query}`}>{children ?? 'Sign in'}</a>;
 }
 
@@ -134,6 +141,23 @@ export function SignOutButton({ children }: { children?: Child }): Markup {
 export function requireUser(ctx: Context = getContext()): Redirect | null {
   if (ctx.user) return null;
   return redirect(`${base}/sign-in?returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
+}
+
+/**
+ * For the page in front of something sensitive (changing an email, deleting
+ * an account): sends people who signed in more than `seconds` ago (default
+ * five minutes) to sign in again, and back here afterwards. The provider is
+ * asked to make them enter their credentials again, and providers that speak
+ * OpenID Connect must prove it. Guard the action itself too, with
+ * permission: (ctx) => signedInWithin(ctx, 300) from @pexis/sessions.
+ *
+ *   load: (ctx) => requireRecentSignIn(ctx) ?? loadSettings(ctx.user!)
+ */
+export function requireRecentSignIn(ctx: Context = getContext(), seconds = 300): Redirect | null {
+  const notSignedIn = requireUser(ctx);
+  if (notSignedIn) return notSignedIn;
+  if (signedInWithin(ctx, seconds)) return null;
+  return redirect(`${base}/sign-in?fresh=1&returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
 }
 
 export function auth(options: AuthOptions): Plugin {
@@ -243,7 +267,8 @@ export function auth(options: AuthOptions): Plugin {
         const nonce = randomToken();
         const binding = randomToken();
         const returnTo = safeReturnTo(ctx.url.searchParams.get('returnTo'));
-        flows.set(state, { provider: p.id, verifier, nonce, returnTo, bindingHash: await sha256(binding), expiresAt: Date.now() + FLOW_TTL_MS });
+        const fresh = ctx.url.searchParams.get('fresh') === '1';
+        flows.set(state, { provider: p.id, verifier, nonce, returnTo, bindingHash: await sha256(binding), expiresAt: Date.now() + FLOW_TTL_MS, fresh, startedAt: Date.now() });
 
         const challenge = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
         const url = new URL(found.authorizationEndpoint);
@@ -258,6 +283,8 @@ export function auth(options: AuthOptions): Plugin {
           ...(p.oidc ? { nonce } : {}),
           ...(p.responseMode === 'form_post' ? { response_mode: 'form_post' } : {}),
           ...p.authorizationParams,
+          // Signing in again: ask the provider for credentials, not a remembered session.
+          ...(fresh ? { prompt: 'login', ...(p.oidc ? { max_age: '0' } : {}) } : {}),
         };
         for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
         return new Response(null, {
@@ -315,6 +342,12 @@ export function auth(options: AuthOptions): Plugin {
           if (p.oidc) {
             if (!tokens.id_token || !found.keys) throw new Error(`${p.name} returned no ID token.`);
             claims = await verifyJwt(tokens.id_token, found.keys, { issuer: p.issuerCheck ?? p.issuer!, audience: p.clientId, nonce: flow.nonce });
+            // A provider that skipped the credentials (an old session) has not
+            // proved the person is here now: auth_time must be after the start.
+            if (flow.fresh) {
+              const authTime = typeof claims.auth_time === 'number' ? claims.auth_time * 1000 : 0;
+              if (authTime < flow.startedAt - 60_000) return done(failWith('stale', flow.returnTo));
+            }
           }
           const profile = await p.profile({ ...(claims ? { claims } : {}), tokens, fetch: doFetch, form: fields });
           const user = options.onSignIn
@@ -352,13 +385,15 @@ export function auth(options: AuthOptions): Plugin {
             returnTo: safeReturnTo(ctx.url.searchParams.get('returnTo')),
             error: MESSAGES[ctx.url.searchParams.get('error') ?? ''] ?? null,
             user: ctx.user,
+            fresh: ctx.url.searchParams.get('fresh') === '1',
           }),
           head: { title: 'Sign in', description: 'Sign in to continue.' },
           render: ({ data }) => (
             <>
               <h1>Sign in</h1>
               {data.error ? <p role="alert">{data.error}</p> : null}
-              {data.user ? (
+              {data.fresh ? <p>For your security, sign in again to continue.</p> : null}
+              {data.user && !data.fresh ? (
                 <>
                   <p>You are signed in{data.user.name ? ` as ${data.user.name}` : ''}.</p>
                   <SignOutButton />
@@ -367,7 +402,7 @@ export function auth(options: AuthOptions): Plugin {
                 <ul>
                   {[...providers.values()].map((p) => (
                     <li>
-                      <SignInLink provider={p.id} returnTo={data.returnTo}>
+                      <SignInLink provider={p.id} returnTo={data.returnTo} fresh={data.fresh}>
                         Continue with {p.name}
                       </SignInLink>
                     </li>

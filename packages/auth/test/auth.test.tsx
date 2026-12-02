@@ -1,7 +1,7 @@
-import { createApp, definePage } from '@pexis/core';
-import { memoryStore, sessions } from '@pexis/sessions';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { auth, oidc, requireUser, safeReturnTo } from '../src/index.js';
+import { createApp, defineAction, definePage } from '@pexis/core';
+import { memoryStore, sessions, signedInWithin } from '@pexis/sessions';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { auth, oidc, requireRecentSignIn, requireUser, safeReturnTo } from '../src/index.js';
 import { microsoft } from '../src/providers.js';
 import { base64urlEncode } from '../src/jwt.js';
 
@@ -253,5 +253,70 @@ describe('signing keys', () => {
     const keys = new KeySet('https://id.example/jwks', (async () => (calls++, await new Promise((r) => setTimeout(r, 5)), Response.json({ keys: [] }))) as unknown as typeof fetch);
     await Promise.allSettled(Array.from({ length: 20 }, () => keys.get('unknown')));
     expect(calls).toBe(1);
+  });
+});
+
+describe('signing in again before something sensitive', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('asks for credentials again once the sign-in is old, and needs the provider to prove it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    tamper = (c) => sign(c);
+    const settings = definePage({
+      path: '/settings',
+      index: false,
+      load: (ctx) => requireRecentSignIn(ctx, 300) ?? ctx.user!,
+      head: { title: 'Settings', description: 'Your settings.' },
+      render: ({ data }) => <p>Settings for {data.name}</p>,
+    });
+    const deleteAccount = defineAction({ name: 'delete_account', title: 'Delete account', description: 'Deletes it.', risk: 'irreversible', permission: (ctx) => signedInWithin(ctx, 300), input: {}, run: () => ({ message: 'Deleted.' }) });
+    const app = createApp({
+      origin,
+      pages: [settings],
+      actions: [deleteAccount],
+      plugins: [sessions({ store: memoryStore() }), auth({ providers: [oidc({ id: 'test', name: 'Test ID', issuer, clientId: 'client', clientSecret: 'shh' })], fetch: fakeFetch as unknown as typeof fetch })],
+    });
+    const first = await start(app as never, '/settings');
+    const signedIn = await callback(app as never, { code: 'good-code', state: first.state }, first.binding);
+    const session = cookies(signedIn).find((c) => c.startsWith('__Host-pexis_session='))!;
+    const visit = (path: string, init: RequestInit = {}) => app.fetch(new Request(`${origin}${path}`, { ...init, headers: { cookie: session, ...(init.headers ?? {}) } }));
+    const del = () => visit('/actions/delete_account', { method: 'POST', headers: { accept: 'application/json', origin, 'content-type': 'application/json' }, body: '{}' });
+
+    // Just signed in: the page opens, and the action is allowed.
+    expect(await (await visit('/settings')).text()).toContain('Settings for Ada');
+    expect((await del()).status).toBe(200);
+
+    // Ten minutes later: sent to sign in again, and the action refuses.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    const gate = await visit('/settings');
+    expect(gate.headers.get('location')).toBe(`${origin}/auth/sign-in?fresh=1&returnTo=%2Fsettings`);
+    expect((await del()).status).toBe(403);
+    const page = await (await visit('/auth/sign-in?fresh=1&returnTo=%2Fsettings')).text();
+    expect(page).toContain('For your security, sign in again to continue.');
+    expect(page).toContain('href="/auth/test/start?returnTo=%2Fsettings&amp;fresh=1"');
+
+    // The provider is asked for credentials, not a remembered session.
+    const again = await app.fetch(new Request(`${origin}/auth/test/start?returnTo=%2Fsettings&fresh=1`));
+    const location = new URL(again.headers.get('location')!);
+    expect(location.searchParams.get('prompt')).toBe('login');
+    expect(location.searchParams.get('max_age')).toBe('0');
+    pending = { challenge: location.searchParams.get('code_challenge')!, nonce: location.searchParams.get('nonce')! };
+    const binding = cookies(again)[0]!;
+
+    // A provider that skipped the credentials (no recent auth_time) is not proof.
+    const stale = await callback(app as never, { code: 'good-code', state: location.searchParams.get('state')! }, binding);
+    expect(stale.headers.get('location')).toMatch(/error=stale/);
+
+    // With a fresh auth_time, the person is back where they were going.
+    const retry = await app.fetch(new Request(`${origin}/auth/test/start?returnTo=%2Fsettings&fresh=1`));
+    const retryLocation = new URL(retry.headers.get('location')!);
+    pending = { challenge: retryLocation.searchParams.get('code_challenge')!, nonce: retryLocation.searchParams.get('nonce')! };
+    tamper = (c) => sign({ ...c, auth_time: Math.floor(Date.now() / 1000) });
+    const fresh = await callback(app as never, { code: 'good-code', state: retryLocation.searchParams.get('state')! }, cookies(retry)[0]!);
+    expect(fresh.headers.get('location')).toBe('/settings');
+    const freshSession = cookies(fresh).find((c) => c.startsWith('__Host-pexis_session='))!;
+    const res = await app.fetch(new Request(`${origin}/settings`, { headers: { cookie: freshSession } }));
+    expect(await res.text()).toContain('Settings for Ada');
+    tamper = (c) => sign(c);
   });
 });

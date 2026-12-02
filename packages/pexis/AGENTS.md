@@ -279,6 +279,17 @@ import { auth, google, requireUser } from '@pexis/auth';
 // permission: (ctx) => ctx.user !== null
 ```
 
+Before something sensitive (changing an email, deleting an account), ask people to sign in again when their sign-in is old, and check it on the action too:
+
+```ts
+import { requireRecentSignIn } from '@pexis/auth';
+import { signedInWithin } from '@pexis/sessions';
+// The page with the form:  load: (ctx) => requireRecentSignIn(ctx, 300) ?? loadSettings(ctx.user!)
+// The action itself:        permission: (ctx) => signedInWithin(ctx, 300)
+```
+
+The provider is asked for the person's credentials again (`prompt=login`), and providers that speak OpenID Connect (Google, Microsoft, Apple, `oidc()`) must prove it with a recent `auth_time`. GitHub does not speak OpenID Connect, so it cannot prove it.
+
 ### AI
 
 ```tsx

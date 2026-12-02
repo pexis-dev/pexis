@@ -15,6 +15,8 @@ ctx.session.set('theme', 'dark');
 if (ctx.user) { /* signed in */ }
 ```
 
+`ctx.session.signedInAt` says when the person last actually signed in, and `signedInWithin(ctx, seconds)` is a permission check for sensitive actions.
+
 Cookies are `HttpOnly`, `SameSite=Lax` and `__Host-` prefixed on https. The store is keyed by a hash of the session ID, so a leaked store holds no usable IDs, and signing in replaces the ID. Memory store by default; `sessionStore(db)` from `@pexis/data` shares sessions across servers.
 
 ## More

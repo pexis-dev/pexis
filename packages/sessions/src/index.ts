@@ -26,6 +26,8 @@ export interface User {
 export interface Session {
   /** The signed-in user, or null. */
   readonly user: User | null;
+  /** When this person last actually signed in (ms since the epoch), or null. For "sign in again" before sensitive actions. */
+  readonly signedInAt: number | null;
   get<T = unknown>(key: string): T | undefined;
   set(key: string, value: unknown): void;
   delete(key: string): void;
@@ -49,6 +51,8 @@ export interface StoredSession {
   values: Record<string, unknown>;
   createdAt: number;
   touchedAt: number;
+  /** When the user last signed in. Missing in sessions stored before it existed. */
+  signedInAt?: number;
 }
 
 /** Where sessions live. Swap the in-memory store for a shared one in production. */
@@ -162,6 +166,7 @@ class SessionState implements Session {
   values: Record<string, unknown>;
   createdAt: number;
   touchedAt: number;
+  signedInAt: number | null;
   changed = false;
   rotate = false;
   ended = false;
@@ -173,6 +178,8 @@ class SessionState implements Session {
     this.values = stored?.values ?? {};
     this.createdAt = stored?.createdAt ?? now;
     this.touchedAt = stored?.touchedAt ?? now;
+    // Older stored sessions: signing in also started the session.
+    this.signedInAt = stored?.signedInAt ?? (stored?.user ? stored.createdAt : null);
   }
 
   get<T>(key: string): T | undefined {
@@ -194,18 +201,20 @@ class SessionState implements Session {
     if (!user || typeof user.id !== 'string' || !user.id) throw new Error('session.signIn(user): user.id must be a non-empty string.');
     this.user = { ...user };
     this.createdAt = Date.now();
+    this.signedInAt = this.createdAt;
     this.changed = true;
     this.rotate = true;
     this.ended = false;
   }
   signOut(): void {
     this.user = null;
+    this.signedInAt = null;
     this.values = {};
     this.ended = true;
     this.changed = true;
   }
   snapshot(): StoredSession {
-    return { user: this.user, values: this.values, createdAt: this.createdAt, touchedAt: Date.now() };
+    return { user: this.user, values: this.values, createdAt: this.createdAt, touchedAt: Date.now(), ...(this.signedInAt !== null ? { signedInAt: this.signedInAt } : {}) };
   }
 }
 
@@ -294,4 +303,17 @@ export function sessions(options: SessionOptions = {}): Plugin {
 /** For actions: only signed-in users may call it. permission: signedIn */
 export function signedIn(ctx: Context): boolean {
   return ctx.user !== null && ctx.user !== undefined;
+}
+
+/**
+ * For sensitive actions: the person signed in within the last `seconds`
+ * (default five minutes), not just at some point. Pair it with
+ * requireRecentSignIn() from @pexis/auth on the page with the form, so people
+ * are asked to sign in again before they get there:
+ *
+ *   permission: (ctx) => signedInWithin(ctx, 300)
+ */
+export function signedInWithin(ctx: Context, seconds = 300): boolean {
+  const at = ctx.user ? ctx.session?.signedInAt : null;
+  return typeof at === 'number' && Date.now() - at <= seconds * 1000;
 }

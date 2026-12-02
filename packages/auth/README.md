@@ -18,6 +18,8 @@ createApp({
 // A link: <SignInLink provider="google">Sign in with Google</SignInLink>
 ```
 
+Before something sensitive, `requireRecentSignIn(ctx, 300)` sends people whose sign-in is older than five minutes to sign in again; the provider is asked for credentials, and OpenID Connect providers must prove it with a recent `auth_time`. Guard the action itself with `signedInWithin` from `@pexis/sessions`.
+
 PKCE, single-use state bound to the browser, nonces, and verified ID tokens. Secrets come from environment variables. Sign-out is a POST, so other sites cannot sign people out.
 
 ## More
