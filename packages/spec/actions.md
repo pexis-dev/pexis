@@ -18,7 +18,7 @@ The test suite in `test/` checks both. The words must, must not, should and may 
 
 ## Attributes
 
-All attributes use the `px-` prefix. Readers must also accept the same names with a `data-` prefix (`data-px-action` and so on), for authors whose validators reject unknown attributes. The prefix itself is not final.
+All attributes use the `px-` prefix. Readers must also accept the same names with a `data-` prefix (`data-px-action` and so on), for authors whose validators reject unknown attributes.
 
 ### On a `form` element
 

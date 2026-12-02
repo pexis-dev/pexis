@@ -16,7 +16,7 @@ The spec is [`actions.md`](https://github.com/pexis-dev/pexis/blob/main/packages
 </form>
 ```
 
-Spec text is CC BY 4.0. The attribute prefix (`px-`, with `data-px-` accepted) is not final.
+Spec text is CC BY 4.0. Attributes use the `px-` prefix, and readers accept the same names with `data-px-`.
 
 ## More
 

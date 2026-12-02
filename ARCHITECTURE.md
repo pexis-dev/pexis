@@ -590,6 +590,7 @@ Made 1 December 2026:
 | 5 | Admin | Opt-in only, never part of the default bundle, because it exposes an interface to the site |
 | 6 | Annotation style | Supported through `@pexis/decorators` (standard decorators, decorated input classes) as a thin layer over the same definitions; the function style stays canonical in the docs |
 | 7 | Where pages and actions live (2 December 2026) | Standard folders by default: `pages/`, `actions/` (one action per file, named like it) and `controllers/`, generated into an uncommitted `pexis.gen.ts`, so adding one never edits `app.tsx`. An optional `pexis.config.ts` lists other sources, flexible per area and never per file, with the same rules inside each. Decorators renamed to `@Controller`, `@Page`, `@Action` and `@Field.*` |
+| 8 | Attribute prefix (2 December 2026) | `px-`, with `data-px-` accepted by readers for strict HTML validators |
 
 Still open:
 

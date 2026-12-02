@@ -46,6 +46,20 @@ CI runs the same commands on Node 24 and 26, plus the Postgres and MySQL driver 
 
 For anything visible, load the page in a browser too, with JavaScript on and off. In the pull request, say what you ran and what you could not run.
 
+## Signing off your commits
+
+Every commit in a pull request needs a sign-off line, which certifies the [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change, or otherwise have the right to submit it under the project's license. Git adds it for you:
+
+```bash
+git commit -s -m "Fix the menu search"
+```
+
+That adds `Signed-off-by: Your Name <you@example.com>`, matching your Git name and email. A check on every pull request looks for it. For commits you already made, `git rebase --signoff main` adds it, then push again.
+
 ## License
 
 Code is MIT and spec text is CC BY 4.0 (see [LICENSE](LICENSE)). By sending a pull request you agree your contribution is licensed the same way.
+
+## Conduct
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Report problems to pexis-conduct@intelligant.ai.

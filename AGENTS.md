@@ -34,6 +34,7 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 - The parity test in `packages/spec/test/` must keep passing: a form rendered by the server and read back by the client must produce the same tool description. Any new field kind needs a parity case.
 - The server core uses only web-standard APIs (`Request`, `Response`, `fetch`, streams), so it runs on Node, Bun and Cloudflare Workers. Host-specific code goes in an adapter, never in the core.
 - The browser library has no runtime dependencies.
+- The attribute prefix is `px-*`, with `data-px-*` accepted as an equivalent for strict HTML validators (decided 2 December 2026).
 - No new dependency without asking first. Say what it is for and what it costs in size.
 - Databases are configuration too. `connect(url)` from `@pexis/data/connect` picks the driver from the URL (`postgres://`, `mysql://`, `libsql://`, `file:`), and an app installs only that database's client; the clients are optional peer dependencies of `@pexis/data`. SQLite built into Node and Bun needs nothing installed and stays the default. Drivers stay thin: no ORM, no query builder beyond `sql`.
 - Models are configuration, never code. A feature that can use a model gets it from `@pexis/ai` (`loadModel(configFromEnv(env))`), works without one, and reports token use. Vendor SDKs are optional peer dependencies, loaded only for the configured provider.
@@ -41,7 +42,6 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 
 ## Not decided yet: ask before building on these
 
-- **Attribute prefix.** The draft uses `px-*`, with `data-px-*` accepted as an equivalent for strict HTML validators. Not final; keep it in one place per package so it is easy to change.
 - **The paid split** described in `README.md`.
 
 ## How to work

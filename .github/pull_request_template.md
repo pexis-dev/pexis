@@ -4,6 +4,7 @@
 
 ## How it was checked
 
+- [ ] Every commit is signed off (`git commit -s`), per the Developer Certificate of Origin
 - [ ] `npm run typecheck`
 - [ ] `npm test`, with a new test for new behaviour, or one that fails without the fix
 - [ ] `npm run check`

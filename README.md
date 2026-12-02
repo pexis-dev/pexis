@@ -181,7 +181,7 @@ Not checked yet: Core Web Vitals (needs a real browser run), colour contrast, an
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as [SECURITY.md](SECURITY.md) describes.
+See [CONTRIBUTING.md](CONTRIBUTING.md): commits are signed off under the Developer Certificate of Origin, and everyone follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Open source and paid
 
@@ -200,8 +200,7 @@ Site: `pexis.intelligant.ai` for now.
 
 - npm: the organization `pexis` exists (created 1 December 2026). A placeholder package named `pexis` is not published yet, so the unscoped name is not reserved.
 - GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. The code is at github.com/pexis-dev/pexis.
-- Attribute prefix: the draft uses `px-`, with `data-px-` accepted. Not final.
-- Trademark clearance by a lawyer. Only US records for the exact spelling were searched (none found, 1 December 2026).
+- Trademark: nothing is filed yet (2 December 2026); Pexis is a prototype with its logo. Only US records for the exact spelling were searched (none found, 1 December 2026). Filing, and the license and patents question (MIT or Apache 2.0), come before the first public release.
 - The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` and `pexis.io` were unregistered on 1 December 2026.
 - The name is taken from an ancient Greek word for fastening together or construction. That meaning should be confirmed by someone who reads Greek.
 - Hosting target for the reference deployment.
