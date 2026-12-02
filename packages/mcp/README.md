@@ -14,7 +14,7 @@ createApp({ plugins: [mcp({ name: 'Aster' })] });
 // MCP clients connect to https://your.site/pexis/mcp
 ```
 
-Protocol 2026-07-28 (stateless) and the earlier 2025 versions, on one endpoint, JSON only, so it runs on every host. Every tool call goes through the action's own endpoint as the caller, so permission checks, validation, rate limits and the activity log apply. Actions that need approval are offered only with `@pexis/approvals`.
+Protocol 2026-07-28 (stateless) and the earlier 2025 versions, on one endpoint, JSON only, so it runs on every host. Every tool call goes through the action's own endpoint as the caller, so permission checks, validation, rate limits and the activity log apply. Actions that need approval are offered only with `@pexis/approvals`, together with a `pexis-approval-status` tool that tells the client whether the person approved.
 
 ## More
 

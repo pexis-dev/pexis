@@ -565,6 +565,8 @@ Also built for 0.2 (2 December 2026): modules (decision 10). `module('modules/<n
 
 Also built for 0.2: `ctx.call(action, input)` (decision 11), experimental. It runs the registered action through the same `runAction` as the endpoint (permission as the current person, strict validation as for JSON, an action event with `via: 'call'`), with no rate limit and no HTTP. Decided while building: a call cannot carry more risk than the request it runs in. A GET request (a page's `load`, a read action) calls only read actions, because GET skips the cross-site check and is prefetched; an action calls only actions of equal or lower risk; an action that needs approval only from one that needs it too, so an agent cannot reach an approval-needing action through one that does not. People-only actions are refused when the request asks for JSON, as at the endpoint. A request may make at most 100 calls, which stops actions calling each other in a circle. Misuse throws; the called action's own answers (forbidden, invalid, failed) are returned in the JSON shape agents get.
 
+Also built for 0.3 (2 December 2026): the `pexis-approval-status` MCP tool, offered with approvals, so a client learns whether the person approved, declined or let a request expire without opening the link. Its name has hyphens, which action names cannot, so it never collides with an action. It accepts only this site's approval links and reads them through the app itself (`api.fetch`), never fetching the URL as given.
+
 ## Milestones
 
 1. **Core:** `createApp`, `definePage`, `defineLayout`, routing with parameters, context with `getContext()`, document shell, head generation, JSX runtime, CSRF protection. Port the demo.

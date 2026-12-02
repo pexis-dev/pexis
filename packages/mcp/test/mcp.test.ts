@@ -291,7 +291,7 @@ describe('mcp plugin with approvals', () => {
 
   it('offers the actions that need approval, saying so', async () => {
     const { result } = await (await app.fetch(current('tools/list'))).json();
-    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['search', 'book', 'cancel']);
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['search', 'book', 'cancel', 'pexis-approval-status']);
     const [, bookTool, cancelTool] = result.tools;
     expect(bookTool.description).toMatch(/^Books a table\. Needs the person’s approval: calling it returns a link/);
     expect(bookTool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
@@ -305,6 +305,33 @@ describe('mcp plugin with approvals', () => {
     expect(result.content[0].text).toContain(result.structuredContent.approvalUrl);
     const status = await (await app.fetch(new Request(result.structuredContent.approvalUrl, { headers: { accept: 'application/json' } }))).json();
     expect(status.approval).toMatchObject({ action: 'book', status: 'pending' });
+  });
+
+  it('lets the client check the approval it staged, and nothing else', async () => {
+    const staged = (await (await app.fetch(current('tools/call', { name: 'book', arguments: {} }))).json()).result.structuredContent;
+    const check = async (args: Record<string, unknown>) => (await (await app.fetch(current('tools/call', { name: 'pexis-approval-status', arguments: args }))).json()).result;
+    const result = await check({ approvalUrl: staged.approvalUrl });
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toMatchObject({ action: 'book', status: 'pending', message: null });
+    expect(result.content[0].text).toBe('book: pending.');
+
+    // Another site's URL, a made-up secret, extra parts or extra arguments are refused without fetching anything elsewhere.
+    const secret = staged.approvalUrl.split('/').pop();
+    for (const url of [`https://evil.example/pexis/approvals/${secret}`, `${staged.approvalUrl}?x=1`, `${ORIGIN}/pexis/approvals/../actions/book`, 'not a url']) {
+      expect((await check({ approvalUrl: url })).isError).toBe(true);
+    }
+    const unknown = await check({ approvalUrl: `${ORIGIN}/pexis/approvals/${'A'.repeat(43)}` });
+    expect(unknown).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('No such approval request') }] });
+    const extra = await (await app.fetch(current('tools/call', { name: 'pexis-approval-status', arguments: { approvalUrl: staged.approvalUrl, other: 1 } }))).json();
+    expect(extra.error.message).toContain('takes only approvalUrl');
+  });
+
+  it('does not offer the status tool without approvals', async () => {
+    const plain = createApp({ origin: ORIGIN, actions: [search], plugins: [mcp()] });
+    const { result } = await (await plain.fetch(current('tools/list'))).json();
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['search']);
+    const res = await (await plain.fetch(current('tools/call', { name: 'pexis-approval-status', arguments: { approvalUrl: `${ORIGIN}/x` } }))).json();
+    expect(res.error.message).toBe('Unknown tool: pexis-approval-status');
   });
 
   it('still leaves out people-only actions', async () => {

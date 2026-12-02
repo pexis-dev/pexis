@@ -92,6 +92,35 @@ function headerValue(raw: string | null): string | null {
 }
 
 const APPROVALS_PATH = '/pexis/approvals';
+const APPROVAL_LINK = /^\/pexis\/approvals\/([A-Za-z0-9_-]{43})$/;
+// Hyphens cannot appear in action names, so this never collides with one.
+const STATUS_TOOL = 'pexis-approval-status';
+const STATUSES = ['pending', 'running', 'done', 'failed', 'declined', 'expired'];
+
+/** Offered with approvals, so a client can learn what the person decided without opening the link itself. */
+const statusTool = {
+  name: STATUS_TOOL,
+  title: 'Check an approval',
+  description:
+    'Says whether the person has approved a request you staged: pending, running, done, failed, declined or expired, with a message when there is one. Pass the approvalUrl a tool returned. Checking changes nothing; ask again later while it is pending.',
+  inputSchema: {
+    type: 'object',
+    properties: { approvalUrl: { type: 'string', format: 'uri', description: 'The approvalUrl returned when the request was staged.' } },
+    required: ['approvalUrl'],
+    additionalProperties: false,
+  },
+  outputSchema: {
+    type: 'object',
+    properties: {
+      action: { type: 'string' },
+      status: { type: 'string', enum: STATUSES },
+      expiresAt: { type: 'string', format: 'date-time' },
+      message: { type: ['string', 'null'] },
+    },
+    required: ['action', 'status', 'expiresAt'],
+  },
+  annotations: { title: 'Check an approval', readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+};
 const NEEDS_APPROVAL = ' Needs the person’s approval: calling it returns a link for them to check the details and approve, and nothing happens until they do.';
 
 function toolOf(action: Action): Record<string, unknown> {
@@ -152,7 +181,40 @@ export function mcp(options: McpOptions = {}): Plugin {
       // Known at request time, once every plugin is set up.
       const offered = (action: Action): boolean => action.agents !== false && (!action.confirm || api.hasPlugin('approvals'));
       let tools: Record<string, unknown>[] | undefined;
-      const listTools = () => (tools ??= api.actions().filter(offered).map(toolOf));
+      const listTools = () => (tools ??= [...api.actions().filter(offered).map(toolOf), ...(api.hasPlugin('approvals') ? [statusTool] : [])]);
+
+      function forwardedHeaders(ctx: Context): Headers {
+        const headers = new Headers({ accept: 'application/json' });
+        for (const header of FORWARDED) {
+          const value = ctx.request.headers.get(header);
+          if (value !== null) headers.set(header, value);
+        }
+        return headers;
+      }
+
+      async function approvalStatus(args: Record<string, unknown>, ctx: Context): Promise<Record<string, unknown>> {
+        const unknownArgs = Object.keys(args).filter((key) => key !== 'approvalUrl');
+        if (unknownArgs.length > 0) throw new RpcError(INVALID_PARAMS, `${STATUS_TOOL} takes only approvalUrl.`, 400);
+        let link: URL | null = null;
+        try {
+          link = typeof args.approvalUrl === 'string' ? new URL(args.approvalUrl) : null;
+        } catch {
+          link = null;
+        }
+        // Only this site's own approval links. The request goes through the app
+        // itself, never to the URL as given, so nothing here fetches elsewhere.
+        const secret = link && link.origin === new URL(api.config.origin).origin && !link.search && !link.hash ? APPROVAL_LINK.exec(link.pathname)?.[1] : undefined;
+        if (!secret) return { content: [{ type: 'text', text: 'Pass the approvalUrl this site returned when the request was staged.' }], isError: true };
+        const response = await api.fetch(new Request(new URL(`${APPROVALS_PATH}/${secret}`, ctx.url), { headers: forwardedHeaders(ctx) }), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
+        const body = (await response.json().catch(() => null)) as { approval?: Record<string, unknown> } | null;
+        const approval = body?.approval;
+        if (response.status !== 200 || !isObject(approval) || !STATUSES.includes(String(approval.status))) {
+          return { content: [{ type: 'text', text: response.status === 404 ? 'No such approval request. It may have been removed after 30 days.' : `Could not check the approval (HTTP ${response.status}).` }], isError: true };
+        }
+        const structured = { action: String(approval.action), status: String(approval.status), expiresAt: String(approval.expiresAt), message: typeof approval.message === 'string' ? approval.message : null };
+        const text = [`${structured.action}: ${structured.status}.`, structured.message].filter(Boolean).join(' ');
+        return { content: [{ type: 'text', text }], structuredContent: structured };
+      }
       const serverInfo = () => ({ name: options.name ?? new URL(api.config.origin).hostname, version: options.version ?? '1.0.0' });
       const instructions = options.instructions ? { instructions: options.instructions } : {};
 
@@ -161,6 +223,7 @@ export function mcp(options: McpOptions = {}): Plugin {
         const args = params.arguments ?? {};
         if (typeof name !== 'string') throw new RpcError(INVALID_PARAMS, 'tools/call needs a tool name.', 400);
         if (!isObject(args)) throw new RpcError(INVALID_PARAMS, 'Tool arguments must be a JSON object.', 400);
+        if (name === STATUS_TOOL && api.hasPlugin('approvals')) return approvalStatus(args, ctx);
         const action = api.actions().find((a) => a.name === name);
         if (!action || !offered(action)) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 64)}`, 400);
 
@@ -168,11 +231,7 @@ export function mcp(options: McpOptions = {}): Plugin {
         // decide, as this client, so nothing is skipped.
         const staged = action.confirm;
         const target = new URL(staged ? APPROVALS_PATH : `/actions/${action.name}`, ctx.url);
-        const headers = new Headers({ accept: 'application/json' });
-        for (const header of FORWARDED) {
-          const value = ctx.request.headers.get(header);
-          if (value !== null) headers.set(header, value);
-        }
+        const headers = forwardedHeaders(ctx);
         const init: RequestInit = { method: staged ? 'POST' : action.method, headers };
         if (staged) {
           headers.set('content-type', 'application/json');

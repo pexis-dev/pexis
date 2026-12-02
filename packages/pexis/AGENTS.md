@@ -456,7 +456,7 @@ import { mcp } from '@pexis/mcp';
 // Without a database, approvals() keeps requests in memory, for one server.
 ```
 
-AI apps connect to `/pexis/mcp` and see the same actions as tools, through the same permission checks. An action with `confirm: true` (or `risk: 'irreversible'`) is offered only with `approvals()`: the call returns a link, and the person approves the exact values on your site before anything runs.
+AI apps connect to `/pexis/mcp` and see the same actions as tools, through the same permission checks. An action with `confirm: true` (or `risk: 'irreversible'`) is offered only with `approvals()`: the call returns a link, and the person approves the exact values on your site before anything runs. The app can then check the outcome with the built-in `pexis-approval-status` tool, which reads only this site's own approval links.
 
 ## Deploying
 
