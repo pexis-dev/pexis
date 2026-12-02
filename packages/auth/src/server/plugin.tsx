@@ -578,12 +578,17 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         async load(ctx) {
           const needsUser = requireUser(ctx);
           if (needsUser) return needsUser;
-          return store.grantsOf(ctx.user!.id, Date.now());
+          return { grants: await store.grantsOf(ctx.user!.id, Date.now()), activity: api.hasPlugin('approvals') };
         },
         head: { title: 'Connected apps', description: 'Apps you allowed to act for you on this site.' },
-        render: ({ data: grants }) => (
+        render: ({ data: { grants, activity } }) => (
           <section>
             <h1>Connected apps</h1>
+            {activity ? (
+              <p>
+                See <a href="/pexis/approvals/activity">what your apps did</a>, and reverse changes.
+              </p>
+            ) : null}
             {grants.length === 0 ? (
               <p>No apps can act for you.</p>
             ) : (

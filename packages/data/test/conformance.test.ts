@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { answerStore, auditStore, oauthStore, rateLimitStore, sessionStore, sql, type Database } from '../src/index.js';
+import { answerStore, auditStore, oauthStore, rateLimitStore, sessionStore, sql, undoStore, type Database } from '../src/index.js';
+import { checkUndoStore } from '../../approvals/test/undo-store-contract.js';
 import { checkOAuthStore } from '../../auth/test/store-contract.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-conformance-'));
@@ -56,6 +57,10 @@ for (const target of targets) {
       expect(listed.map((r) => Number(r.id))).toEqual([1, 2]);
       expect((await db.run(sql`UPDATE conf_dishes SET price = ${700} WHERE id = ${1}`)).changes).toBe(1);
       expect(await db.tables()).toEqual(expect.arrayContaining(['conf_dishes', 'pexis_migrations']));
+    });
+
+    it('keeps agent writes for undo, with one click winning', async () => {
+      await checkUndoStore(undoStore(db));
     });
 
     it('keeps model answers by question, replacing on set', async () => {

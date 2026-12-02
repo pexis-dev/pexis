@@ -61,10 +61,33 @@ export interface ActionDefinition<F extends Fields> {
    * re-authentication as well.
    */
   agents?: boolean;
+  /**
+   * How the person can reverse this write when an agent with a token made it
+   * (see @pexis/approvals). The undo is another registered action, run as the
+   * person. It must be idempotent, and should check the thing is still as this
+   * write left it. A write with outside effects (mail, payments) is
+   * irreversible, or its undo must compensate. Experimental.
+   */
+  undo?: UndoDefinition<F>;
   // Method syntax keeps these bivariant, so actions with different inputs can
   // share one registry.
   permission?(ctx: ActionContext): boolean | Promise<boolean>;
   run(input: Infer<F>, ctx: ActionContext): ActionResult | Invalid | Promise<ActionResult | Invalid>;
+}
+
+/** How a write is undone. Experimental. */
+export interface UndoDefinition<F extends Fields> {
+  /** The registered action that reverses this one, such as cancel_booking. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  action: Action<any>;
+  /**
+   * The undo action's input, from this write's input and result. Take it from
+   * result.data naming what this write created; return null when the write
+   * changed nothing, so there is nothing to undo.
+   */
+  input(input: Infer<F>, result: ActionResult): Record<string, unknown> | null;
+  /** How long the person can undo it, in hours. Default 24, at most 168. */
+  hours?: number;
 }
 
 export interface Action<F extends Fields = Fields> extends ActionDefinition<F> {
@@ -134,6 +157,21 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
         throw new Error(`Field "${key}" in action "${def.name}" has a pattern that is not a valid regular expression: ${(error as Error).message}`);
       }
     }
+  }
+  if (def.undo) {
+    const u = def.undo;
+    if (def.risk !== 'write') throw new Error(`Action "${def.name}" declares an undo, but only write actions can be undone: reads change nothing, and irreversible actions cannot be undone.`);
+    const hours = u.hours ?? 24;
+    if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error(`Action "${def.name}": undo.hours must be a whole number from 1 to 168.`);
+    const target = u.action;
+    if (!target || typeof target.name !== 'string') throw new Error(`Action "${def.name}": undo.action must be a defined action.`);
+    // The undo runs as the person through the action endpoint, so it must be a
+    // plain write that endpoint will run: not people-only, not needing approval.
+    if (target.risk !== 'write') throw new Error(`Action "${def.name}": its undo "${target.name}" must have risk "write".`);
+    if (target.confirm) throw new Error(`Action "${def.name}": its undo "${target.name}" cannot need approval.`);
+    if (target.agents === false) throw new Error(`Action "${def.name}": its undo "${target.name}" cannot be people-only.`);
+    if (target.undo) throw new Error(`Action "${def.name}": its undo "${target.name}" cannot declare an undo of its own.`);
+    if (typeof u.input !== 'function') throw new Error(`Action "${def.name}": undo.input must be a function.`);
   }
   return {
     ...def,

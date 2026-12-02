@@ -15,7 +15,7 @@
 
 import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
 import type { AuditEntry, AuditOutcome, AuditStore } from '@pexis/admin';
-import { APPROVAL_RETENTION_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval } from '@pexis/approvals';
+import { APPROVAL_RETENTION_MS, STUCK_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval, type StoredWrite, type UndoStatus, type UndoStore } from '@pexis/approvals';
 import { dayOf, type AnswerSource, type AnswerStore, type CallRecord, type KeptAnswer, type UsageRecord, type UsageStore } from '@pexis/models';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import type { CodeDetails, OAuthGrant, OAuthStore, SecretKind, StoredSecret } from '@pexis/auth/server';
@@ -480,6 +480,92 @@ export function answerStore(db: Database): AnswerStore {
         lastSweep = now;
         await db.run(sql`DELETE FROM pexis_ai_answers WHERE used_at <= ${now - UNUSED_MS}`);
       }
+    },
+  };
+}
+
+/**
+ * Keeps writes agents made, for the person to undo, in the database:
+ * approvals({ undoStore: undoStore(db) }). Holds each undo action's input until
+ * it is used or the write expires, then deletes it. Experimental.
+ */
+export function undoStore(db: Database): UndoStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-undo-001',
+          sql: `CREATE TABLE pexis_undo (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(255) NOT NULL, client_id VARCHAR(2048) NOT NULL, action VARCHAR(64) NOT NULL, action_title VARCHAR(255) NOT NULL, undo_action VARCHAR(64) NOT NULL, undo_title VARCHAR(255) NOT NULL, undo_input TEXT, input_hash VARCHAR(64), made_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, status VARCHAR(16) NOT NULL, message TEXT NOT NULL, outcome TEXT, decided_at BIGINT); CREATE INDEX pexis_undo_user ON pexis_undo (user_id); CREATE INDEX pexis_undo_expiry ON pexis_undo (expires_at);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  type Row = { id: string; user_id: string; client_id: string; action: string; action_title: string; undo_action: string; undo_title: string; undo_input: string | null; input_hash: string | null; made_at: number; expires_at: number; status: string; message: string; outcome: string | null; decided_at: number | null };
+  const toWrite = (r: Row): StoredWrite => ({
+    id: r.id,
+    userId: r.user_id,
+    clientId: r.client_id,
+    action: r.action,
+    actionTitle: r.action_title,
+    undoAction: r.undo_action,
+    undoTitle: r.undo_title,
+    undoInput: r.undo_input === null ? null : (JSON.parse(r.undo_input) as Record<string, unknown>),
+    inputHash: r.input_hash,
+    at: Number(r.made_at),
+    expiresAt: Number(r.expires_at),
+    status: r.status as UndoStatus,
+    message: r.message,
+    outcome: r.outcome,
+    decidedAt: r.decided_at === null ? null : Number(r.decided_at),
+  });
+  let lastSweep = 0;
+  return {
+    async create(w) {
+      await init();
+      await db.run(
+        sql`INSERT INTO pexis_undo (id, user_id, client_id, action, action_title, undo_action, undo_title, undo_input, input_hash, made_at, expires_at, status, message, outcome, decided_at)
+            VALUES (${w.id}, ${w.userId}, ${w.clientId}, ${w.action}, ${w.actionTitle}, ${w.undoAction}, ${w.undoTitle}, ${w.undoInput === null ? null : JSON.stringify(w.undoInput)}, ${w.inputHash}, ${w.at}, ${w.expiresAt}, ${w.status}, ${w.message}, ${w.outcome}, ${w.decidedAt})`,
+      );
+      // Now and then: expired writes go, with their values.
+      if (w.at - lastSweep > 10 * 60 * 1000) {
+        lastSweep = w.at;
+        await db.run(sql`DELETE FROM pexis_undo WHERE expires_at <= ${w.at}`);
+      }
+    },
+    async get(id) {
+      await init();
+      const row = await db.get<Row>(sql`SELECT * FROM pexis_undo WHERE id = ${id}`);
+      return row ? toWrite(row) : undefined;
+    },
+    async mine(userId, now, limit) {
+      await init();
+      const rows = await db.all<Row>(sql`SELECT * FROM pexis_undo WHERE user_id = ${userId} AND expires_at > ${now} ORDER BY made_at DESC LIMIT ${limit}`);
+      return rows.map(toWrite);
+    },
+    async update(id, from, change, now) {
+      await init();
+      let sets = sql`status = ${change.status}`;
+      if (change.outcome !== undefined) sets = sql`${sets}, outcome = ${change.outcome}`;
+      if (change.decidedAt !== undefined) sets = sql`${sets}, decided_at = ${change.decidedAt}`;
+      if (change.clearInput) sets = sql`${sets}, undo_input = NULL`;
+      const where =
+        from === 'pending'
+          ? sql`id = ${id} AND expires_at > ${now} AND (status = ${'pending'} OR (status = ${'running'} AND decided_at <= ${now - STUCK_MS}))`
+          : sql`id = ${id} AND status = ${from}`;
+      const result = await db.run(sql`UPDATE pexis_undo SET ${sets} WHERE ${where}`);
+      return result.changes === 1;
+    },
+    async markUndone(userId, undoAction, inputHash, now) {
+      await init();
+      await db.run(
+        sql`UPDATE pexis_undo SET status = ${'undone'}, outcome = ${'Undone.'}, decided_at = ${now}, undo_input = NULL
+            WHERE user_id = ${userId} AND undo_action = ${undoAction} AND input_hash = ${inputHash} AND status = ${'pending'} AND expires_at > ${now}`,
+      );
+    },
+    async forget(userId) {
+      await init();
+      await db.run(sql`DELETE FROM pexis_undo WHERE user_id = ${userId}`);
     },
   };
 }

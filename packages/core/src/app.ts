@@ -22,6 +22,8 @@ import type {
   ActionEvent,
   AdminPanel,
   AgentIdentity,
+  AgentWrite,
+  AgentWriteRecorder,
   CallResult,
   CheckRuleLike,
   AppConfig,
@@ -199,6 +201,10 @@ export function createApp(options: AppOptions): App {
   const heads: HeadContribution[] = [];
   const bodyEnds: HeadContribution[] = [];
   const listeners: ((event: ActionEvent) => void)[] = [];
+  let recorder: AgentWriteRecorder | undefined;
+  // Requests in which an outer agent write that declares an undo is running:
+  // it owns the record, so undoable writes it calls are not recorded twice.
+  const undoOwners = new WeakSet<Context>();
   const RULE_ID = /^[a-z][a-z0-9-]*\/[a-z0-9-]+$/;
   const RESERVED_RULE_PREFIXES = ['seo/', 'aeo/', 'geo/', 'accessibility/', 'agents/', 'performance/', 'site/'];
   const checkRules: CheckRuleLike[] = [];
@@ -239,6 +245,11 @@ export function createApp(options: AppOptions): App {
     head: (fn) => void heads.push(fn),
     bodyEnd: (fn) => void bodyEnds.push(fn),
     onAction: (listener) => void listeners.push(listener),
+    recordAgentWrites: (next) => {
+      // Records carry values, so exactly one trusted place receives them.
+      if (recorder) throw new Error('recordAgentWrites(): a recorder of agent writes is already installed; an app has one.');
+      recorder = next;
+    },
     pages: () => pages,
     actions: () => actions,
     hasPlugin: (name) => seen.has(name),
@@ -275,6 +286,17 @@ export function createApp(options: AppOptions): App {
 
   // Validates names and catches duplicate actions.
   const registry = createRegistry(actions);
+  // Undo actions must be this app's own, and something must keep the records:
+  // a declared undo with nowhere to record it would promise what cannot happen.
+  const undoTargets = new Set<string>();
+  for (const action of registry.list()) {
+    if (!action.undo) continue;
+    if (registry.get(action.undo.action.name) !== action.undo.action) {
+      throw new Error(`Action "${action.name}" declares the undo "${action.undo.action.name}", which is not an action of this app. Register it too.`);
+    }
+    if (!recorder) throw new Error(`Action "${action.name}" declares an undo, but nothing records agent writes. Add approvals() from @pexis/approvals.`);
+    undoTargets.add(action.undo.action.name);
+  }
   const compiled = new Map<Page, CompiledPath>(pages.map((p) => [p, compilePath(p.path)]));
   const byPath = new Map<string, Page>();
   for (const page of pages) {
@@ -485,7 +507,18 @@ export function createApp(options: AppOptions): App {
         for (const key of unknown) errors[key] = 'Not a field of this action.';
         return { kind: 'invalid', errors, values: input };
       }
-      const result = await action.run(checked.value, ctx);
+      const owns = Boolean(ctx.agent && action.undo && recorder && !undoOwners.has(ctx));
+      if (owns) undoOwners.add(ctx);
+      let result: Awaited<ReturnType<Action['run']>>;
+      try {
+        result = await action.run(checked.value, ctx);
+      } finally {
+        if (owns) undoOwners.delete(ctx);
+      }
+      if (!isInvalid(result)) {
+        if (owns) await recordAgentWrite(action, ctx, checked.value as Record<string, unknown>, result);
+        if (undoTargets.has(action.name)) await reconcileUndo(action, ctx, checked.value as Record<string, unknown>);
+      }
       if (isInvalid(result)) {
         for (const key of Object.keys(result.errors)) {
           if (!Object.hasOwn(action.input, key)) throw new Error(`Action "${action.name}" returned invalid() for "${key}", which is not one of its fields.`);
@@ -496,6 +529,56 @@ export function createApp(options: AppOptions): App {
     } catch (error) {
       console.error(`[pexis] Action "${action.name}" failed:`, withoutValues(error, input));
       return { kind: 'failed' };
+    }
+  }
+
+  /** Hands an agent's undoable write to the recorder. Never fails the write. */
+  async function recordAgentWrite(action: Action, ctx: Context, input: Record<string, unknown>, result: ActionResult): Promise<void> {
+    const undo = action.undo!;
+    const agent = ctx.agent!;
+    let undoInput: Record<string, unknown> | null = null;
+    try {
+      const raw = undo.input(input as never, result);
+      // The write changed nothing: nothing to undo.
+      if (raw === null) return;
+      const checked = validate(undo.action.input, raw);
+      const unknown = Object.keys(raw).filter((key) => !Object.hasOwn(undo.action.input, key));
+      if (checked.ok && unknown.length === 0 && JSON.stringify(checked.value).length <= 1024) undoInput = checked.value as Record<string, unknown>;
+    } catch {
+      undoInput = null;
+    }
+    // Recorded either way: an unusable undo shows as "cannot be undone", so an
+    // agent cannot hide a write by making its undo input invalid.
+    if (undoInput === null) console.error(`[pexis] Action "${action.name}" could not build its undo input; recorded as not undoable.`);
+    const at = Date.now();
+    const write: AgentWrite = {
+      action: action.name,
+      actionTitle: action.title,
+      undoAction: undo.action.name,
+      undoTitle: undo.action.title,
+      undoInput,
+      userId: agent.user.id,
+      clientId: agent.clientId,
+      grantId: agent.grantId,
+      at,
+      expiresAt: at + (undo.hours ?? 24) * 3_600_000,
+      message: result.message,
+    };
+    try {
+      await recorder!.record(write);
+    } catch (error) {
+      console.error(`[pexis] Could not record the agent write "${action.name}":`, (error as Error).message);
+    }
+  }
+
+  /** An undo action succeeded, from any path: the recorder marks the matching writes undone. */
+  async function reconcileUndo(action: Action, ctx: Context, input: Record<string, unknown>): Promise<void> {
+    const userId = ctx.agent?.user.id ?? (ctx as Partial<{ user: { id?: unknown } | null }>).user?.id;
+    if (typeof userId !== 'string' || !recorder) return;
+    try {
+      await recorder.undone({ userId, undoAction: action.name, undoInput: input });
+    } catch (error) {
+      console.error(`[pexis] Could not mark writes undone after "${action.name}":`, (error as Error).message);
     }
   }
 

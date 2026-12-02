@@ -45,6 +45,7 @@ export {
   type Registry,
   type Risk,
   type ToolDescriptor,
+  type UndoDefinition,
 } from './registry.js';
 export { html, raw, escapeHtml, htmlResponse, renderToString, isSafeHtml, type SafeHtml, type Markup } from './html.js';
 export type { Child } from './jsx-runtime.js';
@@ -53,6 +54,8 @@ export type {
   ActionEvent,
   AdminPanel,
   AgentIdentity,
+  AgentWrite,
+  AgentWriteRecorder,
   BearerCheck,
   CallResult,
   CheckRuleLike,

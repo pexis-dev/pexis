@@ -16,6 +16,8 @@ createApp({ plugins: [mcp(), approvals({ store: approvalStore(db) })] });
 
 The agent gets a link; nothing runs until the person opens it, checks every value and approves. Approval runs the action as that person. The link is a 256-bit secret stored as a hash, good for one decision, expiring after an hour; values are deleted once decided. A request made while signed in, or by an agent with a token the person granted, can be approved only by that account. Agents never decide: a decision carrying a token is refused, and the person's approval runs the action with their own session, never a token.
 
+Undo, experimental: when an app with a token makes a write that declares an `undo`, the person sees it at `/pexis/approvals/activity` with the exact values reversing will send, and can reverse it with one button, as themselves. Pass `undoStore: undoStore(db)` from `@pexis/data` for several servers.
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)

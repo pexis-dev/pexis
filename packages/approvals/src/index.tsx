@@ -34,6 +34,9 @@ import {
 } from '@pexis/core';
 
 export const APPROVALS_PATH = '/pexis/approvals';
+/** The person's page of what their apps did, and where its forms post. */
+export const ACTIVITY_PATH = `${APPROVALS_PATH}/activity`;
+export const UNDO_PATH = `${APPROVALS_PATH}/undo`;
 
 export type ApprovalStatus = 'pending' | 'running' | 'done' | 'failed' | 'declined' | 'expired';
 
@@ -131,9 +134,15 @@ export function memoryApprovalStore(options: { maxEntries?: number } = {}): Appr
   };
 }
 
+import { installUndo, memoryUndoStore, type UndoStore } from './undo.js';
+
+export { inputHashOf, memoryUndoStore, STUCK_MS, type StoredWrite, type UndoChange, type UndoStatus, type UndoStore } from './undo.js';
+
 export interface ApprovalsOptions {
   /** Default: memory, for one server. */
   store?: ApprovalStore;
+  /** Where writes agents made are kept for the person to undo. Default: memory, for one server. Experimental. */
+  undoStore?: UndoStore;
   /** How long the person has to decide. Default 60, at most 7 days. */
   expiresInMinutes?: number;
 }
@@ -197,6 +206,7 @@ interface ActionReply {
  */
 export function approvals(options: ApprovalsOptions = {}): Plugin {
   const store = options.store ?? memoryApprovalStore();
+  const undoStore = options.undoStore ?? memoryUndoStore();
   const minutes = options.expiresInMinutes ?? 60;
   if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 7 * 24 * 60) {
     throw new Error('approvals({ expiresInMinutes }) must be more than 0 and at most 7 days (10080).');
@@ -208,6 +218,7 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
     name: 'approvals',
     setup(api: PluginApi) {
       const find = (name: string): Action | undefined => api.actions().find((a) => a.name === name);
+      installUndo(api, undoStore, ACTIVITY_PATH, UNDO_PATH);
       const linkFor = (secret: string) => new URL(`${APPROVALS_PATH}/${secret}`, api.config.origin).href;
 
       async function load(secret: string | undefined): Promise<StoredApproval | undefined> {

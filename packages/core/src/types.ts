@@ -99,6 +99,34 @@ export interface Context {
 /** A bearer token, checked. Experimental. */
 export type BearerCheck = { readonly ok: true; readonly agent: AgentIdentity } | { readonly ok: false; readonly error: 'invalid_token' };
 
+/**
+ * A write an agent made for a person, with how to reverse it. Given only to
+ * the one recorder an app installs (api.recordAgentWrites). Experimental.
+ */
+export interface AgentWrite {
+  action: string;
+  actionTitle: string;
+  undoAction: string;
+  undoTitle: string;
+  /** The undo action's input, already validated; null when it could not be built, so this one cannot be undone. */
+  undoInput: Record<string, unknown> | null;
+  userId: string;
+  clientId: string;
+  grantId: string;
+  /** ms since the epoch. */
+  at: number;
+  expiresAt: number;
+  /** The write's own result message. Untrusted text. */
+  message: string;
+}
+
+/** Keeps agent writes so the person can undo them; see @pexis/approvals. Experimental. */
+export interface AgentWriteRecorder {
+  record(write: AgentWrite): void | Promise<void>;
+  /** An undo action succeeded for a person, from any path: matching writes are undone. */
+  undone(match: { userId: string; undoAction: string; undoInput: Record<string, unknown> }): void | Promise<void>;
+}
+
 /** What ctx.call returns: the same answer an agent gets as JSON. Experimental. */
 export type CallResult =
   | { readonly ok: true; readonly message: string; readonly data: unknown }
@@ -275,6 +303,11 @@ export interface PluginApi {
   bodyEnd(contribution: HeadContribution): void;
   /** Listen to action calls. Events carry field names, never values. */
   onAction(listener: (event: ActionEvent) => void): void;
+  /**
+   * Installs the one recorder of agent writes that declare an undo. Only one
+   * per app, since records carry values. Experimental.
+   */
+  recordAgentWrites(recorder: AgentWriteRecorder): void;
   pages(): readonly Page[];
   actions(): readonly Action[];
   /** Whether a plugin with this name is installed. Reliable at request time, when every plugin is set up. */

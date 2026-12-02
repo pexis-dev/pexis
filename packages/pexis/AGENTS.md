@@ -482,6 +482,31 @@ import { oauthStore } from '@pexis/data';
 - `clients` lists the apps you allow, by `client_id` URL or host. To allow any app, use `clients: 'any'` with `fetchMetadata: publicFetch` from `@pexis/node/public-fetch`, which refuses addresses inside your network.
 - `mcp({ signIn: 'required' })` refuses every tool call without a token.
 
+### Undoing what an app did
+
+Experimental. A write an app makes with a token can be reversed by the person, when the action says how:
+
+```ts
+// actions/book_table.ts
+export default defineAction({
+  name: 'book_table',
+  risk: 'write',
+  // ...
+  run: async (input, ctx) => ({ message: 'Booked.', data: { reference: await book(input) } }),
+  undo: {
+    action: cancelBooking, // another registered write action, run as the person
+    input: (input, result) => ({ reference: (result.data as { reference: string }).reference }),
+    hours: 24, // how long it can be reversed
+  },
+});
+```
+
+- With `approvals()` installed, the person sees each change at `/pexis/approvals/activity`, grouped by app, with the exact values the undo will send. They reverse it with one button, as themselves.
+- Build the undo input from `result.data` naming what this write created. Return `null` when the write changed nothing, so there is nothing to undo.
+- Undo actions must be idempotent, and should check the thing is still as the write left it. If the app or the person runs the undo action another way, the change is marked reversed, so nothing runs twice.
+- A write with outside effects (an email sent, a card charged) cannot be taken back: make it `irreversible`, or make its undo compensate (a cancellation email, a refund).
+- Only writes made with a token are listed. A call made by an MCP client with cookies, or by a browser agent filling in a form, looks like the person.
+
 ## Deploying
 
 ```bash

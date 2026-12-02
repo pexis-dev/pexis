@@ -41,7 +41,7 @@ Every export of `@pexis/core`, which `@pexis/kit` re-exports. For how to use the
 
 | Export | What it is |
 |---|---|
-| `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission`, `agents`, `run`. |
+| `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission`, `agents`, `run`, and `undo` (experimental: how a person reverses this write when an agent made it). |
 | `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again). |
 | `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`. |
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
@@ -88,6 +88,8 @@ Every export of `@pexis/core`, which `@pexis/kit` re-exports. For how to use the
 | `AgentIdentity` | An agent acting for a person with a token: `user`, `clientId`, `scopes`, `grantId`. Set as `Connection.agent` by plugin code through `api.fetch`, never by an adapter, and seen as `ctx.agent`. Experimental. |
 | `BearerCheck` | `ctx.bearer`: the result of checking an `Authorization: Bearer` token, `{ ok: true, agent }` or `{ ok: false, error: 'invalid_token' }`, set by an authorization plugin only on the routes it protects. Experimental. |
 | `agentRefusal(agent, action)` | Why an agent may not run an action (needs approval, people only, or outside its scopes), or null. The core applies it to every agent request; for plugins that list or stage actions. Experimental. |
+| `UndoDefinition` | An action's `undo`: the registered `action` that reverses it, an `input(input, result)` function returning its input (or null when nothing changed), and `hours` (default 24, at most 168). Experimental. |
+| `AgentWrite`, `AgentWriteRecorder` | An agent's undoable write, and the one recorder an app installs with `api.recordAgentWrites()` (`@pexis/approvals` does). Experimental. |
 | `CallResult` | What `ctx.call(action, input)` returns: `{ ok: true, message, data }`, or `{ ok: false, outcome, message }` with `errors` when the outcome is `invalid`. Experimental. |
 | `getContext()` | The current request's context, from anywhere in the request. |
 | `RouteMatch` | What `ctx.route` holds: the page, action or route matched. |

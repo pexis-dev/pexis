@@ -12,7 +12,7 @@ Toward 0.2 Teams: modules, one folder per team (`module()` in `pexis.config.ts`)
 
 Toward 0.4 AI and observability: kept answers (`keep: true` on `ctx.ai.answer`, `answerStore(db)`): model output generated once and reused until the question changes.
 
-Toward 0.3 Agents: MCP clients can check an approval's outcome with the `pexis-approval-status` tool. The first part of MCP sign-in: an agent identity in the core (`ctx.agent`), with approval, people-only and scope refusals where the action runs; approvals never forward `Authorization` and never take a decision from an agent. The OAuth store, `publicFetch` for URLs others choose, the client metadata loader, and `oauthServer()`: discovery, consent, codes with PKCE, rotating refresh tokens, revocation and a connected-apps page. MCP clients sign in as a person (`mcp({ signIn })`, standard 401 and 403 challenges).
+Toward 0.3 Agents: MCP clients can check an approval's outcome with the `pexis-approval-status` tool. The first part of MCP sign-in: an agent identity in the core (`ctx.agent`), with approval, people-only and scope refusals where the action runs; approvals never forward `Authorization` and never take a decision from an agent. The OAuth store, `publicFetch` for URLs others choose, the client metadata loader, and `oauthServer()`: discovery, consent, codes with PKCE, rotating refresh tokens, revocation and a connected-apps page. MCP clients sign in as a person (`mcp({ signIn })`, standard 401 and 403 challenges). Agent writes can be undone: actions declare `undo`, and the person reverses an app's changes at `/pexis/approvals/activity`.
 
 ## Before 0.1
 
