@@ -85,3 +85,14 @@ describe('signature', () => {
     expect(signature('Broken {name')).toEqual({ error: 'has a brace that is not part of a {placeholder} or a plural' });
   });
 });
+
+describe('nest', () => {
+  it('refuses keys that would reach built-in objects', async () => {
+    const { nest } = await import('../src/messages.js');
+    for (const key of ['__proto__.polluted', 'a.constructor.prototype.polluted', 'prototype']) {
+      expect(() => nest([[key, 'x']])).toThrow(/reserved name/);
+    }
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(nest([['menu.title', 'Menu'], ['menu.intro', 'Hi']])).toEqual({ menu: { title: 'Menu', intro: 'Hi' } });
+  });
+});

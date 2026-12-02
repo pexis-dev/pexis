@@ -133,7 +133,7 @@ export function scaffold(dir: string, options: { agent?: AgentTool | null } = {}
   if (existsSync(dir) && readdirSync(dir).length > 0) {
     throw new Error(`${dir} is not empty. Choose a new folder.`);
   }
-  const name = basename(dir).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'pexis-site';
+  const name = basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pexis-site';
   const written: string[] = [];
   const extra = options.agent ? AGENT_TOOLS[options.agent].files : {};
   for (const [file, content] of Object.entries({ ...files(name), 'AGENTS.md': AGENTS, ...extra })) {

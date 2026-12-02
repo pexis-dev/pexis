@@ -16,14 +16,20 @@ export function flatten(messages: Messages, prefix = '', out = new Map<string, s
   return out;
 }
 
+// Keys that would reach JavaScript's built-in objects instead of a message.
+const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** The reverse of flatten. */
 export function nest(entries: Iterable<[string, string]>): Messages {
   const out: Messages = {};
   for (const [key, value] of entries) {
     const parts = key.split('.');
+    // Catalogs can hold model output (pexis translate), so a key must never
+    // be able to change Object.prototype.
+    if (parts.some((part) => RESERVED.has(part))) throw new Error(`"${key}" uses a reserved name; rename that part of the key.`);
     let node = out;
     for (const part of parts.slice(0, -1)) {
-      const next = node[part];
+      const next = Object.hasOwn(node, part) ? node[part] : undefined;
       if (typeof next === 'string') throw new Error(`"${key}" is under "${part}", which is already a message.`);
       node = (next ?? (node[part] = {})) as Messages;
     }

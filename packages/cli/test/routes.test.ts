@@ -77,6 +77,9 @@ describe('pexis new', () => {
     const dir = join(temp(), 'my site');
     expect(scaffold(dir).sort()).toEqual(['.gitignore', 'AGENTS.md', 'app.tsx', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
     expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name).toBe('my-site');
+    const odd = join(temp(), '--My  Café--site--');
+    scaffold(odd);
+    expect(JSON.parse(readFileSync(join(odd, 'package.json'), 'utf8')).name).toBe('my-caf-site');
     expect(() => scaffold(dir)).toThrow(/not empty/);
     const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
     expect(agents).toContain('node_modules/pexis/AGENTS.md');

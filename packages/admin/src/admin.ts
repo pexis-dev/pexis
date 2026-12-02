@@ -294,11 +294,18 @@ function activity(history: readonly ActionEvent[], size: number): SafeHtml {
 
 // --- Wiring ------------------------------------------------------------------
 
+/** Drops trailing slashes. A loop: a regular expression for this is slow on long runs of slashes. */
+function trimSlashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '/') end--;
+  return text.slice(0, end);
+}
+
 export function createAdmin(options: AdminOptions): Admin {
   if (typeof options.password !== 'string' || options.password.length < MIN_PASSWORD_LENGTH) {
     throw new Error(`The admin password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
   }
-  const base = (options.basePath ?? '/pexis/admin').replace(/\/+$/, '');
+  const base = trimSlashes(options.basePath ?? '/pexis/admin');
   const size = options.historySize ?? 200;
   const history: ActionEvent[] = [];
   const signInLimiter = rateLimiter(SIGN_IN_LIMIT);
@@ -333,7 +340,7 @@ export function createAdmin(options: AdminOptions): Admin {
       return new Response('Method not allowed', { status: 405, headers: { ...SECURITY_HEADERS, allow: 'GET, HEAD' } });
     }
 
-    const sub = pathname.slice(base.length).replace(/\/+$/, '');
+    const sub = trimSlashes(pathname.slice(base.length));
     panelLinks = options.panels?.() ?? [];
     switch (sub) {
       case '':

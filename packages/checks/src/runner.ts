@@ -75,8 +75,15 @@ function sitemapFromRobots(robots: string | null): string | null {
   return match?.[1] ?? null;
 }
 
+/** Drops trailing slashes. A loop: a regular expression for this is slow on long runs of slashes. */
+function trimSlashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '/') end--;
+  return text.slice(0, end);
+}
+
 export async function checkSite(options: SiteCheckOptions): Promise<Report> {
-  const origin = options.origin.replace(/\/+$/, '');
+  const origin = trimSlashes(options.origin);
   const overrides = options.overrides ?? {};
   const allRules = [...builtInRules, ...(options.rules ?? [])];
   const findings: Finding[] = [];

@@ -73,13 +73,28 @@ function interpolate(strings: TemplateStringsArray, values: unknown[]): string {
  * their exact text. Compression on the wire does the rest.
  */
 export function minifyCss(input: string): string {
-  return input
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+  return withoutComments(input)
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
     .join(' ')
     .trim();
+}
+
+// A scan rather than a regular expression, so an unclosed "/*" costs one pass
+// instead of one pass per character.
+function withoutComments(input: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const start = input.indexOf('/*', at);
+    if (start === -1) return out + input.slice(at);
+    out += input.slice(at, start);
+    const end = input.indexOf('*/', start + 2);
+    // An unclosed comment runs to the end, as in a browser.
+    if (end === -1) return out;
+    at = end + 2;
+  }
 }
 
 // Keeps CSS from closing its <style> element.

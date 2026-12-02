@@ -66,5 +66,10 @@ describe('component styles', () => {
 
   it('minifies without touching text inside a line', () => {
     expect(minifyCss('/* x */\n  a { content: "a;  b" }\n\n  b { }')).toBe('a { content: "a;  b" } b { }');
+    // An unclosed comment runs to the end, and costs one pass however long it is.
+    expect(minifyCss('a { }\n/* never closed')).toBe('a { }');
+    const started = performance.now();
+    minifyCss('/*' + 'a/*'.repeat(50_000));
+    expect(performance.now() - started).toBeLessThan(100);
   });
 });
