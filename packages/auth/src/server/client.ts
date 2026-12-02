@@ -46,7 +46,7 @@ export function clientIdUrl(raw: string): URL {
     throw new ClientError('The client_id is not a URL.');
   }
   // Checked on the parsed URL, so other spellings of an address (2130706433,
-  // 0x7f.1) are already normalised to the dotted form.
+  // 0x7f.1) are already normalized to the dotted form.
   const host = url.hostname;
   if (url.protocol !== 'https:') throw new ClientError('The client_id must be an https URL.');
   if (url.port !== '' || url.username || url.password || url.hash) throw new ClientError('The client_id must have no port, user name or fragment.');

@@ -719,7 +719,7 @@ export function oauthStore(db: Database): OAuthStore {
       await init();
       await db.batch([
         sql`UPDATE pexis_oauth_grants SET revoked_at = ${now} WHERE id = ${grantId} AND revoked_at IS NULL`,
-        // Codes stay, so a reused code is still recognised.
+        // Codes stay, so a reused code is still recognized.
         sql`DELETE FROM pexis_oauth_secrets WHERE grant_id = ${grantId} AND kind <> ${'code'}`,
       ]);
     },

@@ -10,7 +10,7 @@ The package apps install is `@pexis/kit` (was `pexis`): npm refused the bare nam
 
 Toward 0.2 Teams: modules, one folder per team (`module()` in `pexis.config.ts`), with the `structure/modules` boundary check; `ctx.call(action, input)`, so one team's code runs another team's action through the registry as the same person. Writes in the admin: `staffAction()` from `@pexis/admin`, a people-only action for staff named in `admin({ staff: process.env.PEXIS_ADMIN_STAFF })` (user ids, or emails the provider verified), who sign in one by one with `@pexis/auth`; irreversible ones need a sign-in in the last five minutes. Each call is recorded first in an audit log without values (`auditStore(db)` in `@pexis/data`, `memoryAuditStore()` for tests), shown on the admin's new Audit log page. The admin's own pages stay read-only.
 
-Toward 0.5 Scale: streaming pages (`stream: true`); live regions (`@pexis/client/live`); a rendering performance baseline that CI checks (`npm run perf`: bytes per page, and render time as a ratio to a fixed workload so it holds across machines); checks that need a real browser, `pexis check --browser` and `@pexis/checks/browser`: Core Web Vitals in the lab (LCP, CLS, main-thread blocking) and colour contrast, all warnings at first. The demo's agent button was 4.42:1 and is now 4.65:1. Moderation queues, `moderationQueue()` from `@pexis/admin`: staff approve or reject what visitors wrote on a staff-only page of the site, through two staff actions recorded in the audit log; the admin shows only a count. Splitting a site into separately deployed areas by URL: guidance in the guide, and `mcp({ areas })`, which lists the other areas' tools and passes calls on to them with the client's token, so agents still see one site.
+Toward 0.5 Scale: streaming pages (`stream: true`); live regions (`@pexis/client/live`); a rendering performance baseline that CI checks (`npm run perf`: bytes per page, and render time as a ratio to a fixed workload so it holds across machines); checks that need a real browser, `pexis check --browser` and `@pexis/checks/browser`: Core Web Vitals in the lab (LCP, CLS, main-thread blocking) and color contrast, all warnings at first. The demo's agent button was 4.42:1 and is now 4.65:1. Moderation queues, `moderationQueue()` from `@pexis/admin`: staff approve or reject what visitors wrote on a staff-only page of the site, through two staff actions recorded in the audit log; the admin shows only a count. Splitting a site into separately deployed areas by URL: guidance in the guide, and `mcp({ areas })`, which lists the other areas' tools and passes calls on to them with the client's token, so agents still see one site.
 
 Toward 0.4 AI and observability: kept answers (`keep: true` on `ctx.ai.answer`, `answerStore(db)`): model output generated once and reused until the question changes. Embeddings in `@pexis/ai` and `searchIndex` in `@pexis/data`: search by words everywhere, by meaning when a model is configured. `@pexis/telemetry`: OpenTelemetry traces and model spend to any collector, with no SDK and no values.
 
@@ -61,7 +61,7 @@ Sixth milestone, done: usable base.
 - **CLI:** `pexis new` (a starter that passes every check), `pexis dev` (rebuild and restart on save, new page files become routes), `pexis build` (production bundle, dev toolbar off), `pexis check`, and file-based routing from `pages/` into a generated, readable list. Since 2 December 2026 this covers `actions/` and `controllers/` too, in `pexis.gen.ts`, which apps do not commit, so adding a page or an action never edits `app.tsx`. An optional `pexis.config.ts` lets different areas of an app keep pages and actions elsewhere, or write them as decorated classes, each area following one set of rules.
 - **Security defaults:** a strict Content Security Policy with a per-request nonce added automatically to every `<script>` and `<style>`; `nosniff`, referrer policy, framing protection and HSTS; a 1 MB request body limit; only URL-encoded and JSON bodies accepted; CSRF protection; `javascript:` URLs blocked in JSX; `redirect()` refuses other sites unless allowed; parsed JSON can never pass as trusted HTML. `npm audit`: no known vulnerabilities.
 
-Prompt-injection defences, done: `<Untrusted>` marks user and third-party content; Markdown views fence it as plain text and drop hidden content; the browser library ignores action forms inside it; and four checks catch hidden instructions to AI, planted action forms, tools that differ from the server's, and unmarked instruction-like text. See "Prompt injection" in `ARCHITECTURE.md`.
+Prompt-injection defenses, done: `<Untrusted>` marks user and third-party content; Markdown views fence it as plain text and drop hidden content; the browser library ignores action forms inside it; and four checks catch hidden instructions to AI, planted action forms, tools that differ from the server's, and unmarked instruction-like text. See "Prompt injection" in `ARCHITECTURE.md`.
 
 Also: a CORS allowlist for the API (off by default; `"*"` is read-only), and people-only controls: `<HumanOnly>` keeps content out of agent views, and `agents: false` keeps an action from being offered to agents.
 
@@ -124,7 +124,7 @@ The same conformance suite runs on every driver. SQLite and libSQL always run; t
 
 Translations, done (`@pexis/i18n`): `/menu` in the default language and `/fr/menu` in French, with no language redirects; `<html lang>` per request; `hreflang` alternates with `x-default` on every page; every language in the sitemap and in Markdown; `t('key', { name, count })` with ICU-style plurals using each language's rules; `formatNumber`, `formatCurrency`, `formatDate`; and `<LanguageLinks />`. A new `seo/hreflang` check keeps alternates valid. Model-assisted translation of missing messages is next.
 
-Components, done (`@pexis/components`): each one is the browser's own element. `<Dialog>` is a native modal `<dialog>` opened by invoker commands (`commandfor`), so it traps focus, closes on Escape and makes the page behind it inert with no script. `<Menu>` and `<Popover>` use the `popover` attribute. `<Accordion>` is exclusive `<details name>`, so search engines and agents read every answer. `<Tabs>` are links to real URLs. `<Notice>` uses `role="status"` or `role="alert"`. `<Image>` requires alt text, width and height, and lazy-loads. `theme()` sets colours and radius once as CSS custom properties. Each component brings only its own CSS, on the pages that use it.
+Components, done (`@pexis/components`): each one is the browser's own element. `<Dialog>` is a native modal `<dialog>` opened by invoker commands (`commandfor`), so it traps focus, closes on Escape and makes the page behind it inert with no script. `<Menu>` and `<Popover>` use the `popover` attribute. `<Accordion>` is exclusive `<details name>`, so search engines and agents read every answer. `<Tabs>` are links to real URLs. `<Notice>` uses `role="status"` or `role="alert"`. `<Image>` requires alt text, width and height, and lazy-loads. `theme()` sets colors and radius once as CSS custom properties. Each component brings only its own CSS, on the pages that use it.
 
 ```tsx
 import { Dialog, inputs } from '@pexis/components';
@@ -204,8 +204,8 @@ const summary = await ctx.ai.answer({
   task: 'review-summary',
   rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
   ask: {
-    system: 'Summarise restaurant reviews in one plain sentence.',
-    prompt: 'Summarise what these guests say.',
+    system: 'Summarize restaurant reviews in one plain sentence.',
+    prompt: 'Summarize what these guests say.',
     untrusted: reviews.map((r) => r.text),
     parse: text({ max: 240 }),
   },
@@ -220,7 +220,7 @@ const summary = await ctx.ai.answer({
 - **Cost.** `tokensPerDay` caps spend across all calls (checked before each call); identical questions within 10 minutes reuse the reply.
 - **Spend you can see.** Every call is recorded with its task, model, outcome and tokens, never its prompt or reply. The admin's AI page shows today's tokens against the budget, answers by task and source, and the latest calls; in development, each page's AI use is in its `Server-Timing` header and in the dev toolbar. `usageStore(db)` from `@pexis/data` shares the budget and the records across servers.
 
-The demo's home page summarises its guest reviews this way, including the review that tries to give AI assistants orders. With no model configured it says how many reviews there are.
+The demo's home page summarizes its guest reviews this way, including the review that tries to give AI assistants orders. With no model configured it says how many reviews there are.
 
 Reload on save, done: with `pexis dev` (or `npm run dev` for the demo), saving a file rebuilds the app, restarts the server and reloads every open page. The dev toolbar plugin streams the name of each server run over Server-Sent Events (`/pexis/dev/reload`); a page that sees a new name reloads, and the browser keeps its scroll position. It works with JavaScript-free pages too, since only the dev script listens, and is off in production with the rest of the toolbar. Pages reload rather than patch in place: Pexis renders on the server, so a full reload is the one way to be sure the page matches the new code.
 

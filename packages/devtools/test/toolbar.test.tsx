@@ -17,7 +17,7 @@ const data: ToolbarData = {
 };
 
 describe('toolbar panel', () => {
-  it('summarises findings and lists them errors first, as text', () => {
+  it('summarizes findings and lists them errors first, as text', () => {
     const host = document.createElement('pexis-devtools');
     document.body.append(host);
     const root = render(host, data);

@@ -33,7 +33,7 @@ const members = defineAction({
   run: () => ({ message: '10% off.' }),
 });
 const book = defineAction({ name: 'book', title: 'Book', description: 'Books a table.', risk: 'write', confirm: true, public: true, input: {}, run: () => ({ message: 'Booked.' }) });
-const cancel = defineAction({ name: 'cancel', title: 'Cancel', description: 'Cancels.', risk: 'irreversible', public: true, input: {}, run: () => ({ message: 'Cancelled.' }) });
+const cancel = defineAction({ name: 'cancel', title: 'Cancel', description: 'Cancels.', risk: 'irreversible', public: true, input: {}, run: () => ({ message: 'Canceled.' }) });
 const peopleOnly = defineAction({ name: 'people_only', title: 'People only', description: 'Only people.', risk: 'write', public: true, agents: false, input: {}, run: () => ({ message: 'ok' }) });
 
 function setup() {

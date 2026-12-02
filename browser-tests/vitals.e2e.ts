@@ -7,7 +7,7 @@ const POOR = `<!doctype html><html lang="en"><head><title>Poor</title><meta name
 <body style="background:#fff;margin:0">
   <p style="color:#bbb">Faint words</p>
   <p style="color:oklch(0.3 0 0)">Dark words</p>
-  <h1 style="color:#888;font-size:32px">Large grey heading</h1>
+  <h1 style="color:#888;font-size:32px">Large gray heading</h1>
   <div style="background:#222"><span style="color:#333">Dark on dark</span></div>
   <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);color:#eee">Screen reader only</span>
   <button disabled style="color:#ddd">Disabled</button>

@@ -103,14 +103,14 @@ describe('serve: request URL', () => {
 
 describe('serve: streamed responses', () => {
   it('cancels the body when the client goes away', async () => {
-    let cancelled = false;
+    let canceled = false;
     const server = serve(() => {
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
           controller.enqueue(new TextEncoder().encode('event: boot\ndata: 1\n\n'));
         },
         cancel() {
-          cancelled = true;
+          canceled = true;
         },
       });
       return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
@@ -128,8 +128,8 @@ describe('serve: streamed responses', () => {
         });
         socket.on('error', reject);
       });
-      for (let i = 0; i < 50 && !cancelled; i++) await new Promise((r) => setTimeout(r, 10));
-      expect(cancelled).toBe(true);
+      for (let i = 0; i < 50 && !canceled; i++) await new Promise((r) => setTimeout(r, 10));
+      expect(canceled).toBe(true);
     } finally {
       server.close();
     }

@@ -61,7 +61,7 @@ export interface OAuthStore {
   lookup(hash: string): Promise<StoredSecret | undefined>;
   /** An access token, if it exists and has not expired; its grant must still be checked. */
   access(hash: string, now: number): Promise<StoredSecret | undefined>;
-  /** Ends a grant and deletes its tokens. Codes stay, so a reused code is still recognised. */
+  /** Ends a grant and deletes its tokens. Codes stay, so a reused code is still recognized. */
   revoke(grantId: string, now: number): Promise<void>;
   /** Records when the grant was last used, at most once a minute. */
   touch(grantId: string, now: number): Promise<void>;

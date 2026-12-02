@@ -29,7 +29,7 @@ export async function checkOAuthStore(store: OAuthStore): Promise<void> {
   await store.createGrant(grant('g1'), secret('code1', 'g1', 'code'));
   expect(await store.getGrant('g1')).toMatchObject({ id: 'g1', userId: 'u1', scopes: ['actions:read'], revokedAt: null });
 
-  // A code works once; the second use is recognised as reuse, naming the grant.
+  // A code works once; the second use is recognized as reuse, naming the grant.
   const first = await store.use('code1', 'code', now);
   expect(first).toMatchObject({ ok: true, secret: { grantId: 'g1', details: { resource: 'https://site.example/pexis/mcp' } } });
   expect(await store.use('code1', 'code', now + 1)).toEqual({ ok: false, reason: 'reused', grantId: 'g1' });

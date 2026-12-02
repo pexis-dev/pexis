@@ -68,8 +68,8 @@ const home = definePage({
       task: 'review-summary',
       rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
       ask: {
-        system: 'Summarise restaurant reviews in one plain sentence.',
-        prompt: 'Summarise what these guests say.',
+        system: 'Summarize restaurant reviews in one plain sentence.',
+        prompt: 'Summarize what these guests say.',
         untrusted: reviews.map((r) => r.text),
         parse: text({ max: 240 }),
       },
@@ -192,7 +192,7 @@ describe('the guide in AGENTS.md', () => {
       record: (input) => `booking:${input.booking}`,
       async run(input, ctx) {
         await ctx.db.run(sql`DELETE FROM bookings WHERE id = ${input.booking}`);
-        return { message: 'Booking cancelled.' };
+        return { message: 'Booking canceled.' };
       },
     });
     // Stands in for signing in with a provider, which needs a real one.

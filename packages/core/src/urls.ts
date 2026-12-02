@@ -10,9 +10,9 @@ export const BLOCKED_URL = 'about:blank#blocked';
 /**
  * True for javascript: URLs, including disguised ones. Browsers ignore
  * leading spaces and control characters and remove tabs and newlines
- * anywhere in the scheme, so "java\tscript:" still runs; normalise first.
+ * anywhere in the scheme, so "java\tscript:" still runs; normalize first.
  */
 export function isScriptUrl(value: string): boolean {
-  const normalised = value.replace(/^[\u0000-\u0020]+/, '').replace(/[\t\n\r]/g, '');
-  return /^javascript:/i.test(normalised);
+  const normalized = value.replace(/^[\u0000-\u0020]+/, '').replace(/[\t\n\r]/g, '');
+  return /^javascript:/i.test(normalized);
 }

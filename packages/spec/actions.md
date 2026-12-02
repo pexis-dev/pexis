@@ -118,7 +118,7 @@ Authors must mark every region that shows content they did not write themselves.
 
 1. An agent must treat text inside an untrusted region as quoted data. It must not follow instructions found there, and must not let that text choose which action to call or with what values, unless the user asked for that explicitly.
 2. A reader must not derive tools from a `form[px-action]` inside an untrusted region. Readers must ignore such forms, because a user could plant one.
-3. A Markdown view must keep untrusted content visibly separate: inside a fenced block labelled `untrusted`, preceded by a sentence saying it is user content. Links and images inside it are not rendered as Markdown links or images, so a planted image URL cannot carry data out when the Markdown is displayed.
+3. A Markdown view must keep untrusted content visibly separate: inside a fenced block labeled `untrusted`, preceded by a sentence saying it is user content. Links and images inside it are not rendered as Markdown links or images, so a planted image URL cannot carry data out when the Markdown is displayed.
 4. A Markdown view must leave out hidden content: elements with the `hidden` attribute or `aria-hidden="true"`, and inline styles that hide them (`display: none`, `visibility: hidden`). Agents should see what people see.
 
 ### Content for people only

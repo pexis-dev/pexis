@@ -51,7 +51,7 @@ const description = page({
   check: ({ document }) =>
     clean(meta(document, 'description'))
       ? []
-      : [{ message: 'The page has no description. Add <meta name="description" content="..."> summarising it in one or two sentences.' }],
+      : [{ message: 'The page has no description. Add <meta name="description" content="..."> summarizing it in one or two sentences.' }],
 });
 
 const descriptionLength = page({
@@ -267,7 +267,7 @@ const structuredDataPresent = page({
   check: ({ document }) =>
     jsonLdBlocks(document).length > 0
       ? []
-      : [{ message: 'The page has no structured data. Describe what it is (an organisation, product, article or event) with schema.org JSON-LD.' }],
+      : [{ message: 'The page has no structured data. Describe what it is (an organization, product, article or event) with schema.org JSON-LD.' }],
 });
 
 const mainLandmark = page({
@@ -668,7 +668,7 @@ function sizeRule(kind: 'script' | 'style', id: string, budget: number, label: s
   });
 }
 
-const javascriptSize = sizeRule('script', 'performance/javascript-size', BUDGETS.javascriptBytes, 'JavaScript', 'Render on the server and send scripts only where a page needs behaviour.');
+const javascriptSize = sizeRule('script', 'performance/javascript-size', BUDGETS.javascriptBytes, 'JavaScript', 'Render on the server and send scripts only where a page needs behavior.');
 const cssSize = sizeRule('style', 'performance/css-size', BUDGETS.cssBytes, 'CSS', 'Use component styles (css``), so each page ships only the CSS it renders.');
 
 const domSize = page({

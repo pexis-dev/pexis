@@ -1,4 +1,4 @@
-// The same behaviour from every driver. SQLite (built in) and libSQL (a local
+// The same behavior from every driver. SQLite (built in) and libSQL (a local
 // file) always run. Postgres and MySQL run against real servers when these
 // are set, and are skipped otherwise:
 //

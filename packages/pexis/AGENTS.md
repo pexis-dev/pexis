@@ -110,7 +110,7 @@ Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever
 |---|---|
 | `npx pexis dev` | Runs the site at http://localhost:3000. Saving a file rebuilds, restarts and reloads open pages |
 | `npx pexis check` | Builds, then runs every check on every page; exits 1 on errors |
-| `npx pexis check --browser` | Also loads each page in Chromium for Core Web Vitals and colour contrast (warnings). Needs `npm install --save-dev playwright` and `npx playwright install chromium` |
+| `npx pexis check --browser` | Also loads each page in Chromium for Core Web Vitals and color contrast (warnings). Needs `npm install --save-dev playwright` and `npx playwright install chromium` |
 | `npx pexis build` | Production build in `.pexis/build` (`--target bun` or `--target cloudflare` for other hosts) |
 | `npx pexis routes` | Lists the pages and actions found, and writes `pexis.gen.ts` |
 
@@ -374,7 +374,7 @@ The provider is asked for the person's credentials again (`prompt=login`), and p
 
 ### Staff changes and the audit log
 
-Changes the site's staff make (cancelling a booking, hiding a review) are actions like any other, made with `staffAction()` instead of `defineAction()`, in `actions/`. Staff sign in one by one with `@pexis/auth`; there is no shared password for changes.
+Changes the site's staff make (canceling a booking, hiding a review) are actions like any other, made with `staffAction()` instead of `defineAction()`, in `actions/`. Staff sign in one by one with `@pexis/auth`; there is no shared password for changes.
 
 ```ts
 import { admin, staffAction } from '@pexis/admin';
@@ -392,7 +392,7 @@ export default staffAction({
   record: (input) => `booking:${input.booking}`,
   async run(input, ctx) {
     await ctx.db.run(sql`DELETE FROM bookings WHERE id = ${input.booking}`);
-    return { message: 'Booking cancelled.' };
+    return { message: 'Booking canceled.' };
   },
 });
 ```
@@ -436,8 +436,8 @@ const summary = await ctx.ai.answer({
   task: 'review-summary',
   rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
   ask: {
-    system: 'Summarise restaurant reviews in one plain sentence.',
-    prompt: 'Summarise what these guests say.',
+    system: 'Summarize restaurant reviews in one plain sentence.',
+    prompt: 'Summarize what these guests say.',
     untrusted: reviews.map((r) => r.text), // user content goes here, never in system or prompt
     parse: text({ max: 240 }),
   },

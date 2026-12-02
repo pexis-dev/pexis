@@ -1,4 +1,4 @@
-// Behaviour that worked but had no test, found by the core review on
+// Behavior that worked but had no test, found by the core review on
 // 2 December 2026. Each test pins down one promise the docs make.
 import { describe, expect, it } from 'vitest';
 import { createApp, definePlugin } from '../src/app.js';

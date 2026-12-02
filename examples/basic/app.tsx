@@ -204,16 +204,16 @@ const sampleInput = { name: 'Ada Lovelace', email: 'ada@example.com', date: toda
 const home = definePage({
   path: '/',
   // Structured first, model last: a rule answers when there is nothing to
-  // summarise, a model when one is configured, and the fallback otherwise.
+  // summarize, a model when one is configured, and the fallback otherwise.
   // The reviews go to the model as untrusted data, so Mallory's instructions
-  // are text to summarise, not orders.
+  // are text to summarize, not orders.
   load: async (ctx) =>
     ctx.ai.answer({
       task: 'review-summary',
       rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
       ask: {
-        system: 'You summarise restaurant reviews for the restaurant’s home page in one plain sentence of at most 30 words. No links, no quotes.',
-        prompt: 'Summarise what these guests say about Aster.',
+        system: 'You summarize restaurant reviews for the restaurant’s home page in one plain sentence of at most 30 words. No links, no quotes.',
+        prompt: 'Summarize what these guests say about Aster.',
         untrusted: reviews.map((r) => r.text),
         maxTokens: 100,
         parse: text({ max: 240 }),
@@ -222,7 +222,7 @@ const home = definePage({
     }),
   head: {
     title: 'Book a table at Aster',
-    description: 'Reserve a table at Aster, a small neighbourhood restaurant. A Pexis demo.',
+    description: 'Reserve a table at Aster, a small neighborhood restaurant. A Pexis demo.',
     structuredData: {
       '@type': 'Restaurant',
       name: 'Aster',

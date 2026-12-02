@@ -17,7 +17,7 @@ console.log(formatReport(report));
 process.exit(report.errors > 0 ? 1 : 0);
 ```
 
-Some checks need a real browser: Core Web Vitals in the lab and colour contrast. `pexis check --browser` runs them in Playwright's Chromium, which the app installs (`npm install --save-dev playwright`); this package carries no browser. On their own:
+Some checks need a real browser: Core Web Vitals in the lab and color contrast. `pexis check --browser` runs them in Playwright's Chromium, which the app installs (`npm install --save-dev playwright`); this package carries no browser. On their own:
 
 ```ts
 import { chromium } from 'playwright';

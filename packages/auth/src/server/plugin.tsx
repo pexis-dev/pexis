@@ -1,6 +1,6 @@
 // oauthServer(): the site as its own OAuth 2.1 authorization server, so MCP
 // clients sign in as a person (MCP authorization, revision 2026-07-28).
-// The design and its independent review are summarised in ARCHITECTURE.md.
+// The design and its independent review are summarized in ARCHITECTURE.md.
 //
 // The rules that matter most:
 // - a token is checked only on the resource it was issued for (/pexis/mcp),

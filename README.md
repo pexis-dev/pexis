@@ -130,7 +130,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/admin`: the admin plugin (checks, actions, recent activity, the staff audit log, plugin panels), with sign-in lockout, and `staffAction()` for changes by named staff
 - `packages/devtools`: the development toolbar plugin
 - `packages/i18n`: translations, with one URL per language, `hreflang`, `t()` with plurals, and locale-aware formatting
-- `packages/components`: common components on native HTML (dialog, popover menu, accordion, tabs, notice, image, button, card, theme), and more input kinds (time, date and time, colour, slider, money amount, radio buttons), none of which ship JavaScript
+- `packages/components`: common components on native HTML (dialog, popover menu, accordion, tabs, notice, image, button, card, theme), and more input kinds (time, date and time, color, slider, money amount, radio buttons), none of which ship JavaScript
 - `packages/ai`: one interface for any model provider, chosen by configuration (Anthropic, OpenAI and OpenAI-compatible servers built in, each SDK installed only when configured); no configuration means no AI
 - `packages/pexis`: the package apps install: the core and the default plugins at one version
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
@@ -178,9 +178,9 @@ Every build runs a published, versioned ruleset and reports warnings and errors.
 - **Errors (standards, or a direct documented effect on search):** title, meta description, canonical URL, viewport, language, image alt text, labels on controls and buttons, duplicate ids, valid JSON-LD, crawlable links, a sitemap, pages answering 200, and valid Pexis actions.
 - **Warnings:** title and description length, one `<h1>`, heading order, `noindex`, links without `href`, structured data present, a `<main>` region, pages missing from the sitemap, a robots.txt, and the emerging practices: a Markdown version of each page, AI-use preferences in robots.txt, forms declared as agent actions, and text present without JavaScript.
 
-Rules are graded by evidence. A check is an error only where a real standard or measured effect backs it. Practices that no major AI platform has committed to reading stay warnings and are labelled as such. `llms.txt` is deliberately not checked.
+Rules are graded by evidence. A check is an error only where a real standard or measured effect backs it. Practices that no major AI platform has committed to reading stay warnings and are labeled as such. `llms.txt` is deliberately not checked.
 
-Not checked yet: Core Web Vitals (needs a real browser run), colour contrast, and trust annotations.
+Not checked yet: Core Web Vitals (needs a real browser run), color contrast, and trust annotations.
 
 ## Contributing
 

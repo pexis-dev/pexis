@@ -18,7 +18,7 @@ export interface RobotsOptions {
   /**
    * Preferences for AI use, written as a Content-Signal line. This is an
    * emerging convention (Cloudflare's Content Signals Policy), not a standard,
-   * and crawlers are not obliged to honour it.
+   * and crawlers are not obliged to honor it.
    */
   contentSignals?: ContentSignals;
 }

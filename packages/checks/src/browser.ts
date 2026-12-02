@@ -1,5 +1,5 @@
 // Checks that need a real browser: Core Web Vitals measured in the lab, and
-// colour contrast from computed styles. The other checks read HTML; these
+// color contrast from computed styles. The other checks read HTML; these
 // load each page in a browser the caller brings (a Playwright or Puppeteer
 // page), so this package depends on no browser.
 //
@@ -94,7 +94,7 @@ async function measureInPage(settleMs: number): Promise<Measurement> {
     }, settleMs);
   });
 
-  // Any CSS colour to sRGB: rgb() is read directly, other forms (oklch(),
+  // Any CSS color to sRGB: rgb() is read directly, other forms (oklch(),
   // color()) are painted on a one-pixel canvas and read back.
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
@@ -147,7 +147,7 @@ async function measureInPage(settleMs: number): Promise<Measurement> {
       const s = getComputedStyle(a);
       opacity *= Number(s.opacity);
       if (!layers) continue;
-      // Text over an image or gradient: the background is not one colour.
+      // Text over an image or gradient: the background is not one color.
       if (s.backgroundImage !== 'none') {
         layers = null;
         continue;

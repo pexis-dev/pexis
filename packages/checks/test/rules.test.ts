@@ -20,7 +20,7 @@ const good = `<!doctype html><html lang="en"><head>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Restaurant","name":"Aster"}</script>
 </head><body><main>
 <h1>Aster</h1>
-<p>${'A neighbourhood restaurant serving seasonal food, with a small terrace and a short wine list. '.repeat(3)}</p>
+<p>${'A neighborhood restaurant serving seasonal food, with a small terrace and a short wine list. '.repeat(3)}</p>
 <h2>Book</h2>
 <form method="post" action="/actions/book" px-action="book" px-description="Book a table.">
   <label for="n">Name</label><input id="n" name="name" required>
@@ -42,7 +42,7 @@ describe('page rules', () => {
     );
   });
 
-  it('flag unlabelled controls, missing alt text, nameless buttons and duplicate ids', () => {
+  it('flag unlabeled controls, missing alt text, nameless buttons and duplicate ids', () => {
     const findings = run(good.replace('<label for="n">Name</label>', '').replace(' alt="The dining room"', '').replace('<button type="submit">Book</button>', '<button type="submit"></button><span id="n"></span>'));
     expect(ids(findings)).toEqual(
       expect.arrayContaining(['accessibility/control-label', 'accessibility/img-alt', 'accessibility/button-name', 'accessibility/duplicate-id']),

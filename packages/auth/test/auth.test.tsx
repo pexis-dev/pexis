@@ -173,13 +173,13 @@ describe('sign-in flow', () => {
     expect(res.headers.get('location')).toMatch(/error=failed/);
   });
 
-  it('reports a cancelled sign-in plainly', async () => {
+  it('reports a canceled sign-in plainly', async () => {
     const app = makeApp();
     const { binding, state } = await start(app);
     const res = await callback(app, { error: 'access_denied', state }, binding);
     expect(res.headers.get('location')).toMatch(/error=denied/);
     const page = await (await app.fetch(new Request(`${origin}${res.headers.get('location')}`))).text();
-    expect(page).toContain('<p role="alert">Sign-in was cancelled.</p>');
+    expect(page).toContain('<p role="alert">Sign-in was canceled.</p>');
   });
 
   it('never sends people to another site after signing in', async () => {

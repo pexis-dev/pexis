@@ -52,8 +52,8 @@ describe('component styles', () => {
   });
 
   it('refuses interpolated values that could change the CSS structure', () => {
-    const colour = 'red';
-    expect(css`color: ${colour};`.text).toContain('color: red;');
+    const color = 'red';
+    expect(css`color: ${color};`.text).toContain('color: red;');
     const evil = 'red; } body { display: none';
     expect(() => css`color: ${evil};`).toThrow(/change the CSS structure/);
     expect(() => css`content: "${'</style><script>'}";`).toThrow();

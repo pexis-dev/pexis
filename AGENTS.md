@@ -29,7 +29,7 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 - npm workspaces. Packages live in `packages/` (`core`, `client`, `spec`, `checks`, `markdown`, `site-files`, `node`, `admin`, and the others listed in `README.md`), with `examples/` beside them.
 - Markup is TSX on Pexis's own JSX runtime (`jsxImportSource: "@pexis/core"`). No React. Components are plain functions; never add hooks or client state.
 - New capabilities go in plugins built on the public plugin API (`definePlugin`), never as special cases in `createApp`.
-- Vitest for tests, with happy-dom for tests that need a DOM. Behaviour only a real browser shows (native validation such as an empty required radio group, dialogs, invoker commands, Fetch Metadata, the CSP) goes in `browser-tests/`, run by Playwright on Chromium, Firefox and WebKit. Each browser test is its own client address (see `browser-tests/fixtures.ts`), so rate limits apply per test.
+- Vitest for tests, with happy-dom for tests that need a DOM. Behavior only a real browser shows (native validation such as an empty required radio group, dialogs, invoker commands, Fetch Metadata, the CSP) goes in `browser-tests/`, run by Playwright on Chromium, Firefox and WebKit. Each browser test is its own client address (see `browser-tests/fixtures.ts`), so rate limits apply per test.
 - Source imports use `.js` extensions; `tsc -b` builds each package to `dist/`.
 - The parity test in `packages/spec/test/` must keep passing: a form rendered by the server and read back by the client must produce the same tool description. Any new field kind needs a parity case.
 - The server core uses only web-standard APIs (`Request`, `Response`, `fetch`, streams), so it runs on Node, Bun and Cloudflare Workers. Host-specific code goes in an adapter, never in the core.
@@ -48,11 +48,12 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 
 - **Stay inside the milestone.** Build what the current milestone lists. Note other ideas in your summary; do not build them.
 - **Small changes.** One concern per change. If a change touches the spec, the client and the server, say why in one line.
-- **Tests with the change.** New behaviour comes with a test. A spec change comes with a conformance test. A bug fix comes with a test that fails without the fix.
+- **Tests with the change.** New behavior comes with a test. A spec change comes with a conformance test. A bug fix comes with a test that fails without the fix.
 - **Run it before you say it works.** Type-check, test and, for anything visible, load the page. Report what you ran and what you could not run.
 - **Accessibility is part of done.** Every control has a label, every image has alt text, headings are in order, and everything works from the keyboard. This applies to docs and examples too.
 - **Explain the why in code comments, not the what.** No comments that restate the code.
 - **Docs in plain language.** Sentence-case headings. Write for someone who knows HTML and not much else.
+- **American English spelling** everywhere: code, comments, docs, messages and tests (color, behavior, organization, canceled, labeled, gray, summarize). Leave fixed names as they are: HTML and ARIA attributes (`aria-labelledby`), protocol names (MCP's `notifications/cancelled`) and quoted text.
 
 ## Keeping sessions cheap
 

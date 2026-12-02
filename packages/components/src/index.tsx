@@ -14,7 +14,7 @@ type ClassValue = string | StyleSheet | false | null | undefined | readonly Clas
 // --- Theme ----------------------------------------------------------------------------
 
 export interface Theme {
-  /** Text colour. */
+  /** Text color. */
   text?: string;
   /** Page background. */
   background?: string;
@@ -22,7 +22,7 @@ export interface Theme {
   surface?: string;
   /** Primary actions and links. */
   accent?: string;
-  /** Text on the accent colour. */
+  /** Text on the accent color. */
   onAccent?: string;
   border?: string;
   muted?: string;

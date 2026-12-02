@@ -16,7 +16,7 @@ const cancel = defineAction({
   risk: 'write',
   public: true,
   input: { reference: field.text({ label: 'Reference', max: 20 }) },
-  run: () => ({ message: 'Cancelled.' }),
+  run: () => ({ message: 'Canceled.' }),
 });
 
 function book(input: (i: { name: string }, r: { data?: unknown }) => Record<string, unknown> | null = (_i, r) => ({ reference: (r.data as { reference: string }).reference })) {

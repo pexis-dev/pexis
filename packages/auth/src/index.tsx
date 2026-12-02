@@ -105,7 +105,7 @@ export function safeReturnTo(value: string | null | undefined, fallback = '/'): 
 }
 
 const MESSAGES: Record<string, string> = {
-  denied: 'Sign-in was cancelled.',
+  denied: 'Sign-in was canceled.',
   expired: 'That sign-in took too long or was already used. Please try again.',
   failed: 'Sign-in could not be completed. Please try again.',
   refused: 'This account cannot sign in here.',

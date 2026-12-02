@@ -30,7 +30,7 @@ function actions() {
     risk: 'irreversible',
     permission: (ctx) => ctx.request.headers.get('cookie') === 'sid=member',
     input: {},
-    run: () => ({ message: 'Cancelled.' }),
+    run: () => ({ message: 'Canceled.' }),
   });
   const broken = defineAction({ name: 'broken', title: 'Broken', description: 'Always fails.', risk: 'write', confirm: true, public: true, input: {}, run: () => { throw new Error('boom'); } });
   const note = defineAction({ name: 'note', title: 'Leave a note', description: 'A note.', risk: 'write', public: true, input: {}, run: () => ({ message: 'ok' }) });
@@ -238,7 +238,7 @@ describe('deciding', () => {
     await app.fetch(decide(url, 'approve'));
     expect(await statusOf(app, url)).toMatchObject({ status: 'pending', message: 'You are not allowed to do this. Sign in, then approve again.' });
     await app.fetch(decide(url, 'approve', { cookie: 'sid=member' }));
-    expect(await statusOf(app, url)).toMatchObject({ status: 'done', message: 'Cancelled.' });
+    expect(await statusOf(app, url)).toMatchObject({ status: 'done', message: 'Canceled.' });
   });
 
   it('records a failure without the values', async () => {

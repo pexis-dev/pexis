@@ -156,7 +156,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 }
 
-/** Serialises JSON-LD for a script block, adding the schema.org context. */
+/** Serializes JSON-LD for a script block, adding the schema.org context. */
 export function jsonLd(data: Record<string, unknown>): string {
   // Escaping "<" stops a value such as "</script>" from ending the block.
   return JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c');

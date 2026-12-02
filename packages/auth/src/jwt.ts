@@ -150,7 +150,7 @@ export async function verifyJwt(token: string, keys: { get(kid: string): Promise
   const aud = claims.aud;
   const audiences = typeof aud === 'string' ? [aud] : Array.isArray(aud) ? aud : [];
   if (!audiences.includes(expect.audience)) throw new JwtError('The token is for a different application.');
-  if (audiences.length > 1 && claims.azp !== expect.audience) throw new JwtError('The token has several audiences and is not authorised for this application.');
+  if (audiences.length > 1 && claims.azp !== expect.audience) throw new JwtError('The token has several audiences and is not authorized for this application.');
   if (typeof claims.exp !== 'number' || claims.exp + skew < now) throw new JwtError('The token has expired.');
   if (typeof claims.iat === 'number' && claims.iat - skew > now) throw new JwtError('The token was issued in the future.');
   if (typeof claims.nbf === 'number' && claims.nbf - skew > now) throw new JwtError('The token is not valid yet.');

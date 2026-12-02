@@ -32,7 +32,7 @@ const cases: Record<string, Fields> = {
   // Field kinds from @pexis/components, built on defineFieldKind.
   time: { arrival: inputs.time({ label: 'Arrival time', description: 'Local time.' }) },
   'date and time': { starts: inputs.dateTime({ label: 'Starts', optional: true }) },
-  colour: { brand: inputs.color({ label: 'Brand colour' }) },
+  color: { brand: inputs.color({ label: 'Brand color' }) },
   range: { spice: inputs.range({ label: 'Spice level', min: 0, max: 5 }) },
   amount: { budget: inputs.amount({ label: 'Budget', currency: 'USD', min: 5, max: 500 }) },
   'radio group': {

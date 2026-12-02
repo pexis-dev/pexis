@@ -57,7 +57,7 @@ function interpolate(strings: TemplateStringsArray, values: unknown[]): string {
   values.forEach((value, i) => {
     if (typeof value === 'number') out += String(value);
     else if (typeof value === 'string') {
-      // Values are for tokens such as colours and sizes, never structure.
+      // Values are for tokens such as colors and sizes, never structure.
       if (/[{};<>]|\/\*/.test(value)) throw new Error(`css\`\`: the value "${value.slice(0, 40)}" contains characters that could change the CSS structure.`);
       out += value;
     } else if (isStyleSheet(value)) out += `.${value.className}`;

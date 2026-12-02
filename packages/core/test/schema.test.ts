@@ -135,7 +135,7 @@ describe('actions never take passwords or files', () => {
     expect(make({ pin: field.text({ label: 'PIN', autocomplete: 'one-time-code' }) } as never)).toThrow(/asks for a password/);
     expect(make({ old: field.text({ label: 'Old', autocomplete: 'section-a current-password' }) } as never)).toThrow(/asks for a password/);
     // Ordinary controls and hints are fine.
-    expect(make({ colour: kind('color')({ label: 'Colour' }), email: field.text({ label: 'Email', autocomplete: 'email' }) } as never)).not.toThrow();
+    expect(make({ color: kind('color')({ label: 'Color' }), email: field.text({ label: 'Email', autocomplete: 'email' }) } as never)).not.toThrow();
   });
 });
 

@@ -61,7 +61,7 @@ These are not yet supported everywhere. Pexis uses them as progressive enhanceme
 | HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` | Sent with every page. | Standard hardening, on by default. |
 | CORS | Off by default; an allowlist when needed. `"*"` is read-only. | Cross-origin access is a decision, not an accident. |
 | Host header checking | The Node and Bun adapters answer only their own and loopback host names, and refuse malformed Host headers and proxy-style request targets. | Stops DNS rebinding against a local dev server, the lesson Vite learned in 2025, and keeps a forged header out of every URL the app builds. |
-| URL path normalisation | A path with an empty segment (`//evil.example/x`) is redirected to its collapsed form before routing. | Such a path resolves to another host wherever it is used as a URL: redirects, canonical links, Markdown links and the cross-site check. |
+| URL path normalization | A path with an empty segment (`//evil.example/x`) is redirected to its collapsed form before routing. | Such a path resolves to another host wherever it is used as a URL: redirects, canonical links, Markdown links and the cross-site check. |
 | HTTP semantics (RFC 9110) | 303 after a POST, 405 with `Allow`, 413 and 415 for bodies, 422 for invalid input, `Vary` where responses differ. | Clients, caches and agents can rely on status codes. |
 | `429 Too Many Requests` with `Retry-After` (RFC 6585, RFC 9110) | Action calls are rate limited per client address by default; the admin locks out repeated wrong passwords. | Agents and scripts can back off by the number of seconds they are told, instead of guessing. Brute force and floods are slowed with no setup. |
 
@@ -95,9 +95,9 @@ These are not yet supported everywhere. Pexis uses them as progressive enhanceme
 |---|---|
 | `llms.txt` | As of 2026 no major AI platform has committed to reading it, and most published files are never requested. Pexis serves Markdown per page instead. |
 | `alert()`, `confirm()`, `prompt()` | They freeze the page and block agents and assistive tools. A build check rejects them. |
-| Client-side hydration and a virtual DOM | Pages are complete HTML. JavaScript is opt-in, per page, for behaviour that needs it. |
+| Client-side hydration and a virtual DOM | Pages are complete HTML. JavaScript is opt-in, per page, for behavior that needs it. |
 | Multipart request bodies | Pexis forms never upload files, so the server refuses them before reading. |
-| A private client-server wire protocol | Plain forms and JSON only. Custom serialisation protocols are where the worst framework vulnerabilities of 2025 lived. |
+| A private client-server wire protocol | Plain forms and JSON only. Custom serialization protocols are where the worst framework vulnerabilities of 2025 lived. |
 
 ## What this gives a site that other frameworks do not, by default
 
@@ -107,7 +107,7 @@ Other frameworks can do many of these things with the right libraries, configura
 |---|---|---|
 | One definition serves people, search and agents | An action is a form, an agent tool, an OpenAPI operation and a Markdown summary at once, kept identical by a parity check. | Forms, API routes, tool definitions and docs written and maintained separately. |
 | Search, answer-engine and agent readiness as a build gate | 38 rules, graded by evidence, fail the build on errors. | SEO plugins and audits run occasionally, after the fact. |
-| Prompt-injection defences | `<Untrusted>` marks user content; Markdown fences it; hidden instructions and planted tools fail the build. | Not addressed. |
+| Prompt-injection defenses | `<Untrusted>` marks user content; Markdown fences it; hidden instructions and planted tools fail the build. | Not addressed. |
 | Agent safety | Risk levels, user approval in an in-page dialog (or, for agents outside the browser, on an approval page of the site), people-only actions, server-side validation on every call. | Not addressed. |
 | A strict Content Security Policy | On by default, with automatic nonces. | Off by default; often hard to turn on because the framework's own inline scripts break it. |
 | Head tags and structured data | Written for every page from required head data. | A metadata API or plugin, easy to leave incomplete. |

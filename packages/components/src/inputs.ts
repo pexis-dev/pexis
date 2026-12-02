@@ -46,13 +46,13 @@ export const dateTime = defineFieldKind<FieldBase, string>({
   describe: () => 'local date and time',
 });
 
-/** A colour, as #rrggbb. */
+/** A color, as #rrggbb. */
 export const color = defineFieldKind<FieldBase, string>({
   name: 'color',
   schema: () => ({ type: 'string', pattern: COLOR }),
   control: (_f, p) => html`<input type="color"${p.attributes} pattern="${COLOR}" value="${text(p.value) || '#000000'}">`,
-  parse: (value, f) => (matches(COLOR, value) ? { value: value.toLowerCase() } : { error: `${f.label} must be a colour such as #1b3a5c.` }),
-  describe: () => 'colour, #rrggbb',
+  parse: (value, f) => (matches(COLOR, value) ? { value: value.toLowerCase() } : { error: `${f.label} must be a color such as #1b3a5c.` }),
+  describe: () => 'color, #rrggbb',
 });
 
 export interface RangeOptions extends FieldBase {

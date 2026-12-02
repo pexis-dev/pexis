@@ -24,7 +24,7 @@ const fakeSessions = definePlugin({
 });
 
 function setup(cancelBehaviour: (reference: string) => 'ok' | 'forbidden' | 'invalid' | 'crash' = () => 'ok') {
-  const cancelled: string[] = [];
+  const canceled: string[] = [];
   const cancel = defineAction({
     name: 'cancel_booking',
     title: 'Cancel booking',
@@ -36,8 +36,8 @@ function setup(cancelBehaviour: (reference: string) => 'ok' | 'forbidden' | 'inv
       const how = cancelBehaviour(reference);
       if (how === 'invalid') return invalid({ reference: 'Already gone.' });
       if (how === 'crash') throw new Error('boom');
-      cancelled.push(reference);
-      return { message: 'Cancelled.' };
+      canceled.push(reference);
+      return { message: 'Canceled.' };
     },
   });
   let n = 0;
@@ -65,7 +65,7 @@ function setup(cancelBehaviour: (reference: string) => 'ok' | 'forbidden' | 'inv
       }),
     );
   const idOn = async (cookie = 'user=ada') => /name="id" value="([^"]+)"/.exec(await (await page(cookie)).text())?.[1];
-  return { app, cancelled, store, asAgent, page, press, idOn };
+  return { app, canceled, store, asAgent, page, press, idOn };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -104,10 +104,10 @@ describe('reversing a change', () => {
     const res = await t.press(id);
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe(`${ACTIVITY_PATH}?done=1`);
-    expect(t.cancelled).toEqual(['AST-1']);
+    expect(t.canceled).toEqual(['AST-1']);
     expect(await (await t.page('user=ada')).text()).toContain('Reversed: Cancel booking done.');
     await t.press(id);
-    expect(t.cancelled).toEqual(['AST-1']);
+    expect(t.canceled).toEqual(['AST-1']);
   });
 
   it('is refused to agents, tokens, other people, and anything that is not a browser on the page', async () => {
@@ -126,7 +126,7 @@ describe('reversing a change', () => {
       { agent },
     );
     expect(asAgent.status).toBe(403);
-    expect(t.cancelled).toEqual([]);
+    expect(t.canceled).toEqual([]);
   });
 
   it('marks a change reversed when the agent already undid it, so nothing runs twice', async () => {
@@ -134,10 +134,10 @@ describe('reversing a change', () => {
     await t.asAgent('book', { name: 'Ada' });
     const id = (await t.idOn())!;
     await t.asAgent('cancel_booking', { reference: 'AST-1' });
-    expect(t.cancelled).toEqual(['AST-1']);
+    expect(t.canceled).toEqual(['AST-1']);
     expect(await (await t.page('user=ada')).text()).toContain('Reversed');
     await t.press(id);
-    expect(t.cancelled).toEqual(['AST-1']);
+    expect(t.canceled).toEqual(['AST-1']);
   });
 
   it('keeps the change open when the person may not do it right now, or the outcome is unknown', async () => {
@@ -169,7 +169,7 @@ describe('reversing a change', () => {
     vi.setSystemTime(Date.now() + 61 * 60_000);
     expect(await (await t.page('user=ada')).text()).toContain('No recent changes by apps.');
     await t.press(id);
-    expect(t.cancelled).toEqual([]);
+    expect(t.canceled).toEqual([]);
   });
 });
 

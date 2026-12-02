@@ -17,7 +17,7 @@ const order = defineAction({
     size: inputs.radio({ label: 'Size', options: [{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }] }),
     spice: inputs.range({ label: 'Spice', min: 0, max: 5 }),
     tip: inputs.amount({ label: 'Tip', currency: 'USD', max: 100, optional: true }),
-    colour: inputs.color({ label: 'Napkin colour', optional: true }),
+    color: inputs.color({ label: 'Napkin color', optional: true }),
     when: inputs.dateTime({ label: 'Deliver at', optional: true }),
   },
   run: (input) => ({ message: `Ordered ${input.size} at ${input.pickup}, spice ${input.spice}, tip ${input.tip ?? 0}.` }),
@@ -106,14 +106,14 @@ describe('input kinds', () => {
   });
 
   it('validate on the server', async () => {
-    const ok = await post({ pickup: '12:30', size: 'l', spice: '4', tip: '2.50', colour: '#AABBCC', when: '2026-12-24T18:00' });
+    const ok = await post({ pickup: '12:30', size: 'l', spice: '4', tip: '2.50', color: '#AABBCC', when: '2026-12-24T18:00' });
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { message: string }).message).toBe('Ordered l at 12:30, spice 4, tip 2.5.');
 
-    const bad = await post({ pickup: '25:00', size: 'xl', spice: '9', tip: '1.005', colour: 'red', when: '2026-02-31T10:00' });
+    const bad = await post({ pickup: '25:00', size: 'xl', spice: '9', tip: '1.005', color: 'red', when: '2026-02-31T10:00' });
     expect(bad.status).toBe(422);
     const { errors } = (await bad.json()) as { errors: Record<string, string> };
-    expect(Object.keys(errors).sort()).toEqual(['colour', 'pickup', 'size', 'spice', 'tip', 'when']);
+    expect(Object.keys(errors).sort()).toEqual(['color', 'pickup', 'size', 'spice', 'tip', 'when']);
     expect(errors.tip).toMatch(/two decimal places/);
     expect(errors.when).toMatch(/not a real date/);
   });

@@ -26,7 +26,7 @@ describe('publicFetch', () => {
     await expect(publicFetch(new URL('http://example.com/c.json'), opts())).rejects.toThrow('https');
     await expect(publicFetch(new URL('https://example.com:8443/c.json'), opts())).rejects.toThrow('443');
     await expect(publicFetch(new URL('https://user:pw@example.com/c.json'), opts())).rejects.toThrow('user names');
-    // new URL normalises other spellings of 127.0.0.1 before the check.
+    // new URL normalizes other spellings of 127.0.0.1 before the check.
     for (const host of ['127.0.0.1', '2130706433', '0x7f.1', '[::1]']) await expect(publicFetch(new URL(`https://${host}/c.json`), opts())).rejects.toThrow('IP addresses');
   });
 

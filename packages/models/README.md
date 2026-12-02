@@ -15,7 +15,7 @@ createApp({ plugins: [models({ large: model, tokensPerDay: 200_000 })] });
 const summary = await ctx.ai.answer({
   task: 'review-summary',
   rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
-  ask: { system: 'Summarise reviews in one sentence.', prompt: 'Summarise these.', untrusted: reviews.map((r) => r.text), parse: text({ max: 240 }) },
+  ask: { system: 'Summarize reviews in one sentence.', prompt: 'Summarize these.', untrusted: reviews.map((r) => r.text), parse: text({ max: 240 }) },
   fallback: () => `${reviews.length} reviews.`,
 });
 ```

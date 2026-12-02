@@ -78,7 +78,7 @@ function attributes(tag: string, props: Props): string {
     // HTML attribute names are case-insensitive, so ONCLICK is onclick.
     if (/^on[a-z]/i.test(name)) {
       throw new Error(
-        `<${tag} ${name}>: Pexis renders HTML on the server, so there are no event handler props. Use an action for things that change data, or a plain <script> for behaviour in the browser.`,
+        `<${tag} ${name}>: Pexis renders HTML on the server, so there are no event handler props. Use an action for things that change data, or a plain <script> for behavior in the browser.`,
       );
     }
     if (name === 'className' || name === 'htmlFor') {
