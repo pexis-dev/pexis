@@ -579,6 +579,8 @@ Agreed 2 December 2026. Work is tracked as one epic per package and one release 
 
 0.1 is the gate for going public and should not shrink; later releases can be reordered.
 
+After 0.5, an idea to design: **composition**, one page showing regions served by other apps from their manifests. Only if both apps register each other by origin and public key, with signed manifests addressed to one host, regions composed on the server and rendered as untrusted markup, the person passed as a signed short-lived assertion rather than cookies, and remote actions run only through the remote's own registry.
+
 ## Decisions
 
 Made 1 December 2026:
