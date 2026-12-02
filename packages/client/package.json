@@ -9,7 +9,24 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "default": "./dist/plugin.js"
     }
   },
-  "files": ["dist"]
+  "files": [
+    "dist"
+  ],
+  "peerDependencies": {
+    "@pexis/core": "0.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@pexis/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@pexis/core": "0.0.0"
+  }
 }

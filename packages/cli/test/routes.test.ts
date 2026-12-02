@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copyPublicFiles, writeGeneratedModule } from '../src/project.js';
+import { copyAgentTools, copyPublicFiles, writeGeneratedModule } from '../src/project.js';
 import { controllers, defineConfig, files } from '../src/config.js';
 import { discover, generateModule, pathForFile, scanActions, scanControllers, scanPages } from '../src/routes.js';
 import { scaffold } from '../src/scaffold.js';
@@ -238,5 +238,17 @@ describe('public/ in builds', () => {
     expect(existsSync(join(out, 'public', 'fonts', 'a.woff2'))).toBe(true);
     for (const f of ['.env', '.well-known', 'old.html']) expect(existsSync(join(out, 'public', f)), f).toBe(false);
     expect(copyPublicFiles(join(temp(), 'app.tsx'), out)).toBe(false);
+  });
+});
+
+describe('agentTools() on Cloudflare', () => {
+  it('copies the browser library into the static assets only when the worker uses it', () => {
+    const out = join(temp(), 'cloudflare');
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, 'worker.js'), 'export default {};');
+    expect(copyAgentTools(process.cwd(), out)).toBe(false);
+    writeFileSync(join(out, 'worker.js'), 'route("/pexis/agent-tools.js")');
+    expect(copyAgentTools(process.cwd(), out)).toBe(true);
+    expect(readFileSync(join(out, 'public', 'pexis', 'client.js'), 'utf8')).toContain('export function exposeTools');
   });
 });

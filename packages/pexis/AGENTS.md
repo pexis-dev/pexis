@@ -201,7 +201,7 @@ Show it on a page with `import bookTable from '../actions/book_table.js'` and `<
 
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
 
-AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. `@pexis/client` additionally offers the tools as `window.pexis` and through WebMCP where a browser supports it; serving it from your app is a manual step for now.
+AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. To also offer the tools as `window.pexis` and through WebMCP where a browser supports it, with approval in an in-page dialog, add `agentTools()` from `@pexis/client/plugin`: it puts one small module script on every page, so it is opt-in.
 
 ## Decorators (optional)
 

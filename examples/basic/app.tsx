@@ -4,11 +4,10 @@
 // structured data are always right. server.ts serves it, and `npm run check`
 // runs the build checks against it.
 
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { admin } from '@pexis/admin';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { approvals } from '@pexis/approvals';
+import { agentTools } from '@pexis/client/plugin';
 import { devtools } from '@pexis/devtools';
 import {
   ActionForm,
@@ -18,7 +17,6 @@ import {
   defineAction,
   defineLayout,
   definePage,
-  definePlugin,
   field,
   getContext,
   globalCss,
@@ -355,19 +353,6 @@ const dish = definePage({
   entries: () => dishes.map((d) => ({ dish: d.slug })),
 });
 
-// --- The browser library, served for the agent demo -----------------------------------
-
-const clientFile = fileURLToPath(import.meta.resolve('@pexis/client'));
-
-const demoAssets = definePlugin({
-  name: 'demo-assets',
-  setup(api) {
-    api.route('GET', '/pexis/client.js', async () =>
-      new Response(await readFile(clientFile, 'utf8'), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
-    );
-  },
-});
-
 // --- The app ---------------------------------------------------------------------------
 
 // The admin password comes from the environment. Without one, a random
@@ -385,7 +370,8 @@ export default createApp({
   pages: [home, menu, dish],
   actions: [bookTable, findDishes],
   plugins: [
-    demoAssets,
+    // The browser library on every page, for in-page agents (window.pexis, WebMCP).
+    agentTools(),
     markdown(),
     openapi({ title: 'Aster', version: '1.0.0' }),
     mcp({ name: 'Aster' }),

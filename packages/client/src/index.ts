@@ -497,8 +497,14 @@ interface ModelContextLike {
  * The WebMCP API is a Chromium origin trial and its shape is still changing;
  * the registration below follows the draft as of late 2026 and is unverified.
  */
+// One API per root, so a page that calls exposeTools() twice (a plugin and a
+// page script) does not register every tool with WebMCP twice.
+const exposed = new WeakMap<ParentNode, PexisApi>();
+
 export function exposeTools(options: { root?: ParentNode; confirm?: ConfirmFn } = {}): PexisApi {
   const root = options.root ?? document;
+  const existing = exposed.get(root);
+  if (existing && !options.confirm) return existing;
   // Approval always happens in the page, in an accessible dialog, never in a
   // native confirm() that freezes the page and blocks assistive technology.
   const confirm = options.confirm ?? confirmDialog;
@@ -507,6 +513,7 @@ export function exposeTools(options: { root?: ParentNode; confirm?: ConfirmFn } 
     call: (name, input, callOptions = {}) => callTool(name, input, { root, confirm, ...callOptions }),
   };
   (globalThis as unknown as { pexis: PexisApi }).pexis = api;
+  exposed.set(root, api);
 
   const doc = root instanceof Document ? root : document;
   const modelContext = ((doc as unknown as { modelContext?: ModelContextLike }).modelContext ??

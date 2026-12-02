@@ -2,6 +2,7 @@
 
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { DEFAULT_CONFIG, type PexisConfig } from './config.js';
@@ -180,6 +181,25 @@ export function copyPublicFiles(appFile: string, outDir: string): boolean {
       return !name.startsWith('.') && !/\.(x?html?)$/i.test(name);
     },
   });
+  return true;
+}
+
+/**
+ * Workers cannot read files, so when the worker uses agentTools() from
+ * @pexis/client, the browser library goes into the static assets at the
+ * address the plugin serves it from on other hosts.
+ */
+export function copyAgentTools(root: string, outDir: string): boolean {
+  const worker = join(outDir, 'worker.js');
+  if (!existsSync(worker) || !readFileSync(worker, 'utf8').includes('/pexis/agent-tools.js')) return false;
+  let client: string;
+  try {
+    client = createRequire(join(root, 'package.json')).resolve('@pexis/client');
+  } catch {
+    return false;
+  }
+  mkdirSync(join(outDir, 'public', 'pexis'), { recursive: true });
+  cpSync(client, join(outDir, 'public', 'pexis', 'client.js'));
   return true;
 }
 

@@ -15,6 +15,15 @@ const tools = readTools(document); // the tools the page declares
 exposeTools(); // as window.pexis, and through WebMCP where the browser provides it
 ```
 
+In a Pexis app, `agentTools()` loads it on every page (opt-in, since it is JavaScript on every page):
+
+```ts
+import { agentTools } from '@pexis/client/plugin';
+createApp({ plugins: [agentTools()] });
+```
+
+Node and Bun serve the library from the installed package; `pexis build --target cloudflare` puts it in the static assets. The main entry has no dependencies; the plugin entry uses `@pexis/core`, an optional peer.
+
 Agents fill and submit the same form a person would use. Forms inside untrusted content (`px-trust="untrusted"`) are never turned into tools, and actions marked `px-confirm` ask the person to approve the values in an in-page `<dialog>`, never `confirm()`.
 
 ## More

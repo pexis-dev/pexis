@@ -16,7 +16,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
-import { bundleOptions, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
+import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
 import { AGENT_TOOLS, scaffold, type AgentTool } from './scaffold.js';
 import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
@@ -43,6 +43,7 @@ async function build(mode: 'development' | 'production', outDir: string, target:
   });
   if (result.errors.length > 0) fail(formatErrors(result.errors));
   copyPublicFiles(appFile, outDir);
+  if (target === 'cloudflare') copyAgentTools(root, outDir);
   return outDir;
 }
 
