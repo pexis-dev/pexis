@@ -48,22 +48,21 @@ const files = (name: string): Record<string, string> => ({
   // pexis.gen.ts is rewritten by every pexis command, so it is never committed:
   // adding a page or an action changes only that page's or action's file.
   '.gitignore': 'node_modules/\n.pexis/\npexis.gen.ts\n.env\n',
-  'app.tsx': `import { createApp, defineLayout, globalCss } from 'pexis';
+  'app.tsx': `import { createApp, globalCss } from 'pexis';
 import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
 // Every file in pages/ and actions/, found for you. Nothing to add here for a new one.
 import { actions, pages } from './pexis.gen.js';
+import { site } from './layouts/site.js';
 
 const base = globalCss\`
   body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }
   main { max-width: 40rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
 \`;
 
-const layout = defineLayout(({ children }) => <main>{children}</main>);
-
 export default createApp({
   // Your public address. Used for canonical links, the sitemap and the checks.
   origin: process.env.SITE_ORIGIN ?? 'http://localhost:3000',
-  layout,
+  layout: site,
   styles: [base],
   pages,
   actions,
@@ -77,6 +76,7 @@ export default createApp({
 });
 `,
   'actions/say_hello.ts': `import { defineAction, field } from 'pexis';
+import { greeting } from '../lib/greeting.js';
 
 // Each file in actions/ is one action, named like the file. It becomes the
 // form on the page, a tool AI agents can call, and the endpoint
@@ -87,11 +87,63 @@ export default defineAction({
   description: 'Greets someone by name. Returns the greeting.',
   risk: 'read',
   input: { name: field.text({ label: 'Your name', min: 1, max: 80, autocomplete: 'given-name' }) },
-  run: (input) => ({ message: \`Hello, \${input.name}!\` }),
+  run: (input) => ({ message: greeting(input.name) }),
 });
+`,
+  'lib/greeting.ts': `// lib/ holds logic and data that work without a page: actions and pages both use it.
+export function greeting(name: string): string {
+  return \`Hello, \${name.trim()}!\`;
+}
+`,
+  'components/callout.tsx': `import { css, type Child } from 'pexis';
+
+// A component: a plain function of props that returns markup. No hooks, no state.
+const box = css\`
+  border-left: 4px solid #1b3a5c;
+  padding: 0.25rem 1rem;
+  margin: 1.5rem 0;
+  h2 { margin-top: 0.5rem; }
+\`;
+
+export function Callout({ title, children }: { title: string; children?: Child }) {
+  return (
+    <section class={box}>
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+}
+`,
+  'layouts/site.tsx': `import { css, defineLayout } from 'pexis';
+
+// The page shell every page shares. Layouts use components and lib/, never pages or actions.
+const links = [{ href: '/', label: 'Home' }];
+
+const nav = css\`
+  display: flex;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  a[aria-current='page'] { font-weight: 600; }
+\`;
+
+export const site = defineLayout(({ children, ctx }) => (
+  <>
+    <header>
+      <nav class={nav} aria-label="Main">
+        {links.map((link) => (
+          <a href={link.href} aria-current={ctx.url.pathname === link.href ? 'page' : undefined}>
+            {link.label}
+          </a>
+        ))}
+      </nav>
+    </header>
+    <main>{children}</main>
+  </>
+));
 `,
   'pages/index.tsx': `import { ActionForm, css, definePage } from 'pexis';
 import sayHello from '../actions/say_hello.js';
+import { Callout } from '../components/callout.js';
 
 const intro = css\`
   font-size: 1.125rem;
@@ -114,9 +166,10 @@ export default definePage({
       <p>
         Every page here gets its title, description, canonical link and a Markdown version for AI readers without extra work.
       </p>
-      <h2>An action</h2>
-      <p>This form is actions/say_hello.ts. AI agents see the same action as a tool.</p>
-      <ActionForm action={sayHello} />
+      <Callout title="An action">
+        <p>This form is actions/say_hello.ts. AI agents see the same action as a tool.</p>
+        <ActionForm action={sayHello} />
+      </Callout>
     </>
   ),
 });

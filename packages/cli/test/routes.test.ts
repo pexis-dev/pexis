@@ -173,7 +173,7 @@ describe('pexis.config.ts sources', () => {
 describe('pexis new', () => {
   it('creates a starter and refuses a folder that is not empty', () => {
     const dir = join(temp(), 'my site');
-    expect(scaffold(dir).sort()).toEqual(['.gitignore', 'AGENTS.md', 'actions/say_hello.ts', 'app.tsx', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
+    expect(scaffold(dir).sort()).toEqual(['.gitignore', 'AGENTS.md', 'actions/say_hello.ts', 'app.tsx', 'components/callout.tsx', 'layouts/site.tsx', 'lib/greeting.ts', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
     expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name).toBe('my-site');
     const odd = join(temp(), '--My  Café--site--');
     scaffold(odd);
@@ -250,5 +250,55 @@ describe('agentTools() on Cloudflare', () => {
     writeFileSync(join(out, 'worker.js'), 'route("/pexis/agent-tools.js")');
     expect(copyAgentTools(process.cwd(), out)).toBe(true);
     expect(readFileSync(join(out, 'public', 'pexis', 'client.js'), 'utf8')).toContain('export function exposeTools');
+  });
+});
+
+describe('layer rules', () => {
+  const config = { sources: [files()] };
+  const meta = (graph: Record<string, string[]>) => ({ inputs: Object.fromEntries(Object.entries(graph).map(([file, imports]) => [file, { imports: imports.map((path) => ({ path })) }])) });
+
+  it('warn when imports cross the layers the wrong way, and only then', async () => {
+    const { layerFindings, layerOf } = await import('../src/layers.js');
+    expect(layerOf('components/price.tsx', config)).toBe('components');
+    expect(layerOf('app.tsx', config)).toBeNull();
+    const found = layerFindings(
+      meta({
+        'pages/index.tsx': ['components/card.tsx', 'layouts/site.tsx', 'actions/book_table.ts', 'lib/menu.ts', 'pages/about.tsx'],
+        'actions/book_table.ts': ['lib/menu.ts', 'components/card.tsx'],
+        'components/card.tsx': ['components/price.tsx', 'actions/book_table.ts', 'lib/menu.ts'],
+        'layouts/site.tsx': ['components/card.tsx', 'actions/book_table.ts'],
+        'lib/menu.ts': ['lib/db.ts', 'components/card.tsx'],
+        'pexis.gen.ts': ['pages/index.tsx', 'actions/book_table.ts'],
+        'node_modules/x/index.js': ['pages/index.tsx'],
+      }),
+      '/app',
+      '/app',
+      config,
+    );
+    expect(found.map((f) => `${f.from} -> ${f.to}`)).toEqual([
+      'actions/book_table.ts -> components/card.tsx',
+      'layouts/site.tsx -> actions/book_table.ts',
+      'lib/menu.ts -> components/card.tsx',
+      'pages/index.tsx -> pages/about.tsx',
+    ]);
+    expect(found[0]!.message).toMatch(/Actions run with no page at all/);
+  });
+
+  it('use the folders pexis.config.ts names, relative to an app in a subfolder', async () => {
+    const { layerFindings } = await import('../src/layers.js');
+    const custom = { sources: [files({ pages: 'modules/shop/pages', actions: 'modules/shop/actions' })] };
+    const found = layerFindings(meta({ 'src/modules/shop/actions/pay.ts': ['src/modules/shop/pages/index.tsx'] }), '/repo', '/repo/src', custom);
+    expect(found).toEqual([{ rule: 'structure/layers', from: 'modules/shop/actions/pay.ts', to: 'modules/shop/pages/index.tsx', message: expect.stringMatching(/cannot depend on one/) }]);
+  });
+});
+
+describe('pexis new and examples/starter', () => {
+  it('create the same files, so the starter in the repository shows what new apps get', () => {
+    const dir = join(temp(), 'same');
+    scaffold(dir);
+    const starter = join(process.cwd(), 'examples', 'starter');
+    for (const file of ['app.tsx', 'actions/say_hello.ts', 'lib/greeting.ts', 'components/callout.tsx', 'pages/index.tsx']) {
+      expect(readFileSync(join(dir, file), 'utf8'), file).toBe(readFileSync(join(starter, file), 'utf8'));
+    }
   });
 });

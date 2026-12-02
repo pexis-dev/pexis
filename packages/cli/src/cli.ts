@@ -18,6 +18,7 @@ import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
 import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
 import { AGENT_TOOLS, scaffold, type AgentTool } from './scaffold.js';
+import { layerFindings } from './layers.js';
 import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { translateFolder } from './translate.js';
@@ -35,16 +36,16 @@ function fail(message: string, code = 1): never {
   process.exit(code);
 }
 
-async function build(mode: 'development' | 'production', outDir: string, target: Target = 'node'): Promise<string> {
+async function build(mode: 'development' | 'production', outDir: string, target: Target = 'node'): Promise<{ outDir: string; metafile: esbuild.Metafile; appFile: string }> {
   const appFile = findApp(root, option('app'));
   await writeGeneratedModule(root, appFile).catch((error: Error) => fail(error.message));
-  const result = await esbuild.build(bundleOptions({ root, appFile, outDir, mode, minify: flag('minify'), target })).catch((error: { errors?: esbuild.Message[] }) => {
+  const result = await esbuild.build({ ...bundleOptions({ root, appFile, outDir, mode, minify: flag('minify'), target }), metafile: true }).catch((error: { errors?: esbuild.Message[] }) => {
     fail(error.errors ? formatErrors(error.errors) : String(error));
   });
   if (result.errors.length > 0) fail(formatErrors(result.errors));
   copyPublicFiles(appFile, outDir);
   if (target === 'cloudflare') copyAgentTools(root, outDir);
-  return outDir;
+  return { outDir, metafile: result.metafile!, appFile };
 }
 
 async function dev(): Promise<void> {
@@ -148,7 +149,10 @@ interface AppLike {
 }
 
 async function check(): Promise<void> {
-  const outDir = await build('production', join(root, '.pexis', 'check'));
+  const { outDir, metafile, appFile } = await build('production', join(root, '.pexis', 'check'));
+  const appDir = join(appFile, '..');
+  // The layout's import rules: warnings while the standard settles.
+  const structure = layerFindings(metafile, root, appDir, (await loadConfig(appDir)).config);
   const { default: app } = (await import(pathToFileURL(join(outDir, 'app.js')).href)) as { default: AppLike };
   if (!app || typeof app.fetch !== 'function') fail('The app file must default-export createApp({...}).');
   const overrides = app.config.checks?.overrides;
@@ -159,7 +163,15 @@ async function check(): Promise<void> {
     ...(overrides ? { overrides } : {}),
     ...(app.checkRules?.length ? { rules: app.checkRules as never } : {}),
   });
-  console.log(flag('json') ? JSON.stringify(report, null, 2) : formatReport(report));
+  if (flag('json')) {
+    console.log(JSON.stringify({ ...report, structure }, null, 2));
+  } else {
+    console.log(formatReport(report));
+    if (structure.length) {
+      console.log(`\nProject structure (${structure.length} ${structure.length === 1 ? 'warning' : 'warnings'})`);
+      for (const f of structure) console.log(`  warning  ${f.rule}  ${f.from} imports ${f.to}. ${f.message}`);
+    }
+  }
   process.exit(report.errors > 0 ? 1 : 0);
 }
 
@@ -198,7 +210,7 @@ try {
     case 'build': {
       const target = (option('target') ?? 'node') as Target;
       if (!TARGETS.includes(target)) fail(`Unknown target "${target}". Use ${TARGETS.join(', ')}.`, 2);
-      const out = await build('production', join(root, '.pexis', target === 'node' ? 'build' : target), target);
+      const { outDir: out } = await build('production', join(root, '.pexis', target === 'node' ? 'build' : target), target);
       if (target === 'node') console.log(`Built into ${out}.\nRun it with: NODE_ENV=production node ${join(out, 'server.js')}`);
       if (target === 'bun') console.log(`Built into ${out}.\nRun it with: NODE_ENV=production bun ${join(out, 'server.js')}`);
       if (target === 'cloudflare') {

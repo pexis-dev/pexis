@@ -1,11 +1,8 @@
 import { definePage, notFound } from 'pexis';
-
-const posts: Record<string, { title: string; body: string }> = {
-  'hello-world': { title: 'Hello, world', body: 'The first post on this site, written to show file-based routing with a parameter.' },
-};
+import { findPost, postSlugs } from '../../lib/posts.js';
 
 export default definePage({
-  load: ({ params }) => posts[params.slug ?? ''] ?? notFound(),
+  load: ({ params }) => findPost(params.slug ?? '') ?? notFound(),
   head: (post) => ({ title: post.title, description: post.body, structuredData: { '@type': 'BlogPosting', headline: post.title } }),
   render: ({ data: post }) => (
     <article>
@@ -13,5 +10,5 @@ export default definePage({
       <p>{post.body}</p>
     </article>
   ),
-  entries: () => Object.keys(posts).map((slug) => ({ slug })),
+  entries: () => postSlugs().map((slug) => ({ slug })),
 });

@@ -75,3 +75,12 @@ Budgets for what a page makes visitors download and the browser process. Script 
 ## Not checked yet
 
 Core Web Vitals, which need a real browser run; colour contrast; and declared trust annotations.
+
+## Project structure rules
+
+Run by `pexis check` from the app's import graph, not from pages. Reported as warnings while the layout standard settles.
+
+| Rule | Severity | Checks |
+|---|---|---|
+| `structure/layers` | warning | Imports follow the layout: pages use components, layouts, actions and lib, and no other page; actions use only lib, because agents call them with no page; components use components, actions and lib; layouts use components and lib; lib uses only lib. Folders named in `pexis.config.ts` count as pages and actions |
+

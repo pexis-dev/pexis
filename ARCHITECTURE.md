@@ -591,6 +591,7 @@ Made 1 December 2026:
 | 6 | Annotation style | Supported through `@pexis/decorators` (standard decorators, decorated input classes) as a thin layer over the same definitions; the function style stays canonical in the docs |
 | 7 | Where pages and actions live (2 December 2026) | Standard folders by default: `pages/`, `actions/` (one action per file, named like it) and `controllers/`, generated into an uncommitted `pexis.gen.ts`, so adding one never edits `app.tsx`. An optional `pexis.config.ts` lists other sources, flexible per area and never per file, with the same rules inside each. Decorators renamed to `@Controller`, `@Page`, `@Action` and `@Field.*` |
 | 8 | Attribute prefix (2 December 2026) | `px-`, with `data-px-` accepted by readers for strict HTML validators |
+| 9 | Project layout (2 December 2026) | `components/`, `layouts/` and `lib/` beside `pages/` and `actions/`, with import rules between them reported by `pexis check` as warnings (`structure/layers`) until the standard settles; `pexis new` and `examples/starter` follow it |
 
 Still open:
 

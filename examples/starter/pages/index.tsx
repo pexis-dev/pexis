@@ -1,5 +1,6 @@
 import { ActionForm, css, definePage } from 'pexis';
 import sayHello from '../actions/say_hello.js';
+import { Callout } from '../components/callout.js';
 
 const intro = css`
   font-size: 1.125rem;
@@ -22,9 +23,10 @@ export default definePage({
       <p>
         Every page here gets its title, description, canonical link and a Markdown version for AI readers without extra work.
       </p>
-      <h2>An action</h2>
-      <p>This form is actions/say_hello.ts. AI agents see the same action as a tool.</p>
-      <ActionForm action={sayHello} />
+      <Callout title="An action">
+        <p>This form is actions/say_hello.ts. AI agents see the same action as a tool.</p>
+        <ActionForm action={sayHello} />
+      </Callout>
     </>
   ),
 });

@@ -28,6 +28,9 @@ app.tsx          createApp(): site-wide settings, layout and plugins
 pages/           one page per file; the file name is the URL
 actions/         one action per file, named like the action: actions/book_table.ts
 controllers/     only if you use @pexis/decorators: one @Controller class per file
+components/      how pages are drawn: plain functions that return markup
+layouts/         page shells: header, navigation, footer
+lib/             domain logic and data, with no markup: used by pages and actions alike
 public/          files served as they are: images, fonts, icons (/logo.svg is public/logo.svg)
 pexis.gen.ts     generated from the three folders by every pexis command; never edit or commit it
 .pexis/          build output; never edit it
@@ -43,6 +46,18 @@ Page files map to URLs:
 | `pages/docs/[...rest].tsx` | `/docs/*`: one or more segments, so `/docs` itself needs its own page |
 
 Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. In a fresh clone, `pexis.gen.ts` does not exist until a `pexis` command runs: `npx pexis routes` writes it (new apps run it on `npm install`), so the type checker can see it. Adding a page or an action is adding its file: never edit `app.tsx` for it. `public/` never serves HTML (make a page instead, so it gets head tags, the security policy and the checks) or dotfiles. Subfolders such as `pages/bookings/` and `actions/bookings/` group work by team or area.
+
+### Which folder may import which
+
+| From | May import | Never |
+|---|---|---|
+| `pages/` | components, layouts, actions (to show their forms), lib | other pages |
+| `actions/` | lib | pages, components, layouts: agents and MCP call actions with no page at all |
+| `components/` | components, actions (to render a form), lib | pages |
+| `layouts/` | components, lib | pages, actions |
+| `lib/` | lib | anything that renders, and actions |
+
+`pexis check` lists imports that break these as warnings under "Project structure". A Pexis app is built from what it can do: actions first, then the pages that present them, then the components pages are drawn with.
 
 ### When the standard folders do not fit
 
