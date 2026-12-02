@@ -1,0 +1,267 @@
+// The app's actions as Model Context Protocol tools, at POST /pexis/mcp.
+//
+// The tools come from the same registry as the forms, /pexis/actions.json and
+// the OpenAPI description, and every call goes through the app's own action
+// endpoint, so permission checks, validation, rate limits and action events
+// are exactly what a form or a script gets. This plugin never runs an action
+// itself.
+//
+// Stateless and JSON-only: protocol version 2026-07-28, where each request
+// carries its version in _meta, and the older initialize-based versions back
+// to 2025-03-26 for clients that have not moved yet. No sessions are kept, no
+// event stream is opened, and the server never sends requests of its own.
+//
+// Left out on purpose:
+// - Actions that need the user's approval of the values (confirm, and every
+//   irreversible action). The actions spec requires that approval and MCP
+//   cannot guarantee a client asks for it, so these wait for approvals.
+// - People-only actions (agents: false), as everywhere else.
+
+import { BodyError, DEFAULT_MAX_BODY_BYTES, definePlugin, describeAction, readBodyText, type Action, type Context, type Plugin, type PluginApi } from '@pexis/core';
+
+export const MCP_PATH = '/pexis/mcp';
+
+const CURRENT = '2026-07-28';
+/** Versions with the initialize handshake, newest first. */
+const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'] as const;
+const SUPPORTED = [CURRENT, ...LEGACY];
+// Before 2025-06-18 clients did not send the version header after initialize.
+const NO_HEADER_VERSION = '2025-03-26';
+const META = 'io.modelcontextprotocol/';
+/** How long clients may cache the tool list. Actions are fixed once the app is created. */
+const TTL_MS = 300_000;
+
+const PARSE_ERROR = -32700;
+const INVALID_REQUEST = -32600;
+const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
+const HEADER_MISMATCH = -32020;
+const UNSUPPORTED_VERSION = -32022;
+
+// Request headers the action endpoint needs to treat the call as this client's:
+// who is signed in, which language, and which program is calling.
+const FORWARDED = ['cookie', 'authorization', 'accept-language', 'user-agent'];
+
+export interface McpOptions {
+  /** Server name shown by clients. Default: the site's host name. */
+  name?: string;
+  /** Your server's version. Default "1.0.0". */
+  version?: string;
+  /** Guidance for the model on how to use these tools. Never put user content here. */
+  instructions?: string;
+}
+
+type Id = string | number;
+type Params = Record<string, unknown>;
+
+class RpcError extends Error {
+  readonly code: number;
+  readonly status: number;
+  readonly data: unknown;
+  constructor(code: number, message: string, status: number, data?: unknown) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.data = data;
+  }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function reply(id: Id | null, body: { result: unknown } | { error: { code: number; message: string; data?: unknown } }, status = 200): Response {
+  return new Response(JSON.stringify({ jsonrpc: '2.0', id, ...body }), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
+const failure = (id: Id | null, error: RpcError): Response =>
+  reply(id, { error: { code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) } }, error.status);
+
+/** Header values that are not plain ASCII arrive as =?base64?…?=. Null when undecodable. */
+function headerValue(raw: string | null): string | null {
+  if (raw === null) return null;
+  const encoded = /^=\?base64\?([A-Za-z0-9+/]*={0,2})\?=$/.exec(raw);
+  if (!encoded) return raw;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(encoded[1]!), (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+/** Actions offered as tools: agent-callable, and not waiting on the user's approval. */
+const offered = (action: Action): boolean => action.agents !== false && !action.confirm;
+
+function toolOf(action: Action): Record<string, unknown> {
+  const tool = describeAction(action);
+  const read = tool.risk === 'read';
+  return {
+    name: tool.name,
+    title: tool.title,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    // Hints only; the server enforces everything itself. Irreversible actions
+    // are never offered, so no offered tool is destructive.
+    annotations: { title: tool.title, readOnlyHint: read, destructiveHint: false, idempotentHint: read },
+  };
+}
+
+function addQuery(params: URLSearchParams, name: string, value: unknown): void {
+  if (value === undefined || value === null) return;
+  if (Array.isArray(value)) for (const item of value) addQuery(params, name, item);
+  else params.append(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
+}
+
+interface ActionReply {
+  ok?: unknown;
+  message?: unknown;
+  data?: unknown;
+  errors?: unknown;
+}
+
+function toolResult(status: number, body: ActionReply | null): Record<string, unknown> {
+  const message = typeof body?.message === 'string' ? body.message : `The action failed (HTTP ${status}).`;
+  if (status === 200 && body?.ok === true) {
+    if (body.data === undefined) return { content: [{ type: 'text', text: message }] };
+    const structured = { message, data: body.data };
+    return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured };
+  }
+  const lines = [message];
+  if (isObject(body?.errors)) for (const [field, problem] of Object.entries(body.errors)) lines.push(`${field}: ${String(problem)}`);
+  return { content: [{ type: 'text', text: lines.join('\n') }], isError: true };
+}
+
+/** Serves the app's actions as MCP tools at /pexis/mcp. */
+export function mcp(options: McpOptions = {}): Plugin {
+  return definePlugin({
+    name: 'mcp',
+    setup(api: PluginApi) {
+      let tools: Record<string, unknown>[] | undefined;
+      const listTools = () => (tools ??= api.actions().filter(offered).map(toolOf));
+      const serverInfo = () => ({ name: options.name ?? new URL(api.config.origin).hostname, version: options.version ?? '1.0.0' });
+      const instructions = options.instructions ? { instructions: options.instructions } : {};
+
+      async function callTool(params: Params, ctx: Context): Promise<Record<string, unknown>> {
+        const name = params.name;
+        const args = params.arguments ?? {};
+        if (typeof name !== 'string') throw new RpcError(INVALID_PARAMS, 'tools/call needs a tool name.', 400);
+        if (!isObject(args)) throw new RpcError(INVALID_PARAMS, 'Tool arguments must be a JSON object.', 400);
+        const action = api.actions().find((a) => a.name === name);
+        if (!action || !offered(action)) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 64)}`, 400);
+
+        // Through the action endpoint, as this client, so nothing is skipped.
+        const target = new URL(`/actions/${action.name}`, ctx.url);
+        const headers = new Headers({ accept: 'application/json' });
+        for (const header of FORWARDED) {
+          const value = ctx.request.headers.get(header);
+          if (value !== null) headers.set(header, value);
+        }
+        const init: RequestInit = { method: action.method, headers };
+        if (action.method === 'GET') {
+          for (const [key, value] of Object.entries(args)) addQuery(target.searchParams, key, value);
+        } else {
+          headers.set('content-type', 'application/json');
+          init.body = JSON.stringify(args);
+        }
+        const response = await api.fetch(new Request(target, init), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
+        const body = (await response.json().catch(() => null)) as ActionReply | null;
+        return toolResult(response.status, body);
+      }
+
+      async function current(method: string, params: Params, ctx: Context): Promise<unknown> {
+        const meta = params._meta as Record<string, unknown>;
+        const version = meta[`${META}protocolVersion`];
+        if (typeof version !== 'string') throw new RpcError(INVALID_PARAMS, `_meta["${META}protocolVersion"] must be a string.`, 400);
+        if (version !== CURRENT) throw new RpcError(UNSUPPORTED_VERSION, 'Unsupported protocol version', 400, { supported: SUPPORTED, requested: version });
+        if (ctx.request.headers.get('mcp-protocol-version') !== version) throw new RpcError(HEADER_MISMATCH, 'Header mismatch: MCP-Protocol-Version must equal the version in _meta.', 400);
+        if (!isObject(meta[`${META}clientCapabilities`])) throw new RpcError(INVALID_PARAMS, `_meta["${META}clientCapabilities"] is required.`, 400);
+        if (headerValue(ctx.request.headers.get('mcp-method')) !== method) throw new RpcError(HEADER_MISMATCH, 'Header mismatch: Mcp-Method must equal the method.', 400);
+        if (method === 'tools/call' && headerValue(ctx.request.headers.get('mcp-name')) !== params.name) {
+          throw new RpcError(HEADER_MISMATCH, 'Header mismatch: Mcp-Name must equal the tool name.', 400);
+        }
+        const resultMeta = { _meta: { [`${META}serverInfo`]: serverInfo() } };
+        switch (method) {
+          case 'server/discover':
+            return { resultType: 'complete', supportedVersions: SUPPORTED, capabilities: { tools: {} }, ...instructions, ttlMs: TTL_MS, cacheScope: 'public', ...resultMeta };
+          case 'tools/list':
+            return { resultType: 'complete', tools: listTools(), ttlMs: TTL_MS, cacheScope: 'public', ...resultMeta };
+          case 'tools/call':
+            return { resultType: 'complete', ...(await callTool(params, ctx)), ...resultMeta };
+          default:
+            throw new RpcError(METHOD_NOT_FOUND, 'Method not found', 404);
+        }
+      }
+
+      async function legacy(method: string, params: Params, ctx: Context): Promise<unknown> {
+        if (method === 'initialize') {
+          const requested = params.protocolVersion;
+          const version = (LEGACY as readonly unknown[]).includes(requested) ? (requested as string) : LEGACY[0];
+          return { protocolVersion: version, capabilities: { tools: {} }, serverInfo: serverInfo(), ...instructions };
+        }
+        const version = ctx.request.headers.get('mcp-protocol-version') ?? NO_HEADER_VERSION;
+        if (!(LEGACY as readonly string[]).includes(version)) throw new RpcError(UNSUPPORTED_VERSION, 'Unsupported protocol version', 400, { supported: SUPPORTED, requested: version });
+        // Older clients read JSON-RPC errors only from successful HTTP replies.
+        try {
+          switch (method) {
+            case 'ping':
+              return {};
+            case 'tools/list':
+              return { tools: listTools() };
+            case 'tools/call':
+              return await callTool(params, ctx);
+            default:
+              throw new RpcError(METHOD_NOT_FOUND, 'Method not found', 200);
+          }
+        } catch (error) {
+          if (error instanceof RpcError) throw new RpcError(error.code, error.message, 200, error.data);
+          throw error;
+        }
+      }
+
+      api.route('POST', MCP_PATH, async (ctx) => {
+        // Cross-site browser posts were already refused by the core's CSRF
+        // check, which is the Origin validation MCP asks servers to do.
+        const type = (ctx.request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+        if (type !== 'application/json') return failure(null, new RpcError(INVALID_REQUEST, 'Send a JSON-RPC message as application/json.', 415));
+        let message: unknown;
+        try {
+          message = JSON.parse(await readBodyText(ctx.request, DEFAULT_MAX_BODY_BYTES));
+        } catch (error) {
+          if (error instanceof BodyError) return failure(null, new RpcError(INVALID_REQUEST, error.message, error.status));
+          return failure(null, new RpcError(PARSE_ERROR, 'The body is not valid JSON.', 400));
+        }
+        if (Array.isArray(message)) return failure(null, new RpcError(INVALID_REQUEST, 'Send one JSON-RPC message per request; batches are not supported.', 400));
+        if (!isObject(message) || message.jsonrpc !== '2.0') return failure(null, new RpcError(INVALID_REQUEST, 'Not a JSON-RPC 2.0 message.', 400));
+        // A reply to a server request: this server never sends any, so there is nothing to match.
+        if (message.method === undefined && ('result' in message || 'error' in message)) return new Response(null, { status: 202 });
+        const { method, params = {} } = message;
+        const hasId = 'id' in message;
+        const id = message.id;
+        if (hasId && typeof id !== 'string' && typeof id !== 'number') return failure(null, new RpcError(INVALID_REQUEST, 'The id must be a string or a number.', 400));
+        if (typeof method !== 'string') return failure(hasId ? (id as Id) : null, new RpcError(INVALID_REQUEST, 'The message needs a method.', 400));
+        // Notifications (initialized, cancelled) need no reply, and nothing here is long-running enough to cancel.
+        if (!hasId) return new Response(null, { status: 202 });
+        if (!isObject(params)) return failure(id as Id, new RpcError(INVALID_PARAMS, 'params must be a JSON object.', 400));
+
+        try {
+          // The current version names itself in _meta; older ones do not.
+          const versioned = isObject(params._meta) && `${META}protocolVersion` in params._meta;
+          if (!versioned && ctx.request.headers.get('mcp-protocol-version') === CURRENT) {
+            throw new RpcError(INVALID_PARAMS, `Requests at ${CURRENT} carry the version and client capabilities in params._meta.`, 400);
+          }
+          const result = versioned ? await current(method, params, ctx) : await legacy(method, params, ctx);
+          return reply(id as Id, { result });
+        } catch (error) {
+          if (error instanceof RpcError) return failure(id as Id, error);
+          throw error;
+        }
+      });
+
+      // No event stream and no sessions to end.
+      const notAllowed = () => new Response('Use POST.', { status: 405, headers: { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' } });
+      api.route('GET', MCP_PATH, notAllowed);
+      api.route('DELETE', MCP_PATH, notAllowed);
+    },
+  });
+}

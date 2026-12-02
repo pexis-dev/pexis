@@ -206,8 +206,12 @@ export interface PluginApi {
   adminPanels(): readonly AdminPanel[];
   /** Every public page path, with route parameters filled in. */
   entries(): Promise<string[]>;
-  /** The whole app as a request handler, for plugins that call the site itself. */
-  fetch(request: Request): Promise<Response>;
+  /**
+   * The whole app as a request handler, for plugins that call the site itself.
+   * Pass on the current request's connection (`{ clientAddress: ctx.clientAddress }`)
+   * so the inner request is rate-limited as the same client.
+   */
+  fetch(request: Request, connection?: Connection): Promise<Response>;
   /** Render a page's HTML response directly, skipping middleware. Null if no page matches. */
   renderPage(path: string, ctx: Context): Promise<Response | null>;
 }

@@ -13,6 +13,7 @@
     "@pexis/core": "0.0.0",
     "@pexis/devtools": "0.0.0",
     "@pexis/markdown": "0.0.0",
+    "@pexis/mcp": "0.0.0",
     "@pexis/node": "0.0.0",
     "@pexis/openapi": "0.0.0",
     "@pexis/site-files": "0.0.0"

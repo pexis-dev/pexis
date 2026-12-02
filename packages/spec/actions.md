@@ -138,7 +138,7 @@ Marking does not make a model obey. It gives agents and their makers a reliable 
 ## Relationship to other work
 
 - **WebMCP.** A reader may register each derived tool with the browser's WebMCP API where it exists. This draft is meant as a declarative, script-free way to produce the same tools, which the WebMCP draft leaves unspecified.
-- **MCP.** A server can publish the same descriptors as MCP tools. Not covered by this draft.
+- **MCP.** A server can publish the same descriptors as MCP tools; Pexis does this in `@pexis/mcp`. A server that cannot ensure the user approves the values of a `confirm` action should leave it out. Not otherwise covered by this draft.
 - **ARIA.** This draft relies on accessible names rather than adding new ones.
 
 ## Not yet covered

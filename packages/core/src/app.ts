@@ -228,7 +228,7 @@ export function createApp(options: AppOptions): App {
       trusted.add(new URL(origin).origin);
     },
     entries: () => entries(),
-    fetch: (request) => app!.fetch(request),
+    fetch: (request, connection) => app!.fetch(request, connection),
     renderPage: (path, ctx) => renderPageAt(path, ctx),
   };
 

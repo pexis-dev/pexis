@@ -68,7 +68,7 @@ export function markdown(): Plugin {
           // that visitor could see as HTML.
           const headers = new Headers(request.headers);
           headers.set('accept', 'text/html');
-          const page = await api.fetch(new Request(new URL(pagePath, url), { headers }));
+          const page = await api.fetch(new Request(new URL(pagePath, url), { headers }), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
           if (page.ok && isHtml(page) && !page.headers.get('x-robots-tag')?.includes('noindex')) {
             return toMarkdown(page, new URL(pagePath, url));
           }

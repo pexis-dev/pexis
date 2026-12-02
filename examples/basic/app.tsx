@@ -25,6 +25,7 @@ import {
 } from '@pexis/core';
 import { Accordion, Dialog, inputs } from '@pexis/components';
 import { markdown } from '@pexis/markdown';
+import { mcp } from '@pexis/mcp';
 import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
 
@@ -87,6 +88,24 @@ const bookTable = defineAction({
     return {
       message: `Booked a table for ${input.party_size} on ${input.date} at ${input.time} under ${input.name}. Your reference is ${reference}.`,
       data: { reference },
+    };
+  },
+});
+
+// A read: safe to repeat, so it is a GET form, and agents may call it without asking.
+const findDishes = defineAction({
+  name: 'find_dishes',
+  title: 'Search the menu',
+  description: 'Finds dishes on this week’s menu whose name or description contains the given words. Returns each dish’s name, price in pounds and page address.',
+  risk: 'read',
+  input: { words: field.text({ label: 'Dish or ingredient', min: 1, max: 80 }) },
+  run(input) {
+    const words = input.words.toLowerCase();
+    const found = dishes.filter((d) => `${d.name} ${d.summary}`.toLowerCase().includes(words));
+    if (found.length === 0) return { message: `No dishes this week match “${input.words}”.`, data: { dishes: [] } };
+    return {
+      message: `Found ${found.length === 1 ? '1 dish' : `${found.length} dishes`}: ${found.map((d) => `${d.name} (${price(d.price)})`).join(', ')}.`,
+      data: { dishes: found.map((d) => ({ name: d.name, price: d.price, url: `${origin}/menu/${d.slug}` })) },
     };
   },
 });
@@ -265,6 +284,7 @@ const menu = definePage({
           </li>
         ))}
       </ul>
+      <ActionForm action={findDishes} />
       <Dialog title="Allergen information" trigger="Allergens">
         <p>The leek soup contains milk. The plum tart contains almonds, eggs, wheat and milk. The cod contains fish.</p>
         <p>Tell us about any allergy when you book, and the kitchen will adapt your dish.</p>
@@ -337,11 +357,12 @@ export default createApp({
   // Page transitions and near-instant navigation, from the browser, with no JavaScript.
   navigation: { viewTransitions: true, prefetch: 'moderate' },
   pages: [home, menu, dish],
-  actions: [bookTable],
+  actions: [bookTable, findDishes],
   plugins: [
     demoAssets,
     markdown(),
     openapi({ title: 'Aster', version: '1.0.0' }),
+    mcp({ name: 'Aster' }),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
     admin({ password: adminPassword }),
     devtools(),

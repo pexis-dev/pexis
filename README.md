@@ -53,6 +53,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/ai`: one interface for any model provider, chosen by configuration (Anthropic, OpenAI and OpenAI-compatible servers built in, each SDK installed only when configured); no configuration means no AI
 - `packages/pexis`: the package apps install: the core and the default plugins at one version
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
+- `packages/mcp`: plugin serving the actions as Model Context Protocol tools at `/pexis/mcp`
 - `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
 - `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`, `translate`) and file-based routing
 - `examples/basic`: the restaurant demo; `examples/starter`: what `pexis new` creates, plus a blog post page
@@ -246,9 +247,25 @@ The client address comes from the adapter, never from a header the app reads: th
 
 `pexis` is now the one package apps install: `pexis` for the core, `pexis/plugins` for the default plugins (`markdown`, `siteFiles`, `openapi`, `sessions`, `devtools`), `pexis/node` for the server, and `"jsxImportSource": "pexis"`. `pexis new` uses it, and the CLI follows it for JSX and the server. The admin, data, translations, components and AI packages stay opt-in under `@pexis/*`. The dev toolbar moved to its own package, `@pexis/devtools`.
 
+MCP, done (`@pexis/mcp`): the same actions as Model Context Protocol tools, for desktop assistants and agent frameworks.
+
+```tsx
+import { mcp } from '@pexis/mcp';
+createApp({ actions, plugins: [mcp({ name: 'Aster' })] });
+// MCP clients connect to https://your.site/pexis/mcp
+```
+
+- **One registry.** The tools are the actions agents already see at `/pexis/actions.json`. A tool call is sent to the action's own endpoint as the caller, with their cookies, so permission checks, validation, the rate limit and the admin's activity log treat it exactly like a form.
+- **Current and older clients.** Protocol 2026-07-28, which is stateless, and the `initialize`-era versions 2025-03-26 to 2025-11-25, on one endpoint. Replies are plain JSON; there are no sessions and no event stream, so it runs on every host, Cloudflare Workers included.
+- **Approval stays with people.** Actions with `confirm`, and every irreversible action, are not offered over MCP, because the server cannot know that a client asked the user. They come back with approvals.
+- **Safe by default.** Cross-site browser posts are refused by the CSRF check (MCP's required Origin validation), bodies are limited to 1 MB, batches are refused, and input values are never logged.
+
+Sign-in for MCP clients (OAuth, as the MCP authorization spec describes) is not built yet: a client without the site's cookies can call only public actions.
+
+The demo has a menu search (`find_dishes`, a read action) on `/menu`, which works as a plain GET form, as an agent tool and over MCP. Its booking action needs confirmation, so MCP clients do not see it.
+
 Later:
 
-- An MCP endpoint generated from the registry.
 - Approvals: staging agent writes for a person to approve in the admin.
 - The model layer (structured first, model last) with token spend in the toolbar and admin.
 - Trust annotations for untrusted regions of a page.

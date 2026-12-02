@@ -40,6 +40,13 @@ Also built: the Anthropic and OpenAI providers inside `@pexis/ai` (`loadModel`, 
 
 Also built: `rateLimitStore(db)` in `@pexis/data`, so servers sharing a database count rate limits together.
 
+Also built, milestone 5 begun: `@pexis/mcp`. Decided while building:
+
+- **Through the action endpoint, never around it.** A tool call becomes a request to `/actions/<name>` through `api.fetch`, with the caller's cookies, authorization, language and user agent, so permission checks, validation, rate limits and action events are exactly a form's. `api.fetch` gained an optional connection argument so the inner request keeps the caller's client address.
+- **Stateless, JSON only.** Protocol 2026-07-28 removed sessions and the event stream, which suits a server that runs anywhere, Workers included. Clients still on the `initialize` versions (2025-03-26 to 2025-11-25) are served from the same endpoint. No sessions, no server-sent events, no requests from the server.
+- **Actions that need approval are not offered.** `confirm` actions, and every irreversible one, need the user to approve the exact values. MCP has no way for the server to know a client asked, so these wait for `@pexis/approvals`. MCP annotations are hints a client may ignore; they are not a substitute.
+- **Opt-in, not in the `pexis` bundle,** like the other later plugins.
+
 ## Packages
 
 | Package | Purpose | Depends on |
@@ -61,7 +68,8 @@ Also built: `rateLimitStore(db)` in `@pexis/data`, so servers sharing a database
 | `@pexis/decorators` | Annotation-style classes that compile to pages and actions (opt-in) | `core` |
 | `@pexis/node`, `@pexis/bun`, `@pexis/cloudflare` | Hosting adapters | `core` |
 | `@pexis/cli` | `pexis new`, `dev`, `build`, `check` | `core`, `checks` |
-| Later: `@pexis/mcp`, `@pexis/approvals`, `@pexis/models` | Plugins | `core` |
+| `@pexis/mcp` | The actions as Model Context Protocol tools (plugin) | `core` |
+| Later: `@pexis/approvals`, `@pexis/models` | Plugins | `core` |
 
 ### Rules that keep it modular without fragmenting
 
@@ -238,7 +246,7 @@ Actions already carry typed input schemas, so the framework describes them in th
 |---|---|---|
 | `/pexis/actions.json` | Pexis tool descriptors (today) | Agents and the browser library |
 | `/pexis/openapi.json` | OpenAPI 3.1, one operation per action, JSON request and response bodies, errors as 403 and 422 responses | API clients, code generators, API gateways, agent frameworks that import OpenAPI |
-| `/pexis/mcp` (later) | MCP tools | MCP clients |
+| `/pexis/mcp` | MCP tools, from the `@pexis/mcp` plugin (opt-in) | MCP clients: desktop assistants, agent frameworks |
 
 The OpenAPI document comes from the `@pexis/openapi` plugin, which is in the default `pexis` bundle because it only describes actions that are already public at `/pexis/actions.json`. Each operation carries the action's risk and approval rule as `x-pexis-risk` and `x-pexis-confirm` extensions. Plugin routes can opt in with their own schema.
 
