@@ -321,6 +321,7 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 | AI answers with a fallback and a token budget | `models({ large })` | `@pexis/models` |
 | The actions as MCP tools for AI apps | `mcp()` | `@pexis/mcp` |
 | A person approving what an AI app asks for | `approvals()` | `@pexis/approvals` |
+| Traces and model spend in an OpenTelemetry collector (`OTEL_*` variables) | `telemetry()`, `tracedDatabase(db)`, `tracedUsage(store)` | `@pexis/telemetry` |
 
 ### Data
 

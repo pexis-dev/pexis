@@ -1,0 +1,135 @@
+import { scriptedModel } from '@pexis/ai';
+import { createApp, defineAction, definePage, field, type Context } from '@pexis/core';
+// From source, like the other packages' tests, so one Context type is in play.
+import { connect } from '../../data/src/connect.js';
+import { data, sql } from '../../data/src/index.js';
+import { memoryUsageStore, models, text } from '../../models/src/index.js';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { otlpJson, parseTraceparent, sampler, telemetry, tracedDatabase, tracedUsage, type SpanData } from '../src/index.js';
+
+const ORIGIN = 'https://shop.example';
+const dir = mkdtempSync(join(tmpdir(), 'pexis-otel-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const env = { OTEL_EXPORTER_OTLP_ENDPOINT: 'http://collector.invalid:4318', OTEL_SERVICE_NAME: 'shop' };
+
+describe('trace context', () => {
+  it('reads a valid traceparent and refuses broken ones', () => {
+    expect(parseTraceparent('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01')).toEqual({ traceId: '4bf92f3577b34da6a3ce929d0e0e4736', spanId: '00f067aa0ba902b7', sampled: true });
+    for (const bad of [null, '', 'garbage', '00-00000000000000000000000000000000-00f067aa0ba902b7-01', '00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01', '01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01']) {
+      expect(parseTraceparent(bad)).toBeNull();
+    }
+  });
+
+  it('samples by the standard variables, following the parent', () => {
+    expect(sampler({})('a'.repeat(32), null)).toBe(true);
+    expect(sampler({ OTEL_TRACES_SAMPLER: 'always_off' })('a'.repeat(32), null)).toBe(false);
+    expect(sampler({})('a'.repeat(32), false)).toBe(false);
+    const half = sampler({ OTEL_TRACES_SAMPLER: 'traceidratio', OTEL_TRACES_SAMPLER_ARG: '0.5' });
+    expect(half('0'.repeat(24) + '00000001', null)).toBe(true);
+    expect(half('0'.repeat(24) + 'ffffffff', null)).toBe(false);
+  });
+});
+
+describe('OTLP/HTTP JSON', () => {
+  it('is what a collector expects, and is sent with the configured headers', async () => {
+    const received: { headers: Record<string, string | string[] | undefined>; body: any }[] = [];
+    const server = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        received.push({ headers: req.headers, body: JSON.parse(raw) });
+        res.writeHead(200).end('{}');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p>Hi</p> });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_SERVICE_NAME: 'shop', OTEL_EXPORTER_OTLP_HEADERS: 'x-api-key=abc%20123' }, batchSize: 1 })] });
+    await app.fetch(new Request(`${ORIGIN}/`));
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    server.close();
+    expect(received[0]!.headers['x-api-key']).toBe('abc 123');
+    const rs = received[0]!.body.resourceSpans[0];
+    expect(rs.resource.attributes).toContainEqual({ key: 'service.name', value: { stringValue: 'shop' } });
+    const span = rs.scopeSpans[0].spans[0];
+    expect(span).toMatchObject({ name: 'GET /', kind: 2, status: { code: 1 } });
+    expect(span.traceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(span.attributes).toContainEqual({ key: 'http.response.status_code', value: { intValue: '200' } });
+    expect(BigInt(span.endTimeUnixNano) >= BigInt(span.startTimeUnixNano)).toBe(true);
+  });
+
+  it('encodes numbers and booleans the OTLP way', () => {
+    const body = otlpJson('s', [{ traceId: 'a'.repeat(32), spanId: 'b'.repeat(16), name: 'x', kind: 1, startNs: 1n, endNs: 2n, attributes: { n: 3, f: 0.5, b: true }, error: true }]) as any;
+    expect(body.resourceSpans[0].scopeSpans[0].spans[0].attributes).toEqual([
+      { key: 'n', value: { intValue: '3' } },
+      { key: 'f', value: { doubleValue: 0.5 } },
+      { key: 'b', value: { boolValue: true } },
+    ]);
+    expect(body.resourceSpans[0].scopeSpans[0].spans[0].status).toEqual({ code: 2 });
+  });
+});
+
+describe('the plugin', () => {
+  it('traces requests, actions, queries and model calls, without any values', async () => {
+    const spans: SpanData[] = [];
+    const db = tracedDatabase(await connect(`file:${join(dir, 'a.db')}`));
+    const usage = tracedUsage(memoryUsageStore());
+    const dish = definePage({
+      path: '/menu/:dish',
+      head: { title: 'Dish', description: 'A dish.' },
+      load: async (ctx: Context) => {
+        await ctx.db.all(sql`SELECT ${'secret-param'} AS x`);
+        return ctx.ai.answer({ task: 'blurb', ask: { system: 'Describe.', prompt: 'secret-prompt', parse: text({ max: 50 }) }, fallback: () => 'A dish.' });
+      },
+      render: ({ data: a }) => <p>{a.value}</p>,
+      entries: () => [],
+    });
+    const note = defineAction({ name: 'note', title: 'Note', description: 'Notes.', risk: 'write', public: true, input: { text: field.text({ label: 'Text', max: 50 }) }, run: () => ({ message: 'ok' }) });
+    const app = createApp({
+      origin: ORIGIN,
+      pages: [dish],
+      actions: [note],
+      plugins: [telemetry({ env, export: async (batch) => void spans.push(...batch), batchSize: 1 }), data({ db }), models({ large: scriptedModel(['Tasty.']), store: usage })],
+    });
+    await app.fetch(new Request(`${ORIGIN}/menu/soup?email=secret@example.com`, { headers: { traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' } }));
+    await app.fetch(new Request(`${ORIGIN}/actions/note`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json', origin: ORIGIN }, body: '{"text":"secret-value"}' }));
+    await vi.waitFor(() => expect(spans.length).toBeGreaterThanOrEqual(4));
+
+    const request = spans.find((s) => s.name === 'GET /menu/:dish')!;
+    expect(request).toMatchObject({ kind: 2, traceId: '4bf92f3577b34da6a3ce929d0e0e4736', parentSpanId: '00f067aa0ba902b7', attributes: { 'http.route': '/menu/:dish', 'url.path': '/menu/soup', 'http.response.status_code': 200 } });
+    const query = spans.find((s) => s.name === 'db SELECT')!;
+    expect(query).toMatchObject({ kind: 3, traceId: request.traceId, parentSpanId: request.spanId, attributes: { 'db.system.name': 'sqlite', 'db.operation.name': 'SELECT' } });
+    const model = spans.find((s) => s.name.startsWith('chat '))!;
+    expect(model).toMatchObject({ parentSpanId: request.spanId, attributes: { 'gen_ai.provider.name': 'scripted', 'pexis.ai.task': 'blurb', 'pexis.ai.outcome': 'accepted' } });
+    expect(model.attributes['gen_ai.usage.input_tokens']).toBeGreaterThan(0);
+    const action = spans.find((s) => s.name === 'POST /actions/note')!;
+    expect(action.attributes).toMatchObject({ 'pexis.action': 'note', 'pexis.action.outcome': 'done', 'pexis.action.via': 'json' });
+
+    const all = JSON.stringify(spans, (_k, v) => (typeof v === 'bigint' ? String(v) : v));
+    for (const secret of ['secret@example.com', 'secret-param', 'secret-prompt', 'secret-value', 'Tasty']) expect(all).not.toContain(secret);
+    db.close();
+  });
+
+  it('does nothing without an endpoint', async () => {
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p>Hi</p> });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env: {} })] });
+    expect((await app.fetch(new Request(`${ORIGIN}/`))).status).toBe(200);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('never breaks the site when the collector is down, and says so once', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p>Hi</p> });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env, export: async () => { throw new Error('connection refused'); }, batchSize: 1 })] });
+    for (let i = 0; i < 3; i++) expect((await app.fetch(new Request(`${ORIGIN}/`))).status).toBe(200);
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledTimes(1));
+    errors.mockRestore();
+  });
+});

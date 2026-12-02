@@ -91,6 +91,7 @@ Every export of `@pexis/core`, which `@pexis/kit` re-exports. For how to use the
 | `UndoDefinition` | An action's `undo`: the registered `action` that reverses it, an `input(input, result)` function returning its input (or null when nothing changed), and `hours` (default 24, at most 168). Experimental. |
 | `AgentWrite`, `AgentWriteRecorder` | An agent's undoable write, and the one recorder an app installs with `api.recordAgentWrites()` (`@pexis/approvals` does). Experimental. |
 | `CallResult` | What `ctx.call(action, input)` returns: `{ ok: true, message, data }`, or `{ ok: false, outcome, message }` with `errors` when the outcome is `invalid`. Experimental. |
+| `peekContext()` | The current request's context, or undefined outside a request; never throws. For plugins such as telemetry that run code which may or may not be in a request. |
 | `getContext()` | The current request's context, from anywhere in the request. |
 | `RouteMatch` | What `ctx.route` holds: the page, action or route matched. |
 | `setContextStorage(storage)`, `runWithContext(ctx, fn)`, `ContextStorage` | How adapters provide request context. For plugins and adapters. |

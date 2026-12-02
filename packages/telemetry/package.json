@@ -1,0 +1,41 @@
+{
+  "name": "@pexis/telemetry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pexis plugin: OpenTelemetry traces for requests, actions, database and model calls, sent to any standard collector over OTLP. No values recorded.",
+  "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/telemetry#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/telemetry"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@pexis/core": "0.0.0"
+  },
+  "devDependencies": {
+    "@pexis/ai": "0.0.0",
+    "@pexis/data": "0.0.0",
+    "@pexis/models": "0.0.0"
+  }
+}

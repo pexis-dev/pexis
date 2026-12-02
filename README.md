@@ -120,6 +120,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/core`: `createApp`, pages, layouts, routing with parameters, actions, fields, request context (`getContext()`), the document shell with automatic head tags, CSRF protection, the plugin API, and the server-only JSX runtime
 - `packages/markdown`: plugin serving a Markdown version of every indexed page
 - `packages/site-files`: plugin serving robots.txt (with AI-use preferences) and a sitemap built from the app's pages
+- `packages/telemetry`: OpenTelemetry traces for requests, actions, queries and model calls, over OTLP with no SDK
 - `packages/node`: Node adapter (`serve(app)`), with DNS-rebinding protection
 - `packages/bun`, `packages/cloudflare`: adapters for Bun and Cloudflare Workers
 - `packages/data`: the data layer (`sql` queries with bound parameters, migrations, `ctx.db`, persistent sessions and rate limits) on SQLite built into Node and Bun, Cloudflare D1, libSQL/Turso, Postgres or MySQL

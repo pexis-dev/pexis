@@ -1,0 +1,31 @@
+# @pexis/telemetry
+
+Pexis plugin: OpenTelemetry traces for requests, actions, database queries and model calls, sent to any standard collector.
+
+> **Experimental.** Still being designed: this API may change, or go, without a deprecation period. See the [API reference](https://github.com/pexis-dev/pexis/blob/main/packages/core/API.md#experimental).
+
+```bash
+npm install @pexis/telemetry
+```
+
+```ts
+import { telemetry, tracedDatabase, tracedUsage } from '@pexis/telemetry';
+import { data, usageStore } from '@pexis/data';
+import { models } from '@pexis/models';
+
+const traced = tracedDatabase(db);
+createApp({
+  plugins: [telemetry(), data({ db: traced }), models({ large: model, store: tracedUsage(usageStore(traced)) })],
+});
+```
+
+Configured by the standard variables: `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, and `OTEL_TRACES_SAMPLER` with `OTEL_TRACES_SAMPLER_ARG`. Without an endpoint it sends nothing. Spans go over OTLP/HTTP as JSON, with no SDK to install, and incoming `traceparent` headers link each request to its callers.
+
+Each request is a span with its route pattern, status and action outcome. Each query is a child span with its operation, and each model call is a child span with its token counts (OpenTelemetry's `gen_ai` attributes), so spend reaches the collector. Never recorded: query strings, form or JSON values, cookies, SQL text or values, prompts, replies, user ids. A collector that is down never affects the site.
+
+## More
+
+- The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- Source, issues and the other packages: https://github.com/pexis-dev/pexis
+
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

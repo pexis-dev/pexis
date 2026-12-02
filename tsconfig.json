@@ -6,6 +6,7 @@
     { "path": "packages/checks" },
     { "path": "packages/markdown" },
     { "path": "packages/site-files" },
+    { "path": "packages/telemetry" },
     { "path": "packages/node" },
     { "path": "packages/bun" },
     { "path": "packages/cloudflare" },
