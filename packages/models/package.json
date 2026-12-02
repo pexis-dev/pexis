@@ -4,6 +4,15 @@
   "private": true,
   "description": "Pexis plugin: answers from rules first and models last, with a fallback always, untrusted content kept as data, a daily token budget and spend reports.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/models#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/models"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -11,7 +20,16 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/ai": "0.0.0",
     "@pexis/core": "0.0.0"

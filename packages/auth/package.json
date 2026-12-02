@@ -4,6 +4,15 @@
   "private": true,
   "description": "Pexis plugin: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/auth#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/auth"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -11,7 +20,16 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/core": "0.0.0",
     "@pexis/sessions": "0.0.0"

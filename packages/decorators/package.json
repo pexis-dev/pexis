@@ -4,6 +4,15 @@
   "private": true,
   "description": "Annotation-style pages and actions for Pexis: decorated classes that compile to the same definitions.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/decorators#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/decorators"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -11,7 +20,16 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/core": "0.0.0"
   }

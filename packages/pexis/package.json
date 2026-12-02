@@ -4,6 +4,15 @@
   "private": true,
   "description": "The Pexis web framework: the core and the default plugins, at one version. Install this.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/pexis#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/pexis"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -31,6 +40,13 @@
     "dist",
     "AGENTS.md"
   ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/core": "0.0.0",
     "@pexis/devtools": "0.0.0",

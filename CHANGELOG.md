@@ -2,6 +2,10 @@
 
 What was built, in order, with the decisions made at the time. Nothing is published to npm yet; releases start at 0.1 (see the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap)). The reasons behind the design are in [ARCHITECTURE.md](ARCHITECTURE.md), and the commit history has the detail.
 
+## Unreleased
+
+Work toward 0.1 Foundation since the milestones below: the core review's fixes, ctx.response and error pages, static files from public/, time limits, fairer rate limiting, re-authentication, invalid(), agentTools(), pexis.config.ts, package READMEs and the API reference, browser tests on Chromium, Firefox and WebKit, the install test, the code of conduct and DCO sign-off.
+
 ## Before 0.1
 
 First milestone, done: workspace scaffold, the actions draft (`packages/spec/actions.md`), the browser library, the server registry, and a demo where one form works for a person and an agent. A parity test renders every field kind on the server, reads it back with the browser library, and requires identical tool descriptions.

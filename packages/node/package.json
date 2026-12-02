@@ -4,6 +4,15 @@
   "private": true,
   "description": "Pexis adapter for Node: serves an app with node:http and provides request context storage for getContext().",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/node#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/node"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -18,6 +27,13 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/core": "0.0.0"
   }

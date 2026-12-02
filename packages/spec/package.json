@@ -4,5 +4,24 @@
   "private": true,
   "description": "The Pexis attribute spec and its conformance tests.",
   "license": "CC-BY-4.0",
-  "type": "module"
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/spec#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/spec"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
+  "type": "module",
+  "files": [
+    "actions.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

@@ -87,7 +87,7 @@ Start a fresh session for each milestone step. Long sessions cost more per messa
 
 ## Do not
 
-- Publish packages, register names or domains, or create accounts. The owner does those.
+- Publish packages, register names or domains, or create accounts. The owner does those, through the release workflow (RELEASING.md).
 - Commit or push unless asked. Never commit secrets or `.env` files.
 - Edit or delete anything in `logos/`, `reports/` or `research_notes/` unless asked.
 - Add analytics, tracking or any call to an outside service without asking.
@@ -106,6 +106,7 @@ Run from the repository root. Needs Node 24 or later.
 | `npm run demo` | Builds, runs the checks, then serves the demo at http://localhost:3000 with the dev toolbar; the admin is at /pexis/admin and the password is printed at startup. `PORT` and `SITE_ORIGIN` change the port and public origin |
 | `npm run test:browsers` | After `npm run build`: the browser tests in `browser-tests/` on Chromium, Firefox and WebKit, against the demo (first time: `npx playwright install chromium firefox webkit`). CI runs them |
 | `npm run test:safari` | macOS only, after `npm run build`: the same checks in real Safari through `safaridriver` (once: Safari > Settings > Advanced > Show features for web developers, then Develop > Allow Remote Automation) |
+| `npm run release:check` | After `npm run build`: every package could be published (fields, versions, files in the tarball); see RELEASING.md |
 | `npm run install-test` | Packs every package, creates an app outside the repository from the tarballs, and checks it type-checks, passes `pexis check`, builds and serves (CI runs it) |
 | `npm run gen` | Writes `pexis.gen.ts` for the example apps (run by `typecheck` and `test`; the file is never committed) |
 | `npm run dev` | Serves the demo for development: rebuilds on every save, restarts the server, and reloads open pages. One admin password for the session, printed at startup |

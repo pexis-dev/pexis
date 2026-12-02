@@ -4,6 +4,15 @@
   "private": true,
   "description": "The pexis command: new, dev, build, check, routes, translate, and file-based routing.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "bin": {
     "pexis": "./dist/cli.js"
@@ -21,6 +30,13 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/ai": "0.0.0",
     "@pexis/checks": "0.0.0",

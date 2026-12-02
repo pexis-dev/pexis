@@ -4,6 +4,15 @@
   "private": true,
   "description": "Pexis model providers: one interface for any model, chosen by configuration; each vendor's SDK is installed by the app only when configured. No configuration means no AI.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/ai#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/ai"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -22,6 +31,13 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "peerDependencies": {
     "@anthropic-ai/sdk": ">=1.16.0",
     "openai": ">=7.67.0"

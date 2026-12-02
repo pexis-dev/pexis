@@ -4,6 +4,15 @@
   "private": true,
   "description": "Pexis data layer: SQLite next to the renderer, or Postgres, MySQL, libSQL/Turso or Cloudflare D1; injection-safe queries, migrations, ctx.db, and persistent sessions, rate limits, approvals and model usage.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/data#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/data"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -42,17 +51,18 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/approvals": "0.0.0",
     "@pexis/core": "0.0.0",
     "@pexis/models": "0.0.0",
     "@pexis/sessions": "0.0.0"
-  },
-  "devDependencies": {
-    "@libsql/client": "^0.18.0",
-    "@types/pg": "^8.23.1",
-    "mysql2": "^3.26.0",
-    "pg": "^8.23.1"
   },
   "peerDependencies": {
     "@libsql/client": ">=0.18.0",
@@ -69,5 +79,11 @@
     "pg": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@libsql/client": "^0.18.0",
+    "@types/pg": "^8.23.1",
+    "mysql2": "^3.26.0",
+    "pg": "^8.23.1"
   }
 }

@@ -77,6 +77,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run install-test
+      - name: Every package could be published
+        run: npm run release:check
 
   browsers:
     # The browser tests on Chromium, Firefox and WebKit (Safari's engine):

@@ -4,6 +4,15 @@
   "private": true,
   "description": "Pexis core: app, pages, layouts, routing, actions, fields, context, plugins, JSX runtime and HTML rendering. Web-standard APIs only, no dependencies.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/core#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -22,5 +31,12 @@
   "files": [
     "dist",
     "API.md"
-  ]
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

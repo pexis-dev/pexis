@@ -1,0 +1,83 @@
+# Publishes every package to npm, in dependency order, with provenance: npm
+# shows that each version was built here, from this commit. Run by hand from
+# the Actions tab. Unticked, "publish" makes it a dry run that changes
+# nothing. Ticked, the publish job waits for approval in the "npm"
+# environment. See RELEASING.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm (unticked, it is a dry run that changes nothing)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run install-test
+      - name: Check every package can be published
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: node scripts/release.mjs check $([ "$PUBLISH" = "true" ] && echo --publish)
+      - name: What would be published, package by package
+        run: |
+          for dir in $(node scripts/release.mjs order | cut -f2); do
+            (cd "$dir" && npm pack --dry-run 2>&1 | grep -E 'name:|version:|total files:')
+          done
+
+  publish:
+    name: Publish to npm
+    needs: check
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Publishing waits for approval in this environment.
+    environment: npm
+    permissions:
+      contents: read
+      # npm provenance, and trusted publishing without a stored token.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/release.mjs check --publish
+      - name: Put the license in every package
+        run: for dir in packages/*/; do cp LICENSE "$dir"; done
+      - name: Publish, dependencies first
+        env:
+          # Only for a first publish, before trusted publishing is set up on
+          # npm; empty otherwise, and npm uses the workflow's identity instead.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for dir in $(node scripts/release.mjs order | cut -f2); do
+            (cd "$dir" && npm publish --provenance --access public)
+          done

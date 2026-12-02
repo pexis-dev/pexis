@@ -4,6 +4,15 @@
   "private": true,
   "description": "Pexis build checks for search, answer engines, AI agents and accessibility.",
   "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/checks#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/checks"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
   "type": "module",
   "bin": {
     "pexis-check": "./dist/cli.js"
@@ -22,7 +31,17 @@
       "default": "./dist/engine.js"
     }
   },
-  "files": ["dist", "RULES.md"],
+  "files": [
+    "dist",
+    "RULES.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@pexis/client": "0.0.0",
     "happy-dom": "^21.0.4"
