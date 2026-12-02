@@ -1,0 +1,122 @@
+# @pexis/core API reference
+
+Every export of `@pexis/core`, which `pexis` re-exports. For how to use them together, read the guide, `packages/pexis/AGENTS.md`. A test checks that this file names every export, so it cannot fall behind the code.
+
+**Stability.** Pexis is before 1.0, so any API may still change in a minor version, with a migration note. Within that:
+
+- **Stable**: the API apps are built on. Changes are rare and always noted.
+- **For plugins and adapters**: exported so plugins, adapters and tests can build on the same pieces. Apps rarely need them.
+- **Experimental**: still being designed; may change or go without a deprecation period. Listed at the end.
+
+## App
+
+| Export | What it is |
+|---|---|
+| `createApp(options)` | Builds the app: pages, actions, layout, plugins, security and navigation options, error pages. Returns an `App` with `fetch(request, connection?)`. |
+| `App` | The app: `fetch`, `config`, `pages`, `actions`, `entries()`, `checkRules`. |
+| `AppOptions` | The options `createApp` takes. |
+| `AppConfig` | The settings plugins and checks read: `origin`, `lang`, `checks`. |
+| `NavigationOptions` | View Transitions and Speculation Rules (`prefetch`), both off by default. |
+| `SecurityOptions` | The Content Security Policy, body limit, CORS, rate limits and time limit. |
+| `ErrorPage` | Your own 404 or 500 page: `{ head, render }`, for `createApp({ errorPages })`. |
+| `Connection` | What an adapter knows about the connection: `clientAddress`. |
+
+## Pages and layouts
+
+| Export | What it is |
+|---|---|
+| `definePage(definition)` | A page: `path` (or a file in `pages/`), `load`, `head`, `render`, `entries`, `index`, `lang`, `layout`. |
+| `defineLayout(render)` | A layout that wraps page bodies; it must include `<main>`. |
+| `notFound()` | From `load`: answer 404 with the not-found page. |
+| `redirect(location, status?, { external? })` | From `load`: redirect, to this site only unless `external`. |
+| `Page`, `PageDefinition`, `PageContext`, `PathParams` | The types of a page and its definition, context and route parameters. |
+| `UnroutedPage` | A page from a file in `pages/`, before the CLI gives it its path. |
+| `Layout` | The type of a layout. |
+| `HeadData` | A page's head: `title`, `description`, `canonical`, `structuredData`, `extra`. |
+| `Signal`, `NotFound`, `Redirect` | What `notFound()` and `redirect()` return. |
+| `isSignal(value)` | Whether a value is one of those. For plugins and adapters. |
+| `atPath(path, page)` | Gives a page from a file its path; used by the generated `pexis.gen.ts`. For plugins and adapters. |
+
+## Actions and fields
+
+| Export | What it is |
+|---|---|
+| `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission`, `agents`, `run`. |
+| `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again). |
+| `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`. |
+| `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
+| `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns. |
+| `Field`, `Fields`, `FieldBase`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoiceOption`, `BooleanField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
+| `Infer` | The typed input an action's `run` receives, from its fields. |
+| `validate(fields, input)` | Checks input against fields, as the server does on every call. |
+| `ValidationResult` | What `validate` returns. |
+| `ActionForm` | The action as an accessible form people fill in and agents read. |
+| `ActionFormProps` | Its props: `action`, `values`, `errors`, `url`, `idPrefix`. |
+| `actionFile(file, name, value)` | Checks an action file found in `actions/`; used by the generated `pexis.gen.ts`. For plugins and adapters. |
+| `describeAction(action)`, `ToolDescriptor` | An action as the tool description agents read. For plugins and adapters. |
+| `createRegistry(actions)`, `Registry` | The registry of actions behind `createApp`. For plugins and adapters. |
+| `toJsonSchema(fields)`, `fieldSchema(field)`, `ObjectSchema` | Fields as JSON Schema, as agents and OpenAPI see them. For plugins and adapters. |
+| `renderForm(action, state?, options?)`, `FormState`, `FormOptions` | The form as markup without JSX, for the `html` template path. For plugins and adapters. |
+| `TOOLS_PATH` | `/pexis/actions.json`, where agents read the tools. |
+
+## Markup and styles
+
+| Export | What it is |
+|---|---|
+| `html` | Tagged template for HTML without JSX; every value is escaped, and `javascript:` URLs are blocked. |
+| `raw(html)` | Marks markup you wrote yourself as trusted. Never for user or model content. |
+| `escapeHtml(text)` | Escapes text for HTML. |
+| `SafeHtml`, `Markup`, `Child` | Trusted markup, what components return, and what JSX children can be. |
+| `isSafeHtml(value)` | Whether a value is trusted markup. For plugins and adapters. |
+| `renderToString(markup)` | Waits for async components and returns the HTML. |
+| `htmlResponse(body, init?)` | A `Response` from markup. For plugins and adapters. |
+| `Untrusted` | Wraps content written by users or third parties: agents treat it as data, never instructions. |
+| `UntrustedProps` | Its props: `as`, `class`, `id`, ARIA labels. |
+| `HumanOnly` | Content for people only, left out of Markdown copies and tool lists. Not a security control. |
+| `css` | Scoped component styles; only pages that use them receive them. |
+| `globalCss` | Site-wide styles, for `createApp({ styles })`. |
+| `StyleSheet`, `GlobalStyle` | What `css` and `globalCss` return. |
+| `isStyleSheet(value)`, `minifyCss(text)` | For plugins and adapters. |
+| `jsonLd(data)` | Structured data as a safe `<script type="application/ld+json">` body. For plugins and adapters. |
+| `speculationRules(eagerness, exclude)` | The Speculation Rules JSON behind `navigation.prefetch`. For plugins and adapters. |
+
+## Request context
+
+| Export | What it is |
+|---|---|
+| `Context` | What pages, actions, middleware and plugins receive: `request`, `url`, `params`, `route`, `app`, `nonce`, `lang`, `clientAddress`, `response`, `signal`, and fields plugins add (`db`, `user`, `session`, `ai`). |
+| `getContext()` | The current request's context, from anywhere in the request. |
+| `RouteMatch` | What `ctx.route` holds: the page, action or route matched. |
+| `setContextStorage(storage)`, `runWithContext(ctx, fn)`, `ContextStorage` | How adapters provide request context. For plugins and adapters. |
+
+## Plugins
+
+| Export | What it is |
+|---|---|
+| `definePlugin(plugin)` | A plugin: a `name`, optional `requires`, and `setup(api)`. |
+| `Plugin`, `PluginApi` | The types of a plugin and the API its `setup` receives: routes, pages, actions, middleware, head and body contributions, rules, admin panels, `fetch`, `maxBodyBytes`, `noPrefetch`. |
+| `Middleware`, `RouteHandler`, `HeadContribution`, `Rewrite` | The functions a plugin registers. |
+| `ActionEvent` | What `api.onAction` listeners receive: field names, never values. |
+| `AdminPanel` | A page a plugin adds to the admin. |
+| `CheckRuleLike` | The shape of a build check rule; see `@pexis/checks`. |
+
+## Security and limits
+
+| Export | What it is |
+|---|---|
+| `DEFAULT_MAX_BODY_BYTES`, `DEFAULT_ACTION_RATE_LIMIT` | The default body limit and action rate limit. |
+| `readBodyText(request, max)`, `BodyError` | Reads a request body within a byte limit. For plugins and adapters. |
+| `crossSiteRefusal(request, url, trusted)` | The CSRF check: a 403 response for a cross-site write, or null. For plugins and adapters. |
+| `contentSecurityPolicy(nonce, extra?)`, `CspDirective` | The Content Security Policy header. For plugins and adapters. |
+| `createCors(options)`, `CorsOptions` | CORS for the API surface, off by default. For plugins and adapters. |
+| `hostFromHeader(host)` | The host name from a Host header. For plugins and adapters. |
+| `rateLimiter(rule, store?)`, `memoryRateStore(options?)` | Rate limiting by client address. For plugins and adapters. |
+| `RateLimiter`, `RateLimitRule`, `RateLimitStore`, `RateLimitDecision` | Their types; a `RateLimitStore` shares counts across servers. |
+| `clientKey(address)`, `forwardedClient(socket, forwardedFor, trustedProxies)` | How a client address is counted (IPv6 by /64) and read behind proxies. For plugins and adapters. |
+
+## Experimental
+
+These may change or go without a deprecation period while they are designed:
+
+- In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/mcp`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), and the WebMCP registration in `@pexis/client`, whose browser API is itself a draft.
+- In core: nothing at the moment.

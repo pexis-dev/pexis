@@ -496,6 +496,8 @@ interface ModelContextLike {
  *
  * The WebMCP API is a Chromium origin trial and its shape is still changing;
  * the registration below follows the draft as of late 2026 and is unverified.
+ *
+ * @experimental The WebMCP part follows a draft browser API and will change with it.
  */
 // One API per root, so a page that calls exposeTools() twice (a plugin and a
 // page script) does not register every tool with WebMCP twice.

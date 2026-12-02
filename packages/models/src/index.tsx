@@ -204,7 +204,11 @@ interface RequestTally {
   ms: number;
 }
 
-/** Adds ctx.ai: answers from rules first, models last, with a fallback always. */
+/**
+ * Adds ctx.ai: answers from rules first, models last, with a fallback always.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export function models(options: ModelsOptions = {}): Plugin {
   const store = options.store ?? memoryUsageStore();
   const ladder = [options.small, options.large].filter((m, i, all): m is Model => !!m && all.indexOf(m) === i);

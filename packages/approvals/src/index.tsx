@@ -187,7 +187,11 @@ interface ActionReply {
   errors?: unknown;
 }
 
-/** Lets agents stage actions that need approval, for a person to approve on the site. */
+/**
+ * Lets agents stage actions that need approval, for a person to approve on the site.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export function approvals(options: ApprovalsOptions = {}): Plugin {
   const store = options.store ?? memoryApprovalStore();
   const minutes = options.expiresInMinutes ?? 60;

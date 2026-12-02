@@ -75,6 +75,8 @@ export default definePage({
 
 That one action is the form people fill in (with no JavaScript needed), a tool AI agents in the browser can call, an MCP tool, a JSON endpoint and an OpenAPI operation, all with the same validation, permission check and rate limit. The page gets its title, description, canonical link, structured data and a Markdown copy for AI readers without extra work.
 
+Every export of the core is listed in the [API reference](packages/core/API.md), with what is stable and what is experimental.
+
 **The guide** for building with Pexis, for people and coding agents alike, is [`packages/pexis/AGENTS.md`](packages/pexis/AGENTS.md) in this repository. It ships inside the `pexis` package, so in an app it is at `node_modules/pexis/AGENTS.md`, matching the installed version, and `pexis new` points each app's own `AGENTS.md` at it.
 
 ## What you get

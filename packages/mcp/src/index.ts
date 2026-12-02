@@ -140,7 +140,11 @@ function toolResult(status: number, body: StagedReply | null): Record<string, un
   return { content: [{ type: 'text', text: lines.join('\n') }], isError: true };
 }
 
-/** Serves the app's actions as MCP tools at /pexis/mcp. */
+/**
+ * Serves the app's actions as MCP tools at /pexis/mcp.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period. MCP itself is still changing.
+ */
 export function mcp(options: McpOptions = {}): Plugin {
   return definePlugin({
     name: 'mcp',

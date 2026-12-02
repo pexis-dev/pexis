@@ -19,5 +19,8 @@
       "default": "./dist/jsx-runtime.js"
     }
   },
-  "files": ["dist"]
+  "files": [
+    "dist",
+    "API.md"
+  ]
 }

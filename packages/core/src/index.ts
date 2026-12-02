@@ -55,6 +55,7 @@ export type {
   CheckRuleLike,
   AppConfig,
   Connection,
+  ErrorPage,
   Context,
   HeadContribution,
   HeadData,

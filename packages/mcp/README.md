@@ -2,6 +2,8 @@
 
 Pexis plugin: the app's actions as Model Context Protocol tools at `/pexis/mcp`.
 
+> **Experimental.** Still being designed: this API may change, or go, without a deprecation period. See the [API reference](https://github.com/pexis-dev/pexis/blob/main/packages/core/API.md#experimental).
+
 ```bash
 npm install @pexis/mcp
 ```

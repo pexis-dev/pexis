@@ -121,7 +121,11 @@ export interface PageOptions {
 
 type RenderMethod = (props: { data: any; ctx: Context; params: Record<string, string> }) => Markup | null | undefined;
 
-/** Marks a method as a page. The method renders the page body. */
+/**
+ * Marks a method as a page. The method renders the page body.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export function Page(path: string, options: PageOptions) {
   return (_method: RenderMethod, context: ClassMethodDecoratorContext): void => {
     if (context.static || context.private) throw new Error('@Page needs a public instance method.');
@@ -144,7 +148,11 @@ export interface ActionOptions {
 
 type RunMethod = (input: any, ctx: Context) => ActionResult | Invalid | Promise<ActionResult | Invalid>;
 
-/** Marks a method as an action. The method runs it, with the validated input. */
+/**
+ * Marks a method as an action. The method runs it, with the validated input.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export function Action(options: ActionOptions) {
   return (_method: RunMethod, context: ClassMethodDecoratorContext): void => {
     if (context.static || context.private) throw new Error('@Action needs a public instance method.');
@@ -152,7 +160,11 @@ export function Action(options: ActionOptions) {
   };
 }
 
-/** Marks a class whose methods are pages and actions, with a path prefix for its @Page paths. */
+/**
+ * Marks a class whose methods are pages and actions, with a path prefix for its @Page paths.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export function Controller(basePath = '') {
   if (basePath && !/^\/[A-Za-z0-9._~/-]*$/.test(basePath)) throw new Error(`@Controller("${basePath}"): use a path such as /bookings.`);
   return (_class: abstract new () => unknown, context: ClassDecoratorContext): void => {

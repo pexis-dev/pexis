@@ -60,6 +60,11 @@ export function controllers(...patterns: string[]): ControllersSource {
   return { kind: 'controllers', patterns };
 }
 
+/**
+ * The pexis.config.ts contents.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export function defineConfig(config: PexisConfig): PexisConfig {
   return config;
 }
