@@ -62,6 +62,19 @@ Budgets for what a page makes visitors download and the browser process. Script 
 | `performance/css-size` | performance | platform | warning | The page loads at most 50 KB of CSS |
 | `performance/dom-size` | performance | platform | warning | The page has at most 1,400 elements, the size Lighthouse flags |
 
+## Browser rules
+
+Run by `pexis check --browser`, or `checkInBrowser()` from `@pexis/checks/browser` with a Playwright or Puppeteer page. Each page is loaded in a real browser and watched for a second after it loads. The vitals are lab measurements on the machine running the check, not field data from visitors; INP needs real interactions, so main-thread blocking during load stands in for it. An engine that does not report a measurement is not checked for it: Chromium reports all three, Firefox reports LCP, WebKit none.
+
+Contrast is required by WCAG, which would make it an error, but it starts as a warning: a computed check cannot see text over images or gradients (it skips those), positioned overlays, or hover and focus states, and its false positives are not yet known. Text that is hidden, visually hidden (1px), or in a disabled control is skipped, as WCAG exempts it.
+
+| Rule | Category | Evidence | Severity | Checks |
+|---|---|---|---|---|
+| `performance/lcp` | performance | platform | warning | Largest Contentful Paint is at most 2.5 seconds |
+| `performance/cls` | performance | platform | warning | Cumulative Layout Shift while loading (largest session window) is at most 0.1 |
+| `performance/blocking-time` | performance | platform | warning | Long tasks block the main thread for at most 200 ms in total while loading |
+| `accessibility/contrast` | accessibility | standard | warning | Text contrasts with the solid backgrounds behind it by at least 4.5:1, or 3:1 for large text: 24px, or 18.66px bold (WCAG 1.4.3) |
+
 ## Site rules
 
 | Rule | Category | Evidence | Severity | Checks |
@@ -74,7 +87,7 @@ Budgets for what a page makes visitors download and the browser process. Script 
 
 ## Not checked yet
 
-Core Web Vitals, which need a real browser run; colour contrast; and declared trust annotations.
+Field Core Web Vitals (what visitors measure, as opposed to the lab run above), INP from real interactions, contrast of non-text elements (WCAG 1.4.11), and declared trust annotations.
 
 ## Project structure rules
 

@@ -4,7 +4,7 @@
 //   pexis new <folder> [--agent claude|gemini|none]   create a starter app
 //   pexis dev [--port 3000]     build, run, rebuild and restart on changes, and reload open pages
 //   pexis build [--minify] [--target node|bun|cloudflare]   build for production
-//   pexis check [--json]        build, then run the checks against every page
+//   pexis check [--json] [--browser]   build, then run the checks against every page
 //   pexis routes                list the pages and actions found, and write pexis.gen.ts
 //   pexis translate --from en   fill missing translations with the configured model, for review
 //
@@ -16,6 +16,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
+import { checkInBrowser, type BrowserPage } from '@pexis/checks/browser';
+import { createServer, type Server } from 'node:http';
 import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
 import { AGENT_TOOLS, scaffold, type AgentTool } from './scaffold.js';
 import { layerFindings } from './layers.js';
@@ -148,6 +150,45 @@ interface AppLike {
   checkRules?: readonly unknown[];
 }
 
+// The browser checks (Core Web Vitals, contrast) need the app on a real
+// address and a browser. The app is served on a free local port for the run;
+// the browser is Playwright's Chromium, which the app installs itself only if
+// it wants these checks, so Pexis carries no browser.
+async function browserFindings(app: AppLike, paths: string[], overrides: Record<string, 'error' | 'warning' | 'off'> | undefined) {
+  type Playwright = { chromium: { launch(): Promise<{ newPage(): Promise<BrowserPage>; close(): Promise<void> }> } };
+  let playwright: Playwright | undefined;
+  for (const name of ['playwright', '@playwright/test']) {
+    try {
+      playwright = (await import(name)) as Playwright;
+      break;
+    } catch {
+      // Try the next name.
+    }
+  }
+  if (!playwright) fail('--browser needs Playwright: npm install --save-dev playwright && npx playwright install chromium');
+  const server: Server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      // Only GET: the browser checks load pages and their files, nothing else.
+      const response = await app.fetch(new Request(new URL(url.pathname + url.search, app.config.origin), { headers: Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v] as [string, string]] : [])) }));
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    } catch {
+      res.writeHead(500).end();
+    }
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address() as { port: number };
+  let browser: Awaited<ReturnType<Playwright['chromium']['launch']>> | undefined;
+  try {
+    browser = await playwright.chromium.launch().catch(() => fail('Could not start Chromium. Run: npx playwright install chromium'));
+    return await checkInBrowser({ page: await browser.newPage(), baseUrl: `http://127.0.0.1:${port}`, paths, ...(overrides ? { overrides } : {}) });
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+}
+
 async function check(): Promise<void> {
   const { outDir, metafile, appFile } = await build('production', join(root, '.pexis', 'check'));
   const appDir = join(appFile, '..');
@@ -163,6 +204,12 @@ async function check(): Promise<void> {
     ...(overrides ? { overrides } : {}),
     ...(app.checkRules?.length ? { rules: app.checkRules as never } : {}),
   });
+  if (flag('browser')) {
+    const found = await browserFindings(app, await app.entries(), overrides);
+    report.findings.push(...found);
+    report.errors = report.findings.filter((f) => f.severity === 'error').length;
+    report.warnings = report.findings.filter((f) => f.severity === 'warning').length;
+  }
   if (flag('json')) {
     console.log(JSON.stringify({ ...report, structure }, null, 2));
   } else {
@@ -183,7 +230,10 @@ const help = `Usage: pexis <command>
                       reload open pages (with the dev toolbar plugin)
   build [--minify] [--target node|bun|cloudflare]
                       Build for production (default target: node)
-  check [--json]      Build, then check every page; exits 1 on errors
+  check [--json] [--browser]
+                      Build, then check every page; exits 1 on errors. With
+                      --browser, also loads each page in Chromium (Playwright,
+                      installed by the app) for Core Web Vitals and contrast
   routes              List the pages and actions in pages/, actions/ and
                       controllers/, and write pexis.gen.ts
   translate --from <lang> [--dir messages]

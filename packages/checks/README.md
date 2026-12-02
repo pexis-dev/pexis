@@ -17,6 +17,17 @@ console.log(formatReport(report));
 process.exit(report.errors > 0 ? 1 : 0);
 ```
 
+Some checks need a real browser: Core Web Vitals in the lab and colour contrast. `pexis check --browser` runs them in Playwright's Chromium, which the app installs (`npm install --save-dev playwright`); this package carries no browser. On their own:
+
+```ts
+import { chromium } from 'playwright';
+import { checkInBrowser } from '@pexis/checks/browser';
+
+const browser = await chromium.launch();
+const findings = await checkInBrowser({ page: await browser.newPage(), baseUrl: 'http://127.0.0.1:3000', paths: ['/', '/menu'] });
+await browser.close();
+```
+
 The rules, and why each exists: [`RULES.md`](https://github.com/pexis-dev/pexis/blob/main/packages/checks/RULES.md). Emerging practices are warnings, never errors by default.
 
 ## More

@@ -110,6 +110,7 @@ Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever
 |---|---|
 | `npx pexis dev` | Runs the site at http://localhost:3000. Saving a file rebuilds, restarts and reloads open pages |
 | `npx pexis check` | Builds, then runs every check on every page; exits 1 on errors |
+| `npx pexis check --browser` | Also loads each page in Chromium for Core Web Vitals and colour contrast (warnings). Needs `npm install --save-dev playwright` and `npx playwright install chromium` |
 | `npx pexis build` | Production build in `.pexis/build` (`--target bun` or `--target cloudflare` for other hosts) |
 | `npx pexis routes` | Lists the pages and actions found, and writes `pexis.gen.ts` |
 

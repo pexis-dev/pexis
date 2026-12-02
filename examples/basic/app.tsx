@@ -156,7 +156,8 @@ const card = css`
   margin-top: 1.5rem;
 `;
 
-const accent = css`background: #c4572e;`;
+// 4.65:1 with white text, over the 4.5:1 WCAG 1.4.3 asks for.
+const accent = css`background: #bf542c;`;
 
 const codeBlock = css`
   background: #12283f;

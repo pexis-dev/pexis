@@ -118,7 +118,7 @@ The `pexis` command (from `@pexis/cli`), run inside an app folder such as `examp
 |---|---|
 | `npx pexis dev [--port 3000]` | Builds, runs, and rebuilds and restarts on every save, and open pages reload; new files in `pages/`, `actions/` and `controllers/` are picked up |
 | `npx pexis build [--minify]` | Production bundle in `.pexis/build`; run with `NODE_ENV=production node .pexis/build/server.js` |
-| `npx pexis check [--json]` | Builds, then runs every check on every page; exits 1 on errors |
+| `npx pexis check [--json] [--browser]` | Builds, then runs every check on every page; exits 1 on errors. `--browser` also loads each page in Playwright's Chromium (installed by the app) for Core Web Vitals and contrast |
 | `npx pexis routes` | Lists the pages and actions found in `pages/`, `actions/` and `controllers/`, and writes `pexis.gen.ts` |
 | `npx pexis translate --from en [--dir messages]` | Fills missing messages in each `messages/<lang>.json` with the model named by `PEXIS_AI_PROVIDER` and `PEXIS_AI_MODEL`, into `<lang>.review.json` files for a person to check. Without a model, lists what is missing. Reports token use |
 | `node packages/cli/dist/cli.js new <folder> [--agent claude\|gemini\|none]` | Creates a starter app with an AGENTS.md for coding agents; asks which assistant you use and adds its bridge file (CLAUDE.md, or Gemini CLI settings) only if it needs one |
