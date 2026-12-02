@@ -16,6 +16,7 @@ import {
   field,
   type Action as BuiltAction,
   type ActionResult,
+  type Invalid,
   type BooleanField,
   type ChoiceField,
   type Context,
@@ -141,7 +142,7 @@ export interface ActionOptions {
   permission?: (ctx: Context) => boolean | Promise<boolean>;
 }
 
-type RunMethod = (input: any, ctx: Context) => ActionResult | Promise<ActionResult>;
+type RunMethod = (input: any, ctx: Context) => ActionResult | Invalid | Promise<ActionResult | Invalid>;
 
 /** Marks a method as an action. The method runs it, with the validated input. */
 export function Action(options: ActionOptions) {
@@ -221,7 +222,7 @@ export function fromControllers(...classes: (new () => object)[]): { pages: Buil
         const built = defineAction({
           ...rest,
           input: input ? inputFields(input) : {},
-          run: (value: unknown, ctx: Context) => method.call(instance, value, ctx) as ActionResult | Promise<ActionResult>,
+          run: (value: unknown, ctx: Context) => method.call(instance, value, ctx) as ActionResult | Invalid | Promise<ActionResult | Invalid>,
         } as never) as BuiltAction;
         actionsByMethod.set(method, built);
         actions.push(built);

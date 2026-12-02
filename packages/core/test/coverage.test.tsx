@@ -5,7 +5,7 @@ import { createApp, definePlugin } from '../src/app.js';
 import { ActionForm } from '../src/components.js';
 import { html } from '../src/html.js';
 import { definePage } from '../src/page.js';
-import { defineAction } from '../src/registry.js';
+import { defineAction, invalid } from '../src/registry.js';
 import { defineFieldKind, field } from '../src/schema.js';
 import type { ActionEvent } from '../src/types.js';
 
@@ -175,5 +175,46 @@ describe('time limits', () => {
     const patient = createApp({ origin, pages: [slow], security: { timeoutSeconds: false } });
     expect((await get(patient, '/slow')).status).toBe(200);
     expect(() => createApp({ origin, security: { timeoutSeconds: 0 } })).toThrow(/timeoutSeconds/);
+  });
+});
+
+describe('refusing values', () => {
+  const order = defineAction({
+    name: 'order_cake',
+    title: 'Order a cake',
+    description: 'Orders a cake for pickup.',
+    risk: 'write',
+    public: true,
+    input: { pickup: field.date({ label: 'Pickup date' }), cake: field.choice({ label: 'Cake', options: [{ value: 'lemon', label: 'Lemon drizzle, £18.00' }, { value: 'carrot', label: 'Carrot, £20.00' }] }), note: field.text({ label: 'Note', optional: true }) },
+    run: (input) => (input.pickup < '2026-12-03' ? invalid({ pickup: 'Choose a date from tomorrow on.' }) : { message: 'Ordered.' }),
+  });
+  const app = createApp({ origin, actions: [order] });
+  const post = (body: string, type: string, accept = 'application/json') =>
+    get(app, '/actions/order_cake', { method: 'POST', headers: { accept, origin, 'content-type': type }, body });
+
+  it('from run() with invalid(), as 422 for agents and the form again for people', async () => {
+    const asJson = await post(JSON.stringify({ pickup: '2026-12-01', cake: 'lemon' }), 'application/json');
+    expect(asJson.status).toBe(422);
+    expect(await asJson.json()).toEqual({ ok: false, message: 'Some values need fixing.', errors: { pickup: 'Choose a date from tomorrow on.' } });
+    const asForm = await post('pickup=2026-12-01&cake=lemon', 'application/x-www-form-urlencoded', 'text/html');
+    expect(asForm.status).toBe(422);
+    const page = await asForm.text();
+    expect(page).toContain('Choose a date from tomorrow on.');
+    expect(page).toContain('value="2026-12-01"');
+    expect((await post(JSON.stringify({ pickup: '2026-12-24', cake: 'lemon' }), 'application/json')).status).toBe(200);
+    expect(() => invalid({})).toThrow(/name at least one field/);
+  });
+
+  it('that JSON callers send but the action does not have, so a misspelling is not silently dropped', async () => {
+    const res = await post(JSON.stringify({ pickup: '2026-12-24', cake: 'lemon', nots: 'no nuts' }), 'application/json');
+    expect(res.status).toBe(422);
+    expect((await res.json()).errors).toEqual({ nots: 'Not a field of this action.' });
+    // A form may carry extra fields, such as a button's name.
+    expect((await post('pickup=2026-12-24&cake=lemon&submit=Order', 'application/x-www-form-urlencoded')).status).toBe(200);
+  });
+
+  it('by naming the accepted values for a choice', async () => {
+    const res = await post(JSON.stringify({ pickup: '2026-12-24', cake: 'sponge' }), 'application/json');
+    expect((await res.json()).errors).toEqual({ cake: 'Cake must be one of: lemon, carrot.' });
   });
 });

@@ -13,6 +13,29 @@ export interface ActionResult {
   data?: unknown;
 }
 
+/** Values run() refused, from invalid(). */
+export interface Invalid {
+  readonly pexisInvalid: true;
+  readonly errors: Readonly<Record<string, string>>;
+}
+
+/**
+ * Refuses values from inside run(), for rules the field definitions cannot
+ * express: a date in the past, a slot already taken. The caller gets 422 with
+ * these errors, and a person sees the form again with each message under its
+ * field. Keys are field names.
+ *
+ *   if (input.pickup < today()) return invalid({ pickup: 'Choose a date from tomorrow on.' });
+ */
+export function invalid(errors: Record<string, string>): Invalid {
+  if (Object.keys(errors).length === 0) throw new Error('invalid(): name at least one field and what is wrong with it.');
+  return { pexisInvalid: true, errors: { ...errors } };
+}
+
+export function isInvalid(value: unknown): value is Invalid {
+  return typeof value === 'object' && value !== null && (value as { pexisInvalid?: unknown }).pexisInvalid === true;
+}
+
 export interface ActionDefinition<F extends Fields> {
   /** Tool name: lowercase letters, digits and underscores, starting with a letter. */
   name: string;
@@ -41,7 +64,7 @@ export interface ActionDefinition<F extends Fields> {
   // Method syntax keeps these bivariant, so actions with different inputs can
   // share one registry.
   permission?(ctx: ActionContext): boolean | Promise<boolean>;
-  run(input: Infer<F>, ctx: ActionContext): ActionResult | Promise<ActionResult>;
+  run(input: Infer<F>, ctx: ActionContext): ActionResult | Invalid | Promise<ActionResult | Invalid>;
 }
 
 export interface Action<F extends Fields = Fields> extends ActionDefinition<F> {

@@ -5,7 +5,7 @@ import { renderForm } from './form.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
-import { createRegistry, type Action, type ActionResult } from './registry.js';
+import { createRegistry, isInvalid, type Action, type ActionResult } from './registry.js';
 import { validate } from './schema.js';
 import {
   BodyError,
@@ -456,15 +456,27 @@ export function createApp(options: AppOptions): App {
     }
   }
 
-  async function runAction(action: Action, ctx: Context, input: Record<string, unknown>): Promise<Outcome> {
+  async function runAction(action: Action, ctx: Context, input: Record<string, unknown>, strict: boolean): Promise<Outcome> {
     // The permission check and validation run inside the same guard as run():
     // a throwing check, or a custom field's parser, fails the call the way the
     // caller asked for (JSON or a page) and is recorded as an action event.
     try {
       if (action.permission && !(await action.permission(ctx))) return { kind: 'forbidden' };
       const checked = validate(action.input, input);
-      if (!checked.ok) return { kind: 'invalid', errors: checked.errors, values: input };
-      return { kind: 'done', result: await action.run(checked.value, ctx) };
+      const unknown = strict ? Object.keys(input).filter((key) => !Object.hasOwn(action.input, key)) : [];
+      if (!checked.ok || unknown.length > 0) {
+        const errors = { ...(checked.ok ? {} : checked.errors) };
+        for (const key of unknown) errors[key] = 'Not a field of this action.';
+        return { kind: 'invalid', errors, values: input };
+      }
+      const result = await action.run(checked.value, ctx);
+      if (isInvalid(result)) {
+        for (const key of Object.keys(result.errors)) {
+          if (!Object.hasOwn(action.input, key)) throw new Error(`Action "${action.name}" returned invalid() for "${key}", which is not one of its fields.`);
+        }
+        return { kind: 'invalid', errors: { ...result.errors }, values: input };
+      }
+      return { kind: 'done', result };
     } catch (error) {
       console.error(`[pexis] Action "${action.name}" failed:`, withoutValues(error, input));
       return { kind: 'failed' };
@@ -543,7 +555,12 @@ export function createApp(options: AppOptions): App {
       throw error;
     }
     const started = performance.now();
-    const outcome = await runAction(action, ctx, input);
+    // A JSON body is an agent or a script following the published schema, which
+    // allows no other fields: a misspelled optional field is an error, not
+    // silently dropped. Forms and query strings may carry extras (a button's
+    // name, a tracking parameter), so they are not held to it.
+    const jsonBody = (ctx.request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() === 'application/json';
+    const outcome = await runAction(action, ctx, input, jsonBody);
     const viaJson = (ctx.request.headers.get('accept') ?? '').includes('application/json');
     emit({
       action: action.name,

@@ -7,7 +7,7 @@ npm install --save-dev @pexis/cli
 ```
 
 ```bash
-npx pexis new my-site     # a starter that passes every check; asks which coding assistant you use
+npx @pexis/cli new my-site   # a starter that passes every check; in a terminal, asks which coding assistant you use (or pass --agent claude|gemini|none)
 npx pexis dev             # runs the site; saving a file rebuilds, restarts and reloads the page
 npx pexis check           # every check on every page; exits 1 on errors
 npx pexis build           # production build (--target bun or cloudflare)

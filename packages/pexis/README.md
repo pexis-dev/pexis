@@ -9,7 +9,7 @@ npm install pexis
 Pexis renders HTML on the server. You define each page and each action once, and Pexis produces the page a person uses, the tool an AI agent calls, the head tags and structured data search engines read, and a Markdown copy for AI readers. Build checks fail when one of those would come out wrong.
 
 ```bash
-npx pexis new my-site
+npx @pexis/cli new my-site
 ```
 
 ```tsx

@@ -15,14 +15,25 @@ The attribute spec is language-neutral (HTML attributes plus JSON Schema), so a 
 
 ## Quick start
 
-Needs Node 24 or later. Until the packages are published, run it from this repository (see "Working on Pexis" below).
+Needs Node 24 or later. Once the packages are on npm:
 
 ```bash
-npx pexis new my-site
+npx @pexis/cli new my-site
 cd my-site
 npm install
 npx pexis dev     # http://localhost:3000; saving a file reloads the page
 npx pexis check   # search, AI-agent and accessibility checks on every page
+```
+
+They are not published yet. Until then, try the starter app inside this repository, which is what `pexis new` creates:
+
+```bash
+git clone https://github.com/pexis-dev/pexis.git
+cd pexis
+npm install
+npm run build
+cd examples/starter
+npx pexis dev
 ```
 
 A page is a file in `pages/`, and an action, anything that changes data, is a file in `actions/`:
@@ -64,7 +75,7 @@ export default definePage({
 
 That one action is the form people fill in (with no JavaScript needed), a tool AI agents in the browser can call, an MCP tool, a JSON endpoint and an OpenAPI operation, all with the same validation, permission check and rate limit. The page gets its title, description, canonical link, structured data and a Markdown copy for AI readers without extra work.
 
-**The guide** for building with Pexis, for people and coding agents alike, is [`packages/pexis/AGENTS.md`](packages/pexis/AGENTS.md). It ships inside the `pexis` package, and `pexis new` points each app's own `AGENTS.md` at it.
+**The guide** for building with Pexis, for people and coding agents alike, is [`packages/pexis/AGENTS.md`](packages/pexis/AGENTS.md) in this repository. It ships inside the `pexis` package, so in an app it is at `node_modules/pexis/AGENTS.md`, matching the installed version, and `pexis new` points each app's own `AGENTS.md` at it.
 
 ## What you get
 
@@ -135,7 +146,10 @@ Kept in Intelligant AI's private repositories instead:
 
 Likely to split out later: a WordPress plugin (thin PHP adapter), and the spec if it moves to a W3C Community Group.
 
-## Working on Pexis
+## Working on Pexis itself
+
+For people changing Pexis, not building a site with it (for that, see the quick start above).
+
 
 Needs Node 24 or later.
 

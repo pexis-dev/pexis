@@ -312,7 +312,8 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
     }
     case 'choice': {
       if (typeof raw !== 'string' || !f.options.some((o) => o.value === raw))
-        return { error: `${f.label} must be one of: ${f.options.map((o) => o.label).join(', ')}.` };
+        // The values, which are what agents send; labels may themselves contain commas.
+        return { error: `${f.label} must be one of: ${f.options.map((o) => o.value).join(', ')}.` };
       return { value: raw };
     }
     case 'custom': {

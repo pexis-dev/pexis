@@ -33,6 +33,7 @@ export {
 } from './schema.js';
 export {
   defineAction,
+  invalid,
   actionFile,
   describeAction,
   createRegistry,
@@ -40,6 +41,7 @@ export {
   type ActionContext,
   type ActionDefinition,
   type ActionResult,
+  type Invalid,
   type Registry,
   type Risk,
   type ToolDescriptor,

@@ -10,9 +10,9 @@ These keep a Pexis site correct for people, search engines and agents at once. C
 
 1. **HTML first.** The server sends HTML, and every page and form works with JavaScript turned off. Reach for a link, a form, `<details>`, `<dialog>` or the popover attribute before a script. `@pexis/components` has accessible ones ready.
 2. **No React-style state.** There are no hooks, no `useState`, no client state library, and components are plain functions that return markup. Data lives on the server and is loaded in a page's `load`.
-3. **Every change goes through an action.** Anything that writes data or has an effect is a `defineAction`, listed in `createApp({ actions })` and shown with `<ActionForm>`. Never handle a form post in a custom route: actions are what agents, MCP clients, the OpenAPI description, rate limits and the admin's log all see.
-4. **Permissions live on the action.** Give every action that changes data either `permission: (ctx) => ...` or `public: true`. Hiding a button is not a permission check.
-5. **Say how risky an action is.** `risk: 'read'` (safe to repeat; a GET form), `'write'`, or `'irreversible'` (always needs the person's approval). Add `confirm: true` when an agent must show the person the values before sending.
+3. **Every change goes through an action.** Anything that writes data or has an effect is a `defineAction`, in its own file in `actions/`, and shown with `<ActionForm>`. Never handle a form post in a custom route: actions are what agents, MCP clients, the OpenAPI description, rate limits and the admin's log all see.
+4. **Permissions live on the action.** Give every action that changes data either `permission: (ctx) => ...` or `public: true`. A read action without `permission` can be called by anyone, which suits a search; give it a permission if what it returns is private. Hiding a button is not a permission check.
+5. **Say how risky an action is.** `risk: 'read'` (safe to repeat; a GET form), `'write'`, or `'irreversible'` (always needs the person's approval). Add `confirm: true` when an agent must show the person the values before sending. Know what that guarantees: browser agents using the Pexis client show an approval dialog, and MCP clients can only reach the action through `@pexis/approvals`, but the JSON endpoint itself cannot tell whether a person approved, so a script can call it directly, as it could submit the form. Where approval must be certain, give the action a permission that needs the signed-in person, so only their own browser session can call it.
 6. **Content written by users is untrusted.** Render reviews, comments, posts and anything from another site inside `<Untrusted>`. Never put it in an action's title or description.
 7. **Never `alert()`, `confirm()` or `prompt()`.** Use `<Dialog>` from `@pexis/components`.
 8. **Styles with `css` and `globalCss`.** They carry the Content Security Policy nonce for you. An inline `<script>` or `<style>` written another way needs `nonce={ctx.nonce}`.
@@ -29,7 +29,7 @@ pages/           one page per file; the file name is the URL
 actions/         one action per file, named like the action: actions/book_table.ts
 controllers/     only if you use @pexis/decorators: one @Controller class per file
 public/          files served as they are: images, fonts, icons (/logo.svg is public/logo.svg)
-pexis.gen.ts     generated from the three folders; never edit or commit it
+pexis.gen.ts     generated from the three folders by every pexis command; never edit or commit it
 .pexis/          build output; never edit it
 ```
 
@@ -42,7 +42,7 @@ Page files map to URLs:
 | `pages/menu/[dish].tsx` | `/menu/:dish` |
 | `pages/docs/[...rest].tsx` | `/docs/*`: one or more segments, so `/docs` itself needs its own page |
 
-Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. Adding a page or an action is adding its file: never edit `app.tsx` for it. `public/` never serves HTML (make a page instead, so it gets head tags, the security policy and the checks) or dotfiles. Subfolders such as `pages/bookings/` and `actions/bookings/` group work by team or area.
+Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. In a fresh clone, `pexis.gen.ts` does not exist until a `pexis` command runs: `npx pexis routes` writes it (new apps run it on `npm install`), so the type checker can see it. Adding a page or an action is adding its file: never edit `app.tsx` for it. `public/` never serves HTML (make a page instead, so it gets head tags, the security policy and the checks) or dotfiles. Subfolders such as `pages/bookings/` and `actions/bookings/` group work by team or area.
 
 ### When the standard folders do not fit
 
@@ -70,7 +70,7 @@ Folders must be inside the app, and a pattern must start with a folder (`*` matc
 | `npx pexis dev` | Runs the site at http://localhost:3000. Saving a file rebuilds, restarts and reloads open pages |
 | `npx pexis check` | Builds, then runs every check on every page; exits 1 on errors |
 | `npx pexis build` | Production build in `.pexis/build` (`--target bun` or `--target cloudflare` for other hosts) |
-| `npx pexis routes` | Lists the URLs found in `pages/` |
+| `npx pexis routes` | Lists the pages and actions found, and writes `pexis.gen.ts` |
 
 ## Pages
 
@@ -121,10 +121,22 @@ import { actions, pages } from './pexis.gen.js';
 const base = globalCss`body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }`;
 const shell = css`max-width: 40rem; margin: 0 auto; padding: 1rem;`;
 
-const layout = defineLayout(({ children }) => (
+const links = [
+  { href: '/', label: 'Home' },
+  { href: '/menu', label: 'Menu' },
+];
+
+const layout = defineLayout(({ children, ctx }) => (
   <>
     <header>
-      <a href="/">Home</a> <a href="/menu">Menu</a>
+      <nav aria-label="Main">
+        {links.map((link) => (
+          // aria-current tells screen readers which page this is.
+          <a href={link.href} aria-current={ctx.url.pathname === link.href ? 'page' : undefined}>
+            {link.label}
+          </a>
+        ))}
+      </nav>
     </header>
     {/* A custom layout must include the <main> element. */}
     <main class={shell}>{children}</main>
@@ -147,7 +159,7 @@ export default createApp({
 
 ```tsx
 // actions/book_table.ts: the file is named after the action.
-import { defineAction, field } from 'pexis';
+import { defineAction, field, invalid } from 'pexis';
 
 export default defineAction({
   name: 'book_table', // the tool name agents see: lowercase, digits, underscores
@@ -166,14 +178,30 @@ export default defineAction({
   },
   // input is validated and typed before run() is called.
   async run(input, ctx) {
+    // Rules the fields cannot express: refuse with invalid(), naming the field.
+    if (input.date < new Date().toISOString().slice(0, 10)) return invalid({ date: 'Choose today or a later date.' });
     return { message: `Booked for ${input.guests} on ${input.date}.`, data: { reference: 'AST-0001' } };
   },
 });
 ```
 
+(`invalid` is imported from `pexis` too.) A refused call gets 422 with the errors; a person sees the form again with each message under its field. A JSON call with a field the action does not have is refused the same way, so a misspelled optional field is never silently dropped.
+
+After a person submits the form, they see a simple page with the action's `message` and a link back to the page the form was on.
+
+| Field | Options (all take `label`, `description` for people and agents, and `optional`) |
+|---|---|
+| `field.text` | `min`, `max` (characters), `format: 'email' \| 'url' \| 'tel'` (url means http or https), `pattern`, `multiline`, `autocomplete` |
+| `field.integer`, `field.number` | `min`, `max` |
+| `field.date` | `min`, `max` as `YYYY-MM-DD` |
+| `field.choice` | `options: [{ value, label }]`; agents send the value |
+| `field.boolean` | a checkbox: unchecked is `false`, so it is never required |
+
 Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json`, the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords or files in an action.
 
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
+
+AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. `@pexis/client` additionally offers the tools as `window.pexis` and through WebMCP where a browser supports it; serving it from your app is a manual step for now.
 
 ## Decorators (optional)
 
@@ -310,8 +338,10 @@ The default language has no prefix (`/menu`) and others do (`/fr/menu`). Never r
 
 ```ts
 import { approvals } from '@pexis/approvals';
+import { approvalStore } from '@pexis/data';
 import { mcp } from '@pexis/mcp';
 // plugins: [mcp({ name: 'Aster' }), approvals({ store: approvalStore(db) })]
+// Without a database, approvals() keeps requests in memory, for one server.
 ```
 
 AI apps connect to `/pexis/mcp` and see the same actions as tools, through the same permission checks. An action with `confirm: true` (or `risk: 'irreversible'`) is offered only with `approvals()`: the call returns a link, and the person approves the exact values on your site before anything runs.
@@ -324,7 +354,8 @@ npx pexis build --target bun         # Bun: bun .pexis/bun/server.js
 npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 ```
 
-- Set `SITE_ORIGIN` (or `origin` in `createApp`) to the public address: canonical links, the sitemap and the CSRF check use it.
+- The built server reads `PORT` (default 3000) and `HOST` (default localhost; use `0.0.0.0` in a container). It says it is running only once the port is open, and stops with a clear message if the port is taken.
+- Set `SITE_ORIGIN` (or `origin` in `createApp`) to the public address, including the port when it is not the default: canonical links, the sitemap and the CSRF check use it.
 - Behind a load balancer, set `PEXIS_TRUSTED_PROXIES` to the number of proxies, or rate limits see the proxy's address.
 - Several servers share sessions, rate limits, approvals and model budgets through `@pexis/data` stores (`sessionStore(db)` and the others).
 - Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) come from the environment, never the code.

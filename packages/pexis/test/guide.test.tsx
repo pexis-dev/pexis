@@ -11,7 +11,7 @@ import { scriptedModel } from '@pexis/ai';
 import { data, sql } from '../../data/src/index.js';
 import { connect } from '../../data/src/connect.js';
 import { models, text } from '../../models/src/index.js';
-import { ActionForm, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, notFound, Untrusted } from 'pexis';
+import { ActionForm, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, invalid, notFound, Untrusted } from 'pexis';
 import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -56,6 +56,7 @@ const bookTable = defineAction({
     notes: field.text({ label: 'Notes', multiline: true, optional: true }),
   },
   async run(input, ctx) {
+    if (input.date < new Date().toISOString().slice(0, 10)) return invalid({ date: 'Choose today or a later date.' });
     await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);
     return { message: `Booked for ${input.guests} on ${input.date}.`, data: { reference: 'AST-0001' } };
   },
@@ -88,10 +89,20 @@ describe('the guide in AGENTS.md', () => {
   it('runs as written', async () => {
     const base = globalCss`body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }`;
     const shell = css`max-width: 40rem; margin: 0 auto; padding: 1rem;`;
-    const layout = defineLayout(({ children }) => (
+    const links = [
+      { href: '/', label: 'Home' },
+      { href: '/menu', label: 'Menu' },
+    ];
+    const layout = defineLayout(({ children, ctx }) => (
       <>
         <header>
-          <a href="/">Home</a> <a href="/menu">Menu</a>
+          <nav aria-label="Main">
+            {links.map((link) => (
+              <a href={link.href} aria-current={ctx.url.pathname === link.href ? 'page' : undefined}>
+                {link.label}
+              </a>
+            ))}
+          </nav>
         </header>
         <main class={shell}>{children}</main>
       </>
@@ -115,6 +126,7 @@ describe('the guide in AGENTS.md', () => {
 
     const page = await (await app.fetch(new Request('http://localhost:3000/'))).text();
     expect(page).toContain('Guests like it.');
+    expect(page).toContain('<a href="/" aria-current="page">Home</a>');
     expect(page).toContain('px-action="book_table"');
     expect(await (await app.fetch(new Request('http://localhost:3000/menu/leek-soup'))).text()).toContain('<h1>Leek soup</h1>');
     expect((await app.fetch(new Request('http://localhost:3000/menu/nope'))).status).toBe(404);
@@ -123,10 +135,10 @@ describe('the guide in AGENTS.md', () => {
       new Request('http://localhost:3000/actions/book_table', {
         method: 'POST',
         headers: { accept: 'application/json', 'content-type': 'application/json' },
-        body: JSON.stringify({ name: 'Ada', email: 'ada@example.com', date: '2026-12-24', guests: 2, seating: 'inside' }),
+        body: JSON.stringify({ name: 'Ada', email: 'ada@example.com', date: '2099-12-24', guests: 2, seating: 'inside' }),
       }),
     );
-    expect(await booked.json()).toEqual({ ok: true, message: 'Booked for 2 on 2026-12-24.', data: { reference: 'AST-0001' } });
+    expect(await booked.json()).toEqual({ ok: true, message: 'Booked for 2 on 2099-12-24.', data: { reference: 'AST-0001' } });
     expect(await db.all(sql`SELECT name FROM bookings`)).toEqual([{ name: 'Ada' }]);
     db.close();
   });
