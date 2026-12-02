@@ -15,6 +15,8 @@ The `npm` environment on GitHub is already set up: publishing waits for approval
 
 ## Each release
 
+The roadmap's 0.1 to 0.5 are planning scopes, not npm versions. Everything built before launch ships as the first published version; after launch, batch changes into deliberate releases rather than publishing a version per change.
+
 1. Set the version everywhere and date the changelog:
 
    ```bash
