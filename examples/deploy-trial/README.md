@@ -10,10 +10,11 @@ node scripts/smoke.mjs https://the-deployed-address [--database]
 
 It exits 1 if anything fails, and says what. `--database` also saves a note and reads it back five times, which only a real database passes on a host with several instances.
 
-Two trials cover the two ways Pexis runs:
+Three trials cover the ways Pexis runs:
 
 1. **Cloudflare Workers**: the strictest runtime (no Node.js, at the edge), without a database and then with D1.
 2. **Google Cloud Run**: the app as an ordinary Node server in a container. The same image runs on Azure Container Apps, AWS App Runner or ECS, Fly, Render and Railway, so this one trial stands for all of them.
+3. **AWS Lambda**: the same container as a function, through AWS's Lambda Web Adapter, so Pexis needs no Lambda adapter of its own.
 
 The accounts, sign-ins and anything billed are the owner's to set up. Everything below runs from the repository root unless it says otherwise, after `npm install` and `npm run build`.
 
@@ -131,6 +132,49 @@ What this proves beyond the local run: the container starts within Cloud Run's l
 **Result, 2 December 2026** (gcloud 594, Node 24 image): all 13 checks passed. Streamed pages sent their head about 50 ms after the request and the rest at 1.6 s through Google's front end, gzip-encoded as browsers ask.
 
 A database on Cloud Run is a separate step, left for later: an instance's disk does not last, so it needs a hosted database reached by URL (Postgres or libSQL), and the image would need that database's client added.
+
+## Trial 3: AWS Lambda
+
+Needs an AWS account, the `aws` command signed in (`aws login`, or `aws sso login --profile NAME`), and Docker. The image is the Cloud Run one plus AWS's [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter), which passes each invocation to the Node server as an ordinary HTTP request and streams the response back. With your account id for `ACCOUNT` and `us-east-1` as the region:
+
+1. Build the image and push it. Lambda refuses the attestations Docker Desktop adds, hence `--provenance=false --sbom=false`:
+
+   ```bash
+   aws ecr create-repository --repository-name pexis-trial
+   aws ecr get-login-password | docker login --username AWS --password-stdin ACCOUNT.dkr.ecr.us-east-1.amazonaws.com
+   docker build --platform linux/amd64 -f examples/deploy-trial/Dockerfile -t pexis-trial .
+   docker buildx build --platform linux/amd64 --provenance=false --sbom=false -f examples/deploy-trial/Dockerfile.lambda -t ACCOUNT.dkr.ecr.us-east-1.amazonaws.com/pexis-trial:latest --push .
+   ```
+
+2. Create a role for the function and the function itself:
+
+   ```bash
+   aws iam create-role --role-name pexis-trial-lambda --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+   aws iam attach-role-policy --role-name pexis-trial-lambda --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+   aws lambda create-function --function-name pexis-trial --package-type Image --code ImageUri=ACCOUNT.dkr.ecr.us-east-1.amazonaws.com/pexis-trial:latest --role arn:aws:iam::ACCOUNT:role/pexis-trial-lambda --memory-size 512 --timeout 30
+   ```
+
+3. Give it a public address that streams, allow anyone to call it, and set `SITE_ORIGIN` to that address. `PEXIS_TRUSTED_PROXIES=1` lets the server see the visitor's address through the function URL:
+
+   ```bash
+   aws lambda create-function-url-config --function-name pexis-trial --auth-type NONE --invoke-mode RESPONSE_STREAM
+   aws lambda add-permission --function-name pexis-trial --statement-id public-url --action lambda:InvokeFunctionUrl --principal "*" --function-url-auth-type NONE
+   aws lambda add-permission --function-name pexis-trial --statement-id public-url-invoke --action lambda:InvokeFunction --principal "*" --invoked-via-function-url
+   aws lambda update-function-configuration --function-name pexis-trial --environment "Variables={SITE_ORIGIN=https://THE-ADDRESS.lambda-url.us-east-1.on.aws,PEXIS_TRUSTED_PROXIES=1}"
+   node scripts/smoke.mjs https://THE-ADDRESS.lambda-url.us-east-1.on.aws
+   ```
+
+4. Clean up when done:
+
+   ```bash
+   aws lambda delete-function --function-name pexis-trial
+   aws logs delete-log-group --log-group-name /aws/lambda/pexis-trial
+   aws iam detach-role-policy --role-name pexis-trial-lambda --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+   aws iam delete-role --role-name pexis-trial-lambda
+   aws ecr delete-repository --repository-name pexis-trial --force
+   ```
+
+**Result, 2 December 2026** (Lambda Web Adapter 1.0.0, 512 MB, x86_64): all 13 checks passed. The first request after deploying (a cold start) took 1.5 s; streamed pages then sent their head about 80 ms after the request and the rest at 1.6 s.
 
 ## Recording the results
 

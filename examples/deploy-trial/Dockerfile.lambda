@@ -1,0 +1,16 @@
+# The deploy trial on AWS Lambda: the same container as Cloud Run, plus AWS's
+# Lambda Web Adapter (github.com/awslabs/aws-lambda-web-adapter), which turns
+# Lambda invocations into ordinary HTTP requests to the Node server, so Pexis
+# needs no Lambda adapter of its own. Responses stream through a function URL
+# with invoke mode RESPONSE_STREAM. Build the base image first:
+#
+#   docker build --platform linux/amd64 -f examples/deploy-trial/Dockerfile -t pexis-trial .
+#   docker build --platform linux/amd64 -f examples/deploy-trial/Dockerfile.lambda -t pexis-trial-lambda .
+
+ARG BASE=pexis-trial
+FROM public.ecr.aws/awsguru/aws-lambda-adapter:1.0.0 AS adapter
+
+FROM ${BASE}
+COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter
+# The adapter waits for / to answer before taking requests, and streams the response.
+ENV AWS_LWA_PORT=8080 AWS_LWA_READINESS_CHECK_PATH=/ AWS_LWA_INVOKE_MODE=response_stream
