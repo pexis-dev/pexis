@@ -1,19 +1,22 @@
 # The deploy trial on Cloudflare Workers. Build first, from this folder:
 #   node ../../packages/cli/dist/cli.js build --target cloudflare --app app.cloudflare.ts
-# Then: npx wrangler deploy            (no database)
-#       npx wrangler deploy --env d1   (with D1, after the steps below)
+# Then: npx wrangler deploy --env ""   (no database)
+#       npx wrangler deploy --env d1   (with D1: Wrangler creates the database the first time)
 
 name = "pexis-trial"
 main = ".pexis/cloudflare/worker.js"
 compatibility_date = "2026-12-02"
 compatibility_flags = ["nodejs_compat"]
 assets = { directory = ".pexis/cloudflare/public" }
+# Served at https://pexis-trial.YOUR-SUBDOMAIN.workers.dev; no per-version preview addresses.
+workers_dev = true
+preview_urls = false
 
 [vars]
 # The address Cloudflare gives the Worker, printed by the first deploy.
 SITE_ORIGIN = "https://pexis-trial.YOUR-SUBDOMAIN.workers.dev"
 
-# With D1: npx wrangler d1 create pexis-trial, and put the id it prints below.
+# With D1. No database_id: the first deploy creates the database and remembers it.
 # Vars and bindings are not inherited by an environment, so they are repeated.
 [env.d1]
 name = "pexis-trial-d1"
@@ -24,4 +27,3 @@ SITE_ORIGIN = "https://pexis-trial-d1.YOUR-SUBDOMAIN.workers.dev"
 [[env.d1.d1_databases]]
 binding = "DB"
 database_name = "pexis-trial"
-database_id = "PUT-THE-ID-HERE"

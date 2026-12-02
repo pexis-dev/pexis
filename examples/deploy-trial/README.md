@@ -46,11 +46,11 @@ npm run dev:cloudflare        # or dev:cloudflare:d1, with a local D1
 node scripts/smoke.mjs http://localhost:8787   # add --database with D1
 ```
 
-Locally, the streaming check fails, and says why: Wrangler's simulator compresses HTML the way Cloudflare's edge does, and its compression holds a stream back until it ends ([workers-sdk #7725](https://github.com/cloudflare/workers-sdk/issues/7725)). Uncompressed, the page streams. Whether the real edge does the same is what the trial must find out. If it does, the fix is to send streamed pages with `Cache-Control: no-transform`, which Cloudflare does not compress.
+Locally, the streaming check fails, and says why: Wrangler's simulator compresses HTML and holds a compressed stream back until it ends ([workers-sdk #7725](https://github.com/cloudflare/workers-sdk/issues/7725)). The real edge does not: deployed, the page streams (below).
 
 ## Trial 1: Cloudflare Workers
 
-Needs a Cloudflare account; the free Workers plan is enough, D1 included. Wrangler, Cloudflare's command, runs through `npx` and signs in through the browser.
+Needs a Cloudflare account with a verified email address; the free Workers plan is enough, D1 included. Wrangler, Cloudflare's command, runs through `npx` and signs in through the browser. The first deploy registers a `workers.dev` subdomain for the account if it has none.
 
 1. Sign in and build:
 
@@ -60,33 +60,30 @@ Needs a Cloudflare account; the free Workers plan is enough, D1 included. Wrangl
    node ../../packages/cli/dist/cli.js build --target cloudflare --app app.cloudflare.ts
    ```
 
-2. Deploy without a database, then put the address it prints into `SITE_ORIGIN` in `wrangler.toml` and deploy again, so canonical links and the sitemap use it:
+2. Deploy without a database, giving the address the first deploy prints as `SITE_ORIGIN`, so canonical links and the sitemap use it. A new subdomain's HTTPS certificate takes a few minutes; until then, connections fail.
 
    ```bash
-   npx wrangler deploy
-   ```
-
-3. Check it:
-
-   ```bash
+   npx wrangler deploy --env ""
+   npx wrangler deploy --env "" --var SITE_ORIGIN:https://pexis-trial.YOUR-SUBDOMAIN.workers.dev
    node ../../scripts/smoke.mjs https://pexis-trial.YOUR-SUBDOMAIN.workers.dev
    ```
 
-4. With D1: create the database, put its id and the `-d1` address into the `[env.d1]` part of `wrangler.toml`, deploy that environment and check it. The table is created on the first request.
+3. With D1. The first deploy creates the database (no id to copy), and the table is created on the first request:
 
    ```bash
-   npx wrangler d1 create pexis-trial
-   npx wrangler deploy --env d1
+   npx wrangler deploy --env d1 --var SITE_ORIGIN:https://pexis-trial-d1.YOUR-SUBDOMAIN.workers.dev
    node ../../scripts/smoke.mjs https://pexis-trial-d1.YOUR-SUBDOMAIN.workers.dev --database
    ```
 
-5. Clean up when done:
+4. Clean up when done. `add_note` lets anyone write a note, so do not leave the D1 version running:
 
    ```bash
-   npx wrangler delete && npx wrangler delete --env d1 && npx wrangler d1 delete pexis-trial
+   npx wrangler delete --env "" && npx wrangler delete --env d1 && npx wrangler d1 delete pexis-trial
    ```
 
-What this proves beyond the local run: `nodejs_compat` gives everything Pexis needs (AsyncLocalStorage, and the Node modules the bundle imports), static files are served as Workers assets, responses stream through Cloudflare, and D1's batches carry the migrations.
+What this proves beyond the local run: `nodejs_compat` gives everything Pexis needs (AsyncLocalStorage, and the Node modules the bundle imports), static files are served as Workers assets, responses stream through Cloudflare's edge even compressed, and D1's batches carry the migrations.
+
+**Result, 2 December 2026** (Wrangler 4.170): all 13 checks passed, without a database and with D1. Streamed pages sent their head about 40 ms after the request and the rest at 1.5 s, gzip-encoded as browsers ask.
 
 ## Trial 2: Google Cloud Run
 
