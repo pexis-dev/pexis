@@ -41,10 +41,21 @@ A rule moves from warning to error only when a standard or a measured effect bac
 | `accessibility/button-name` | accessibility | standard | error | Every button has an accessible name (WCAG 4.1.2) |
 | `accessibility/duplicate-id` | accessibility | standard | error | No two elements share an `id` (HTML) |
 | `agents/action-valid` | agents | pexis | error | Every `form[px-action]` is a valid action under the actions draft |
+| `agents/no-native-dialogs` | agents | pexis | error | Scripts on the page (inline and same-origin) do not call `alert()`, `confirm()` or `prompt()`. Native dialogs freeze the page, cannot be styled, and stop agents and many assistive tools |
 | `agents/undeclared-form` | agents | emerging | warning | Forms that are not sign-in or upload forms are declared as actions |
 | `geo/markdown-alternate` | geo | emerging | warning | The page links a Markdown version with `<link rel="alternate" type="text/markdown">` |
 | `geo/markdown-parity` | geo | emerging | warning | The linked Markdown version loads as `text/markdown` and contains at least 90% of the words in the page's main content (form controls excluded). Runs only when the Markdown could be fetched |
 | `geo/server-rendered-text` | geo | emerging | warning | The page is not an empty shell that JavaScript fills in: under 200 characters of text with an empty app root (`#root`, `#app`, `#__next` and similar), or under 50 characters with scripts. Most AI crawlers do not run JavaScript. Short server-rendered pages pass |
+
+## Performance rules
+
+Budgets for what a page makes visitors download and the browser process. Script cost drives Interaction to Next Paint, one of the Core Web Vitals. Sizes are measured before compression, from inline blocks and same-origin files; files on other origins are not fetched.
+
+| Rule | Category | Evidence | Severity | Checks |
+|---|---|---|---|---|
+| `performance/javascript-size` | performance | platform | warning | The page loads at most 100 KB of JavaScript |
+| `performance/css-size` | performance | platform | warning | The page loads at most 50 KB of CSS |
+| `performance/dom-size` | performance | platform | warning | The page has at most 1,400 elements, the size Lighthouse flags |
 
 ## Site rules
 

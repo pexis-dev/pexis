@@ -7,6 +7,7 @@ export {
   type Category,
   type Evidence,
   type FetchedText,
+  type Resource,
   type Finding,
   type Issue,
   type Overrides,

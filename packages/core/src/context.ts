@@ -45,6 +45,16 @@ export function setContextStorage(next: ContextStorage | null): void {
   holder[KEY] = next;
 }
 
+/** The current request's context, or undefined. Never throws. */
+export function peekContext(): Context | undefined {
+  return storage()?.get();
+}
+
+/** Whether request context storage is available on this host. */
+export function hasContextStorage(): boolean {
+  return storage() !== null;
+}
+
 export function runWithContext<T>(ctx: Context, fn: () => T): T {
   const s = storage();
   return s ? s.run(ctx, fn) : fn();

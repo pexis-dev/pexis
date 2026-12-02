@@ -4,7 +4,7 @@
 
 import { Window } from 'happy-dom';
 import { checkPage, checkSiteFiles } from './engine.js';
-import { RULESET_VERSION, type Finding, type Overrides } from './types.js';
+import { RULESET_VERSION, type Finding, type Overrides, type Resource } from './types.js';
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
 
@@ -27,8 +27,44 @@ export interface Report {
 }
 
 async function fetchText(handler: FetchHandler, url: string, accept: string): Promise<{ status: number; type: string; text: string }> {
-  const response = await handler(new Request(url, { headers: { accept } }));
+  // x-pexis-devtools: off asks a Pexis app for the page without the dev
+  // toolbar, so the checks measure what production visitors get.
+  const response = await handler(new Request(url, { headers: { accept, 'x-pexis-devtools': 'off' } }));
   return { status: response.status, type: response.headers.get('content-type') ?? '', text: await response.text() };
+}
+
+const bytes = (text: string): number => new TextEncoder().encode(text).length;
+
+// Inline scripts and styles, plus same-origin external ones fetched through
+// the handler. Cross-origin files are not fetched and so not counted.
+async function measure(handler: FetchHandler, document: Document, page: URL): Promise<Resource[]> {
+  const out: Resource[] = [];
+  for (const script of Array.from(document.querySelectorAll('script'))) {
+    const type = (script.getAttribute('type') ?? '').trim().toLowerCase();
+    if (type === 'application/ld+json' || type === 'importmap' || type === 'speculationrules') continue;
+    const src = script.getAttribute('src');
+    if (!src) {
+      out.push({ kind: 'script', url: null, bytes: bytes(script.textContent ?? ''), text: script.textContent ?? '' });
+      continue;
+    }
+    if (!URL.canParse(src, page)) continue;
+    const url = new URL(src, page);
+    if (url.origin !== page.origin) continue;
+    const file = await fetchText(handler, url.href, '*/*');
+    if (file.status === 200) out.push({ kind: 'script', url: url.href, bytes: bytes(file.text), text: file.text });
+  }
+  for (const style of Array.from(document.querySelectorAll('style'))) {
+    out.push({ kind: 'style', url: null, bytes: bytes(style.textContent ?? '') });
+  }
+  for (const link of Array.from(document.querySelectorAll('link[rel~="stylesheet" i][href]'))) {
+    const href = link.getAttribute('href')!;
+    if (!URL.canParse(href, page)) continue;
+    const url = new URL(href, page);
+    if (url.origin !== page.origin) continue;
+    const file = await fetchText(handler, url.href, 'text/css');
+    if (file.status === 200) out.push({ kind: 'style', url: url.href, bytes: bytes(file.text) });
+  }
+  return out;
 }
 
 function sitemapFromRobots(robots: string | null): string | null {
@@ -83,7 +119,8 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
         const mdUrl = new URL(href, url);
         if (mdUrl.origin === url.origin) markdown = await fetchText(options.handler, mdUrl.href, 'text/markdown');
       }
-      findings.push(...checkPage({ url, document, markdown }, { overrides }));
+      const resources = await measure(options.handler, document, url);
+      findings.push(...checkPage({ url, document, markdown, resources }, { overrides }));
     }
 
     const robots = await fetchText(options.handler, `${origin}/robots.txt`, 'text/plain');

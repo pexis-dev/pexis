@@ -59,7 +59,7 @@ export function devtools(options: DevtoolsOptions = {}): Plugin {
         ctx.route.kind === 'page' && ctx.route.page.index && ctx.request.headers.get('x-pexis-devtools') !== 'off';
 
       // The import map must come before any module script, so it goes in <head>.
-      api.head((ctx) => (show(ctx) ? raw(`<script type="importmap">${IMPORT_MAP}</script>`) : null));
+      api.head((ctx) => (show(ctx) ? raw(`<script type="importmap" nonce="${escapeHtml(ctx.nonce)}">${IMPORT_MAP}</script>`) : null));
       api.bodyEnd((ctx) => {
         if (!show(ctx)) return null;
         const adminPath = options.adminPath === undefined ? (api.hasPlugin('admin') ? '/pexis/admin' : null) : options.adminPath;

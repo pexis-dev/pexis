@@ -133,3 +133,48 @@ describe('site rules', () => {
     }
   });
 });
+
+describe('performance and native dialog rules', () => {
+  const document = () => new DOMParser().parseFromString(good, 'text/html');
+  const url = new URL('https://example.com/');
+  const ids = (resources: { kind: 'script' | 'style'; url: string | null; bytes: number; text?: string }[]) =>
+    checkPage({ url, document: document(), resources }).map((f) => f.rule);
+
+  it('warns when JavaScript or CSS goes over budget, naming the largest file', () => {
+    expect(ids([{ kind: 'script', url: 'https://example.com/app.js', bytes: 90_000 }])).not.toContain('performance/javascript-size');
+    const findings = checkPage({
+      url,
+      document: document(),
+      resources: [
+        { kind: 'script', url: 'https://example.com/app.js', bytes: 90_000 },
+        { kind: 'script', url: null, bytes: 20_000 },
+        { kind: 'style', url: null, bytes: 60_000 },
+      ],
+    });
+    const js = findings.find((f) => f.rule === 'performance/javascript-size');
+    expect(js?.severity).toBe('warning');
+    expect(js?.message).toContain('https://example.com/app.js');
+    expect(findings.some((f) => f.rule === 'performance/css-size')).toBe(true);
+  });
+
+  it('warns about very large pages', () => {
+    const big = good.replace('<main>', `<main>${'<span>x</span>'.repeat(1500)}`);
+    const findings = checkPage({ url, document: new DOMParser().parseFromString(big, 'text/html') });
+    expect(findings.some((f) => f.rule === 'performance/dom-size')).toBe(true);
+  });
+
+  it('flags native alert, confirm and prompt, but not methods with the same name', () => {
+    for (const code of ['alert("hi")', 'if (confirm("Sure?")) go()', 'window.prompt("Name")', 'x = window . confirm ("a")']) {
+      expect(ids([{ kind: 'script', url: null, bytes: 1, text: code }]), code).toContain('agents/no-native-dialogs');
+    }
+    for (const code of ['options.confirm(tool, input)', 'confirmDialog(tool)', 'const alerts = 1;', 'api.prompt()']) {
+      expect(ids([{ kind: 'script', url: null, bytes: 1, text: code }]), code).not.toContain('agents/no-native-dialogs');
+    }
+  });
+
+  it('reads inline scripts when the runner did not measure resources', () => {
+    const withAlert = good.replace('</main>', '<script>alert(1)</script></main>');
+    const findings = checkPage({ url, document: new DOMParser().parseFromString(withAlert, 'text/html') });
+    expect(findings.find((f) => f.rule === 'agents/no-native-dialogs')?.severity).toBe('error');
+  });
+});

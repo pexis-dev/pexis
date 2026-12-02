@@ -3,7 +3,29 @@ import type { Context, Layout, NotFound, Page, PageDefinition, Redirect, Signal 
 
 const PATH = /^\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z_][a-zA-Z0-9_]*|\*)?(?:\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z_][a-zA-Z0-9_]*|\*))*\/?$/;
 
-export function definePage<P extends string, D = undefined>(def: PageDefinition<P, D>): Page {
+/** A page defined in its own file under pages/, whose path comes from the file name. */
+export interface UnroutedPage {
+  readonly kind: 'unrouted-page';
+  readonly definition: Omit<PageDefinition<string, unknown>, 'path'>;
+}
+
+export function definePage<P extends string, D = undefined>(def: PageDefinition<P, D>): Page;
+export function definePage<D = undefined>(def: Omit<PageDefinition<string, D>, 'path'>): UnroutedPage;
+export function definePage(def: PageDefinition<string, unknown> | Omit<PageDefinition<string, unknown>, 'path'>): Page | UnroutedPage {
+  if (!('path' in def) || def.path === undefined) {
+    return { kind: 'unrouted-page', definition: def };
+  }
+  return routedPage(def as PageDefinition<string, unknown>);
+}
+
+/** Gives a page from a pages/ file its path. Used by the generated route list. */
+export function atPath(path: string, page: UnroutedPage | Page): Page {
+  if (page?.kind === 'page') throw new Error(`The page file for "${path}" sets its own path ("${page.path}"). Remove path; it comes from the file name.`);
+  if (page?.kind !== 'unrouted-page') throw new Error(`The page file for "${path}" must default-export definePage({...}).`);
+  return routedPage({ ...page.definition, path } as PageDefinition<string, unknown>);
+}
+
+function routedPage<P extends string, D>(def: PageDefinition<P, D>): Page {
   if (!PATH.test(def.path)) {
     throw new Error(`Page path "${def.path}" is not valid. Use segments like /menu, /menu/:dish or /docs/*.`);
   }
@@ -38,8 +60,13 @@ export function notFound(): NotFound {
   return { pexisSignal: 'not-found' };
 }
 
-export function redirect(location: string, status: Redirect['status'] = 303): Redirect {
-  return { pexisSignal: 'redirect', location, status };
+/**
+ * Sends the visitor elsewhere. Targets on other sites are refused unless you
+ * pass { external: true }, so a URL taken from user input cannot turn your
+ * site into an open redirect.
+ */
+export function redirect(location: string, status: Redirect['status'] = 303, options: { external?: boolean } = {}): Redirect {
+  return { pexisSignal: 'redirect', location, status, external: options.external === true };
 }
 
 export function isSignal(value: unknown): value is Signal {

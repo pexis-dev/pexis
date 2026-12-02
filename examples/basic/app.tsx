@@ -11,12 +11,14 @@ import { devtools } from '@pexis/admin/dev';
 import {
   ActionForm,
   createApp,
+  css,
   defineAction,
   defineLayout,
   definePage,
   definePlugin,
   field,
   getContext,
+  globalCss,
   notFound,
   raw,
 } from '@pexis/core';
@@ -78,6 +80,58 @@ const bookTable = defineAction({
   },
 });
 
+// --- Styles ----------------------------------------------------------------------------
+// Site-wide rules in globalCss; component rules next to their component with css``.
+// Each page ships only the component CSS it rendered.
+
+const base = globalCss`
+  body { font: 16px/1.5 system-ui, sans-serif; color: #1b3a5c; background: #f6f3ec; margin: 0; }
+  h1 { font-size: 1.75rem; margin: .5rem 0 .25rem; }
+  a { color: #1b3a5c; }
+  :focus-visible { outline: 3px solid #c4572e; outline-offset: 2px; }
+  [role=status] { font-weight: 600; }
+  .px-field { display: grid; gap: .25rem; margin-bottom: 1rem; }
+  .px-field-checkbox { display: flex; gap: .5rem; align-items: center; }
+  label { font-weight: 600; }
+  .px-hint, .px-optional { color: #5b6472; font-size: .875rem; margin: 0; }
+  .px-error { color: #a3261b; font-size: .875rem; margin: 0; }
+  input, select, textarea { font: inherit; padding: .5rem .625rem; border: 1px solid #b9b2a3; border-radius: 6px; }
+  button { font: inherit; font-weight: 600; padding: .625rem 1rem; border-radius: 6px; border: 0; background: #1b3a5c; color: #fff; cursor: pointer; }
+`;
+
+const shell = css`
+  & > header, & > main, & > footer { max-width: 40rem; margin: 0 auto; padding: 0 1.25rem; }
+  & > main { padding-bottom: 3rem; }
+  & > footer { color: #5b6472; font-size: .875rem; padding-bottom: 2rem; }
+`;
+
+const navStyle = css`
+  display: flex;
+  gap: 1rem;
+  padding: 1rem 0;
+  font-weight: 600;
+  a[aria-current="page"] { text-decoration-thickness: 3px; }
+`;
+
+const card = css`
+  background: #fff;
+  border: 1px solid #e4ded1;
+  border-radius: 12px;
+  padding: 1.25rem;
+  margin-top: 1.5rem;
+`;
+
+const accent = css`background: #c4572e;`;
+
+const codeBlock = css`
+  background: #12283f;
+  color: #f6f3ec;
+  padding: 1rem;
+  border-radius: 8px;
+  overflow: auto;
+  font-size: .8125rem;
+`;
+
 // --- Layout and components ---------------------------------------------------------
 
 function NavLink({ href, children }: { href: string; children: string }) {
@@ -92,9 +146,9 @@ function NavLink({ href, children }: { href: string; children: string }) {
 }
 
 const SiteLayout = defineLayout(({ children }) => (
-  <>
+  <div class={shell}>
     <header>
-      <nav aria-label="Main">
+      <nav aria-label="Main" class={navStyle}>
         <NavLink href="/">Aster</NavLink> <NavLink href="/menu">Menu</NavLink>
       </nav>
     </header>
@@ -102,7 +156,7 @@ const SiteLayout = defineLayout(({ children }) => (
     <footer>
       <p>Aster is a demo restaurant for the Pexis framework.</p>
     </footer>
-  </>
+  </div>
 ));
 
 const price = (n: number) => `£${n.toFixed(2)}`;
@@ -131,30 +185,29 @@ const home = definePage({
       <h1>Aster</h1>
       <p>A demo of Pexis: one action, defined once on the server, usable by a person and by an AI agent.</p>
 
-      <section aria-labelledby="book-heading">
+      <section aria-labelledby="book-heading" class={card}>
         <h2 id="book-heading">Book a table</h2>
         <ActionForm action={bookTable} />
       </section>
 
-      <section aria-labelledby="agent-heading">
+      <section aria-labelledby="agent-heading" class={card}>
         <h2 id="agent-heading">Try it as an agent</h2>
         <p>This button plays the part of an agent. It fills the same form above, asks for your approval, then submits.</p>
-        <button type="button" class="secondary" id="agent-demo">
+        <button type="button" class={accent} id="agent-demo">
           Let an agent book a table
         </button>
         <p role="status" id="agent-result"></p>
         <details>
           <summary>What an agent sees on this page</summary>
-          <pre id="tools"></pre>
+          <pre id="tools" class={codeBlock}></pre>
         </details>
       </section>
 
       <script type="module">
         {raw(`
   import { exposeTools } from '/pexis/client.js';
-  const confirmWithUser = (tool, input) =>
-    window.confirm('An agent wants to: ' + tool.title + '\\n\\n' + JSON.stringify(input, null, 2) + '\\n\\nAllow it?');
-  const api = exposeTools({ confirm: confirmWithUser });
+  // Approval happens in the library's accessible in-page dialog.
+  const api = exposeTools();
   document.getElementById('tools').textContent = JSON.stringify(api.tools(), null, 2);
   document.getElementById('agent-demo').addEventListener('click', async () => {
     const result = await api.call('book_table', ${JSON.stringify(sampleInput).replaceAll('<', '\\u003c')});
@@ -222,38 +275,13 @@ const dish = definePage({
   entries: () => dishes.map((d) => ({ dish: d.slug })),
 });
 
-// --- Site styles and the agent demo script ---------------------------------------------
-// A small local plugin. Component-level styles are the next milestone.
-
-const css = `
-  body { font: 16px/1.5 system-ui, sans-serif; color: #1b3a5c; background: #f6f3ec; margin: 0; }
-  header, main, footer { max-width: 40rem; margin: 0 auto; padding: 0 1.25rem; }
-  header nav { display: flex; gap: 1rem; padding: 1rem 0; font-weight: 600; }
-  header a[aria-current="page"] { text-decoration-thickness: 3px; }
-  main { padding-bottom: 3rem; }
-  footer { color: #5b6472; font-size: .875rem; padding-bottom: 2rem; }
-  h1 { font-size: 1.75rem; margin: .5rem 0 .25rem; }
-  a { color: #1b3a5c; }
-  section { background: #fff; border: 1px solid #e4ded1; border-radius: 12px; padding: 1.25rem; margin-top: 1.5rem; }
-  .px-field { display: grid; gap: .25rem; margin-bottom: 1rem; }
-  .px-field-checkbox { display: flex; gap: .5rem; align-items: center; }
-  label { font-weight: 600; }
-  .px-hint, .px-optional { color: #5b6472; font-size: .875rem; margin: 0; }
-  .px-error { color: #a3261b; font-size: .875rem; margin: 0; }
-  input, select, textarea { font: inherit; padding: .5rem .625rem; border: 1px solid #b9b2a3; border-radius: 6px; }
-  button { font: inherit; font-weight: 600; padding: .625rem 1rem; border-radius: 6px; border: 0; background: #1b3a5c; color: #fff; cursor: pointer; }
-  button.secondary { background: #c4572e; }
-  :focus-visible { outline: 3px solid #c4572e; outline-offset: 2px; }
-  pre { background: #12283f; color: #f6f3ec; padding: 1rem; border-radius: 8px; overflow: auto; font-size: .8125rem; }
-  [role=status] { font-weight: 600; }
-`;
+// --- The browser library, served for the agent demo -----------------------------------
 
 const clientFile = fileURLToPath(import.meta.resolve('@pexis/client'));
 
 const demoAssets = definePlugin({
   name: 'demo-assets',
   setup(api) {
-    api.head(() => <style>{raw(css)}</style>);
     api.route('GET', '/pexis/client.js', async () =>
       new Response(await readFile(clientFile, 'utf8'), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
     );
@@ -271,6 +299,7 @@ export default createApp({
   origin,
   lang: 'en',
   layout: SiteLayout,
+  styles: [base],
   pages: [home, menu, dish],
   actions: [bookTable],
   plugins: [

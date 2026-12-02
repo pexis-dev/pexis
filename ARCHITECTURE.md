@@ -22,7 +22,9 @@ Differences from the design below, decided while building:
 - `getContext()` works without the adapter: the core finds `AsyncLocalStorage` through `process.getBuiltinModule`, so the checks command and tests get it too.
 - `api.hasPlugin(name)` was added to the plugin API, so plugins can adapt to each other without importing each other.
 
-Not built yet: component styles, the OpenAPI plugin, `api.field`, `api.rule`, `api.adminPanel`, the CLI, decorators, sessions, the data layer, and the Bun and Cloudflare adapters.
+Also built since: component styles (`css`, `globalCss`, per-page CSS), performance budgets in the checks, the CLI (`new`, `dev`, `build`, `check`, `routes`, file-based routing with esbuild), and the security defaults (strict CSP with automatic nonces, security headers, body limits, `javascript:` URL blocking, same-site `redirect()`).
+
+Not built yet: the OpenAPI plugin, `api.field`, `api.rule`, `api.adminPanel`, decorators, sessions (with SSO and social sign-in), the data layer, translations, an inputs and components library, and the Bun and Cloudflare adapters.
 
 ## Packages
 

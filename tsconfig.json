@@ -8,6 +8,7 @@
     { "path": "packages/site-files" },
     { "path": "packages/node" },
     { "path": "packages/admin" },
+    { "path": "packages/cli" },
     { "path": "examples/basic" }
   ]
 }

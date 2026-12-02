@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+// The pexis command.
+//
+//   pexis new <folder>          create a starter app
+//   pexis dev [--port 3000]     build, run, and rebuild and restart on changes
+//   pexis build [--minify]      build for production into .pexis/build
+//   pexis check [--json]        build, then run the checks against every page
+//   pexis routes                print the routes found in pages/
+//
+// Options: --app <file> picks the app file (default: app.tsx, app.ts, ...).
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { watch } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import * as esbuild from 'esbuild';
+import { checkSite, formatReport } from '@pexis/checks';
+import { bundleOptions, findApp, formatErrors, writePagesModule } from './project.js';
+import { scanPages } from './routes.js';
+import { scaffold } from './scaffold.js';
+
+const [command, ...rest] = process.argv.slice(2);
+const flag = (name: string): boolean => rest.includes(`--${name}`);
+const option = (name: string): string | undefined => {
+  const i = rest.indexOf(`--${name}`);
+  return i !== -1 ? rest[i + 1] : undefined;
+};
+const root = process.cwd();
+
+function fail(message: string, code = 1): never {
+  console.error(message);
+  process.exit(code);
+}
+
+async function build(mode: 'development' | 'production', outDir: string): Promise<string> {
+  const appFile = findApp(root, option('app'));
+  writePagesModule(root, appFile);
+  const result = await esbuild.build(bundleOptions({ root, appFile, outDir, mode, minify: flag('minify') })).catch((error: { errors?: esbuild.Message[] }) => {
+    fail(error.errors ? formatErrors(error.errors) : String(error));
+  });
+  if (result.errors.length > 0) fail(formatErrors(result.errors));
+  return outDir;
+}
+
+async function dev(): Promise<void> {
+  const appFile = findApp(root, option('app'));
+  const outDir = join(root, '.pexis', 'dev');
+  const port = option('port') ?? process.env.PORT ?? '3000';
+  let child: ChildProcess | undefined;
+
+  const restart = (): void => {
+    const start = (): void => {
+      child = spawn(process.execPath, ['--enable-source-maps', join(outDir, 'server.js')], {
+        stdio: 'inherit',
+        env: { ...process.env, PORT: port, NODE_ENV: process.env.NODE_ENV ?? 'development' },
+      });
+    };
+    if (child && child.exitCode === null) {
+      child.once('exit', start);
+      child.kill('SIGTERM');
+    } else start();
+  };
+
+  writePagesModule(root, appFile);
+  const context = await esbuild.context({
+    ...bundleOptions({ root, appFile, outDir, mode: 'development' }),
+    plugins: [
+      {
+        name: 'pexis-restart',
+        setup(b) {
+          b.onEnd((result) => {
+            if (result.errors.length > 0) {
+              console.error(`\nBuild failed:\n${formatErrors(result.errors)}\n`);
+              return;
+            }
+            console.log('Built. Restarting the server...');
+            restart();
+          });
+        },
+      },
+    ],
+  });
+  await context.watch();
+
+  // New or renamed page files change the route list, which esbuild cannot see
+  // until pages.gen.ts is rewritten.
+  try {
+    watch(join(appFile, '..', 'pages'), { recursive: true }, () => {
+      try {
+        writePagesModule(root, appFile);
+      } catch (error) {
+        console.error((error as Error).message);
+      }
+    });
+  } catch {
+    // No pages/ folder.
+  }
+
+  const stop = async (): Promise<void> => {
+    await context.dispose();
+    child?.kill('SIGTERM');
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void stop());
+  process.on('SIGTERM', () => void stop());
+}
+
+interface AppLike {
+  fetch(request: Request): Promise<Response>;
+  entries(): Promise<string[]>;
+  config: { origin: string; checks?: { overrides?: Record<string, 'error' | 'warning' | 'off'> } };
+}
+
+async function check(): Promise<void> {
+  const outDir = await build('production', join(root, '.pexis', 'check'));
+  const { default: app } = (await import(pathToFileURL(join(outDir, 'app.js')).href)) as { default: AppLike };
+  if (!app || typeof app.fetch !== 'function') fail('The app file must default-export createApp({...}).');
+  const overrides = app.config.checks?.overrides;
+  const report = await checkSite({
+    handler: (request) => app.fetch(request),
+    origin: app.config.origin,
+    paths: await app.entries(),
+    ...(overrides ? { overrides } : {}),
+  });
+  console.log(flag('json') ? JSON.stringify(report, null, 2) : formatReport(report));
+  process.exit(report.errors > 0 ? 1 : 0);
+}
+
+const help = `Usage: pexis <command>
+
+  new <folder>        Create a starter app
+  dev [--port 3000]   Build, run, and rebuild and restart on every change
+  build [--minify]    Build for production into .pexis/build
+  check [--json]      Build, then check every page; exits 1 on errors
+  routes              List the routes found in pages/
+
+  --app <file>        The app file (default: app.tsx, app.ts, app.jsx or app.js)`;
+
+try {
+  switch (command) {
+    case 'new': {
+      const target = rest.find((a) => !a.startsWith('--'));
+      if (!target) fail('Usage: pexis new <folder>', 2);
+      const dir = resolve(root, target);
+      const written = scaffold(dir);
+      console.log(`Created ${written.length} files in ${target}:\n${written.map((f) => `  ${f}`).join('\n')}\n\nNext:\n  cd ${target}\n  npm install\n  npx pexis dev`);
+      break;
+    }
+    case 'dev':
+      await dev();
+      break;
+    case 'build': {
+      const out = await build('production', join(root, '.pexis', 'build'));
+      console.log(`Built into ${out}.\nRun it with: NODE_ENV=production node ${join(out, 'server.js')}`);
+      break;
+    }
+    case 'check':
+      await check();
+      break;
+    case 'routes': {
+      const appFile = findApp(root, option('app'));
+      const pages = scanPages(join(appFile, '..'));
+      console.log(pages.length ? pages.map((p) => `${p.path.padEnd(30)} ${p.file}`).join('\n') : 'No pages/ folder, or it is empty.');
+      break;
+    }
+    case undefined:
+    case 'help':
+    case '--help':
+      console.log(help);
+      break;
+    default:
+      fail(`Unknown command "${command}".\n\n${help}`, 2);
+  }
+} catch (error) {
+  fail((error as Error).message);
+}

@@ -1,0 +1,132 @@
+// Component styles. A component declares its CSS next to its markup:
+//
+//   const card = css`
+//     padding: 1rem;
+//     h2 { margin: 0 }
+//   `;
+//   const Card = ({ title }) => <section class={card}><h2>{title}</h2></section>;
+//
+// css`` gives the rules a unique class and wraps them with native CSS nesting,
+// so they only apply inside that component. Each page inlines the CSS of the
+// components it actually rendered, nothing else: no unused CSS, no extra
+// request, no build step. globalCss`` is for site-wide rules.
+
+import { peekContext } from './context.js';
+import type { Context } from './types.js';
+
+const STYLE = Symbol.for('pexis.style');
+const USED = Symbol.for('pexis.used-styles');
+
+export interface StyleSheet {
+  /** Type-level brand only; the runtime check uses a symbol. */
+  readonly ' pexisStyle': true;
+  /** The generated class name, for example "px-1k9z0a". */
+  readonly className: string;
+  /** The scoped, minified CSS. */
+  readonly text: string;
+  toString(): string;
+}
+
+export interface GlobalStyle {
+  readonly ' pexisGlobalStyle': true;
+  readonly text: string;
+}
+
+// Every scoped sheet ever created, for hosts without request context storage:
+// there, every page includes all of them rather than losing styles. Shared on
+// globalThis so two copies of the core in one process still agree.
+const REGISTRY = Symbol.for('pexis.style-registry');
+const registry: Map<string, StyleSheet> = ((globalThis as { [REGISTRY]?: Map<string, StyleSheet> })[REGISTRY] ??= new Map());
+
+export function isStyleSheet(v: unknown): v is StyleSheet {
+  return typeof v === 'object' && v !== null && STYLE in v;
+}
+
+function hash(text: string): string {
+  // FNV-1a, 32-bit: short, stable class names from the CSS itself.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function interpolate(strings: TemplateStringsArray, values: unknown[]): string {
+  let out = strings[0] ?? '';
+  values.forEach((value, i) => {
+    if (typeof value === 'number') out += String(value);
+    else if (typeof value === 'string') {
+      // Values are for tokens such as colours and sizes, never structure.
+      if (/[{};<>]|\/\*/.test(value)) throw new Error(`css\`\`: the value "${value.slice(0, 40)}" contains characters that could change the CSS structure.`);
+      out += value;
+    } else if (isStyleSheet(value)) out += `.${value.className}`;
+    else throw new Error(`css\`\`: interpolate strings, numbers or other css\`\` classes, not ${typeof value}.`);
+    out += strings[i + 1] ?? '';
+  });
+  return out;
+}
+
+/**
+ * Removes comments and line indentation. Deliberately conservative: it never
+ * touches spaces inside a line, so CSS strings such as content: "a; b" keep
+ * their exact text. Compression on the wire does the rest.
+ */
+export function minifyCss(input: string): string {
+  return input
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+}
+
+// Keeps CSS from closing its <style> element.
+const safeForStyleTag = (text: string): string => text.replace(/<\/(style)/gi, '<\\/$1');
+
+/** Scoped component styles. Use the result as a class: class={card} or class={[card, other]}. */
+export function css(strings: TemplateStringsArray, ...values: unknown[]): StyleSheet {
+  const body = minifyCss(interpolate(strings, values));
+  const className = `px-${hash(body)}`;
+  const existing = registry.get(className);
+  if (existing) return existing;
+  const text = safeForStyleTag(`.${className}{${body}}`);
+  const sheet = { [STYLE]: true, className, text, toString: () => className } as unknown as StyleSheet;
+  registry.set(className, sheet);
+  return sheet;
+}
+
+/** Site-wide styles, included on every page: pass to createApp({ styles }). */
+export function globalCss(strings: TemplateStringsArray, ...values: unknown[]): GlobalStyle {
+  return { text: safeForStyleTag(minifyCss(interpolate(strings, values))) } as GlobalStyle;
+}
+
+// --- Per-request tracking ---------------------------------------------------------
+
+type Tracked = Context & { [USED]?: Map<string, StyleSheet> };
+
+/** Records that a sheet was used while rendering the current request. */
+export function trackStyle(sheet: StyleSheet): void {
+  const ctx = peekContext() as Tracked | undefined;
+  if (!ctx) return;
+  (ctx[USED] ??= new Map()).set(sheet.className, sheet);
+}
+
+/** The sheets a request used, in first-use order. Falls back to all sheets when tracking is unavailable. */
+export function usedStyles(ctx: Context, tracking: boolean): StyleSheet[] {
+  if (!tracking) return [...registry.values()];
+  return [...((ctx as Tracked)[USED]?.values() ?? [])];
+}
+
+/** Resolves a class attribute value: strings, sheets, arrays, and falsy values to skip. */
+export function classNames(value: unknown): string {
+  if (value === null || value === undefined || value === false || value === true) return '';
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (isStyleSheet(value)) {
+    trackStyle(value);
+    return value.className;
+  }
+  if (Array.isArray(value)) return value.map(classNames).filter(Boolean).join(' ');
+  throw new Error(`class: expected text, css\`\` classes or an array of them, not ${typeof value}.`);
+}

@@ -39,6 +39,8 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/node`: Node adapter (`serve(app)`)
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
 - `packages/admin`: the admin plugin (checks, actions, recent activity) and the development toolbar plugin
+- `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`) and file-based routing
+- `examples/basic`: the restaurant demo; `examples/starter`: what `pexis new` creates, plus a blog post page
 - `examples`: runnable demos
 
 Kept in Intelligant AI's private repositories instead:
@@ -57,6 +59,12 @@ npm install
 npm test
 npm run check
 npm run demo
+```
+
+To start a new site with the CLI (inside this repository until the packages are published):
+
+```bash
+node packages/cli/dist/cli.js new examples/my-site
 ```
 
 The demo serves a restaurant booking page at http://localhost:3000. The form works for a person, and the "Let an agent book a table" button calls the same form as an agent would.
@@ -122,7 +130,15 @@ Fifth milestone, done: the core architecture from `ARCHITECTURE.md`, milestone 1
 - A plugin API (routes, pages, actions, middleware, head and body contributions, action events, `renderPage`). Markdown, site files, the admin and the dev toolbar are now plugins built on it.
 - The demo is written in TSX, with a menu and a dish page per menu item.
 
-Next, from `ARCHITECTURE.md`: component styles and bundle size, the OpenAPI plugin, the field-kind and check-rule APIs, the CLI (`pexis dev`, `build`, file-based routing, esbuild), decorators, then sessions and the data layer.
+Sixth milestone, done: usable base.
+
+- **Component styles:** `css` next to a component gives it scoped CSS (a generated class with native nesting); `globalCss` for site-wide rules. Each page inlines only the CSS of the components it rendered.
+- **Bundle checks:** JavaScript (100 KB), CSS (50 KB) and page-size (1,400 elements) budgets, measured from each page and its same-origin files.
+- **No native dialogs:** `@pexis/client` asks the user to approve agent actions in an accessible in-page `<dialog>`; a new check flags `alert()`, `confirm()` and `prompt()`.
+- **CLI:** `pexis new` (a starter that passes every check), `pexis dev` (rebuild and restart on save, new page files become routes), `pexis build` (production bundle, dev toolbar off), `pexis check`, and file-based routing from `pages/` into a generated, readable `pages.gen.ts`.
+- **Security defaults:** a strict Content Security Policy with a per-request nonce added automatically to every `<script>` and `<style>`; `nosniff`, referrer policy, framing protection and HSTS; a 1 MB request body limit; only URL-encoded and JSON bodies accepted; CSRF protection; `javascript:` URLs blocked in JSX; `redirect()` refuses other sites unless allowed; parsed JSON can never pass as trusted HTML. `npm audit`: no known vulnerabilities.
+
+Next: the OpenAPI plugin, the field-kind and check-rule APIs, decorators, the Bun and Cloudflare adapters, then sessions with SSO and social sign-in, the data layer, translations, and a library of inputs and common components.
 
 Later:
 

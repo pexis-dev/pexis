@@ -5,6 +5,8 @@
 // create symbols, so parsed data (including model output) can never pass as
 // trusted HTML. The type uses a plain brand property instead, so two copies of
 // the package (source and build, or two versions) still agree on the type.
+import { classNames, isStyleSheet } from './styles.js';
+
 const SAFE = Symbol.for('pexis.safe-html');
 
 export interface SafeHtml {
@@ -45,6 +47,8 @@ export function raw(value: string): SafeHtml {
 function render(v: unknown): string {
   if (v === null || v === undefined || v === false || v === true) return '';
   if (isSafeHtml(v)) return v.value;
+  // class="${card}" in a template: record the style and print its class name.
+  if (isStyleSheet(v)) return classNames(v);
   if (Array.isArray(v)) return v.map(render).join('');
   if (v instanceof Promise) {
     throw new Error('An async value was passed to html``. Await it first, or write the markup in JSX, which waits for async components.');

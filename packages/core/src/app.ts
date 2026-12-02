@@ -1,10 +1,20 @@
-import { runWithContext } from './context.js';
+import { hasContextStorage, runWithContext } from './context.js';
 import { crossSiteRefusal, isSafeMethod } from './csrf.js';
 import { renderForm } from './form.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { compilePath, isSignal, type CompiledPath } from './page.js';
 import { createRegistry, type Action, type ActionResult } from './registry.js';
 import { validate } from './schema.js';
+import {
+  BodyError,
+  contentSecurityPolicy,
+  createNonce,
+  DEFAULT_MAX_BODY_BYTES,
+  documentSecurityHeaders,
+  readActionInput,
+  type SecurityOptions,
+} from './security.js';
+import { usedStyles, type GlobalStyle } from './styles.js';
 import type {
   ActionEvent,
   AppConfig,
@@ -37,6 +47,10 @@ export interface AppOptions {
   checks?: AppConfig['checks'];
   /** Other origins allowed to submit forms to this app, for example a separate front end. */
   trustedOrigins?: string[];
+  /** Site-wide styles from globalCss``, included on every page before component styles. */
+  styles?: GlobalStyle[];
+  /** Content Security Policy and request limits. Secure by default. */
+  security?: SecurityOptions;
 }
 
 export interface App {
@@ -77,22 +91,6 @@ export function jsonLd(data: Record<string, unknown>): string {
   return JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c');
 }
 
-async function readInput(request: Request, url: URL): Promise<Record<string, unknown>> {
-  if (request.method === 'GET' || request.method === 'HEAD') return Object.fromEntries(url.searchParams);
-  const type = request.headers.get('content-type') ?? '';
-  if (type.includes('application/json')) {
-    const body: unknown = await request.json();
-    return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
-  }
-  const form = await request.formData();
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of form) {
-    // Single-value inputs only in this draft; the first value wins.
-    if (!(key in out) && typeof value === 'string') out[key] = value;
-  }
-  return out;
-}
-
 function backLink(ctx: Context): string {
   const referer = ctx.request.headers.get('referer');
   if (referer && URL.canParse(referer) && new URL(referer).origin === ctx.url.origin) return referer;
@@ -112,6 +110,10 @@ export function createApp(options: AppOptions): App {
   });
   const trusted = new Set([config.origin, ...(options.trustedOrigins ?? []).map((o) => new URL(o).origin)]);
   const appLayout = options.layout === undefined ? defaultLayout : options.layout;
+  const globalStyles = options.styles ?? [];
+  const cspExtra = options.security?.csp;
+  const maxBodyBytes = options.security?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  if (cspExtra !== false) contentSecurityPolicy('check', cspExtra ?? {}); // validate sources at startup
 
   const pages: Page[] = [...(options.pages ?? [])];
   const actions: Action[] = [...(options.actions ?? [])];
@@ -229,6 +231,9 @@ export function createApp(options: AppOptions): App {
     const structured = head.structuredData === undefined ? [] : Array.isArray(head.structuredData) ? head.structuredData : [head.structuredData];
     const contributed = await Promise.all(heads.map((fn) => renderToString(fn(ctx))));
     const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
+    const extra = await renderToString(head.extra);
+    // Only the CSS this page used, gathered while rendering it.
+    const css = [...globalStyles.map((s) => s.text), ...usedStyles(ctx, hasContextStorage()).map((s) => s.text)].join('');
 
     const headParts = [
       '<meta charset="utf-8">',
@@ -238,13 +243,15 @@ export function createApp(options: AppOptions): App {
       `<link rel="canonical" href="${escapeHtml(canonical)}">`,
       doc.index ? '' : '<meta name="robots" content="noindex">',
       ...structured.map((data) => `<script type="application/ld+json">${jsonLd(data)}</script>`),
-      await renderToString(head.extra),
+      css ? `<style nonce="${ctx.nonce}">${css}</style>` : '',
+      extra,
       ...contributed,
     ].filter(Boolean);
 
     const page = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${headParts.join('\n')}\n</head>\n<body>\n${inner}\n${ends.filter(Boolean).join('\n')}${ends.some(Boolean) ? '\n' : ''}</body>\n</html>\n`;
     const headers = new Headers({ 'content-type': 'text/html; charset=utf-8' });
     if (!doc.index) headers.set('x-robots-tag', 'noindex');
+    documentSecurityHeaders(headers, config.origin, cspExtra === false ? null : contentSecurityPolicy(ctx.nonce, cspExtra ?? {}));
     return new Response(page, { status: doc.status, headers });
   }
 
@@ -258,7 +265,13 @@ export function createApp(options: AppOptions): App {
 
   async function signalResponse(signal: Signal, ctx: Context): Promise<Response> {
     if (signal.pexisSignal === 'not-found') return notFoundResponse(ctx);
-    return new Response(null, { status: signal.status, headers: { location: new URL(signal.location, ctx.url).href } });
+    if (!URL.canParse(signal.location, ctx.url)) throw new Error(`redirect(): "${signal.location}" is not a valid URL.`);
+    const target = new URL(signal.location, ctx.url);
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new Error(`redirect(): only http and https targets are allowed.`);
+    if (target.origin !== ctx.url.origin && !signal.external) {
+      throw new Error(`redirect(): ${target.origin} is another site. Pass { external: true } if that is intended and the URL is not from user input.`);
+    }
+    return new Response(null, { status: signal.status, headers: { location: target.href } });
   }
 
   async function pageResponse(page: Page, ctx: Context): Promise<Response> {
@@ -346,9 +359,10 @@ export function createApp(options: AppOptions): App {
     }
     let input: Record<string, unknown>;
     try {
-      input = await readInput(ctx.request, ctx.url);
-    } catch {
-      return json({ ok: false, message: 'The request body could not be read.' }, 400);
+      input = await readActionInput(ctx.request, ctx.url, maxBodyBytes);
+    } catch (error) {
+      if (error instanceof BodyError) return json({ ok: false, message: error.message }, error.status);
+      throw error;
     }
     const started = performance.now();
     const outcome = await runAction(action, ctx, input);
@@ -360,7 +374,7 @@ export function createApp(options: AppOptions): App {
       outcome: outcome.kind,
       status: STATUS[outcome.kind],
       durationMs: Math.round((performance.now() - started) * 10) / 10,
-      fields: Object.keys(input).filter((key) => key in action.input),
+      fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
     return viaJson ? actionJson(outcome) : actionHtml(action, outcome, ctx);
@@ -390,7 +404,7 @@ export function createApp(options: AppOptions): App {
     const url = new URL(request.url);
     const method = request.method === 'HEAD' ? 'GET' : request.method;
     const route = matchRoute(method, url.pathname);
-    const ctx: Context = { request, url, params: 'params' in route ? route.params : {}, route, app: config };
+    const ctx: Context = { request, url, params: 'params' in route ? route.params : {}, route, app: config, nonce: createNonce() };
 
     let response = await runWithContext(ctx, async () => {
       try {

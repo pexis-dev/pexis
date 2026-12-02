@@ -31,6 +31,12 @@ export interface Context {
   params: Record<string, string>;
   route: RouteMatch;
   readonly app: AppConfig;
+  /**
+   * Random per-request value for the Content Security Policy. Pexis adds it to
+   * every <script> and <style> rendered with JSX; add it yourself to markup
+   * written another way: <script nonce="${ctx.nonce}">.
+   */
+  readonly nonce: string;
 }
 
 // --- Pages -------------------------------------------------------------------
@@ -61,6 +67,8 @@ export interface Redirect {
   readonly pexisSignal: 'redirect';
   readonly location: string;
   readonly status: 301 | 302 | 303 | 307 | 308;
+  /** Allow a target on another site. Off by default, so user input cannot cause an open redirect. */
+  readonly external: boolean;
 }
 export type Signal = NotFound | Redirect;
 

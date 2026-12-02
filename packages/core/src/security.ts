@@ -1,0 +1,145 @@
+// Security defaults: request body limits, accepted content types, a per-request
+// nonce, a strict Content Security Policy, and response headers.
+
+export const DEFAULT_MAX_BODY_BYTES = 1_000_000;
+
+export class BodyError extends Error {
+  readonly status: 400 | 413 | 415;
+  constructor(status: 400 | 413 | 415, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Reads the body as text, refusing more than `max` bytes even without a Content-Length. */
+export async function readBodyText(request: Request, max: number): Promise<string> {
+  const declared = request.headers.get('content-length');
+  if (declared !== null && Number(declared) > max) throw new BodyError(413, `The request body is larger than ${max} bytes.`);
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      throw new BodyError(413, `The request body is larger than ${max} bytes.`);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+/**
+ * Action input from a request. Only URL-encoded forms and JSON are accepted:
+ * Pexis forms never upload files, so multipart bodies are refused outright.
+ */
+export async function readActionInput(request: Request, url: URL, max: number): Promise<Record<string, unknown>> {
+  if (request.method === 'GET' || request.method === 'HEAD') return Object.fromEntries(url.searchParams);
+  const type = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  // Refuse unsupported types before reading anything.
+  if (type !== '' && type !== 'application/x-www-form-urlencoded' && type !== 'application/json') {
+    await request.body?.cancel();
+    throw new BodyError(415, 'Send application/x-www-form-urlencoded or application/json.');
+  }
+  let text: string;
+  try {
+    text = await readBodyText(request, max);
+  } catch (error) {
+    if (error instanceof BodyError) throw error;
+    throw new BodyError(400, 'The request body could not be read as UTF-8 text.');
+  }
+  if (type === 'application/x-www-form-urlencoded' || (type === '' && text === '')) {
+    const out: Record<string, unknown> = {};
+    // Single-value inputs only in this draft; the first value wins.
+    for (const [key, value] of new URLSearchParams(text)) if (!Object.hasOwn(out, key)) out[key] = value;
+    return out;
+  }
+  if (type === 'application/json') {
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new BodyError(400, 'The request body is not valid JSON.');
+    }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new BodyError(400, 'The JSON body must be an object.');
+    return body as Record<string, unknown>;
+  }
+  throw new BodyError(415, 'Send application/x-www-form-urlencoded or application/json.');
+}
+
+export function createNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes));
+}
+
+export interface SecurityOptions {
+  /**
+   * Content Security Policy. On by default: scripts and styles must come from
+   * this origin or carry the request's nonce, which Pexis adds to every
+   * <script> and <style> it renders. Pass extra sources per directive, or
+   * false to turn the policy off.
+   */
+  csp?: false | Partial<Record<CspDirective, string[]>>;
+  /** Largest request body accepted, in bytes. Default 1,000,000. */
+  maxBodyBytes?: number;
+}
+
+export type CspDirective =
+  | 'default-src'
+  | 'script-src'
+  | 'style-src'
+  | 'img-src'
+  | 'font-src'
+  | 'connect-src'
+  | 'media-src'
+  | 'frame-src'
+  | 'form-action'
+  | 'frame-ancestors';
+
+export function contentSecurityPolicy(nonce: string, extra: Partial<Record<CspDirective, string[]>> = {}): string {
+  const base: Record<string, string[]> = {
+    'default-src': ["'self'"],
+    'script-src': ["'self'", `'nonce-${nonce}'`],
+    'style-src': ["'self'", `'nonce-${nonce}'`],
+    // style="..." attributes cannot run code; <style> elements still need the nonce.
+    'style-src-attr': ["'unsafe-inline'"],
+    'img-src': ["'self'", 'data:', 'https:'],
+    'font-src': ["'self'"],
+    'connect-src': ["'self'"],
+    'media-src': ["'self'"],
+    'frame-src': ["'self'"],
+    'object-src': ["'none'"],
+    'base-uri': ["'self'"],
+    'form-action': ["'self'"],
+    'frame-ancestors': ["'self'"],
+  };
+  for (const [directive, sources] of Object.entries(extra)) {
+    for (const source of sources ?? []) {
+      if (/[;,\r\n]/.test(source)) throw new Error(`CSP source "${source}" contains a character that would break the policy.`);
+    }
+    base[directive] = [...(base[directive] ?? []), ...(sources ?? [])];
+  }
+  return Object.entries(base)
+    .map(([directive, sources]) => `${directive} ${sources.join(' ')}`)
+    .join('; ');
+}
+
+/** Headers every HTML page gets. */
+export function documentSecurityHeaders(headers: Headers, origin: string, csp: string | null): void {
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+  headers.set('x-frame-options', 'SAMEORIGIN');
+  if (csp) headers.set('content-security-policy', csp);
+  // Browsers ignore this over plain HTTP, so it only matters for https origins.
+  if (origin.startsWith('https://')) headers.set('strict-transport-security', 'max-age=15552000');
+}

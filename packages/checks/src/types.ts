@@ -1,7 +1,7 @@
 export const RULESET_VERSION = '2026.12-draft';
 
 export type Severity = 'error' | 'warning';
-export type Category = 'seo' | 'aeo' | 'geo' | 'accessibility' | 'agents';
+export type Category = 'seo' | 'aeo' | 'geo' | 'accessibility' | 'agents' | 'performance';
 /** Why the rule exists. See RULES.md for how evidence sets the default severity. */
 export type Evidence = 'standard' | 'platform' | 'pexis' | 'emerging';
 
@@ -33,6 +33,20 @@ export interface PageContext {
    * (for example in a browser toolbar), null when the page links none.
    */
   markdown?: FetchedText | null;
+  /**
+   * Sizes of the page's scripts and stylesheets, inline and same-origin
+   * external, as the runner measured them. Undefined when not measured.
+   */
+  resources?: Resource[];
+}
+
+export interface Resource {
+  kind: 'script' | 'style';
+  /** Absolute URL, or null for inline. */
+  url: string | null;
+  bytes: number;
+  /** The file's text, for rules that read code. */
+  text?: string;
 }
 
 export interface SiteContext {

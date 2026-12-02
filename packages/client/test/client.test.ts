@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { callTool, formToTool, readTools } from '../src/index.js';
+import { callTool, confirmDialog, exposeTools, formToTool, readTools } from '../src/index.js';
 
 const markup = `
 <form method="post" action="/actions/book" aria-label="Book a table"
@@ -125,5 +125,57 @@ describe('callTool', () => {
     );
     const result = await callTool('book', input, { fetch, confirm: () => true });
     expect(result).toMatchObject({ ok: false, reason: 'invalid', status: 422, errors: { name: 'Too long.' } });
+  });
+});
+
+describe('confirmDialog', () => {
+  const tool = {
+    name: 'book',
+    title: 'Book a table',
+    description: 'Books.',
+    risk: 'write' as const,
+    confirm: true,
+    inputSchema: {
+      type: 'object' as const,
+      properties: { name: { title: 'Name' }, guests: { title: 'Guests' } },
+      required: [],
+      additionalProperties: false as const,
+    },
+  };
+
+  it('shows the action and the exact values as text, in a modal dialog', async () => {
+    const pending = confirmDialog(tool, { name: '<img src=x onerror=alert(1)>', guests: 2 });
+    const dialog = document.querySelector('dialog.px-confirm') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('h2')!.textContent).toBe('An assistant wants to: Book a table');
+    expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Name', 'Guests']);
+    expect(dialog.querySelector('dd img')).toBeNull();
+    expect(dialog.querySelector('dd')!.textContent).toBe('<img src=x onerror=alert(1)>');
+    expect(document.activeElement?.textContent === 'Cancel' || dialog.querySelector<HTMLButtonElement>('button[value="cancel"]')!.autofocus).toBe(true);
+    dialog.close('allow');
+    expect(await pending).toBe(true);
+    expect(document.querySelector('dialog.px-confirm')).toBeNull();
+  });
+
+  it('resolves false on Cancel or Escape', async () => {
+    const pending = confirmDialog(tool, { name: 'Ada' });
+    (document.querySelector('dialog.px-confirm') as HTMLDialogElement).close('cancel');
+    expect(await pending).toBe(false);
+    const escaped = confirmDialog(tool, { name: 'Ada' });
+    (document.querySelector('dialog.px-confirm') as HTMLDialogElement).close();
+    expect(await escaped).toBe(false);
+  });
+
+  it('is what exposeTools uses by default, so no native confirm() is needed', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, message: 'Booked.' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const api = exposeTools();
+    const pending = api.call('book', { name: 'Ada', guests: 2, seating: 'inside' });
+    await new Promise((r) => setTimeout(r, 0));
+    const dialog = document.querySelector('dialog.px-confirm') as HTMLDialogElement;
+    expect(dialog).not.toBeNull();
+    dialog.close('allow');
+    expect(await pending).toMatchObject({ ok: true });
+    vi.unstubAllGlobals();
   });
 });

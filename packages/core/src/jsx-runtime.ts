@@ -6,11 +6,26 @@
 // Use with: { "jsx": "react-jsx", "jsxImportSource": "@pexis/core" }
 
 import { escapeHtml, isSafeHtml, raw, type Markup, type SafeHtml } from './html.js';
+import { peekContext } from './context.js';
+import { classNames, type StyleSheet } from './styles.js';
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const RAW_TEXT = new Set(['script', 'style']);
 const TAG = /^[a-z][a-z0-9-]*$/;
 const ATTRIBUTE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/;
+// Attributes whose value is a URL the browser may navigate to or load.
+const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'cite', 'background', 'ping']);
+export const BLOCKED_URL = 'about:blank#blocked';
+
+/**
+ * True for javascript: URLs, including disguised ones. Browsers ignore
+ * leading spaces and control characters and remove tabs and newlines
+ * anywhere in the scheme, so "java\tscript:" still runs; normalise first.
+ */
+export function isScriptUrl(value: string): boolean {
+  const normalised = value.replace(/^[\u0000-\u0020]+/, '').replace(/[\t\n\r]/g, '');
+  return /^javascript:/i.test(normalised);
+}
 
 export type Child = Markup | string | number | bigint | boolean | null | undefined | readonly Child[];
 
@@ -66,6 +81,12 @@ function attributes(tag: string, props: Props): string {
       throw new Error(`<${tag} dangerouslySetInnerHTML>: pass raw(html) as the child instead, so trusted HTML is easy to find.`);
     }
     if (!ATTRIBUTE.test(name)) throw new Error(`<${tag}>: "${name}" is not a valid attribute name.`);
+    if (name === 'class') {
+      // Accepts text, css`` classes and arrays of them; records the styles used.
+      const resolved = classNames(value);
+      if (resolved) out += ` class="${escapeHtml(resolved)}"`;
+      continue;
+    }
     if (value === false || value === null || value === undefined) continue;
     if (value === true) {
       out += ` ${name}`;
@@ -74,13 +95,24 @@ function attributes(tag: string, props: Props): string {
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') {
       throw new Error(`<${tag} ${name}>: attribute values must be text, numbers or booleans, not ${typeof value}.`);
     }
-    out += ` ${name}="${escapeHtml(String(value))}"`;
+    let text = String(value);
+    if (URL_ATTRIBUTES.has(name.toLowerCase()) && isScriptUrl(text)) {
+      // Never let data become a script URL. Render a harmless address instead.
+      console.warn(`[pexis] Blocked a javascript: URL in <${tag} ${name}>.`);
+      text = BLOCKED_URL;
+    }
+    out += ` ${name}="${escapeHtml(text)}"`;
   }
   return out;
 }
 
 function element(tag: string, props: Props): Markup {
   if (!TAG.test(tag)) throw new Error(`"${tag}" is not a valid element name.`);
+  // Scripts and styles rendered during a request get its CSP nonce automatically.
+  if ((tag === 'script' || tag === 'style') && props.nonce === undefined) {
+    const nonce = peekContext()?.nonce;
+    if (nonce) props = { ...props, nonce };
+  }
   const open = `<${tag}${attributes(tag, props)}>`;
   if (VOID.has(tag)) {
     if (props.children !== undefined && props.children !== null) throw new Error(`<${tag}> cannot have children.`);
@@ -115,12 +147,14 @@ export { jsx as jsxs, jsx as jsxDEV };
 // --- Types -------------------------------------------------------------------
 
 type AttrValue = string | number | boolean | null | undefined;
+type ClassValue = string | StyleSheet | false | null | undefined | readonly ClassValue[];
 type Risk = 'read' | 'write' | 'irreversible';
 
 interface GlobalAttributes {
   children?: Child;
   id?: string;
-  class?: string;
+  /** Text, a css`` class, or an array of them; false and null entries are skipped. */
+  class?: ClassValue;
   style?: string;
   title?: string;
   lang?: string;

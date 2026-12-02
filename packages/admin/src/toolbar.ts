@@ -23,7 +23,11 @@ async function fetchText(url: URL, accept: string): Promise<FetchedText> {
 export async function collect(location: URL, adminHref: string | null): Promise<ToolbarData> {
   try {
     const page = await fetchText(location, 'text/html');
-    const doc = new DOMParser().parseFromString(page.text, 'text/html');
+    // Chrome checks <style> elements in a DOMParser document against the live
+    // page's Content Security Policy. This copy carries a different nonce, so
+    // each would be reported as a violation. The page checks do not read
+    // style content, so drop the blocks before parsing.
+    const doc = new DOMParser().parseFromString(page.text.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ''), 'text/html');
     const alternate = Array.from(doc.querySelectorAll('link[rel~="alternate" i]')).find((l) =>
       (l.getAttribute('type') ?? '').toLowerCase().startsWith('text/markdown'),
     );
@@ -99,6 +103,10 @@ export function render(host: HTMLElement, data: ToolbarData): ShadowRoot {
   const warnings = data.findings.length - errors;
 
   const style = el(doc, 'style', { text: CSS });
+  // Under the Content Security Policy, an inserted <style> needs the page's nonce.
+  const nonce = doc.querySelector<HTMLElement>('script[nonce], style[nonce]');
+  const value = nonce?.nonce || nonce?.getAttribute('nonce');
+  if (value) style.nonce = value;
   const toggle = el(doc, 'button', { className: 'toggle' });
   toggle.type = 'button';
   toggle.setAttribute('aria-expanded', 'false');

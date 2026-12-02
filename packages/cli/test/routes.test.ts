@@ -1,0 +1,82 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { writePagesModule } from '../src/project.js';
+import { generatePagesModule, pathForFile, scanPages } from '../src/routes.js';
+import { scaffold } from '../src/scaffold.js';
+
+const dirs: string[] = [];
+const temp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pexis-cli-'));
+  dirs.push(dir);
+  return dir;
+};
+const touch = (root: string, file: string) => {
+  mkdirSync(join(root, file, '..'), { recursive: true });
+  writeFileSync(join(root, file), 'export default null;');
+};
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe('file-based routing', () => {
+  it('maps file names to paths', () => {
+    expect(pathForFile('index.tsx')).toBe('/');
+    expect(pathForFile('menu.tsx')).toBe('/menu');
+    expect(pathForFile('menu/index.tsx')).toBe('/menu');
+    expect(pathForFile('menu/[dish].tsx')).toBe('/menu/:dish');
+    expect(pathForFile('docs/[...rest].jsx')).toBe('/docs/*');
+    expect(pathForFile('a/[x]/b/[y].ts')).toBe('/a/:x/b/:y');
+  });
+
+  it('rejects invalid segments and rest segments that are not last', () => {
+    expect(() => pathForFile('docs/[...rest]/more.tsx')).toThrow(/must be the last/);
+    expect(() => pathForFile('my page.tsx')).toThrow(/not a valid path segment/);
+    expect(() => pathForFile('[1bad].tsx')).toThrow(/not a valid path segment/);
+  });
+
+  it('scans pages/, skipping private files, tests and type declarations', () => {
+    const root = temp();
+    for (const f of ['pages/index.tsx', 'pages/menu/[dish].tsx', 'pages/_layout.tsx', 'pages/_parts/card.tsx', 'pages/.hidden.tsx', 'pages/menu.test.tsx', 'pages/types.d.ts', 'pages/notes.md']) touch(root, f);
+    expect(scanPages(root)).toEqual([
+      { file: 'pages/index.tsx', path: '/' },
+      { file: 'pages/menu/[dish].tsx', path: '/menu/:dish' },
+    ]);
+    expect(scanPages(temp())).toEqual([]);
+  });
+
+  it('refuses two files that claim the same route', () => {
+    const root = temp();
+    touch(root, 'pages/menu.tsx');
+    touch(root, 'pages/menu/index.tsx');
+    expect(() => scanPages(root)).toThrow(/both map to \/menu/);
+    const other = temp();
+    touch(other, 'pages/[a].tsx');
+    touch(other, 'pages/[b].tsx');
+    expect(() => scanPages(other)).toThrow(/both map to/);
+  });
+
+  it('generates a plain, readable module and only rewrites it when it changes', () => {
+    expect(generatePagesModule([{ file: 'pages/menu/[dish].tsx', path: '/menu/:dish' }])).toContain(
+      "import page0 from './pages/menu/[dish].js';",
+    );
+    const root = temp();
+    touch(root, 'app.tsx');
+    touch(root, 'pages/index.tsx');
+    expect(writePagesModule(root, join(root, 'app.tsx'))).toBe(1);
+    const first = readFileSync(join(root, 'pages.gen.ts'), 'utf8');
+    expect(first).toContain('atPath("/", page0)');
+    expect(writePagesModule(root, join(root, 'app.tsx'))).toBe(1);
+    expect(readFileSync(join(root, 'pages.gen.ts'), 'utf8')).toBe(first);
+  });
+});
+
+describe('pexis new', () => {
+  it('creates a starter and refuses a folder that is not empty', () => {
+    const dir = join(temp(), 'my site');
+    expect(scaffold(dir).sort()).toEqual(['.gitignore', 'app.tsx', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
+    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name).toBe('my-site');
+    expect(() => scaffold(dir)).toThrow(/not empty/);
+  });
+});

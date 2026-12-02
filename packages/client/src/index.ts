@@ -335,10 +335,12 @@ export async function callTool(
 async function submit(form: HTMLFormElement, doFetch: typeof fetch): Promise<CallResult> {
   const method = (form.getAttribute('method') ?? 'get').toUpperCase() === 'POST' ? 'POST' : 'GET';
   const url = new URL(form.getAttribute('action') ?? '', form.ownerDocument.baseURI);
-  const data = new FormData(form);
+  // URL-encoded, like a plain HTML form: Pexis servers refuse multipart bodies.
+  const data = new URLSearchParams();
+  for (const [k, v] of new FormData(form)) if (typeof v === 'string') data.append(k, v);
   const init: RequestInit = { method, headers: { accept: 'application/json' }, credentials: 'same-origin' };
   if (method === 'GET') {
-    for (const [k, v] of data) if (typeof v === 'string') url.searchParams.append(k, v);
+    for (const [k, v] of data) url.searchParams.append(k, v);
   } else {
     init.body = data;
   }
@@ -372,6 +374,96 @@ async function submit(form: HTMLFormElement, doFetch: typeof fetch): Promise<Cal
   return failed;
 }
 
+const DIALOG_CSS = `
+  .px-confirm { max-width: min(28rem, calc(100vw - 2rem)); border: 1px solid #d8d2c4; border-radius: 12px; padding: 1.25rem; font: 15px/1.5 system-ui, sans-serif; color: #1b3a5c; }
+  .px-confirm::backdrop { background: rgb(18 40 63 / .45); }
+  .px-confirm h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  .px-confirm dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; margin: .75rem 0 1rem; }
+  .px-confirm dt { font-weight: 600; }
+  .px-confirm dd { margin: 0; overflow-wrap: anywhere; }
+  .px-confirm .px-confirm-actions { display: flex; gap: .5rem; justify-content: flex-end; }
+  .px-confirm button { font: inherit; font-weight: 600; padding: .5rem 1rem; border-radius: 6px; border: 1px solid #1b3a5c; background: #fff; color: #1b3a5c; cursor: pointer; }
+  .px-confirm button[value="allow"] { background: #1b3a5c; color: #fff; }
+  .px-confirm button:focus-visible { outline: 3px solid #c4572e; outline-offset: 2px; }
+`;
+
+/** The page's CSP nonce, read from an element that carries one. */
+export function pageNonce(doc: Document = document): string | undefined {
+  const el = doc.querySelector<HTMLElement>('script[nonce], style[nonce]');
+  // Browsers hide the nonce attribute after load but keep the property.
+  return el?.nonce || el?.getAttribute('nonce') || undefined;
+}
+
+function display(value: unknown): string {
+  if (value === true) return 'Yes';
+  if (value === false) return 'No';
+  if (value === null || value === undefined || value === '') return '(empty)';
+  return String(value);
+}
+
+/**
+ * Asks the user to approve an agent's action in an accessible modal dialog,
+ * showing exactly the values that will be submitted. Cancel has focus first,
+ * and Escape cancels. Resolves true only on an explicit "Allow".
+ */
+export function confirmDialog(tool: ToolDescriptor, input: Record<string, unknown>): Promise<boolean> {
+  const doc = document;
+  if (!doc.getElementById('px-confirm-style')) {
+    const style = doc.createElement('style');
+    style.id = 'px-confirm-style';
+    // Under a Content Security Policy, an inserted <style> needs the page's nonce.
+    const nonce = pageNonce(doc);
+    if (nonce) style.nonce = nonce;
+    style.textContent = DIALOG_CSS;
+    doc.head.append(style);
+  }
+  const dialog = doc.createElement('dialog');
+  dialog.className = 'px-confirm';
+  const headingId = `px-confirm-${Math.random().toString(36).slice(2)}`;
+  dialog.setAttribute('aria-labelledby', headingId);
+
+  const heading = doc.createElement('h2');
+  heading.id = headingId;
+  heading.textContent = `An assistant wants to: ${tool.title}`;
+  const intro = doc.createElement('p');
+  intro.textContent = tool.risk === 'irreversible' ? 'This cannot be undone. It will submit:' : 'It will submit:';
+  const list = doc.createElement('dl');
+  for (const [name, value] of Object.entries(input)) {
+    const term = doc.createElement('dt');
+    term.textContent = String(tool.inputSchema.properties[name]?.title ?? name);
+    const detail = doc.createElement('dd');
+    detail.textContent = display(value);
+    list.append(term, detail);
+  }
+
+  const form = doc.createElement('form');
+  form.method = 'dialog';
+  form.className = 'px-confirm-actions';
+  const cancel = doc.createElement('button');
+  cancel.value = 'cancel';
+  cancel.textContent = 'Cancel';
+  cancel.autofocus = true;
+  const allow = doc.createElement('button');
+  allow.value = 'allow';
+  allow.textContent = 'Allow';
+  form.append(cancel, allow);
+
+  dialog.append(heading, intro, list, form);
+  doc.body.append(dialog);
+
+  return new Promise((resolve) => {
+    dialog.addEventListener(
+      'close',
+      () => {
+        resolve(dialog.returnValue === 'allow');
+        dialog.remove();
+      },
+      { once: true },
+    );
+    dialog.showModal();
+  });
+}
+
 export interface PexisApi {
   tools(): ToolDescriptor[];
   call(name: string, input: Record<string, unknown>, options?: CallOptions): Promise<CallResult>;
@@ -390,10 +482,12 @@ interface ModelContextLike {
  */
 export function exposeTools(options: { root?: ParentNode; confirm?: ConfirmFn } = {}): PexisApi {
   const root = options.root ?? document;
+  // Approval always happens in the page, in an accessible dialog, never in a
+  // native confirm() that freezes the page and blocks assistive technology.
+  const confirm = options.confirm ?? confirmDialog;
   const api: PexisApi = {
     tools: () => readTools(root),
-    call: (name, input, callOptions = {}) =>
-      callTool(name, input, { root, ...(options.confirm ? { confirm: options.confirm } : {}), ...callOptions }),
+    call: (name, input, callOptions = {}) => callTool(name, input, { root, confirm, ...callOptions }),
   };
   (globalThis as unknown as { pexis: PexisApi }).pexis = api;
 

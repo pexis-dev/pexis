@@ -71,6 +71,13 @@ For the person starting a session:
 
 Start a fresh session for each milestone step. Long sessions cost more per message.
 
+## Security rules
+
+- Never weaken the defaults to make something work: the Content Security Policy, CSRF protection, body limits, escaping, `javascript:` URL blocking, same-site redirects. Fix the code instead, or make an exception explicit and narrow.
+- Inline `<script>` and `<style>` written outside JSX must carry `nonce={ctx.nonce}`.
+- Never use `alert()`, `confirm()` or `prompt()`; use an in-page `<dialog>`.
+- Run `npm audit` after adding or updating a dependency.
+
 ## Do not
 
 - Publish packages, register names or domains, or create accounts. The owner does those.
@@ -90,6 +97,16 @@ Run from the repository root. Needs Node 24 or later.
 | `npm test` | Builds, then runs all tests once |
 | `npm run check` | Runs the search, answer-engine, agent and accessibility checks on the demo; exits 1 on any error |
 | `npm run demo` | Builds, runs the checks, then serves the demo at http://localhost:3000 with the dev toolbar; the admin is at /pexis/admin and the password is printed at startup. `PORT` and `SITE_ORIGIN` change the port and public origin |
+
+The `pexis` command (from `@pexis/cli`), run inside an app folder such as `examples/starter`:
+
+| Command | What it does |
+|---|---|
+| `npx pexis dev [--port 3000]` | Builds, runs, and rebuilds and restarts on every save; new files in `pages/` become routes |
+| `npx pexis build [--minify]` | Production bundle in `.pexis/build`; run with `NODE_ENV=production node .pexis/build/server.js` |
+| `npx pexis check [--json]` | Builds, then runs every check on every page; exits 1 on errors |
+| `npx pexis routes` | Lists the routes found in `pages/` |
+| `node packages/cli/dist/cli.js new <folder>` | Creates a starter app |
 
 To check another app: `node packages/checks/dist/cli.js path/to/app.js [--json]`, where the module default-exports an app from `createApp()`.
 

@@ -350,6 +350,29 @@ const actionValid = page({
   },
 });
 
+// Bare alert(), confirm() and prompt() calls, and window.alert() and friends.
+// Method calls such as options.confirm() are someone's own function.
+const NATIVE_DIALOG = /(?:^|[^.\w$])(alert|confirm|prompt)\s*\(|\bwindow\s*\.\s*(alert|confirm|prompt)\s*\(/;
+
+const noNativeDialogs = page({
+  id: 'agents/no-native-dialogs',
+  category: 'agents',
+  evidence: 'pexis',
+  severity: 'error',
+  summary: 'Scripts do not open native alert, confirm or prompt dialogs.',
+  check: ({ document, resources }) => {
+    const scripts = resources
+      ? resources.filter((r) => r.kind === 'script' && r.text !== undefined).map((r) => ({ where: r.url ?? 'an inline script', text: r.text! }))
+      : Array.from(document.querySelectorAll('script:not([src])')).map((s) => ({ where: 'an inline script', text: s.textContent ?? '' }));
+    return scripts.flatMap(({ where, text }) => {
+      const match = NATIVE_DIALOG.exec(text);
+      if (!match) return [];
+      const name = match[1] ?? match[2];
+      return [{ message: `${where} calls ${name}(). Native dialogs freeze the page, cannot be styled, and stop agents and many assistive tools. Use an in-page <dialog>; for agent approvals, @pexis/client's confirmDialog.` }];
+    });
+  },
+});
+
 const undeclaredForm = page({
   id: 'agents/undeclared-form',
   category: 'agents',
@@ -445,6 +468,49 @@ const serverRenderedText = page({
   },
 });
 
+// --- Performance -------------------------------------------------------------
+// Budgets for what a page makes visitors download and the browser process.
+// Script cost drives Interaction to Next Paint, one of the Core Web Vitals.
+
+export const BUDGETS = { javascriptBytes: 100_000, cssBytes: 50_000, domElements: 1_400 } as const;
+
+const kb = (n: number): string => `${Math.round(n / 1000)} KB`;
+
+function sizeRule(kind: 'script' | 'style', id: string, budget: number, label: string, advice: string): PageRule {
+  return page({
+    id,
+    category: 'performance',
+    evidence: 'platform',
+    severity: 'warning',
+    summary: `The page's ${label} stays under ${kb(budget)} before compression.`,
+    check: ({ resources }) => {
+      if (!resources) return [];
+      const own = resources.filter((r) => r.kind === kind);
+      const total = own.reduce((sum, r) => sum + r.bytes, 0);
+      if (total <= budget) return [];
+      const largest = [...own].sort((a, b) => b.bytes - a.bytes)[0]!;
+      return [{ message: `The page loads ${kb(total)} of ${label}, over the ${kb(budget)} budget. The largest is ${largest.url ?? 'an inline block'} at ${kb(largest.bytes)}. ${advice}` }];
+    },
+  });
+}
+
+const javascriptSize = sizeRule('script', 'performance/javascript-size', BUDGETS.javascriptBytes, 'JavaScript', 'Render on the server and send scripts only where a page needs behaviour.');
+const cssSize = sizeRule('style', 'performance/css-size', BUDGETS.cssBytes, 'CSS', 'Use component styles (css``), so each page ships only the CSS it renders.');
+
+const domSize = page({
+  id: 'performance/dom-size',
+  category: 'performance',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: `The page has at most ${BUDGETS.domElements} elements.`,
+  check: ({ document }) => {
+    const count = document.getElementsByTagName('*').length;
+    return count > BUDGETS.domElements
+      ? [{ message: `The page has ${count} elements. Large pages are slower to render and to update; Lighthouse flags pages over ${BUDGETS.domElements}. Paginate long lists.` }]
+      : [];
+  },
+});
+
 // --- Site rules --------------------------------------------------------------
 
 function sitemapLocations(xml: string): string[] {
@@ -526,10 +592,14 @@ export const rules: readonly Rule[] = [
   buttonName,
   duplicateId,
   actionValid,
+  noNativeDialogs,
   undeclaredForm,
   markdownAlternate,
   markdownParity,
   serverRenderedText,
+  javascriptSize,
+  cssSize,
+  domSize,
   robotsTxt,
   sitemap,
   sitemapCoverage,
