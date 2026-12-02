@@ -16,7 +16,7 @@
 import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
 import type { AuditEntry, AuditOutcome, AuditStore } from '@pexis/admin';
 import { APPROVAL_RETENTION_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval } from '@pexis/approvals';
-import { dayOf, type AnswerSource, type CallRecord, type UsageRecord, type UsageStore } from '@pexis/models';
+import { dayOf, type AnswerSource, type AnswerStore, type CallRecord, type KeptAnswer, type UsageRecord, type UsageStore } from '@pexis/models';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import type { CodeDetails, OAuthGrant, OAuthStore, SecretKind, StoredSecret } from '@pexis/auth/server';
 import { splitStatements } from './split.js';
@@ -437,6 +437,52 @@ export function usageStore(db: Database): UsageStore {
 }
 
 // --- Audit log ---------------------------------------------------------------------
+
+/**
+ * Keeps @pexis/models answers asked with keep: true in the database, so every
+ * server reuses them: models({ answers: answerStore(db) }). Holds the model's
+ * reply text (re-checked by the question's parse whenever used) and which
+ * model wrote it, keyed by a hash of the question. Answers unused for 90 days
+ * are removed. Experimental.
+ */
+export function answerStore(db: Database): AnswerStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-ai-answers-001',
+          sql: `CREATE TABLE pexis_ai_answers (question_hash VARCHAR(64) PRIMARY KEY, reply TEXT NOT NULL, model VARCHAR(200) NOT NULL, generated_at BIGINT NOT NULL, used_at BIGINT NOT NULL); CREATE INDEX pexis_ai_answers_used ON pexis_ai_answers (used_at);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  const UNUSED_MS = 90 * 24 * 60 * 60 * 1000;
+  let lastSweep = 0;
+  return {
+    async get(key) {
+      await init();
+      const row = await db.get<{ reply: string; model: string; generated_at: number; used_at: number }>(sql`SELECT reply, model, generated_at, used_at FROM pexis_ai_answers WHERE question_hash = ${key}`);
+      if (!row) return undefined;
+      const now = Date.now();
+      // Marked as used at most once a day, so reads stay cheap.
+      if (now - Number(row.used_at) > 24 * 60 * 60 * 1000) await db.run(sql`UPDATE pexis_ai_answers SET used_at = ${now} WHERE question_hash = ${key}`);
+      return { text: row.reply, model: row.model, at: Number(row.generated_at) } satisfies KeptAnswer;
+    },
+    async set(key, answer) {
+      await init();
+      const now = Date.now();
+      await db.batch([
+        sql`DELETE FROM pexis_ai_answers WHERE question_hash = ${key}`,
+        sql`INSERT INTO pexis_ai_answers (question_hash, reply, model, generated_at, used_at) VALUES (${key}, ${answer.text}, ${answer.model}, ${answer.at}, ${now})`,
+      ]);
+      if (now - lastSweep > 60 * 60 * 1000) {
+        lastSweep = now;
+        await db.run(sql`DELETE FROM pexis_ai_answers WHERE used_at <= ${now - UNUSED_MS}`);
+      }
+    },
+  };
+}
 
 /**
  * Keeps the @pexis/admin audit log of staff changes in the database:

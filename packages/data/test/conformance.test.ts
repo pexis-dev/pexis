@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { auditStore, oauthStore, rateLimitStore, sessionStore, sql, type Database } from '../src/index.js';
+import { answerStore, auditStore, oauthStore, rateLimitStore, sessionStore, sql, type Database } from '../src/index.js';
 import { checkOAuthStore } from '../../auth/test/store-contract.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-conformance-'));
@@ -56,6 +56,16 @@ for (const target of targets) {
       expect(listed.map((r) => Number(r.id))).toEqual([1, 2]);
       expect((await db.run(sql`UPDATE conf_dishes SET price = ${700} WHERE id = ${1}`)).changes).toBe(1);
       expect(await db.tables()).toEqual(expect.arrayContaining(['conf_dishes', 'pexis_migrations']));
+    });
+
+    it('keeps model answers by question, replacing on set', async () => {
+      const answers = answerStore(db);
+      expect(await answers.get('q1')).toBeUndefined();
+      const long = 'Guests liked the soup. ' + 'ünïcödé 🍲 '.repeat(200);
+      await answers.set('q1', { text: long, model: 'anthropic/claude', at: 1_800_000_000_000 });
+      expect(await answers.get('q1')).toEqual({ text: long, model: 'anthropic/claude', at: 1_800_000_000_000 });
+      await answers.set('q1', { text: 'Newer.', model: 'openai/gpt', at: 1_800_000_000_001 });
+      expect(await answers.get('q1')).toEqual({ text: 'Newer.', model: 'openai/gpt', at: 1_800_000_000_001 });
     });
 
     it('keeps OAuth grants, with single use that holds under a race', async () => {

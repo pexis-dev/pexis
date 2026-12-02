@@ -411,9 +411,12 @@ const summary = await ctx.ai.answer({
     parse: text({ max: 240 }),
   },
   fallback: () => `${reviews.length} reviews.`,
+  keep: true, // generate once; reuse until the reviews change
 });
 // <Untrusted as="p">{summary.value}</Untrusted>
 ```
+
+`keep: true` stores the answer and reuses it until the question changes, so a page costs no tokens per view. Pass `models({ answers: answerStore(db) })` from `@pexis/data` to share kept answers between servers.
 
 ### Components
 

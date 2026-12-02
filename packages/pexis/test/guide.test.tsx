@@ -74,6 +74,7 @@ const home = definePage({
         parse: text({ max: 240 }),
       },
       fallback: () => `${reviews.length} reviews.`,
+      keep: true,
     }),
   head: { title: 'Aster', description: 'A small restaurant.' },
   render: ({ data: summary }) => (

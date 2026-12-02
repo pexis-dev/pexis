@@ -18,7 +18,7 @@ createApp({ plugins: [data({ db, migrations: [{ id: '001-bookings', sql: 'CREATE
 await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);
 ```
 
-No ORM and no query builder beyond `sql`. Install only your database's client (`pg`, `mysql2` or `@libsql/client`); SQLite needs nothing. Shared stores for several servers: `sessionStore(db)`, `rateLimitStore(db)`, `approvalStore(db)`, `usageStore(db)`, `auditStore(db)` for the admin's log of staff changes, and `oauthStore(db)` for `@pexis/auth/server` grants (experimental).
+No ORM and no query builder beyond `sql`. Install only your database's client (`pg`, `mysql2` or `@libsql/client`); SQLite needs nothing. Shared stores for several servers: `sessionStore(db)`, `rateLimitStore(db)`, `approvalStore(db)`, `usageStore(db)`, `auditStore(db)` for the admin's log of staff changes, `oauthStore(db)` for `@pexis/auth/server` grants, and `answerStore(db)` for kept model answers (both experimental).
 
 ## More
 

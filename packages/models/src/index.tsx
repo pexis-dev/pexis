@@ -46,6 +46,14 @@ export interface Question<T> {
   ask?: ModelQuestion<T>;
   /** The answer when nothing else gives one. Required, so the feature works without AI. */
   fallback: () => T | Promise<T>;
+  /**
+   * Keep the model's answer until the question changes: the same task,
+   * instructions, prompt and untrusted content are answered from storage, with
+   * no model call, across restarts and servers (with answerStore(db) from
+   * @pexis/data). For content that rarely changes, such as a summary of a page.
+   * Switching models does not regenerate kept answers. Experimental.
+   */
+  keep?: boolean;
 }
 
 export interface Answer<T> {
@@ -105,6 +113,46 @@ export interface UsageStore {
   /** Newest first. */
   recent(limit: number): Promise<UsageRecord[]>;
 }
+
+/** A kept model reply. The text is untrusted and is parsed again whenever it is used. */
+export interface KeptAnswer {
+  text: string;
+  /** "provider/model" that wrote it. */
+  model: string;
+  /** When it was generated, ms since the epoch. */
+  at: number;
+}
+
+/** Where kept answers live, by a hash of the question. Use answerStore(db) from @pexis/data to share them between servers. Experimental. */
+export interface AnswerStore {
+  get(key: string): Promise<KeptAnswer | undefined>;
+  set(key: string, answer: KeptAnswer): Promise<void>;
+}
+
+/** Kept answers in this process's memory, the most recent maxEntries. */
+export function memoryAnswerStore(options: { maxEntries?: number } = {}): AnswerStore {
+  const maxEntries = options.maxEntries ?? 1_000;
+  const entries = new Map<string, KeptAnswer>();
+  return {
+    async get(key) {
+      const found = entries.get(key);
+      if (found) {
+        // Recently used stays.
+        entries.delete(key);
+        entries.set(key, found);
+      }
+      return found ? { ...found } : undefined;
+    },
+    async set(key, answer) {
+      entries.delete(key);
+      entries.set(key, { ...answer });
+      while (entries.size > maxEntries) entries.delete(entries.keys().next().value!);
+    },
+  };
+}
+
+/** Kept replies longer than this are not stored. */
+const MAX_KEPT_CHARS = 16_384;
 
 export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
@@ -191,6 +239,8 @@ export interface ModelsOptions {
   tokensPerDay?: number;
   /** Default: memory, for one server. */
   store?: UsageStore;
+  /** Where answers asked with keep: true are kept. Default: memory, for one server. */
+  answers?: AnswerStore;
 }
 
 const CACHE_MS = 10 * 60_000;
@@ -211,6 +261,7 @@ interface RequestTally {
  */
 export function models(options: ModelsOptions = {}): Plugin {
   const store = options.store ?? memoryUsageStore();
+  const kept = options.answers ?? memoryAnswerStore();
   const ladder = [options.small, options.large].filter((m, i, all): m is Model => !!m && all.indexOf(m) === i);
   const budget = options.tokensPerDay;
   if (budget !== undefined && (!Number.isInteger(budget) || budget < 0)) throw new Error('models({ tokensPerDay }) must be a whole number of tokens, 0 or more.');
@@ -250,6 +301,18 @@ export function models(options: ModelsOptions = {}): Plugin {
     }
 
     const ask = question.ask;
+    // A kept answer is keyed by the question, not the model, so a model change does not regenerate it.
+    const keepKey = ask && question.keep ? await sha256(JSON.stringify(['keep', question.task, ask.system, ask.prompt, ask.untrusted ?? [], ask.maxTokens ?? 400])) : null;
+    if (ask && keepKey) {
+      try {
+        const stored = await kept.get(keepKey);
+        // Stored text is a model reply: checked again, every time.
+        const value = stored ? ask.parse(stored.text) : undefined;
+        if (stored && value !== undefined) return done({ value, source: 'cache', model: stored.model, usage });
+      } catch (error) {
+        console.error('[pexis] Could not read a kept answer:', (error as Error).message);
+      }
+    }
     if (ask) {
       for (const model of ladder) {
         const key = await sha256(JSON.stringify([label(model), ask.system, ask.prompt, ask.untrusted ?? [], ask.maxTokens ?? 400]));
@@ -273,6 +336,10 @@ export function models(options: ModelsOptions = {}): Plugin {
             if (value !== undefined) {
               if (cache.size >= CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
               cache.set(key, { text: reply.text, at: Date.now() });
+              if (keepKey && reply.text.length <= MAX_KEPT_CHARS) {
+                // Losing a kept answer costs a model call later, never this answer.
+                await kept.set(keepKey, { text: reply.text, model: label(model), at: Date.now() }).catch((error: Error) => console.error('[pexis] Could not keep an answer:', error.message));
+              }
             }
           }
         } catch (error) {

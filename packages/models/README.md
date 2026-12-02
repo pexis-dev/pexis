@@ -20,7 +20,9 @@ const summary = await ctx.ai.answer({
 });
 ```
 
-User content goes to the model as marked-off data it is told never to follow, and replies are checked before use. Spend shows in the admin and, per page, in the dev toolbar. Prompts and replies are never stored.
+User content goes to the model as marked-off data it is told never to follow, and replies are checked before use. Spend shows in the admin and, per page, in the dev toolbar. Prompts are never stored, and replies only when a question asks to keep them.
+
+For content that rarely changes, add `keep: true`: the answer is generated once and reused until the question (task, instructions, prompt or untrusted content) changes, across restarts and, with `models({ answers: answerStore(db) })` from `@pexis/data`, across servers. Switching models does not regenerate kept answers, and a kept reply is checked by `parse` again every time it is used.
 
 ## More
 
