@@ -87,7 +87,7 @@ What this proves beyond the local run: `nodejs_compat` gives everything Pexis ne
 
 ## Trial 2: Google Cloud Run
 
-Needs a Google Cloud project with billing turned on; this trial fits in Cloud Run's free tier, which scales to zero when nobody visits. Install the `gcloud` command, then, with your project id for `PROJECT`:
+Needs a Google Cloud project linked to a billing account; this trial fits in Cloud Run's free tier, which scales to zero when nobody visits. Linking a project needs the **Billing Account User** role (or administrator) on that billing account; seeing that other projects are billed is not enough. Install the `gcloud` command (`brew install --cask gcloud-cli` on a Mac), then, with your project id for `PROJECT`:
 
 1. Sign in, choose the project and turn on what Cloud Run needs:
 
@@ -127,6 +127,8 @@ Needs a Google Cloud project with billing turned on; this trial fits in Cloud Ru
    ```
 
 What this proves beyond the local run: the container starts within Cloud Run's limits, `PORT` and `HOST` are honored, the visitor's address comes through Cloud Run's proxy (`PEXIS_TRUSTED_PROXIES=1`, set in the image), and responses stream through Google's front end.
+
+**Result, 2 December 2026** (gcloud 594, Node 24 image): all 13 checks passed. Streamed pages sent their head about 50 ms after the request and the rest at 1.6 s through Google's front end, gzip-encoded as browsers ask.
 
 A database on Cloud Run is a separate step, left for later: an instance's disk does not last, so it needs a hosted database reached by URL (Postgres or libSQL), and the image would need that database's client added.
 
