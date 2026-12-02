@@ -1,0 +1,146 @@
+// Behaviour that worked but had no test, found by the core review on
+// 2 December 2026. Each test pins down one promise the docs make.
+import { describe, expect, it } from 'vitest';
+import { createApp, definePlugin } from '../src/app.js';
+import { ActionForm } from '../src/components.js';
+import { html } from '../src/html.js';
+import { definePage } from '../src/page.js';
+import { defineAction } from '../src/registry.js';
+import { defineFieldKind, field } from '../src/schema.js';
+import type { ActionEvent } from '../src/types.js';
+
+const origin = 'https://example.com';
+const get = (app: { fetch(r: Request): Promise<Response> }, path: string, init: RequestInit = {}) => app.fetch(new Request(`${origin}${path}`, init));
+const page = (path: string, text: string, extra: Record<string, unknown> = {}) =>
+  definePage({ path, head: { title: text, description: `${text}.` }, render: () => <h1>{text}</h1>, ...extra } as never);
+
+describe('route precedence', () => {
+  it('prefers a static segment to a parameter, and a parameter to a catch-all, in any order of definition', async () => {
+    const app = createApp({
+      origin,
+      pages: [page('/menu/*', 'Rest', { entries: () => [] }), page('/menu/:dish', 'Dish', { entries: () => [] }), page('/menu/specials', 'Specials'), page('/menu', 'Menu')],
+    });
+    expect(await (await get(app, '/menu/specials')).text()).toContain('<h1>Specials</h1>');
+    expect(await (await get(app, '/menu/soup')).text()).toContain('<h1>Dish</h1>');
+    expect(await (await get(app, '/menu/soup/photos')).text()).toContain('<h1>Rest</h1>');
+    expect(await (await get(app, '/menu')).text()).toContain('<h1>Menu</h1>');
+  });
+});
+
+describe('permission checks', () => {
+  const secret = defineAction({ name: 'secret', title: 'Secret', description: 'Members only.', risk: 'write', permission: (ctx) => ctx.request.headers.get('cookie') === 'member=1', input: {}, run: () => ({ message: 'ok' }) });
+  const app = createApp({ origin, actions: [secret] });
+  const call = (accept: string, cookie?: string) =>
+    get(app, '/actions/secret', { method: 'POST', headers: { accept, origin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: '{}' });
+
+  it('refuse with 403, as JSON for agents and as a page for people', async () => {
+    const asJson = await call('application/json');
+    expect(asJson.status).toBe(403);
+    expect(await asJson.json()).toEqual({ ok: false, message: 'You are not allowed to do this.' });
+    const asPage = await call('text/html');
+    expect(asPage.status).toBe(403);
+    expect(await asPage.text()).toContain('<h1>Not allowed</h1>');
+    expect((await call('application/json', 'member=1')).status).toBe(200);
+  });
+});
+
+describe('plugin API', () => {
+  it('rewrites paths before routing and passes context fields on', async () => {
+    let seenLang: string | undefined;
+    const probe = definePage({ path: '/menu', head: { title: 'Menu', description: 'Menu.' }, render: ({ ctx }) => ((seenLang = ctx.lang), <h1>Menu</h1>) });
+    const french = definePlugin({
+      name: 'french',
+      setup: (api) => api.rewrite((url) => (url.pathname.startsWith('/fr/') ? { pathname: url.pathname.slice(3), context: { lang: 'fr' } } : null)),
+    });
+    const app = createApp({ origin, pages: [probe], plugins: [french] });
+    const body = await (await get(app, '/fr/menu')).text();
+    expect(body).toContain('<h1>Menu</h1>');
+    expect(body).toContain('<html lang="fr">');
+    expect(seenLang).toBe('fr');
+  });
+
+  it('transforms the public page list, and says which plugins are installed', async () => {
+    let has: [boolean, boolean] = [false, false];
+    const copies = definePlugin({
+      name: 'copies',
+      setup: (api) => {
+        api.transformEntries((paths) => [...paths, ...paths.map((p) => `/fr${p}`)]);
+        api.use(async (_ctx, next) => ((has = [api.hasPlugin('copies'), api.hasPlugin('missing')]), next()));
+      },
+    });
+    const app = createApp({ origin, pages: [page('/', 'Home'), page('/about', 'About')], plugins: [copies] });
+    expect(await app.entries()).toEqual(['/', '/about', '/fr/', '/fr/about']);
+    await get(app, '/');
+    expect(has).toEqual([true, false]);
+  });
+
+  it('lets a plugin trust one https origin for posts, and nothing looser', async () => {
+    const ping = defineAction({ name: 'ping', title: 'Ping', description: 'Pings.', risk: 'write', public: true, input: {}, run: () => ({ message: 'pong' }) });
+    const apple = definePlugin({ name: 'apple', setup: (api) => api.trustOrigin('https://appleid.apple.com') });
+    const app = createApp({ origin, actions: [ping], plugins: [apple] });
+    const post = (from: string) => get(app, '/actions/ping', { method: 'POST', headers: { accept: 'application/json', origin: from, 'sec-fetch-site': 'cross-site', 'content-type': 'application/json' }, body: '{}' });
+    expect((await post('https://appleid.apple.com')).status).toBe(200);
+    expect((await post('https://evil.example')).status).toBe(403);
+    for (const bad of ['http://appleid.apple.com', 'https://appleid.apple.com/path', '*']) {
+      expect(() => createApp({ origin, plugins: [definePlugin({ name: 'loose', setup: (api) => api.trustOrigin(bad) })] }), bad).toThrow(/give one https origin/);
+    }
+  });
+
+  it('keeps an action working when an event listener throws', async () => {
+    const ping = defineAction({ name: 'ping', title: 'Ping', description: 'Pings.', risk: 'read', input: {}, run: () => ({ message: 'pong' }) });
+    const seen: ActionEvent[] = [];
+    const broken = definePlugin({ name: 'broken', setup: (api) => api.onAction(() => { throw new Error('listener bug'); }) });
+    const good = definePlugin({ name: 'good', setup: (api) => api.onAction((e) => seen.push(e)) });
+    const app = createApp({ origin, actions: [ping], plugins: [broken, good] });
+    const error = console.error;
+    console.error = () => {};
+    try {
+      const res = await get(app, '/actions/ping', { headers: { accept: 'application/json' } });
+      expect(await res.json()).toMatchObject({ ok: true, message: 'pong' });
+    } finally {
+      console.error = error;
+    }
+    expect(seen).toHaveLength(1);
+  });
+});
+
+describe('languages', () => {
+  it('uses the page language over the app language', async () => {
+    const app = createApp({ origin, lang: 'en', pages: [page('/', 'Home'), page('/hola', 'Hola', { lang: 'es' })] });
+    expect(await (await get(app, '/')).text()).toContain('<html lang="en">');
+    expect(await (await get(app, '/hola')).text()).toContain('<html lang="es">');
+  });
+});
+
+describe('ActionForm', () => {
+  const book = defineAction({ name: 'book', title: 'Book', description: 'Books.', risk: 'write', public: true, input: { name: field.text({ label: 'Name' }) }, run: () => ({ message: '' }) });
+
+  it('takes values, errors, a submit address and an id prefix', () => {
+    const out = (<ActionForm action={book} values={{ name: 'Ada' }} errors={{ name: 'Too short.' }} url="/custom" idPrefix="second" />).toString();
+    expect(out).toContain('action="/custom"');
+    expect(out).toContain('id="second-name"');
+    expect(out).toContain('value="Ada"');
+    expect(out).toContain('Too short.');
+    expect(out).toContain('aria-invalid="true"');
+  });
+});
+
+describe('custom field kinds over HTTP', () => {
+  const slug = defineFieldKind({
+    name: 'slug',
+    schema: () => ({ type: 'string', pattern: '^[a-z0-9-]+$' }),
+    control: (_f, p) => html`<input type="text"${p.attributes} pattern="[a-z0-9-]+">`,
+    parse: (raw) => (typeof raw === 'string' && /^[a-z0-9-]+$/.test(raw) ? { value: raw } : { error: 'Use lowercase letters, digits and hyphens.' }),
+  });
+
+  it('validate on the server with the kind’s own parser', async () => {
+    const save = defineAction({ name: 'save', title: 'Save', description: 'Saves.', risk: 'write', public: true, input: { slug: slug({ label: 'Slug' }) }, run: (i) => ({ message: `Saved ${String(i.slug)}.` }) });
+    const app = createApp({ origin, actions: [save] });
+    const post = (value: string) => get(app, '/actions/save', { method: 'POST', headers: { accept: 'application/json', origin, 'content-type': 'application/json' }, body: JSON.stringify({ slug: value }) });
+    expect(await (await post('leek-soup')).json()).toMatchObject({ ok: true, message: 'Saved leek-soup.' });
+    const bad = await post('Leek Soup');
+    expect(bad.status).toBe(422);
+    expect((await bad.json()).errors).toEqual({ slug: 'Use lowercase letters, digits and hyphens.' });
+  });
+});
+
