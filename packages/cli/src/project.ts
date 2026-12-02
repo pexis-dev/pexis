@@ -1,9 +1,11 @@
 // Finding a project's app, generating its route list, and bundling it.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
-import { generateModule, scanActions, scanControllers, scanPages, type Discovered } from './routes.js';
+import { DEFAULT_CONFIG, type PexisConfig } from './config.js';
+import { discover, generateModule, type Discovered } from './routes.js';
 
 export const APP_CANDIDATES = ['app.tsx', 'app.ts', 'app.jsx', 'app.js', 'src/app.tsx', 'src/app.ts', 'src/app.jsx', 'src/app.js'];
 
@@ -21,17 +23,60 @@ export function findApp(root: string, explicit?: string): string {
 }
 
 export const GENERATED = 'pexis.gen.ts';
-export const FOLDERS = ['pages', 'actions', 'controllers'] as const;
+export const CONFIG_FILES = ['pexis.config.ts', 'pexis.config.js', 'pexis.config.mjs'] as const;
+
+/** The config file beside the app, if there is one. */
+export function findConfig(appDir: string): string | null {
+  for (const name of CONFIG_FILES) if (existsSync(join(appDir, name))) return join(appDir, name);
+  return null;
+}
 
 /**
- * Writes pexis.gen.ts beside the app when it has a pages/, actions/ or
- * controllers/ folder, and returns what was found; null when it has none.
+ * Reads pexis.config.ts, compiled with esbuild so it can be TypeScript, or the
+ * default sources when there is none.
+ */
+export async function loadConfig(appDir: string): Promise<{ config: PexisConfig; file: string | null }> {
+  const file = findConfig(appDir);
+  if (!file) return { config: DEFAULT_CONFIG, file: null };
+  const out = join(appDir, '.pexis', 'config.mjs');
+  await esbuild.build({ entryPoints: [file], outfile: out, bundle: true, format: 'esm', platform: 'node', packages: 'external', logLevel: 'silent', absWorkingDir: appDir });
+  // The query makes Node read the file again after it changes during pexis dev.
+  const mod = (await import(`${pathToFileURL(out).href}?v=${statSync(out).mtimeMs}`)) as { default?: unknown };
+  const config = mod.default as PexisConfig | undefined;
+  if (!config || !Array.isArray(config.sources)) {
+    throw new Error(`${basename(file)} must export default defineConfig({ sources: [...] }), using files() and controllers() from @pexis/cli/config.`);
+  }
+  return { config, file };
+}
+
+/** Folders to watch during pexis dev: the ones the sources read. */
+export function watchedFolders(config: PexisConfig): string[] {
+  const out = new Set<string>();
+  for (const s of config.sources) {
+    if (s.kind === 'files') {
+      if (s.pages) out.add(s.pages);
+      if (s.actions) out.add(s.actions);
+    } else {
+      for (const pattern of s.patterns) {
+        const segments = pattern.split('/');
+        const first = segments.findIndex((seg) => /[*?[\]{}]/.test(seg));
+        out.add((first === -1 ? segments : segments.slice(0, first)).join('/'));
+      }
+    }
+  }
+  return [...out].filter(Boolean);
+}
+
+/**
+ * Writes pexis.gen.ts beside the app and returns what was found. Without a
+ * config file, only when one of the standard folders exists (null otherwise).
  * Only rewrites the file when its content changes, so watchers do not loop.
  */
-export function writeGeneratedModule(root: string, appFile: string): Discovered | null {
+export async function writeGeneratedModule(root: string, appFile: string): Promise<Discovered | null> {
   const appDir = join(appFile, '..');
-  if (!FOLDERS.some((folder) => existsSync(join(appDir, folder)))) return null;
-  const found: Discovered = { pages: scanPages(appDir), actions: scanActions(appDir), controllers: scanControllers(appDir) };
+  const { config, file } = await loadConfig(appDir);
+  if (!file && !['pages', 'actions', 'controllers'].some((folder) => existsSync(join(appDir, folder)))) return null;
+  const found = discover(appDir, config);
   const target = join(appDir, GENERATED);
   const content = generateModule(found, usesBundle(root) ? 'pexis' : '@pexis/core');
   const current = existsSync(target) ? readFileSync(target, 'utf8') : null;

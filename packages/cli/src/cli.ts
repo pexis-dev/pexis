@@ -16,7 +16,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
-import { bundleOptions, findApp, FOLDERS, formatErrors, GENERATED, TARGETS, writeGeneratedModule, type Target } from './project.js';
+import { bundleOptions, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
 import { AGENT_TOOLS, scaffold, type AgentTool } from './scaffold.js';
 import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
@@ -37,7 +37,7 @@ function fail(message: string, code = 1): never {
 
 async function build(mode: 'development' | 'production', outDir: string, target: Target = 'node'): Promise<string> {
   const appFile = findApp(root, option('app'));
-  writeGeneratedModule(root, appFile);
+  await writeGeneratedModule(root, appFile).catch((error: Error) => fail(error.message));
   const result = await esbuild.build(bundleOptions({ root, appFile, outDir, mode, minify: flag('minify'), target })).catch((error: { errors?: esbuild.Message[] }) => {
     fail(error.errors ? formatErrors(error.errors) : String(error));
   });
@@ -64,7 +64,7 @@ async function dev(): Promise<void> {
     } else start();
   };
 
-  writeGeneratedModule(root, appFile);
+  await writeGeneratedModule(root, appFile).catch((error: Error) => fail(error.message));
   const context = await esbuild.context({
     ...bundleOptions({ root, appFile, outDir, mode: 'development' }),
     plugins: [
@@ -87,18 +87,22 @@ async function dev(): Promise<void> {
 
   // New or renamed files change the lists, which esbuild cannot see until
   // pexis.gen.ts is rewritten.
-  for (const folder of FOLDERS) {
+  const appDir = join(appFile, '..');
+  const regenerate = (): void => void writeGeneratedModule(root, appFile).catch((error: Error) => console.error(error.message));
+  const { config } = await loadConfig(appDir);
+  for (const folder of watchedFolders(config)) {
     try {
-      watch(join(appFile, '..', folder), { recursive: true }, () => {
-        try {
-          writeGeneratedModule(root, appFile);
-        } catch (error) {
-          console.error((error as Error).message);
-        }
-      });
+      watch(join(appDir, folder), { recursive: true }, regenerate);
     } catch {
-      // No such folder.
+      // No such folder yet.
     }
+  }
+  const configFile = findConfig(appDir);
+  if (configFile) {
+    watch(configFile, () => {
+      regenerate();
+      console.log('pexis.config changed. Restart pexis dev if you added a new folder, so it is watched.');
+    });
   }
 
   const stop = async (): Promise<void> => {
@@ -216,9 +220,9 @@ try {
       break;
     case 'routes': {
       const appFile = findApp(root, option('app'));
-      const found = writeGeneratedModule(root, appFile);
+      const found = await writeGeneratedModule(root, appFile);
       if (!found) {
-        console.log('No pages/, actions/ or controllers/ folder.');
+        console.log('No pages/, actions/ or controllers/ folder, and no pexis.config.ts.');
         break;
       }
       const lines = [

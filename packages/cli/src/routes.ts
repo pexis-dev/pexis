@@ -14,6 +14,7 @@
 
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import type { PexisConfig } from './config.js';
 
 export interface PageFile {
   /** Path from the project root, with forward slashes. */
@@ -58,7 +59,21 @@ function walk(dir: string, out: string[]): void {
   }
 }
 
-export function scanPages(root: string, pagesDir = 'pages'): PageFile[] {
+/**
+ * A folder named in pexis.config.ts: relative, inside the app, and not one
+ * the build owns. Returned with forward slashes and no trailing slash.
+ */
+export function checkedFolder(folder: string, what: string): string {
+  const clean = folder.replaceAll('\\', '/').replace(/\/+$/, '');
+  const parts = clean.split('/');
+  if (clean === '' || clean.startsWith('/') || /^[A-Za-z]:/.test(clean) || parts.includes('..') || parts.includes('.')) {
+    throw new Error(`${what} "${folder}" must be a folder inside the app, such as "pages" or "modules/billing".`);
+  }
+  if (['node_modules', '.pexis', 'dist'].includes(parts[0]!)) throw new Error(`${what} "${folder}" is a folder the build manages; choose another.`);
+  return clean;
+}
+
+export function scanPages(root: string, pagesDir = 'pages', base = ''): PageFile[] {
   const dir = join(root, pagesDir);
   const files: string[] = [];
   try {
@@ -71,7 +86,8 @@ export function scanPages(root: string, pagesDir = 'pages'): PageFile[] {
   const pages: PageFile[] = [];
   for (const full of files) {
     const file = relative(root, full).split(sep).join('/');
-    const path = pathForFile(relative(dir, full).split(sep).join('/'), file);
+    const local = pathForFile(relative(dir, full).split(sep).join('/'), file);
+    const path = base ? (local === '/' ? base : `${base}${local}`) : local;
     const key = path.replace(/:[^/]+/g, ':');
     const clash = seen.get(key);
     if (clash) throw new Error(`${file} and ${clash} both map to ${path}. Rename one of them.`);
@@ -102,12 +118,12 @@ export interface ActionFile {
 const ACTION_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
- * Files in actions/, one action each, named after the action:
+ * Files in an actions folder, one action each, named after the action:
  * actions/book_table.ts holds book_table. Subfolders are for grouping only.
  */
-export function scanActions(root: string): ActionFile[] {
+export function scanActions(root: string, actionsDir = 'actions'): ActionFile[] {
   const seen = new Map<string, string>();
-  return filesIn(root, 'actions').map((file) => {
+  return filesIn(root, actionsDir).map((file) => {
     const name = file.split('/').pop()!.replace(EXTENSIONS, '');
     if (!ACTION_NAME.test(name)) {
       throw new Error(`${file}: an action file is named after its action, which uses lowercase letters, digits and underscores, such as book_table.ts.`);
@@ -119,15 +135,96 @@ export function scanActions(root: string): ActionFile[] {
   });
 }
 
-/** Files in controllers/, each default-exporting one @Controller class (from @pexis/decorators). */
-export function scanControllers(root: string): string[] {
-  return filesIn(root, 'controllers');
+const GLOB = /[*?[\]{}]/;
+
+/**
+ * A folder, or a pattern that starts with one: * matches within a name and
+ * ** across folders. Patterns must start with a named folder, so a source can
+ * never scan the whole project by accident.
+ */
+function compilePattern(pattern: string): { dir: string; matches: (path: string) => boolean } {
+  const segments = pattern.replaceAll('\\', '/').split('/');
+  const first = segments.findIndex((s) => GLOB.test(s));
+  if (first === -1) return { dir: checkedFolder(pattern, 'controllers()'), matches: () => true };
+  if (first === 0) throw new Error(`controllers("${pattern}"): start the pattern with a folder, such as "modules/billing/**/*.controller.ts".`);
+  const dir = checkedFolder(segments.slice(0, first).join('/'), 'controllers()');
+  const rest = segments.slice(first);
+  if (rest.some((s) => /[?[\]{}]/.test(s) || (s.includes('**') && s !== '**'))) {
+    throw new Error(`controllers("${pattern}"): only * (within a name) and ** (a whole folder level) are supported.`);
+  }
+  let body = '';
+  rest.forEach((segment, i) => {
+    const last = i === rest.length - 1;
+    if (segment === '**') body += last ? '(?:[^/]+/)*[^/]+' : '(?:[^/]+/)*';
+    else body += segment.replace(/[.+^$()|\\]/g, '\\$&').replaceAll('*', '[^/]*') + (last ? '' : '/');
+  });
+  const regex = new RegExp(`^${body}$`);
+  return { dir, matches: (path) => regex.test(path) };
+}
+
+/** Files that default-export one @Controller class (from @pexis/decorators), from folders or patterns. */
+export function scanControllers(root: string, patterns: readonly string[] = ['controllers']): string[] {
+  const found = new Set<string>();
+  for (const pattern of patterns) {
+    const { dir, matches } = compilePattern(pattern);
+    for (const file of filesIn(root, dir)) if (matches(file.slice(dir.length + 1))) found.add(file);
+  }
+  return [...found].sort();
 }
 
 export interface Discovered {
   pages: PageFile[];
   actions: ActionFile[];
   controllers: string[];
+}
+
+/**
+ * Everything the configured sources hold. Pages from different sources may
+ * not share a path, and actions may not share a name; a file claimed by two
+ * sources is an error too, so every file has exactly one set of rules.
+ */
+export function discover(root: string, config: PexisConfig): Discovered {
+  const found: Discovered = { pages: [], actions: [], controllers: [] };
+  const owner = new Map<string, string>();
+  const claim = (file: string, source: string) => {
+    const other = owner.get(file);
+    if (other && other !== source) throw new Error(`${file} is in two sources (${other} and ${source}). Each file belongs to one.`);
+    owner.set(file, source);
+  };
+  const paths = new Map<string, string>();
+  const names = new Map<string, string>();
+  for (const [i, source] of config.sources.entries()) {
+    const label = `source ${i + 1}`;
+    if (source.kind === 'files') {
+      if (source.pages !== null) {
+        for (const page of scanPages(root, checkedFolder(source.pages, 'files({ pages })'), source.base)) {
+          claim(page.file, label);
+          const key = page.path.replace(/:[^/]+/g, ':');
+          const clash = paths.get(key);
+          if (clash) throw new Error(`${page.file} and ${clash} both map to ${page.path}. Rename one, or give one source a base.`);
+          paths.set(key, page.file);
+          found.pages.push(page);
+        }
+      }
+      if (source.actions !== null) {
+        for (const action of scanActions(root, checkedFolder(source.actions, 'files({ actions })'))) {
+          claim(action.file, label);
+          const clash = names.get(action.name);
+          if (clash) throw new Error(`${action.file} and ${clash} are both named ${action.name}. Action names are unique across the app.`);
+          names.set(action.name, action.file);
+          found.actions.push(action);
+        }
+      }
+    } else if (source.kind === 'controllers') {
+      for (const file of scanControllers(root, source.patterns)) {
+        claim(file, label);
+        if (!found.controllers.includes(file)) found.controllers.push(file);
+      }
+    } else {
+      throw new Error(`pexis.config: unknown source ${JSON.stringify(source)}. Use files() or controllers() from @pexis/cli/config.`);
+    }
+  }
+  return found;
 }
 
 /** pexis.gen.ts: the app's pages and actions as ordinary, explicit lists. */

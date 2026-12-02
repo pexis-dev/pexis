@@ -1,6 +1,6 @@
 # Building a site with Pexis
 
-For coding agents and people building an app on Pexis. This file ships inside the `pexis` package, so it always matches the version installed: `node_modules/pexis/AGENTS.md`. Read it before writing code; it is short on purpose.
+For coding agents and people building an app on Pexis. This file ships inside the `pexis` package, so it always matches the version installed: `node_modules/pexis/AGENTS.md`. Read it before writing code; it is short on purpose. If the app has a `pexis.config.ts`, read that first: it says where this app's pages and actions live.
 
 Pexis is a server-rendered web framework. You define each page and each action once, and Pexis produces the HTML a person uses, the tool an AI agent calls, the head tags and structured data search engines read, and a Markdown copy for AI readers. Build checks fail when one of those would come out wrong.
 
@@ -41,7 +41,26 @@ Page files map to URLs:
 | `pages/menu/[dish].tsx` | `/menu/:dish` |
 | `pages/docs/[...rest].tsx` | `/docs/*` |
 
-Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. Adding a page or an action is adding its file: never edit `app.tsx` for it. The folders are fixed on purpose, so do not look for a setting to move them; subfolders such as `pages/bookings/` and `actions/bookings/` are how to group work by team or area.
+Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files. Adding a page or an action is adding its file: never edit `app.tsx` for it. Subfolders such as `pages/bookings/` and `actions/bookings/` group work by team or area.
+
+### When the standard folders do not fit
+
+An optional `pexis.config.ts` beside `app.tsx` lists where pages and actions come from instead. Each source keeps its own rules completely: in a `files()` source the file name is the route and the action name; in a `controllers()` source the decorators are.
+
+```ts
+// pexis.config.ts
+import { controllers, defineConfig, files } from '@pexis/cli/config';
+
+export default defineConfig({
+  sources: [
+    files(), // pages/ and actions/
+    files({ pages: 'modules/marketing/pages', actions: 'modules/marketing/actions', base: '/marketing' }),
+    controllers('modules/billing/**/*.controller.tsx'), // a team that prefers classes
+  ],
+});
+```
+
+Folders must be inside the app, and a pattern must start with a folder (`*` matches within a name, `**` across folders). Two sources may not claim the same file, URL or action name. Without a config the app uses `files()` and `controllers('controllers')`.
 
 ## Commands
 
@@ -179,7 +198,7 @@ export default class Bookings {
 }
 ```
 
-Field decorators are `@Field.text()`, `integer`, `number`, `date`, `choice`, `boolean` and `@Field.custom(kind, options)`. Use one style per project: functions in `pages/` and `actions/`, or classes in `controllers/`.
+Field decorators are `@Field.text()`, `integer`, `number`, `date`, `choice`, `boolean` and `@Field.custom(kind, options)`. Use one style per area: a whole folder of functions, or a whole folder of classes. `pexis.config.ts` (above) can give different areas different styles.
 
 ## Plugins
 

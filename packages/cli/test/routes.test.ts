@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeGeneratedModule } from '../src/project.js';
-import { generateModule, pathForFile, scanActions, scanControllers, scanPages } from '../src/routes.js';
+import { controllers, defineConfig, files } from '../src/config.js';
+import { discover, generateModule, pathForFile, scanActions, scanControllers, scanPages } from '../src/routes.js';
 import { scaffold } from '../src/scaffold.js';
 
 const dirs: string[] = [];
@@ -57,7 +58,7 @@ describe('file-based routing', () => {
     expect(() => scanPages(other)).toThrow(/both map to/);
   });
 
-  it('generates a plain, readable module and only rewrites it when it changes', () => {
+  it('generates a plain, readable module and only rewrites it when it changes', async () => {
     const module = generateModule({ pages: [{ file: 'pages/menu/[dish].tsx', path: '/menu/:dish' }], actions: [{ file: 'actions/book_table.ts', name: 'book_table' }], controllers: [] });
     expect(module).toContain("import page0 from './pages/menu/[dish].js';");
     expect(module).toContain('actionFile("actions/book_table.ts", "book_table", action0),');
@@ -65,17 +66,17 @@ describe('file-based routing', () => {
     const root = temp();
     touch(root, 'app.tsx');
     touch(root, 'pages/index.tsx');
-    expect(writeGeneratedModule(root, join(root, 'app.tsx'))?.pages).toHaveLength(1);
+    expect((await writeGeneratedModule(root, join(root, 'app.tsx')))?.pages).toHaveLength(1);
     const first = readFileSync(join(root, 'pexis.gen.ts'), 'utf8');
     expect(first).toContain('atPath("/", page0)');
     expect(first).toContain("from '@pexis/core'");
-    writeGeneratedModule(root, join(root, 'app.tsx'));
+    await writeGeneratedModule(root, join(root, 'app.tsx'));
     expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toBe(first);
     // An app that installs the pexis bundle imports from it.
     writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { pexis: '0.0.0' } }));
-    writeGeneratedModule(root, join(root, 'app.tsx'));
+    await writeGeneratedModule(root, join(root, 'app.tsx'));
     expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toContain("from 'pexis'");
-    expect(writeGeneratedModule(temp(), join(temp(), 'app.tsx'))).toBeNull();
+    expect(await writeGeneratedModule(temp(), join(temp(), 'app.tsx'))).toBeNull();
   });
 });
 
@@ -109,6 +110,56 @@ describe('actions/ and controllers/', () => {
     expect(module).toContain('const controllers = fromControllers(controller0);');
     expect(module).toContain('  ...controllers.pages,');
     expect(module).toContain('  ...controllers.actions,');
+  });
+});
+
+describe('pexis.config.ts sources', () => {
+  it('reads pages and actions from configured folders, with a base path per area', () => {
+    const root = temp();
+    for (const f of ['pages/index.tsx', 'modules/marketing/pages/index.tsx', 'modules/marketing/pages/offers.tsx', 'modules/marketing/actions/join_list.ts', 'actions/book_table.ts']) touch(root, f);
+    const found = discover(root, defineConfig({ sources: [files(), files({ pages: 'modules/marketing/pages', actions: 'modules/marketing/actions', base: '/marketing' })] }));
+    expect(found.pages.map((p) => p.path)).toEqual(['/', '/marketing', '/marketing/offers']);
+    expect(found.actions.map((a) => a.name)).toEqual(['book_table', 'join_list']);
+  });
+
+  it('finds controller classes by folder or by a pattern that starts with a folder', () => {
+    const root = temp();
+    for (const f of ['modules/billing/invoices.controller.ts', 'modules/billing/deep/refunds.controller.ts', 'modules/billing/helpers.ts', 'modules/other/x.controller.ts']) touch(root, f);
+    expect(scanControllers(root, ['modules/billing/**/*.controller.ts'])).toEqual(['modules/billing/deep/refunds.controller.ts', 'modules/billing/invoices.controller.ts']);
+    expect(scanControllers(root, ['modules/billing/*.controller.ts'])).toEqual(['modules/billing/invoices.controller.ts']);
+    expect(scanControllers(root, ['modules/billing'])).toHaveLength(3);
+  });
+
+  it('refuses sources that reach outside the app, scan everything, or overlap', () => {
+    const root = temp();
+    for (const f of ['pages/index.tsx', 'site/index.tsx', 'actions/go.ts', 'more/go.ts']) touch(root, f);
+    expect(() => scanControllers(root, ['**/*.controller.ts'])).toThrow(/start the pattern with a folder/);
+    expect(() => scanControllers(root, ['../elsewhere'])).toThrow(/inside the app/);
+    expect(() => scanControllers(root, ['/etc'])).toThrow(/inside the app/);
+    expect(() => scanControllers(root, ['node_modules/x'])).toThrow(/build manages/);
+    expect(() => scanControllers(root, ['src/{a,b}/*.ts'])).toThrow(/only \* \(within a name\)/);
+    expect(() => files({ base: 'marketing/' })).toThrow(/such as \/marketing/);
+    expect(() => controllers()).toThrow(/at least one/);
+    expect(() => discover(root, { sources: [files(), files({ pages: 'site', actions: null })] })).toThrow(/both map to \//);
+    expect(() => discover(root, { sources: [files(), files({ pages: null, actions: 'more' })] })).toThrow(/both named go/);
+    expect(() => discover(root, { sources: [files(), files({ pages: 'pages', actions: null, base: '/again' })] })).toThrow(/in two sources/);
+    expect(() => discover(root, { sources: [{ kind: 'routes' } as never] })).toThrow(/unknown source/);
+  });
+
+  it('loads pexis.config.ts, TypeScript included, and explains a bad one', async () => {
+    // Inside the repository, so the config can import @pexis/cli/config.
+    const cache = join(process.cwd(), 'node_modules', '.cache');
+    mkdirSync(cache, { recursive: true });
+    const root = mkdtempSync(join(cache, 'pexis-config-'));
+    dirs.push(root);
+    touch(root, 'app.tsx');
+    touch(root, 'site/home.tsx');
+    writeFileSync(join(root, 'pexis.config.ts'), "import { defineConfig, files } from '@pexis/cli/config';\nconst base: string = '/shop';\nexport default defineConfig({ sources: [files({ pages: 'site', actions: null, base })] });\n");
+    const found = await writeGeneratedModule(root, join(root, 'app.tsx'));
+    expect(found?.pages).toEqual([{ file: 'site/home.tsx', path: '/shop/home' }]);
+    expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toContain('atPath("/shop/home", page0)');
+    writeFileSync(join(root, 'pexis.config.ts'), 'export default { pages: "site" };\n');
+    await expect(writeGeneratedModule(root, join(root, 'app.tsx'))).rejects.toThrow(/must export default defineConfig/);
   });
 });
 
