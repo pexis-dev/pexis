@@ -36,6 +36,7 @@ import type {
   Rewrite,
   RouteMatch,
   Signal,
+  ErrorPage,
 } from './types.js';
 
 export interface AppOptions {
@@ -60,6 +61,8 @@ export interface AppOptions {
   security?: SecurityOptions;
   /** Faster, smoother navigation from the platform itself, with no JavaScript. Off by default. */
   navigation?: NavigationOptions;
+  /** Your own pages for "not found" (404) and "something went wrong" (500), in the site's layout. */
+  errorPages?: { notFound?: ErrorPage; serverError?: ErrorPage };
 }
 
 export interface NavigationOptions {
@@ -286,6 +289,11 @@ export function createApp(options: AppOptions): App {
       const found = matchPage(pathname);
       if (found) return { kind: 'page', page: found.page, params: found.params };
     }
+    // The path exists under other methods: say which, rather than "not found".
+    const allow = new Set<string>();
+    if (pathname === TOOLS_PATH || matchPage(pathname)) allow.add('GET').add('HEAD');
+    for (const route of pluginRoutes) if (route.compiled.match(pathname)) allow.add(route.method).add(route.method === 'GET' ? 'HEAD' : route.method);
+    if (allow.size > 0) return { kind: 'none', allow: [...allow] };
     return { kind: 'none' };
   }
 
@@ -358,7 +366,20 @@ export function createApp(options: AppOptions): App {
   }
 
   function notFoundResponse(ctx: Context): Promise<Response> {
+    const custom = options.errorPages?.notFound;
+    if (custom) return documentResponse(ctx, { head: custom.head, body: custom.render({ ctx }), layout: appLayout, lang: ctx.lang ?? config.lang, index: false, status: 404 });
     return simplePage(ctx, 404, 'Not found', 'This page does not exist.', html`<h1>Not found</h1><p>There is no page at this address. <a href="/">Go to the home page</a>.</p>`);
+  }
+
+  // A path that exists, asked for with a method it does not answer.
+  async function wrongMethod(ctx: Context, allow: string[]): Promise<Response> {
+    const headers = { allow: allow.join(', ') };
+    if (ctx.request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    const response = (ctx.request.headers.get('accept') ?? '').includes('application/json')
+      ? json({ ok: false, message: `Use ${allow.join(' or ')} for this address.` }, 405)
+      : await simplePage(ctx, 405, 'Method not allowed', 'This address does not accept that kind of request.', html`<h1>Method not allowed</h1><p>This address does not accept that kind of request.</p>`);
+    response.headers.set('allow', headers.allow);
+    return response;
   }
 
   async function signalResponse(signal: Signal, ctx: Context): Promise<Response> {
@@ -496,7 +517,10 @@ export function createApp(options: AppOptions): App {
       fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
-    return viaJson ? actionJson(outcome) : actionHtml(action, outcome, ctx);
+    const response = viaJson ? actionJson(outcome) : await actionHtml(action, outcome, ctx);
+    // Results can hold personal data (a booking reference, a name): never cached.
+    response.headers.set('cache-control', 'no-store');
+    return response;
   }
 
   // --- Dispatch ------------------------------------------------------------------
@@ -512,9 +536,57 @@ export function createApp(options: AppOptions): App {
         return pluginRoutes.find((r) => r.method === route.method && r.compiled.path === route.path)!.handler(ctx);
       case 'page':
         return pageResponse(route.page, ctx);
-      case 'none':
-        return ctx.url.pathname.startsWith('/actions/') ? json({ ok: false, message: 'No such action.' }, 404) : notFoundResponse(ctx);
+      case 'none': {
+        if (route.allow) return wrongMethod(ctx, route.allow);
+        if (ctx.url.pathname.startsWith('/actions/')) return json({ ok: false, message: 'No such action.' }, 404);
+        // "/menu/" goes to "/menu" when that is a page, so each page has one address.
+        const method = ctx.request.method;
+        if ((method === 'GET' || method === 'HEAD') && ctx.url.pathname.length > 1 && ctx.url.pathname.endsWith('/')) {
+          const target = new URL(ctx.url.pathname.replace(/\/+$/, '') + ctx.url.search, ctx.url);
+          if (matchRoute('GET', applyRewrites(target).pathname).kind !== 'none') {
+            return new Response(null, { status: 308, headers: { location: target.pathname + target.search } });
+          }
+        }
+        return notFoundResponse(ctx);
+      }
     }
+  }
+
+  // Headers a page or action may not set through ctx.response.
+  const PROTECTED_HEADERS = new Set(['content-security-policy', 'content-security-policy-report-only', 'x-content-type-options', 'strict-transport-security', 'x-frame-options', 'content-type']);
+
+  /** Adds what load() or run() put on ctx.response. */
+  function withContextResponse(ctx: Context, response: Response): Response {
+    const { status, headers } = ctx.response;
+    const names = [...new Set([...headers.keys()])];
+    if (status === undefined && names.length === 0) return response;
+    for (const name of names) {
+      if (PROTECTED_HEADERS.has(name)) throw new Error(`ctx.response cannot set ${name}: Pexis sets it for security. Change the security options in createApp instead.`);
+    }
+    if (status !== undefined && (!Number.isInteger(status) || status < 200 || status > 599 || (status >= 300 && status < 400))) {
+      throw new Error(`ctx.response.status ${String(status)} is not allowed: use 200 to 299 or 400 to 599, and redirect() for 3xx.`);
+    }
+    const merged = new Headers(response.headers);
+    for (const name of names) {
+      if (name === 'set-cookie') for (const cookie of headers.getSetCookie()) merged.append('set-cookie', cookie);
+      else merged.set(name, headers.get(name)!);
+    }
+    // A page's own status applies to a normal page, not to a redirect or an error.
+    const finalStatus = status !== undefined && response.status === 200 ? status : response.status;
+    return new Response(response.body, { status: finalStatus, statusText: finalStatus === response.status ? response.statusText : '', headers: merged });
+  }
+
+  /** Headers every response gets, whatever made it: HTML pages already have the full set. */
+  function withBaselineHeaders(response: Response): Response {
+    const missing: [string, string][] = [];
+    if (!response.headers.has('x-content-type-options')) missing.push(['x-content-type-options', 'nosniff']);
+    if (!response.headers.has('referrer-policy')) missing.push(['referrer-policy', 'strict-origin-when-cross-origin']);
+    if (config.origin.startsWith('https://') && !response.headers.has('strict-transport-security')) missing.push(['strict-transport-security', 'max-age=15552000']);
+    if (missing.length === 0) return response;
+    // Copied, because a response from fetch() has headers that cannot change.
+    const headers = new Headers(response.headers);
+    for (const [name, value] of missing) headers.set(name, value);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 
   const chain = [...pluginMiddleware, ...(options.middleware ?? [])];
@@ -540,6 +612,7 @@ export function createApp(options: AppOptions): App {
       route,
       app: config,
       nonce: createNonce(),
+      response: { headers: new Headers() },
       ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
     };
 
@@ -549,16 +622,22 @@ export function createApp(options: AppOptions): App {
           const refused = crossSiteRefusal(request, url, trusted);
           if (refused) return refused;
         }
-        const dispatch = (i: number): Promise<Response> => (i < chain.length ? chain[i]!(ctx, () => dispatch(i + 1)) : handle(ctx));
+        const dispatch = (i: number): Promise<Response> => (i < chain.length ? chain[i]!(ctx, () => dispatch(i + 1)) : handle(ctx).then((r) => withContextResponse(ctx, r)));
         return await dispatch(0);
       } catch (error) {
         console.error(`[pexis] ${request.method} ${url.pathname} failed:`, error);
-        const body = html`<h1>Something went wrong</h1><p>Please try again in a moment.</p>`;
-        const head = { title: 'Something went wrong', description: 'The server hit an error.' };
-        // Try the site layout first; if the layout is what failed, render without it.
-        for (const layout of [appLayout, null]) {
+        const custom = options.errorPages?.serverError;
+        const fallback = { head: { title: 'Something went wrong', description: 'The server hit an error.' }, body: html`<h1>Something went wrong</h1><p>Please try again in a moment.</p>` };
+        // Your error page in the site layout first; if that is what failed,
+        // the built-in one, then without any layout.
+        const attempts = [
+          ...(custom ? [() => ({ head: custom.head, body: custom.render({ ctx }), layout: appLayout })] : []),
+          () => ({ ...fallback, layout: appLayout }),
+          () => ({ ...fallback, layout: null }),
+        ];
+        for (const attempt of attempts) {
           try {
-            return await documentResponse(ctx, { head, body, layout, lang: config.lang, index: false, status: 500 });
+            return await documentResponse(ctx, { ...attempt(), lang: config.lang, index: false, status: 500 });
           } catch {
             // try the next option
           }
@@ -566,6 +645,7 @@ export function createApp(options: AppOptions): App {
         return new Response('Something went wrong.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
     });
+    response = withBaselineHeaders(response);
     if (cors) response = cors.decorate(request, url.pathname, response);
     if (request.method === 'HEAD') response = new Response(null, { status: response.status, headers: response.headers });
     return response;

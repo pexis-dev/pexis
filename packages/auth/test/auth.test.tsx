@@ -193,7 +193,9 @@ describe('sign-in flow', () => {
 
   it('signs out with a POST only', async () => {
     const app = makeApp();
-    expect((await app.fetch(new Request(`${origin}/auth/sign-out`))).status).toBe(404);
+    const get = await app.fetch(new Request(`${origin}/auth/sign-out`));
+    expect(get.status).toBe(405);
+    expect(get.headers.get('allow')).toBe('POST');
     const out = await app.fetch(new Request(`${origin}/auth/sign-out`, { method: 'POST', headers: { origin } }));
     expect(out.status).toBe(303);
     expect((await app.fetch(new Request(`${origin}/auth/sign-out`, { method: 'POST', headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' } }))).status).toBe(403);

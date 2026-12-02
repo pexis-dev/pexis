@@ -17,7 +17,8 @@ export type RouteMatch =
   | { kind: 'action'; action: Action }
   | { kind: 'route'; method: string; path: string; params: Record<string, string> }
   | { kind: 'builtin'; name: 'tools' }
-  | { kind: 'none' };
+  /** No route. allow lists the methods the path does answer, when it exists under another method. */
+  | { kind: 'none'; allow?: string[] };
 
 /**
  * The request context every page, action, middleware and plugin hook receives.
@@ -45,6 +46,18 @@ export interface Context {
    * cannot know it. Used for rate limiting; never read X-Forwarded-For yourself.
    */
   readonly clientAddress?: string;
+  /**
+   * What a page or action adds to its response: headers (cookies, caching)
+   * and, for a page, its status. Set them in load() or run():
+   *
+   *   ctx.response.headers.set('cache-control', 'public, max-age=300');
+   *   ctx.response.headers.append('set-cookie', 'seen=1; Path=/; Secure; HttpOnly; SameSite=Lax');
+   *   ctx.response.status = 410;
+   *
+   * Security headers (the CSP, nosniff, HSTS, frame options) and the content
+   * type cannot be set here. Redirects use redirect(), not a 3xx status.
+   */
+  readonly response: { status?: number; readonly headers: Headers };
 }
 
 /** What the adapter knows about the connection a request came in on. */
@@ -90,6 +103,13 @@ export interface Redirect {
   readonly external: boolean;
 }
 export type Signal = NotFound | Redirect;
+
+/** A page shown when no page matches (notFound) or a request fails (serverError). */
+export interface ErrorPage {
+  head: HeadData;
+  /** Keep it simple: it is shown when something already went wrong, so it should not load data. */
+  render: (props: { ctx: Context }) => Markup | null | undefined;
+}
 
 export interface Layout {
   readonly kind: 'layout';

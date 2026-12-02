@@ -317,3 +317,129 @@ describe('navigation enhancements', () => {
     expect(rules.prerender).toBeUndefined();
   });
 });
+
+describe('responses a page controls', () => {
+  const home = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <h1>Home</h1> });
+  const gone = definePage({
+    path: '/old-offer',
+    head: { title: 'Offer ended', description: 'This offer has ended.' },
+    load: (ctx) => {
+      ctx.response.status = 410;
+      ctx.response.headers.set('cache-control', 'public, max-age=60');
+      ctx.response.headers.append('set-cookie', 'seen=1; Path=/; Secure; HttpOnly; SameSite=Lax');
+      ctx.response.headers.append('set-cookie', 'theme=dark; Path=/; Secure; SameSite=Lax');
+      return null;
+    },
+    render: () => <p>This offer has ended.</p>,
+  });
+  const sneaky = definePage({
+    path: '/sneaky',
+    head: { title: 'Sneaky', description: 'Sneaky.' },
+    load: (ctx) => {
+      ctx.response.headers.set('content-security-policy', "default-src *");
+      return null;
+    },
+    render: () => <p>x</p>,
+  });
+  const bounce = definePage({ path: '/bounce', head: { title: 'B', description: 'B.' }, load: (ctx) => { ctx.response.status = 301; return null; }, render: () => <p>x</p> });
+  const app = createApp({ origin, pages: [home, gone, sneaky, bounce] });
+
+  it('sets the status, headers and cookies a page asks for', async () => {
+    const res = await get(app, '/old-offer');
+    expect(res.status).toBe(410);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(res.headers.getSetCookie()).toEqual(['seen=1; Path=/; Secure; HttpOnly; SameSite=Lax', 'theme=dark; Path=/; Secure; SameSite=Lax']);
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+  });
+
+  it('never lets a page weaken security headers or fake a redirect', async () => {
+    const error = console.error;
+    console.error = () => {};
+    try {
+      const res = await get(app, '/sneaky');
+      expect(res.status).toBe(500);
+      expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect((await get(app, '/bounce')).status).toBe(500);
+    } finally {
+      console.error = error;
+    }
+  });
+
+  it('answers a wrong method with 405 and Allow, and OPTIONS with 204', async () => {
+    const post = await get(app, '/', { method: 'POST', headers: { origin }, body: '' });
+    expect(post.status).toBe(405);
+    expect(post.headers.get('allow')).toBe('GET, HEAD');
+    const options = await get(app, '/', { method: 'OPTIONS' });
+    expect(options.status).toBe(204);
+    expect(options.headers.get('allow')).toBe('GET, HEAD');
+    expect((await get(app, '/nowhere', { method: 'POST', headers: { origin }, body: '' })).status).toBe(404);
+  });
+
+  it('sends a trailing slash to the page without it, keeping the query', async () => {
+    const res = await get(app, '/old-offer/?ref=mail');
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('/old-offer?ref=mail');
+    expect((await get(app, '/nowhere/')).status).toBe(404);
+  });
+
+  it('gives every response the baseline security headers', async () => {
+    const tools = await get(app, '/pexis/actions.json');
+    expect(tools.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(tools.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(tools.headers.get('strict-transport-security')).toBe('max-age=15552000');
+    const redirect = await get(app, '/old-offer/');
+    expect(redirect.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('never lets action results be cached', async () => {
+    const ping = defineAction({ name: 'ping', title: 'Ping', description: 'Pings.', risk: 'read', input: {}, run: () => ({ message: 'pong' }) });
+    const withAction = createApp({ origin, actions: [ping] });
+    for (const accept of ['application/json', 'text/html']) {
+      expect((await get(withAction, '/actions/ping', { headers: { accept } })).headers.get('cache-control')).toBe('no-store');
+    }
+  });
+});
+
+describe('error pages', () => {
+  const broken = definePage({ path: '/broken', head: { title: 'B', description: 'B.' }, render: () => { throw new Error('boom'); } });
+  const app = createApp({
+    origin,
+    pages: [broken],
+    layout: defineLayout(({ children }) => <main class="site">{children}</main>),
+    errorPages: {
+      notFound: { head: { title: 'Lost?', description: 'No page here.' }, render: () => <h1>We could not find that</h1> },
+      serverError: { head: { title: 'Sorry', description: 'Something broke.' }, render: () => <h1>Sorry, that broke</h1> },
+    },
+  });
+
+  it('are your own, in the site layout, with the right status', async () => {
+    const missing = await get(app, '/nope');
+    expect(missing.status).toBe(404);
+    const body = await missing.text();
+    expect(body).toContain('<main class="site"><h1>We could not find that</h1></main>');
+    expect(body).toContain('<title>Lost?</title>');
+    expect(body).toContain('noindex');
+    const error = console.error;
+    console.error = () => {};
+    try {
+      const failed = await get(app, '/broken');
+      expect(failed.status).toBe(500);
+      expect(await failed.text()).toContain('<h1>Sorry, that broke</h1>');
+    } finally {
+      console.error = error;
+    }
+  });
+
+  it('fall back to the built-in page when your error page itself fails', async () => {
+    const shaky = createApp({ origin, pages: [broken], errorPages: { serverError: { head: { title: 'S', description: 'S.' }, render: () => { throw new Error('also broken'); } } } });
+    const error = console.error;
+    console.error = () => {};
+    try {
+      const failed = await get(shaky, '/broken');
+      expect(failed.status).toBe(500);
+      expect(await failed.text()).toContain('Something went wrong');
+    } finally {
+      console.error = error;
+    }
+  });
+});

@@ -103,6 +103,9 @@ export default definePage({
 - Values in JSX are escaped. Never build HTML from strings; `raw()` is for markup you wrote yourself, never for user input.
 - `redirect('/somewhere')` only goes to this site; another site needs `redirect(url, 303, { external: true })`, and never with a URL a visitor supplied.
 - Inside a component, `getContext()` returns the current request's `ctx` without passing it down.
+- Headers, cookies and status go on `ctx.response` in `load` or `run`: `ctx.response.headers.set('cache-control', 'public, max-age=300')`, `ctx.response.headers.append('set-cookie', '...')`, `ctx.response.status = 410`. Security headers and the content type cannot be set there, and redirects use `redirect()`.
+- Your own "not found" and "something went wrong" pages: `createApp({ errorPages: { notFound: { head, render }, serverError: { head, render } } })`. Keep the error page simple; if it fails, the built-in one is shown.
+- Each page has one address: `/menu/` redirects to `/menu`, and a wrong method gets 405 with the methods that work.
 
 ## Layout and styles
 

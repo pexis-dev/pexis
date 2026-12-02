@@ -56,6 +56,8 @@ Also built: `@pexis/approvals`, with `approvalStore(db)` in `@pexis/data`. Decid
 - **Decisions need a browser's Fetch Metadata** (`Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode: navigate`). This stops agents and scripts that follow the link from approving their own request, by accident or because text they read told them to. It cannot stop a program built to forge headers while holding the person's credentials; that needs credentials the agent does not have (OAuth for MCP clients, later) or re-authentication.
 - **MCP offers approval-needing tools only when approvals is installed,** found with `api.hasPlugin('approvals')`, and says in the tool description that a call returns a link.
 
+Also built for 0.1 (2 December 2026): from the core review, `ctx.response` (headers, cookies and status from `load` or `run`, the shape Astro uses; security headers and the content type are protected), `errorPages` for custom 404 and 500 pages in the site layout, 405 with `Allow` (204 for `OPTIONS`), trailing-slash redirects to one address per page, baseline security headers on every response, and `no-store` on action results. Pages get no ETags: each carries a fresh CSP nonce, so its body never repeats.
+
 Also built, completing milestone 5: `@pexis/models`, with `usageStore(db)` in `@pexis/data`. Decided while building:
 
 - **One call, `ctx.ai.answer({ task, rule, ask, fallback })`,** rather than a raw `ctx.model`. Rule 4 (structured first, model last, a non-AI fallback, token use reported) is then the shape of the API, not a convention to remember. A required `fallback` is how "works without AI" is enforced.
