@@ -80,6 +80,8 @@ export function watchedFolders(config: PexisConfig): string[] {
     if (s.kind === 'files') {
       if (s.pages) out.add(s.pages);
       if (s.actions) out.add(s.actions);
+    } else if (s.kind === 'module') {
+      out.add(s.dir);
     } else {
       for (const pattern of s.patterns) {
         const segments = pattern.split('/');

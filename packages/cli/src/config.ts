@@ -5,12 +5,13 @@
 // with @pexis/decorators). A config lists sources instead, so different
 // areas of an app, or different teams, can work in the style that suits them:
 //
-//   import { controllers, defineConfig, files } from '@pexis/cli/config';
+//   import { controllers, defineConfig, files, module } from '@pexis/cli/config';
 //   export default defineConfig({
 //     sources: [
 //       files(),                                                // pages/ and actions/
 //       files({ pages: 'modules/marketing/pages', base: '/marketing' }),
 //       controllers('modules/billing/**/*.controller.ts'),
+//       module('modules/bookings', { base: '/bookings' }), // a team's area
 //     ],
 //   });
 //
@@ -36,7 +37,17 @@ export interface ControllersSource {
   patterns: string[];
 }
 
-export type Source = FilesSource | ControllersSource;
+export interface ModuleSource {
+  kind: 'module';
+  /** The module's folder, relative to the app, such as "modules/bookings". */
+  dir: string;
+  /** Its name, the folder's last part: prefixes its migration ids. */
+  name: string;
+  /** Path prefix for its pages, such as "/bookings". Default none. */
+  base: string;
+}
+
+export type Source = FilesSource | ControllersSource | ModuleSource;
 
 export interface PexisConfig {
   sources: Source[];
@@ -65,6 +76,24 @@ export function controllers(...patterns: string[]): ControllersSource {
  *
  * @experimental Still being designed: may change, or go, without a deprecation period.
  */
+/**
+ * A team's area, laid out like an app: <dir>/pages, actions, components,
+ * layouts, lib and migrations (*.sql, run in name order). Code outside the
+ * module uses it only through <dir>/index.ts; pexis check warns otherwise.
+ *
+ *   module('modules/bookings', { base: '/bookings' })
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
+export function module(dir: string, options: { base?: string } = {}): ModuleSource {
+  const clean = dir.replace(/\/+$/, '');
+  const name = clean.split('/').pop() ?? '';
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`module("${dir}"): the folder's name, "${name}", must be lowercase letters, digits and hyphens.`);
+  const base = options.base ?? '';
+  if (base !== '' && !/^(\/[A-Za-z0-9._~-]+)+$/.test(base)) throw new Error(`module("${dir}", { base: "${base}" }): use a path such as /bookings, with no trailing slash.`);
+  return { kind: 'module', dir: clean, name, base };
+}
+
 export function defineConfig(config: PexisConfig): PexisConfig {
   return config;
 }

@@ -17,7 +17,7 @@ import type { PexisConfig } from './config.js';
 export type Layer = 'pages' | 'actions' | 'components' | 'layouts' | 'lib';
 
 export interface LayerFinding {
-  rule: 'structure/layers';
+  rule: 'structure/layers' | 'structure/modules';
   from: string;
   to: string;
   message: string;
@@ -44,9 +44,22 @@ const FORBIDDEN: Record<Layer, Partial<Record<Layer, string>>> = {
   },
 };
 
-/** The layer a file belongs to, from its path relative to the app folder. */
-export function layerOf(file: string, config: PexisConfig): Layer | null {
+/** The module folder a file is in, if any. */
+export function moduleOf(file: string, config: PexisConfig): string | null {
   const path = file.split(sep).join('/');
+  for (const source of config.sources) if (source.kind === 'module' && path.startsWith(`${source.dir}/`)) return source.dir;
+  return null;
+}
+
+/** The layer a file belongs to, from its path relative to the app folder. Inside a module, the same folders count. */
+export function layerOf(file: string, config: PexisConfig): Layer | null {
+  let path = file.split(sep).join('/');
+  const inModule = moduleOf(path, config);
+  if (inModule) {
+    path = path.slice(inModule.length + 1);
+    const first = path.split('/')[0];
+    return (['pages', 'actions', 'components', 'layouts', 'lib'] as const).find((layer) => layer === first) ?? null;
+  }
   const under = (folder: string) => path === folder || path.startsWith(`${folder}/`);
   for (const source of config.sources) {
     if (source.kind !== 'files') continue;
@@ -71,11 +84,25 @@ export function layerFindings(metafile: Metafile, root: string, appDir: string, 
   for (const [input, { imports }] of Object.entries(metafile.inputs)) {
     if (input.includes('node_modules')) continue;
     const from = fromApp(input);
+    // The generated list imports every page and action by design.
+    if (from === 'pexis.gen.ts') continue;
     const fromLayer = layerOf(from, config);
-    if (!fromLayer) continue;
+    const fromModule = moduleOf(from, config);
     for (const imported of imports) {
       if (imported.external || imported.path.includes('node_modules')) continue;
       const to = fromApp(imported.path);
+      // Another module is used through its index.ts, never its internals.
+      const toModule = moduleOf(to, config);
+      if (toModule && toModule !== fromModule && !/^index\.(?:ts|tsx|js|jsx|mjs)$/.test(to.slice(toModule.length + 1))) {
+        findings.push({
+          rule: 'structure/modules',
+          from,
+          to,
+          message: `Use ${toModule} through its index.ts, or call its actions with ctx.call: reaching into another module's files ties the teams together.`,
+        });
+        continue;
+      }
+      if (!fromLayer) continue;
       const toLayer = layerOf(to, config);
       const why = toLayer ? FORBIDDEN[fromLayer][toLayer] : undefined;
       // A page importing itself through a re-export is not two pages.

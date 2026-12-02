@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { copyAgentTools, copyPublicFiles, writeGeneratedModule } from '../src/project.js';
-import { controllers, defineConfig, files } from '../src/config.js';
+import { controllers, defineConfig, files, module } from '../src/config.js';
 import { discover, generateModule, pathForFile, scanActions, scanControllers, scanPages } from '../src/routes.js';
 import { scaffold } from '../src/scaffold.js';
 
@@ -300,5 +300,48 @@ describe('pexis new and examples/starter', () => {
     for (const file of ['app.tsx', 'actions/say_hello.ts', 'lib/greeting.ts', 'components/callout.tsx', 'pages/index.tsx']) {
       expect(readFileSync(join(dir, file), 'utf8'), file).toBe(readFileSync(join(starter, file), 'utf8'));
     }
+  });
+});
+
+describe('modules', () => {
+  it('find a team\'s pages under its base, its actions, and its migrations with prefixed ids', () => {
+    const root = temp();
+    for (const f of ['pages/index.tsx', 'modules/bookings/pages/index.tsx', 'modules/bookings/pages/[id].tsx', 'modules/bookings/actions/book_table.ts', 'modules/bookings/lib/slots.ts']) touch(root, f);
+    mkdirSync(join(root, 'modules/bookings/migrations'), { recursive: true });
+    writeFileSync(join(root, 'modules/bookings/migrations/002-add-notes.sql'), 'ALTER TABLE bookings ADD notes TEXT;');
+    writeFileSync(join(root, 'modules/bookings/migrations/001-create.sql'), 'CREATE TABLE bookings (id INTEGER PRIMARY KEY);');
+    const found = discover(root, defineConfig({ sources: [files(), module('modules/bookings', { base: '/bookings' })] }));
+    expect(found.pages.map((p) => p.path).sort()).toEqual(['/', '/bookings', '/bookings/:id']);
+    expect(found.actions).toEqual([{ file: 'modules/bookings/actions/book_table.ts', name: 'book_table' }]);
+    expect(found.migrations.map((m) => m.id)).toEqual(['bookings.001-create', 'bookings.002-add-notes']);
+    const generated = generateModule(found);
+    expect(generated).toContain('export const migrations: { id: string; sql: string }[] = [');
+    expect(generated).toContain('{ id: "bookings.001-create", sql: "CREATE TABLE bookings (id INTEGER PRIMARY KEY);" },');
+  });
+
+  it('refuse bad names and duplicates', () => {
+    expect(() => module('modules/Bookings')).toThrow(/lowercase letters/);
+    expect(() => module('modules/bookings', { base: 'bookings' })).toThrow(/such as \/bookings/);
+    const root = temp();
+    touch(root, 'a/shop/pages/index.tsx');
+    touch(root, 'b/shop/pages/index.tsx');
+    expect(() => discover(root, { sources: [module('a/shop', { base: '/a' }), module('b/shop', { base: '/b' })] })).toThrow(/Two modules are named "shop"/);
+  });
+
+  it('are used through their index.ts, and keep the layer rules inside', async () => {
+    const { layerFindings } = await import('../src/layers.js');
+    const config = { sources: [files(), module('modules/bookings'), module('modules/menu')] };
+    const meta = { inputs: {
+      'modules/bookings/actions/book_table.ts': { imports: [{ path: 'modules/menu/index.ts' }, { path: 'modules/menu/lib/dishes.ts' }, { path: 'modules/bookings/components/form.tsx' }] },
+      'pages/index.tsx': { imports: [{ path: 'modules/bookings/lib/slots.ts' }, { path: 'modules/menu/index.ts' }] },
+      'modules/bookings/pages/index.tsx': { imports: [{ path: 'modules/bookings/lib/slots.ts' }] },
+      'pexis.gen.ts': { imports: [{ path: 'modules/bookings/pages/index.tsx' }, { path: 'modules/menu/lib/dishes.ts' }] },
+    } };
+    const found = layerFindings(meta, '/app', '/app', config);
+    expect(found.map((f) => `${f.rule} ${f.from} -> ${f.to}`)).toEqual([
+      'structure/layers modules/bookings/actions/book_table.ts -> modules/bookings/components/form.tsx',
+      'structure/modules modules/bookings/actions/book_table.ts -> modules/menu/lib/dishes.ts',
+      'structure/modules pages/index.tsx -> modules/bookings/lib/slots.ts',
+    ]);
   });
 });

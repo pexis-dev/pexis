@@ -553,6 +553,8 @@ The CLI compiles `.tsx` and `.jsx` with **esbuild**. Pexis renders on the server
 | `paths` listed for the checks | `app.entries()` |
 | `permission(ctx)` with only `request` | Full context: `{ request, url, params, user, db, ... }` |
 
+Also built for 0.2 (2 December 2026): modules (decision 10). `module('modules/<name>', { base })` in `pexis.config.ts` finds the module's `pages/` and `actions/` with the same rules as `files()`, and its `migrations/*.sql` as migrations named `<module>.<file>`, exported from `pexis.gen.ts`. `pexis check` warns (`structure/modules`) when a file in one module imports another module's files other than its `index.ts`; the layer rules apply inside each module. The generated `pexis.gen.ts` is exempt, since it registers every module by design.
+
 ## Milestones
 
 1. **Core:** `createApp`, `definePage`, `defineLayout`, routing with parameters, context with `getContext()`, document shell, head generation, JSX runtime, CSRF protection. Port the demo.

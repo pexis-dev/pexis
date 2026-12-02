@@ -78,6 +78,32 @@ export default defineConfig({
 
 Folders must be inside the app, and a pattern must start with a folder (`*` matches within a name, `**` across folders). Two sources may not claim the same file, URL or action name. Without a config the app uses `files()` and `controllers('controllers')`.
 
+### Modules: one folder per team
+
+When several teams share an app, each can own a module: a folder laid out like a small app, listed with `module()`. Experimental.
+
+```
+modules/bookings/
+  index.ts       what other modules may import
+  pages/  actions/  components/  layouts/  lib/  migrations/
+```
+
+```ts
+// pexis.config.ts
+import { defineConfig, files, module } from '@pexis/cli/config';
+
+export default defineConfig({
+  sources: [files(), module('modules/bookings', { base: '/bookings' }), module('modules/menu')],
+});
+```
+
+- The module's pages are served under `base` (`modules/bookings/pages/index.tsx` is `/bookings`), and its actions are registered like any other.
+- The same import rules apply inside a module.
+- Another module is used only through its `index.ts`. `pexis check` warns (`structure/modules`) when one module imports another's files directly.
+- Each `.sql` file in `migrations/` becomes a migration with the id `<module>.<file name>`. `pexis.gen.ts` exports them as `migrations`; pass them on with `data({ db, migrations: [...yours, ...migrations] })`.
+
+Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever owns the app.
+
 ## Commands
 
 | Command | What it does |
