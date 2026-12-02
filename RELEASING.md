@@ -6,9 +6,9 @@ Every package shares one version and ships at the same time, so there is never a
 
 These need the npm account that owns the `@pexis` organization.
 
-1. **Reserve the unscoped name.** The `@pexis` scope is already ours through the organization. `pexis` is reserved by publishing the placeholder in `scripts/reserve-npm/`: version 0.0.0, a README and the license, no code. This one publish is from a laptop, since it holds no code that needs provenance. Run `npm login` (as the account that owns the organization), then `cd scripts/reserve-npm && npm publish --access public`. If npm refuses the name as too similar to an existing package, tell the team before choosing another.
+1. **Every package is scoped.** The `@pexis` scope is ours through the organization, so all names are reserved. There is no unscoped package: npm refused `pexis` on 2 December 2026 as too similar to existing names (its typosquatting rule), so what apps install is `@pexis/kit`. Asking npm support for an exception remains possible, and would not change the packages.
 2. **Make the packages public in the repository:** `node scripts/release.mjs public`, then commit. Until then every package is `"private": true`, and the release check refuses to publish.
-3. **Let the first publish authenticate.** The packages do not exist on npm yet, so trusted publishing cannot be set up for them. Create a granular npm access token that can publish `pexis` and `@pexis/*`, valid for a few days, and add it to the repository as the Actions secret `NPM_TOKEN`.
+3. **Let the first publish authenticate.** The packages do not exist on npm yet, so trusted publishing cannot be set up for them. Create a granular npm access token that can publish `@pexis/*`, valid for a few days, and add it to the repository as the Actions secret `NPM_TOKEN`.
 4. **After the first publish, switch to trusted publishing.** On npmjs.com, for each package: Settings → Trusted publishing → GitHub Actions, repository `pexis-dev/pexis`, workflow `release.yml`, environment `npm`. Then delete the `NPM_TOKEN` secret and revoke the token. From then on, publishing uses the workflow's own identity and no long-lived secret exists.
 
 The `npm` environment on GitHub is already set up: publishing waits for approval from @jmcguffee and runs only from `main`.

@@ -1,5 +1,5 @@
 {
-  "name": "pexis",
+  "name": "@pexis/kit",
   "version": "0.0.0",
   "private": true,
   "description": "The Pexis web framework: the core and the default plugins, at one version. Install this.",

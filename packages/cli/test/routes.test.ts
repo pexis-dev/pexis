@@ -72,10 +72,10 @@ describe('file-based routing', () => {
     expect(first).toContain("from '@pexis/core'");
     await writeGeneratedModule(root, join(root, 'app.tsx'));
     expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toBe(first);
-    // An app that installs the pexis bundle imports from it.
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { pexis: '0.0.0' } }));
+    // An app that installs the @pexis/kit bundle imports from it.
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { '@pexis/kit': '0.0.0' } }));
     await writeGeneratedModule(root, join(root, 'app.tsx'));
-    expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toContain("from 'pexis'");
+    expect(readFileSync(join(root, 'pexis.gen.ts'), 'utf8')).toContain("from '@pexis/kit'");
     expect(await writeGeneratedModule(temp(), join(temp(), 'app.tsx'))).toBeNull();
   });
 });
@@ -180,7 +180,7 @@ describe('pexis new', () => {
     expect(JSON.parse(readFileSync(join(odd, 'package.json'), 'utf8')).name).toBe('my-caf-site');
     expect(() => scaffold(dir)).toThrow(/not empty/);
     const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
-    expect(agents).toContain('node_modules/pexis/AGENTS.md');
+    expect(agents).toContain('node_modules/@pexis/kit/AGENTS.md');
     expect(existsSync(join(dir, 'CLAUDE.md'))).toBe(false);
   });
 
@@ -216,15 +216,15 @@ describe('build targets', () => {
     expect(bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' }).jsxImportSource).toBe('@pexis/core');
   });
 
-  it('uses the pexis bundle for JSX and the server when the app installs it', async () => {
+  it('uses the @pexis/kit bundle for JSX and the server when the app installs it', async () => {
     const { bundleOptions, usesBundle } = await import('../src/project.js');
     const root = temp();
     touch(root, 'app.tsx');
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { pexis: '0.0.0' } }));
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { '@pexis/kit': '0.0.0' } }));
     expect(usesBundle(root)).toBe(true);
     const o = bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' });
-    expect(o.jsxImportSource).toBe('pexis');
-    expect(readFileSync((o.entryPoints as Record<string, string>).server!, 'utf8')).toContain("from 'pexis/node'");
+    expect(o.jsxImportSource).toBe('@pexis/kit');
+    expect(readFileSync((o.entryPoints as Record<string, string>).server!, 'utf8')).toContain("from '@pexis/kit/node'");
   });
 });
 

@@ -1,4 +1,4 @@
-/** @jsxImportSource pexis */
+/** @jsxImportSource @pexis/kit */
 // The examples in AGENTS.md, the guide that ships with the package, run as
 // written. If one of these fails, the guide is wrong: fix both together.
 
@@ -11,8 +11,8 @@ import { scriptedModel } from '@pexis/ai';
 import { data, sql } from '../../data/src/index.js';
 import { connect } from '../../data/src/connect.js';
 import { models, text } from '../../models/src/index.js';
-import { ActionForm, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, invalid, notFound, Untrusted } from 'pexis';
-import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
+import { ActionForm, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, invalid, notFound, Untrusted } from '@pexis/kit';
+import { devtools, markdown, openapi, siteFiles } from '@pexis/kit/plugins';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const guide = readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8');
@@ -179,7 +179,7 @@ describe('the guide in AGENTS.md', () => {
     const { admin, staffAction } = await import('../../admin/src/index.js');
     const { auth, oidc } = await import('../../auth/src/index.js');
     const { auditStore } = await import('../../data/src/index.js');
-    const { sessions } = await import('pexis/plugins');
+    const { sessions } = await import('@pexis/kit/plugins');
     const db = await connect(`file:${join(dir, 'staff.db')}`);
     // actions/cancel-booking.ts, as in the guide.
     const cancelBooking = staffAction({

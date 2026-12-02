@@ -1,4 +1,4 @@
-import { css, type Child } from 'pexis';
+import { css, type Child } from '@pexis/kit';
 
 // A component: a plain function of props that returns markup. No hooks, no state.
 const box = css`

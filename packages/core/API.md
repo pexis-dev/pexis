@@ -1,6 +1,6 @@
 # @pexis/core API reference
 
-Every export of `@pexis/core`, which `pexis` re-exports. For how to use them together, read the guide, `packages/pexis/AGENTS.md`. A test checks that this file names every export, so it cannot fall behind the code.
+Every export of `@pexis/core`, which `@pexis/kit` re-exports. For how to use them together, read the guide, `packages/pexis/AGENTS.md`. A test checks that this file names every export, so it cannot fall behind the code.
 
 **Stability.** Pexis is before 1.0, so any API may still change in a minor version, with a migration note. Within that:
 

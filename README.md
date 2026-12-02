@@ -40,7 +40,7 @@ A page is a file in `pages/`, and an action, anything that changes data, is a fi
 
 ```tsx
 // actions/book_table.ts
-import { defineAction, field } from 'pexis';
+import { defineAction, field } from '@pexis/kit';
 
 export default defineAction({
   name: 'book_table',
@@ -59,7 +59,7 @@ export default defineAction({
 
 ```tsx
 // pages/index.tsx
-import { ActionForm, definePage } from 'pexis';
+import { ActionForm, definePage } from '@pexis/kit';
 import bookTable from '../actions/book_table.js';
 
 export default definePage({
@@ -77,11 +77,11 @@ That one action is the form people fill in (with no JavaScript needed), a tool A
 
 Every export of the core is listed in the [API reference](packages/core/API.md), with what is stable and what is experimental.
 
-**The guide** for building with Pexis, for people and coding agents alike, is [`packages/pexis/AGENTS.md`](packages/pexis/AGENTS.md) in this repository. It ships inside the `pexis` package, so in an app it is at `node_modules/pexis/AGENTS.md`, matching the installed version, and `pexis new` points each app's own `AGENTS.md` at it.
+**The guide** for building with Pexis, for people and coding agents alike, is [`packages/pexis/AGENTS.md`](packages/pexis/AGENTS.md) in this repository. It ships inside the `@pexis/kit` package, so in an app it is at `node_modules/@pexis/kit/AGENTS.md`, matching the installed version, and `pexis new` points each app's own `AGENTS.md` at it.
 
 ## What you get
 
-- **Pages and actions** defined once, as files ([`pexis`](packages/pexis/README.md), [`@pexis/core`](packages/core/README.md)); or as decorated classes ([`@pexis/decorators`](packages/decorators/README.md)).
+- **Pages and actions** defined once, as files ([`@pexis/kit`](packages/pexis/README.md), [`@pexis/core`](packages/core/README.md)); or as decorated classes ([`@pexis/decorators`](packages/decorators/README.md)).
 - **Secure by default:** escaping, a nonce-based Content Security Policy, CSRF protection with Fetch Metadata, body limits, rate limits, time limits, no `javascript:` URLs, same-site redirects.
 - **Found and understood:** head tags, structured data, a sitemap and robots.txt with AI-use preferences ([`@pexis/site-files`](packages/site-files/README.md)), Markdown copies ([`@pexis/markdown`](packages/markdown/README.md)), OpenAPI ([`@pexis/openapi`](packages/openapi/README.md)), and checks that fail the build when any would come out wrong ([`@pexis/checks`](packages/checks/README.md)).
 - **Agents, safely:** browser agents ([`@pexis/client`](packages/client/README.md)), MCP ([`@pexis/mcp`](packages/mcp/README.md)), and the person approving what an agent asks for ([`@pexis/approvals`](packages/approvals/README.md)). Content written by users is marked untrusted, so it cannot steer an agent.
@@ -200,7 +200,7 @@ Site: `pexis.intelligant.ai` for now.
 
 ## Open items
 
-- npm: the organization `pexis` exists (created 1 December 2026), so every `@pexis/*` name is ours. The unscoped `pexis` is reserved by publishing the placeholder in `scripts/reserve-npm/` (see RELEASING.md).
+- npm: the organization `pexis` exists (created 1 December 2026), so every `@pexis/*` name is ours. npm refused the unscoped `pexis` as too similar to existing names (2 December 2026), so apps install `@pexis/kit`.
 - GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. The code is at github.com/pexis-dev/pexis.
 - Trademark: nothing is filed yet (2 December 2026); Pexis is a prototype with its logo. Only US records for the exact spelling were searched (none found, 1 December 2026). Filing can come later: the license (MIT, decided 2 December 2026) grants no rights to the name or logo, so a trademark needs no license change.
 - The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` and `pexis.io` were unregistered on 1 December 2026.

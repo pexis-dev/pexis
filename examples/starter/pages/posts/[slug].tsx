@@ -1,4 +1,4 @@
-import { definePage, notFound } from 'pexis';
+import { definePage, notFound } from '@pexis/kit';
 import { findPost, postSlugs } from '../../lib/posts.js';
 
 export default definePage({

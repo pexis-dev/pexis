@@ -109,7 +109,7 @@ export async function writeGeneratedModule(root: string, appFile: string): Promi
     throw file ? locateInConfig(error, file) : error;
   }
   const target = join(appDir, GENERATED);
-  const content = generateModule(found, usesBundle(root) ? 'pexis' : '@pexis/core');
+  const content = generateModule(found, usesBundle(root) ? '@pexis/kit' : '@pexis/core');
   const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
   if (current !== content) writeFileSync(target, content);
   return found;
@@ -119,14 +119,14 @@ export type Target = 'node' | 'bun' | 'cloudflare';
 export const TARGETS: readonly Target[] = ['node', 'bun', 'cloudflare'];
 
 /**
- * Whether the app installs the pexis bundle rather than the @pexis/* packages
- * one by one. Decides where JSX and the Node server come from, so an app that
- * depends only on pexis never reaches for a package it did not list.
+ * Whether the app installs the @pexis/kit bundle rather than the @pexis/*
+ * packages one by one. Decides where JSX and the Node server come from, so an
+ * app that depends only on @pexis/kit never reaches for a package it did not list.
  */
 export function usesBundle(root: string): boolean {
   try {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
-    return Boolean(pkg.dependencies?.pexis);
+    return Boolean(pkg.dependencies?.['@pexis/kit']);
   } catch {
     return false;
   }
@@ -222,7 +222,7 @@ function serverEntry(outDir: string, appFile: string, target: Target, bundle: bo
         : mode === 'production'
           ? ["import { fileURLToPath } from 'node:url';", "const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));"]
           : [`const PUBLIC_DIR = ${JSON.stringify(join(appFile, '..', 'public'))};`]),
-      ...ENTRY[target].map((line) => (bundle && target === 'node' ? line.replace("'@pexis/node'", "'pexis/node'") : line)),
+      ...ENTRY[target].map((line) => (bundle && target === 'node' ? line.replace("'@pexis/node'", "'@pexis/kit/node'") : line)),
       '',
     ].join('\n'),
   );
@@ -249,7 +249,7 @@ export function bundleOptions(options: BundleOptions): esbuild.BuildOptions {
     bundle: true,
     format: 'esm',
     jsx: 'automatic',
-    jsxImportSource: bundle ? 'pexis' : '@pexis/core',
+    jsxImportSource: bundle ? '@pexis/kit' : '@pexis/core',
     sourcemap: true,
     minify: options.minify ?? false,
     logLevel: 'silent',

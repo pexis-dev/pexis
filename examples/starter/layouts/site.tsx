@@ -1,4 +1,4 @@
-import { css, defineLayout } from 'pexis';
+import { css, defineLayout } from '@pexis/kit';
 
 // The page shell every page shares. Layouts use components and lib/, never pages or actions.
 const links = [{ href: '/', label: 'Home' }, { href: '/posts/hello-world', label: 'First post' }];

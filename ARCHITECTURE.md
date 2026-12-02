@@ -36,7 +36,7 @@ Also built: `@pexis/components` (native-HTML components and more input kinds), w
 
 Also built: `@pexis/ai`, the model factory: a `Model` interface (`generate` returning text, token use and whether the reply was cut off), `defineProvider`, `createModel(config, providers)` returning null when nothing is configured, and `configFromEnv`. Model-assisted translation is `translateMissing` in `@pexis/i18n/translate` and the `pexis translate` command.
 
-Also built: the Anthropic and OpenAI providers inside `@pexis/ai` (`loadModel`, SDKs as optional peers); rate limiting (`security.rateLimit`, `rateLimiter`, `memoryRateStore`, a `RateLimitStore` interface for shared counts) with `ctx.clientAddress` supplied by adapters through `app.fetch(request, { clientAddress })`, and an admin sign-in lockout; the Bun and D1 data drivers with `db.batch()`; `@pexis/devtools`, split out of `@pexis/admin`; and the `pexis` package.
+Also built: the Anthropic and OpenAI providers inside `@pexis/ai` (`loadModel`, SDKs as optional peers); rate limiting (`security.rateLimit`, `rateLimiter`, `memoryRateStore`, a `RateLimitStore` interface for shared counts) with `ctx.clientAddress` supplied by adapters through `app.fetch(request, { clientAddress })`, and an admin sign-in lockout; the Bun and D1 data drivers with `db.batch()`; `@pexis/devtools`, split out of `@pexis/admin`; and the `@pexis/kit` package.
 
 Also built: `rateLimitStore(db)` in `@pexis/data`, so servers sharing a database count rate limits together.
 
@@ -45,7 +45,7 @@ Also built, milestone 5 begun: `@pexis/mcp`. Decided while building:
 - **Through the action endpoint, never around it.** A tool call becomes a request to `/actions/<name>` through `api.fetch`, with the caller's cookies, authorization, language and user agent, so permission checks, validation, rate limits and action events are exactly a form's. `api.fetch` gained an optional connection argument so the inner request keeps the caller's client address.
 - **Stateless, JSON only.** Protocol 2026-07-28 removed sessions and the event stream, which suits a server that runs anywhere, Workers included. Clients still on the `initialize` versions (2025-03-26 to 2025-11-25) are served from the same endpoint. No sessions, no server-sent events, no requests from the server.
 - **Actions that need approval are not offered.** `confirm` actions, and every irreversible one, need the user to approve the exact values. MCP has no way for the server to know a client asked, so these wait for `@pexis/approvals`. MCP annotations are hints a client may ignore; they are not a substitute.
-- **Opt-in, not in the `pexis` bundle,** like the other later plugins.
+- **Opt-in, not in the `@pexis/kit` bundle,** like the other later plugins.
 
 Also built: `@pexis/approvals`, with `approvalStore(db)` in `@pexis/data`. Decided while building:
 
@@ -82,7 +82,7 @@ Also built: reload on save. Decided while building:
 
 | Package | Purpose | Depends on |
 |---|---|---|
-| `pexis` | What apps install. Re-exports the core and the default plugins, all at one version | Everything below that it bundles |
+| `@pexis/kit` | What apps install. Re-exports the core and the default plugins, all at one version | Everything below that it bundles |
 | `@pexis/core` | App, pages, layouts, routing, actions, fields, context, middleware, plugin API, `html` template, JSX runtime, document shell, CSRF protection | Nothing |
 | `@pexis/spec` | The attribute spec and conformance tests | Nothing |
 | `@pexis/client` | Browser library for agent actions; usable on any site | Nothing |
@@ -110,25 +110,25 @@ Also built: reload on save. Decided while building:
 3. **Plugins use only the public plugin API.** No plugin imports another plugin's internals, so any plugin can be replaced, by us or by anyone, through the same API our own plugins use.
 4. **One version, released together.** Every package carries the same version number and ships at the same time. There is never a compatibility table.
 5. **Every package is useful alone.** A WordPress site can use `@pexis/client` and `@pexis/checks` without the rest.
-6. **`pexis` is the curated default.** It bundles `core`, `markdown`, `site-files`, `openapi`, `sessions`, `devtools` and the Node adapter. `data` and the later plugins are opt-in.
-7. **The admin is always opt-in.** It exposes an interface to the site, so adding it must be a deliberate line in the app, with a password set on purpose. The `pexis` package never turns it on.
+6. **`@pexis/kit` is the curated default.** It bundles `core`, `markdown`, `site-files`, `openapi`, `sessions`, `devtools` and the Node adapter. `data` and the later plugins are opt-in.
+7. **The admin is always opt-in.** It exposes an interface to the site, so adding it must be a deliberate line in the app, with a password set on purpose. The `@pexis/kit` package never turns it on.
 
-Note: the unscoped npm name `pexis` is not reserved yet. Publishing a placeholder is a prerequisite for this layout.
+Note: npm refused the unscoped name `pexis` as too similar to existing packages (2 December 2026), so the bundle is `@pexis/kit`. Every Pexis package is scoped.
 
 ## The API
 
-Everything an app normally needs comes from `pexis`:
+Everything an app normally needs comes from `@pexis/kit`:
 
 ```tsx
-import { createApp, definePage, defineAction, defineLayout, field, ActionForm } from 'pexis';
+import { createApp, definePage, defineAction, defineLayout, field, ActionForm } from '@pexis/kit';
 ```
 
 ### App
 
 ```tsx
 // app.tsx: site-wide settings only. Pages and actions are files, found for you.
-import { createApp } from 'pexis';
-import { markdown, siteFiles, devtools } from 'pexis/plugins';
+import { createApp } from '@pexis/kit';
+import { markdown, siteFiles, devtools } from '@pexis/kit/plugins';
 import { admin } from '@pexis/admin';
 import { actions, pages } from './pexis.gen.js'; // generated from pages/, actions/ and controllers/
 
@@ -281,7 +281,7 @@ Actions already carry typed input schemas, so the framework describes them in th
 | `/pexis/openapi.json` | OpenAPI 3.1, one operation per action, JSON request and response bodies, errors as 403 and 422 responses | API clients, code generators, API gateways, agent frameworks that import OpenAPI |
 | `/pexis/mcp` | MCP tools, from the `@pexis/mcp` plugin (opt-in) | MCP clients: desktop assistants, agent frameworks |
 
-The OpenAPI document comes from the `@pexis/openapi` plugin, which is in the default `pexis` bundle because it only describes actions that are already public at `/pexis/actions.json`. Each operation carries the action's risk and approval rule as `x-pexis-risk` and `x-pexis-confirm` extensions. Plugin routes can opt in with their own schema.
+The OpenAPI document comes from the `@pexis/openapi` plugin, which is in the default `@pexis/kit` bundle because it only describes actions that are already public at `/pexis/actions.json`. Each operation carries the action's risk and approval rule as `x-pexis-risk` and `x-pexis-confirm` extensions. Plugin routes can opt in with their own schema.
 
 ### Request context
 
@@ -312,7 +312,7 @@ For convenience, page and action functions receive `locals` spread into the cont
 **Components get the context implicitly.** Any component or helper can call `getContext()`, so `ctx` does not have to be passed down through every layer:
 
 ```tsx
-import { getContext } from 'pexis';
+import { getContext } from '@pexis/kit';
 
 function SignedInAs() {
   const { user } = getContext();
@@ -336,7 +336,7 @@ For people who prefer Angular-, Java- or C#-style annotations, `@pexis/decorator
 ```tsx
 // controllers/bookings.tsx: found by the CLI like pages/ and actions/.
 import { Action, actionFor, Controller, Field, Page } from '@pexis/decorators';
-import { ActionForm, type Context } from 'pexis';
+import { ActionForm, type Context } from '@pexis/kit';
 
 class BookingInput {
   @Field.text({ label: 'Your name', max: 80, autocomplete: 'name' }) name!: string;
@@ -622,4 +622,4 @@ Made 1 December 2026:
 
 Still open:
 
-- **Package name:** the scoped `@pexis/*` names are reserved; the unscoped `pexis` is not yet.
+- **Package name:** the scoped `@pexis/*` names are reserved. npm refused the unscoped `pexis`, so the bundle apps install is `@pexis/kit`.

@@ -1,4 +1,4 @@
-import { ActionForm, css, definePage } from 'pexis';
+import { ActionForm, css, definePage } from '@pexis/kit';
 import sayHello from '../actions/say_hello.js';
 import { Callout } from '../components/callout.js';
 

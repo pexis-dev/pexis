@@ -18,7 +18,7 @@ const files = (name: string): Record<string, string> => ({
         prepare: 'pexis routes',
       },
       dependencies: {
-        pexis: '0.0.0',
+        '@pexis/kit': '0.0.0',
       },
       devDependencies: { '@pexis/cli': '0.0.0', '@types/node': '^26.6.11', typescript: '^7.0.2' },
     },
@@ -33,7 +33,7 @@ const files = (name: string): Record<string, string> => ({
         moduleResolution: 'NodeNext',
         strict: true,
         jsx: 'react-jsx',
-        jsxImportSource: 'pexis',
+        jsxImportSource: '@pexis/kit',
         lib: ['ES2023', 'DOM'],
         types: ['node'],
         noEmit: true,
@@ -48,8 +48,8 @@ const files = (name: string): Record<string, string> => ({
   // pexis.gen.ts is rewritten by every pexis command, so it is never committed:
   // adding a page or an action changes only that page's or action's file.
   '.gitignore': 'node_modules/\n.pexis/\npexis.gen.ts\n.env\n',
-  'app.tsx': `import { createApp, globalCss } from 'pexis';
-import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
+  'app.tsx': `import { createApp, globalCss } from '@pexis/kit';
+import { devtools, markdown, openapi, siteFiles } from '@pexis/kit/plugins';
 // Every file in pages/ and actions/, found for you. Nothing to add here for a new one.
 import { actions, pages } from './pexis.gen.js';
 import { site } from './layouts/site.js';
@@ -75,7 +75,7 @@ export default createApp({
   ],
 });
 `,
-  'actions/say_hello.ts': `import { defineAction, field } from 'pexis';
+  'actions/say_hello.ts': `import { defineAction, field } from '@pexis/kit';
 import { greeting } from '../lib/greeting.js';
 
 // Each file in actions/ is one action, named like the file. It becomes the
@@ -95,7 +95,7 @@ export function greeting(name: string): string {
   return \`Hello, \${name.trim()}!\`;
 }
 `,
-  'components/callout.tsx': `import { css, type Child } from 'pexis';
+  'components/callout.tsx': `import { css, type Child } from '@pexis/kit';
 
 // A component: a plain function of props that returns markup. No hooks, no state.
 const box = css\`
@@ -114,7 +114,7 @@ export function Callout({ title, children }: { title: string; children?: Child }
   );
 }
 `,
-  'layouts/site.tsx': `import { css, defineLayout } from 'pexis';
+  'layouts/site.tsx': `import { css, defineLayout } from '@pexis/kit';
 
 // The page shell every page shares. Layouts use components and lib/, never pages or actions.
 const links = [{ href: '/', label: 'Home' }];
@@ -141,7 +141,7 @@ export const site = defineLayout(({ children, ctx }) => (
   </>
 ));
 `,
-  'pages/index.tsx': `import { ActionForm, css, definePage } from 'pexis';
+  'pages/index.tsx': `import { ActionForm, css, definePage } from '@pexis/kit';
 import sayHello from '../actions/say_hello.js';
 import { Callout } from '../components/callout.js';
 
@@ -182,7 +182,7 @@ export default definePage({
 const AGENTS = `# Agent instructions
 
 This is a website built with Pexis. Before writing code, read the guide for the installed version:
-node_modules/pexis/AGENTS.md. It explains pages, actions, plugins and the rules below.
+node_modules/@pexis/kit/AGENTS.md. It explains pages, actions, plugins and the rules below.
 
 ## Commands
 

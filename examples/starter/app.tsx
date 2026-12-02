@@ -1,5 +1,5 @@
-import { createApp, globalCss } from 'pexis';
-import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
+import { createApp, globalCss } from '@pexis/kit';
+import { devtools, markdown, openapi, siteFiles } from '@pexis/kit/plugins';
 // Every file in pages/ and actions/, found for you. Nothing to add here for a new one.
 import { actions, pages } from './pexis.gen.js';
 import { site } from './layouts/site.js';

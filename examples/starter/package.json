@@ -11,7 +11,7 @@
   "dependencies": {
     "@pexis/bun": "0.0.0",
     "@pexis/cloudflare": "0.0.0",
-    "pexis": "0.0.0"
+    "@pexis/kit": "0.0.0"
   },
   "devDependencies": {
     "@pexis/cli": "0.0.0",

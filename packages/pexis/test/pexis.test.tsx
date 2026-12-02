@@ -1,10 +1,10 @@
-/** @jsxImportSource pexis */
-import { createApp, definePage, getContext } from 'pexis';
-import { serve } from 'pexis/node';
-import { devtools, markdown, openapi, sessions, siteFiles } from 'pexis/plugins';
+/** @jsxImportSource @pexis/kit */
+import { createApp, definePage, getContext } from '@pexis/kit';
+import { serve } from '@pexis/kit/node';
+import { devtools, markdown, openapi, sessions, siteFiles } from '@pexis/kit/plugins';
 import { describe, expect, it } from 'vitest';
 
-describe('the pexis bundle', () => {
+describe('the @pexis/kit bundle', () => {
   it('gives an app the core, the default plugins and JSX from one package', async () => {
     const home = definePage({
       path: '/',

@@ -16,7 +16,7 @@ import { join } from 'node:path';
 const root = process.cwd();
 const packagesDir = join(root, 'packages');
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-const OURS = (name) => name === 'pexis' || name.startsWith('@pexis/');
+const OURS = (name) => name.startsWith('@pexis/');
 const DEP_FIELDS = ['dependencies', 'peerDependencies', 'devDependencies'];
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
