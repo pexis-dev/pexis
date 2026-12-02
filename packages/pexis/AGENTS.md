@@ -581,7 +581,8 @@ npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 - The built server reads `PORT` (default 3000) and `HOST` (default localhost; use `0.0.0.0` in a container). It says it is running only once the port is open, and stops with a clear message if the port is taken.
 - Set `SITE_ORIGIN` (or `origin` in `createApp`) to the public address, including the port when it is not the default: canonical links, the sitemap and the CSRF check use it.
 - Behind a load balancer, set `PEXIS_TRUSTED_PROXIES` to the number of proxies, or rate limits see the proxy's address.
-- Several servers share sessions, rate limits, approvals, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others).
+- Several servers share sessions, rate limits, approvals, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others). Lambda, Cloud Run, Workers and most containers run several servers, or replace them often. In production, the app warns at startup about anything still kept in one server's memory, and says which store to add. An app that really runs as one long-lived server can set `PEXIS_SINGLE_INSTANCE=1` to turn the warning off.
+- Sign-in with `auth()` works on any number of servers: the sign-in in progress is kept in the browser's own cookie, not in a server's memory.
 - Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) and the staff list (`PEXIS_ADMIN_STAFF`) come from the environment, never the code.
 
 ### Splitting a site into separately deployed areas

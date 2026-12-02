@@ -299,3 +299,22 @@ describe('configuration', () => {
     expect(() => oauthServer({ clients: [CLIENT] } as never)).toThrow('loadUser');
   });
 });
+
+describe('state kept in memory', () => {
+  it('names sessions and grants without a store in the production warning, and not with one', () => {
+    const was = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      createApp({ origin: 'https://app.example', plugins: [sessions(), oauthServer({ loadUser: () => null, clients: [CLIENT] })] });
+      expect(String(warn.mock.calls[0]?.[0])).toContain('- sessions (who is signed in): sessions({ store: sessionStore(db) })');
+      expect(String(warn.mock.calls[0]?.[0])).toContain('- MCP and OAuth sign-in grants: oauthServer({ store: oauthStore(db) })');
+      warn.mockClear();
+      createApp({ origin: 'https://app.example', security: { rateLimit: false }, plugins: [sessions({ store: {} as never }), oauthServer({ loadUser: () => null, clients: [CLIENT], store: memoryOAuthStore() })] });
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = was;
+      warn.mockRestore();
+    }
+  });
+});

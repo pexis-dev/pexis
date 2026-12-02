@@ -321,6 +321,13 @@ export interface PluginApi {
   /** Whether a plugin with this name is installed. Reliable at request time, when every plugin is set up. */
   hasPlugin(name: string): boolean;
   /**
+   * Says this plugin keeps something in this server's memory, because the app
+   * gave it no store, and how to give it one: `memoryState('sessions', 'sessions({ store: sessionStore(db) })')`.
+   * In production the app warns once at startup with the whole list, since a
+   * host with several or short-lived servers loses or splits that state.
+   */
+  memoryState(what: string, fix: string): void;
+  /**
    * Lets one exact origin send form posts to this app past the CSRF check,
    * for a sign-in provider that posts its callback (Apple). Use sparingly.
    */

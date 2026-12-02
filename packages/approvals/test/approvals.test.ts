@@ -341,3 +341,19 @@ describe('memoryApprovalStore', () => {
     expect(() => approvals({ expiresInMinutes: 20_000 })).toThrow(/expiresInMinutes/);
   });
 });
+
+describe('state kept in memory', () => {
+  it('names approvals and undo records without a store in the production warning', () => {
+    const was = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      createApp({ origin: 'https://app.example', security: { rateLimit: false }, plugins: [approvals()] });
+      expect(String(warn.mock.calls[0]?.[0])).toContain('- approvals: approvals({ store: approvalStore(db) })');
+      expect(String(warn.mock.calls[0]?.[0])).toContain('- undo records for agent writes: approvals({ undoStore: undoStore(db) })');
+    } finally {
+      process.env.NODE_ENV = was;
+      warn.mockRestore();
+    }
+  });
+});

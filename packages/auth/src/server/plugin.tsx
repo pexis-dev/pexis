@@ -161,6 +161,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
     name: 'oauth-server',
     requires: ['sessions'],
     setup(api: PluginApi) {
+      if (!options.store) api.memoryState('MCP and OAuth sign-in grants', 'oauthServer({ store: oauthStore(db) })');
       const origin = new URL(api.config.origin).origin;
       const issuer = origin;
       const resource = `${origin}${resourcePath}`;

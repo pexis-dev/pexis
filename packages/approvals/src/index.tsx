@@ -217,6 +217,8 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
   return definePlugin({
     name: 'approvals',
     setup(api: PluginApi) {
+      if (!options.store) api.memoryState('approvals', 'approvals({ store: approvalStore(db) })');
+      if (!options.undoStore) api.memoryState('undo records for agent writes', 'approvals({ undoStore: undoStore(db) })');
       const find = (name: string): Action | undefined => api.actions().find((a) => a.name === name);
       installUndo(api, undoStore, ACTIVITY_PATH, UNDO_PATH);
       const linkFor = (secret: string) => new URL(`${APPROVALS_PATH}/${secret}`, api.config.origin).href;

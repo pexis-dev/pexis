@@ -228,10 +228,7 @@ export function sessions(options: SessionOptions = {}): Plugin {
   return definePlugin({
     name: 'sessions',
     setup(api) {
-      const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-      if (!options.store && env?.NODE_ENV === 'production') {
-        console.warn('[pexis] sessions(): using the in-memory store in production. Sessions are lost on restart and not shared between servers; pass a persistent store.');
-      }
+      if (!options.store) api.memoryState('sessions (who is signed in)', 'sessions({ store: sessionStore(db) })');
       const settings = cookieSettings(api.config.origin);
 
       api.use(async (ctx: Context, next) => {

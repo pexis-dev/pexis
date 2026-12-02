@@ -240,3 +240,22 @@ describe('kept answers', () => {
     expect(app.answers[0]).toMatchObject({ value: 'Still works.', source: 'model' });
   });
 });
+
+describe('state kept in memory', () => {
+  it('names token use and kept answers without a store in the production warning, and not with them', () => {
+    const was = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      createApp({ origin: 'https://app.example', security: { rateLimit: false }, plugins: [models()] });
+      expect(String(warn.mock.calls[0]?.[0])).toContain('- model token use and daily budgets: models({ store: usageStore(db) })');
+      expect(String(warn.mock.calls[0]?.[0])).toContain('- kept model answers: models({ answers: answerStore(db) })');
+      warn.mockClear();
+      createApp({ origin: 'https://app.example', security: { rateLimit: false }, plugins: [models({ store: memoryUsageStore(), answers: memoryAnswerStore() })] });
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = was;
+      warn.mockRestore();
+    }
+  });
+});

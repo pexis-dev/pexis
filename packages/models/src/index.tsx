@@ -368,6 +368,8 @@ export function models(options: ModelsOptions = {}): Plugin {
   return definePlugin({
     name: 'models',
     setup(api: PluginApi) {
+      if (!options.store) api.memoryState('model token use and daily budgets', 'models({ store: usageStore(db) })');
+      if (!options.answers) api.memoryState('kept model answers', 'models({ answers: answerStore(db) })');
       const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
       // Per-page usage is for developers; production pages do not describe themselves.
       const timing = env?.NODE_ENV !== 'production';

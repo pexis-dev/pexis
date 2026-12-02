@@ -43,6 +43,28 @@ import type {
   ErrorPage,
 } from './types.js';
 
+// Written as process.env.NODE_ENV so a production build's define replaces it
+// (Workers have no NODE_ENV at run time); where there is no process at all,
+// the reference throws and this reads as not production.
+declare const process: { env: Record<string, string | undefined> };
+function fromEnv(read: () => string | undefined): string | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The one warning about state kept in memory, or null when there is nothing to say. */
+export function memoryStateWarning(items: readonly string[], env: { production: boolean; singleInstance: boolean }): string | null {
+  if (!items.length || !env.production || env.singleInstance) return null;
+  return [
+    '[pexis] This app keeps some state in one server\'s memory:',
+    ...items.map((item) => `  - ${item}`),
+    'On a host with several or short-lived servers (Lambda, Cloud Run, Workers, more than one container), it is lost on restart and not shared, so people are signed out at random and approvals fail. Give each a store from @pexis/data as shown, or set PEXIS_SINGLE_INSTANCE=1 if this app runs as one long-lived server.',
+  ].join('\n');
+}
+
 export interface AppOptions {
   /** Public origin, for example https://example.com. */
   origin: string;
@@ -229,6 +251,8 @@ export function createApp(options: AppOptions): App {
   if (timeout !== false && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error('security.timeoutSeconds must be a number of seconds above 0, or false.');
   const limits = options.security?.rateLimit;
   const actionLimiter: RateLimiter | null = limits === false ? null : rateLimiter(limits?.actions ?? DEFAULT_ACTION_RATE_LIMIT, limits?.store);
+  const inMemory: string[] = [];
+  if (limits !== false && !limits?.store) inMemory.push('action rate limits: security: { rateLimit: { store: rateLimitStore(db) } }');
   if (cspExtra !== false) contentSecurityPolicy('check', cspExtra ?? {}); // validate sources at startup
 
   const pages: Page[] = [...(options.pages ?? [])];
@@ -292,6 +316,9 @@ export function createApp(options: AppOptions): App {
     pages: () => pages,
     actions: () => actions,
     hasPlugin: (name) => seen.has(name),
+    memoryState: (what, fix) => {
+      inMemory.push(`${what}: ${fix}`);
+    },
     rewrite: (fn) => void rewrites.push(fn),
     transformEntries: (fn) => void entryTransforms.push(fn),
     rule: addRule,
@@ -322,6 +349,11 @@ export function createApp(options: AppOptions): App {
     plugin.setup(api);
     seen.add(plugin.name);
   }
+  const memoryWarning = memoryStateWarning(inMemory, {
+    production: fromEnv(() => process.env.NODE_ENV) === 'production',
+    singleInstance: fromEnv(() => process.env.PEXIS_SINGLE_INSTANCE) === '1',
+  });
+  if (memoryWarning) console.warn(memoryWarning);
 
   // Validates names and catches duplicate actions.
   const registry = createRegistry(actions);
