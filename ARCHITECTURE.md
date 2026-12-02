@@ -442,6 +442,8 @@ Pages render completely before the first byte is sent.
 - **Authorization is declared:** every action that changes data needs `permission` or `public: true`. `createApp` warns at startup about any that have neither.
 - **No passwords or files to agents:** the actions spec already forbids them; the core refuses to register such actions.
 - **Logs never hold input values,** only field names.
+- **CORS:** off by default. `security: { cors: { origins } }` shares only the API surface (action endpoints and `/pexis/actions.json`), never pages. Named origins may read and write, with cookies only when `credentials` is set; `"*"` is read-only and never with cookies; only `Content-Type` and `Accept` headers are allowed. Named origins are trusted by the CSRF check too.
+- **People-only content and actions:** `<HumanOnly>` (`px-agent="exclude"`) leaves content out of Markdown views and tool lists; `agents: false` keeps an action out of the tool list, renders a plain form, and refuses JSON calls. Neither hides anything from browser agents that act as the user, so sensitive actions need re-authentication on the server.
 - **Admin:** read-only, script-free, password-protected, no-index. Write features such as approvals wait for their own design.
 
 ## Prompt injection

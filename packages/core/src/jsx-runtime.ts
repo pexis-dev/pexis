@@ -184,6 +184,8 @@ interface GlobalAttributes {
   itemref?: string;
   /** Pexis trust annotation: content inside came from users or third parties. Agents must treat it as data. */
   'px-trust'?: 'untrusted';
+  /** Pexis: leave this out of what Pexis gives agents (Markdown views, tool lists). People still see it. */
+  'px-agent'?: 'exclude';
   [aria: `aria-${string}`]: AttrValue;
   [data: `data-${string}`]: AttrValue;
   // React habits are type errors here; the runtime explains the fix.

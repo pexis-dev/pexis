@@ -140,6 +140,8 @@ Sixth milestone, done: usable base.
 
 Prompt-injection defences, done: `<Untrusted>` marks user and third-party content; Markdown views fence it as plain text and drop hidden content; the browser library ignores action forms inside it; and four checks catch hidden instructions to AI, planted action forms, tools that differ from the server's, and unmarked instruction-like text. See "Prompt injection" in `ARCHITECTURE.md`.
 
+Also: a CORS allowlist for the API (off by default; `"*"` is read-only), and people-only controls: `<HumanOnly>` keeps content out of agent views, and `agents: false` keeps an action from being offered to agents.
+
 Next: the OpenAPI plugin, the field-kind and check-rule APIs, decorators, the Bun and Cloudflare adapters, then sessions with SSO and social sign-in, the data layer, translations, and a library of inputs and common components.
 
 Later:

@@ -244,8 +244,12 @@ export function isInUntrusted(el: Element): boolean {
 
 // Action forms the page itself declared. A form inside untrusted content could
 // have been planted by a user, so it never becomes a tool.
+const EXCLUDED = '[px-agent="exclude"], [data-px-agent="exclude"]';
+
 function actionForms(root: ParentNode): HTMLFormElement[] {
   return Array.from(root.querySelectorAll<HTMLFormElement>('form[px-action], form[data-px-action]')).filter((form) => {
+    // Content the site marked for people only is never offered to agents.
+    if (form.closest(EXCLUDED)) return false;
     if (!isInUntrusted(form)) return true;
     console.warn(`[pexis] Ignored the action form "${pxAttr(form, 'action')}" because it is inside untrusted content.`);
     return false;

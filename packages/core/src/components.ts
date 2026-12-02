@@ -46,3 +46,13 @@ export interface UntrustedProps {
 export function Untrusted({ as = 'div', children, ...rest }: UntrustedProps): Markup {
   return jsx(as, { ...rest, 'px-trust': 'untrusted', children });
 }
+
+/**
+ * Content for people only: left out of Markdown views and agent tool lists.
+ * It does not hide anything from browser agents such as Claude in Chrome,
+ * which see the page as the user does; protect sensitive actions on the
+ * server, with re-authentication, rather than by hiding them.
+ */
+export function HumanOnly({ as = 'div', children, ...rest }: UntrustedProps): Markup {
+  return jsx(as, { ...rest, 'px-agent': 'exclude', children });
+}

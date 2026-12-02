@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createApp, definePlugin } from '../src/app.js';
+import { ActionForm, HumanOnly } from '../src/components.js';
 import { raw } from '../src/html.js';
 import { definePage, redirect } from '../src/page.js';
 import { defineAction } from '../src/registry.js';
@@ -156,5 +157,99 @@ describe('open redirects', () => {
     expect(await status(go('https://evil.example'))).toBe(500);
     expect(await status(go('//evil.example/path'))).toBe(500);
     expect(await status(go('javascript:alert(1)', true))).toBe(500);
+  });
+});
+
+describe('CORS', () => {
+  const read = defineAction({ name: 'menu', title: 'Menu', description: 'Lists dishes.', risk: 'read', input: {}, run: () => ({ message: 'soup' }) });
+  const make = (cors: Parameters<typeof createApp>[0]['security'] extends infer S ? S extends { cors?: infer C } ? C : never : never) =>
+    createApp({ origin, pages: [page], actions: [echo, read], security: { cors } });
+  const call = (app: ReturnType<typeof createApp>, path: string, init: RequestInit) => app.fetch(new Request(`${origin}${path}`, init));
+  const preflight = (app: ReturnType<typeof createApp>, from: string, method: string, headers = 'content-type') =>
+    call(app, '/actions/echo', { method: 'OPTIONS', headers: { origin: from, 'access-control-request-method': method, 'access-control-request-headers': headers } });
+
+  it('is off by default: no CORS headers, preflights go nowhere', async () => {
+    const res = await call(app, '/pexis/actions.json', { headers: { origin: 'https://app.example.com' } });
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('lets named origins read and write, with cookies only when enabled', async () => {
+    const shared = make({ origins: ['https://app.example.com'], credentials: true });
+    const ok = await preflight(shared, 'https://app.example.com', 'POST');
+    expect(ok.status).toBe(204);
+    expect(ok.headers.get('access-control-allow-origin')).toBe('https://app.example.com');
+    expect(ok.headers.get('access-control-allow-credentials')).toBe('true');
+    expect(ok.headers.get('access-control-allow-methods')).toBe('GET, POST');
+    // The named origin also passes the CSRF check.
+    const post = await call(shared, '/actions/echo', {
+      method: 'POST',
+      body: 'text=hi',
+      headers: { origin: 'https://app.example.com', 'sec-fetch-site': 'cross-site', 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    });
+    expect(post.status).toBe(200);
+    expect(post.headers.get('access-control-allow-origin')).toBe('https://app.example.com');
+    expect(post.headers.get('vary')).toContain('Origin');
+  });
+
+  it('refuses other origins, other methods and extra headers', async () => {
+    const shared = make({ origins: ['https://app.example.com'] });
+    expect((await preflight(shared, 'https://evil.example', 'POST')).status).toBe(403);
+    expect((await preflight(shared, 'https://app.example.com', 'DELETE')).status).toBe(403);
+    expect((await preflight(shared, 'https://app.example.com', 'POST', 'content-type, authorization')).status).toBe(403);
+    const get = await call(shared, '/pexis/actions.json', { headers: { origin: 'https://evil.example' } });
+    expect(get.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('treats "*" as read-only and never with cookies', async () => {
+    const open = make({ origins: ['*'] });
+    const get = await call(open, '/actions/menu', { headers: { origin: 'https://any.example', accept: 'application/json' } });
+    expect(get.headers.get('access-control-allow-origin')).toBe('*');
+    expect(get.headers.get('access-control-allow-credentials')).toBeNull();
+    expect((await preflight(open, 'https://any.example', 'POST')).status).toBe(403);
+    expect(() => make({ origins: ['*'], credentials: true })).toThrow(/cannot be combined/);
+    expect(() => make({ origins: ['https://app.example.com/path'] })).toThrow(/origin only/);
+  });
+
+  it('never shares pages', async () => {
+    const open = make({ origins: ['https://app.example.com'] });
+    const res = await call(open, '/', { headers: { origin: 'https://app.example.com' } });
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('people-only content and actions', () => {
+  const remove = defineAction({
+    name: 'delete_account',
+    title: 'Delete my account',
+    description: 'Deletes the account.',
+    risk: 'irreversible',
+    public: true,
+    agents: false,
+    input: {},
+    run: () => ({ message: 'Deleted.' }),
+  });
+  const people = createApp({
+    origin,
+    actions: [echo, remove],
+    pages: [definePage({ path: '/settings', head: { title: 'Settings', description: 'Settings.' }, render: () => <ActionForm action={remove} /> })],
+  });
+
+  it('keeps people-only actions out of the tool list and renders a plain form', async () => {
+    const tools = (await (await people.fetch(new Request(`${origin}/pexis/actions.json`))).json()).tools.map((t: { name: string }) => t.name);
+    expect(tools).toEqual(['echo']);
+    const html = await (await people.fetch(new Request(`${origin}/settings`))).text();
+    expect(html).toContain('px-agent="exclude"');
+    expect(html).not.toContain('px-action="delete_account"');
+  });
+
+  it('refuses agent-style JSON calls but accepts the form', async () => {
+    const json = await people.fetch(new Request(`${origin}/actions/delete_account`, { method: 'POST', headers: { accept: 'application/json' } }));
+    expect(json.status).toBe(403);
+    const form = await people.fetch(new Request(`${origin}/actions/delete_account`, { method: 'POST' }));
+    expect(form.status).toBe(200);
+  });
+
+  it('HumanOnly marks content for people only', async () => {
+    expect((<HumanOnly as="section">x</HumanOnly>).toString()).toBe('<section px-agent="exclude">x</section>');
   });
 });

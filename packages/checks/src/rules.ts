@@ -523,8 +523,8 @@ const undeclaredForm = page({
   check: ({ document }) =>
     all(document, 'form')
       .filter((form) => !form.matches(ACTION_FORMS))
-      // User content is not the site's own form.
-      .filter((form) => !form.closest(UNTRUSTED))
+      // User content is not the site's own form, and people-only forms are deliberate.
+      .filter((form) => !form.closest(UNTRUSTED) && !form.closest('[px-agent="exclude"], [data-px-agent="exclude"]'))
       // Sign-in and upload forms must not be exposed to agents.
       .filter((form) => !form.querySelector('input[type="password" i], input[type="file" i]'))
       .map((form) => ({
@@ -552,7 +552,7 @@ const markdownAlternate = page({
 function contentWords(document: Document): Set<string> {
   const root = (document.querySelector('main') ?? document.body)?.cloneNode(true) as HTMLElement | undefined;
   if (!root) return new Set();
-  for (const el of Array.from(root.querySelectorAll('script, style, noscript, template, svg, form, button, select, textarea, input'))) {
+  for (const el of Array.from(root.querySelectorAll('script, style, noscript, template, svg, form, button, select, textarea, input, [px-agent="exclude"], [data-px-agent="exclude"], [hidden], [aria-hidden="true"]'))) {
     el.remove();
   }
   return new Set(

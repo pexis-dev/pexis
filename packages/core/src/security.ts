@@ -1,3 +1,5 @@
+import type { CorsOptions } from './cors.js';
+
 // Security defaults: request body limits, accepted content types, a per-request
 // nonce, a strict Content Security Policy, and response headers.
 
@@ -92,6 +94,11 @@ export interface SecurityOptions {
   csp?: false | Partial<Record<CspDirective, string[]>>;
   /** Largest request body accepted, in bytes. Default 1,000,000. */
   maxBodyBytes?: number;
+  /**
+   * Cross-origin access to the API (action endpoints and /pexis/actions.json).
+   * Off by default: other sites' scripts can neither read nor call it.
+   */
+  cors?: CorsOptions;
 }
 
 export type CspDirective =

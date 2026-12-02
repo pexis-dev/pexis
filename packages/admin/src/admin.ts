@@ -218,6 +218,7 @@ function actionSection(action: Action): SafeHtml {
 <dl>
   <dt>Tool name</dt><dd><code>${action.name}</code></dd>
   <dt>Risk</dt><dd>${action.risk}</dd>
+  <dt>Offered to agents</dt><dd>${action.agents === false ? 'No: people only' : 'Yes'}</dd>
   <dt>Agent needs approval</dt><dd>${action.confirm ? 'Yes, the user must approve each call' : 'No'}</dd>
   <dt>Who can call it</dt><dd>${
     action.permission

@@ -1,4 +1,5 @@
 import { hasContextStorage, runWithContext } from './context.js';
+import { createCors } from './cors.js';
 import { crossSiteRefusal, isSafeMethod } from './csrf.js';
 import { renderForm } from './form.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
@@ -108,7 +109,9 @@ export function createApp(options: AppOptions): App {
     lang: options.lang ?? 'en',
     checks: options.checks ?? {},
   });
-  const trusted = new Set([config.origin, ...(options.trustedOrigins ?? []).map((o) => new URL(o).origin)]);
+  const cors = options.security?.cors ? createCors(options.security.cors) : null;
+  // Origins allowed to write through CORS are trusted by the CSRF check too.
+  const trusted = new Set([config.origin, ...(options.trustedOrigins ?? []).map((o) => new URL(o).origin), ...(cors?.writers ?? [])]);
   const appLayout = options.layout === undefined ? defaultLayout : options.layout;
   const globalStyles = options.styles ?? [];
   const cspExtra = options.security?.csp;
@@ -357,6 +360,9 @@ export function createApp(options: AppOptions): App {
     if (method !== action.method) {
       return new Response('Method not allowed', { status: 405, headers: { allow: action.method } });
     }
+    if (action.agents === false && (ctx.request.headers.get('accept') ?? '').includes('application/json')) {
+      return json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403);
+    }
     let input: Record<string, unknown>;
     try {
       input = await readActionInput(ctx.request, ctx.url, maxBodyBytes);
@@ -402,6 +408,8 @@ export function createApp(options: AppOptions): App {
 
   async function fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    const preflight = cors?.preflight(request, url.pathname);
+    if (preflight) return preflight;
     const method = request.method === 'HEAD' ? 'GET' : request.method;
     const route = matchRoute(method, url.pathname);
     const ctx: Context = { request, url, params: 'params' in route ? route.params : {}, route, app: config, nonce: createNonce() };
@@ -429,6 +437,7 @@ export function createApp(options: AppOptions): App {
         return new Response('Something went wrong.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
     });
+    if (cors) response = cors.decorate(request, url.pathname, response);
     if (request.method === 'HEAD') response = new Response(null, { status: response.status, headers: response.headers });
     return response;
   }

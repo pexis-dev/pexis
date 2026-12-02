@@ -176,6 +176,8 @@ interface Ctx {
 
 // Agents should see what people see: hidden elements are left out entirely.
 function isHidden(el: ElementNode): boolean {
+  // Marked for people only (px-agent="exclude"): never part of an agent view.
+  if (el.attrs['px-agent'] === 'exclude' || el.attrs['data-px-agent'] === 'exclude') return true;
   if ('hidden' in el.attrs && el.attrs.hidden !== 'until-found') return true;
   if (el.attrs['aria-hidden'] === 'true') return true;
   return /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(el.attrs.style ?? '');

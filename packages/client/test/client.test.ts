@@ -196,3 +196,12 @@ describe('untrusted content', () => {
     warn.mockRestore();
   });
 });
+
+describe('people-only content', () => {
+  it('never offers forms inside people-only content as tools', () => {
+    document.body.innerHTML = `
+      <div px-agent="exclude"><form method="post" action="/a" aria-label="Hidden" px-action="hidden_one" px-description="People only."><label for="h">H</label><input id="h" name="h"></form></div>
+      <form method="post" action="/b" aria-label="Open" px-action="open_one" px-description="Anyone."><label for="o">O</label><input id="o" name="o"></form>`;
+    expect(readTools().map((t) => t.name)).toEqual(['open_one']);
+  });
+});

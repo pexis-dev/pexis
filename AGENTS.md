@@ -77,6 +77,8 @@ Start a fresh session for each milestone step. Long sessions cost more per messa
 - Inline `<script>` and `<style>` written outside JSX must carry `nonce={ctx.nonce}`.
 - Never use `alert()`, `confirm()` or `prompt()`; use an in-page `<dialog>`.
 - Render anything written by users or third parties (reviews, comments, posts, feeds) inside `<Untrusted>`. Never put user content in an action's title or description.
+- Never widen CORS to make something work: name the origins, never combine `"*"` with credentials.
+- Do not rely on `<HumanOnly>` or `agents: false` for security; browser agents act as the user. Protect sensitive actions on the server.
 - Run `npm audit` after adding or updating a dependency.
 
 ## Do not

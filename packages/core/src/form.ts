@@ -87,6 +87,13 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   const prefix = options.idPrefix ?? action.name;
   const url = options.url ?? `/actions/${action.name}`;
   const fields = Object.entries(action.input).map(([name, f]) => fieldBlock(name, f, prefix, state));
+  if (action.agents === false) {
+    // A people-only action: a plain form, marked so agent tooling leaves it alone.
+    return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-agent="exclude">
+${fields}
+<button type="submit">${action.title}</button>
+</form>`;
+  }
   return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-action="${action.name}" px-description="${action.description}" px-risk="${action.risk}"${flag('px-confirm', action.confirm)}>
 ${fields}
 <button type="submit">${action.title}</button>

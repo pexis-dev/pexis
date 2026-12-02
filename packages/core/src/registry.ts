@@ -29,6 +29,14 @@ export interface ActionDefinition<F extends Fields> {
    * neither a permission check nor this declaration.
    */
   public?: boolean;
+  /**
+   * Offer this action to AI agents. Default true. False keeps it out of
+   * /pexis/actions.json and WebMCP, renders its form as a plain form, and
+   * refuses agent-style (JSON) calls. Browser agents that fill in the form
+   * like a person cannot be told apart, so protect sensitive actions with
+   * re-authentication as well.
+   */
+  agents?: boolean;
   // Method syntax keeps these bivariant, so actions with different inputs can
   // share one registry.
   permission?(ctx: ActionContext): boolean | Promise<boolean>;
@@ -104,6 +112,7 @@ export function createRegistry(actions: readonly Action[]): Registry {
   return {
     get: (name) => byName.get(name),
     list: () => [...byName.values()],
-    describe: () => [...byName.values()].map(describeAction),
+    // Actions marked agents: false are never offered as tools.
+    describe: () => [...byName.values()].filter((a) => a.agents !== false).map(describeAction),
   };
 }

@@ -103,3 +103,9 @@ describe('prompt injection defences', () => {
     expect(out).toBe('Visible\n\n- kept');
   });
 });
+
+describe('people-only content', () => {
+  it('is left out of the Markdown view', () => {
+    expect(bodyOf(md('<p>For everyone</p><div px-agent="exclude"><p>Members only offer</p></div><p data-px-agent="exclude">also out</p>'))).toBe('For everyone');
+  });
+});

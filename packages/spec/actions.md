@@ -121,6 +121,16 @@ Authors must mark every region that shows content they did not write themselves.
 3. A Markdown view must keep untrusted content visibly separate: inside a fenced block labelled `untrusted`, preceded by a sentence saying it is user content. Links and images inside it are not rendered as Markdown links or images, so a planted image URL cannot carry data out when the Markdown is displayed.
 4. A Markdown view must leave out hidden content: elements with the `hidden` attribute or `aria-hidden="true"`, and inline styles that hide them (`display: none`, `visibility: hidden`). Agents should see what people see.
 
+### Content for people only
+
+| Attribute | On | Value |
+|---|---|---|
+| `px-agent` | Any element | `exclude`: leave this out of what the site hands agents. |
+
+Markdown views must leave out excluded elements, and readers must not derive tools from forms inside them. A site uses this for content that is useful to people but not to agents, or for actions it will only accept from a person.
+
+This does not hide anything from agents that operate a browser on the user's behalf: they see the page exactly as the user does. Sites must protect sensitive actions on the server, for example with re-authentication, not by hiding them.
+
 ### What this does not do
 
 Marking does not make a model obey. It gives agents and their makers a reliable signal, and it lets the framework and the checks keep planted instructions and planted actions out of what agents are handed. Servers must still validate every action as if the caller were hostile.
