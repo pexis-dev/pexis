@@ -1,8 +1,10 @@
-import { renderForm, type FormOptions, type FormState } from './form.js';
-import type { Markup } from './html.js';
+import { peekContext } from './context.js';
+import { checkTarget, renderForm, type FormOptions, type FormState } from './form.js';
+import { html, type Markup } from './html.js';
 import { jsx, type Child } from './jsx-runtime.js';
 import type { StyleSheet } from './styles.js';
 import type { Action } from './registry.js';
+import type { Context } from './types.js';
 
 export interface ActionFormProps {
   action: Action;
@@ -14,6 +16,25 @@ export interface ActionFormProps {
   url?: string;
   /** Prefix for element ids, for the same action twice on one page. */
   idPrefix?: string;
+  /**
+   * Updates in place: the id of a region this renders around the form. With
+   * JavaScript on and the inPlace() plugin from @pexis/client/plugin, the
+   * result replaces the region's content instead of loading a new page.
+   * Field ids start with it. Experimental.
+   */
+  target?: string;
+}
+
+// The in-place regions each request rendered, so the plugin adds its script
+// only to pages that need it, and one page cannot use an id twice.
+const targets = new WeakMap<Context, Set<string>>();
+
+/**
+ * Whether this request rendered an <ActionForm target>: for the plugin that
+ * loads the in-place script. Experimental.
+ */
+export function hasInPlaceForms(ctx: Context): boolean {
+  return (targets.get(ctx)?.size ?? 0) > 0;
 }
 
 /** The action as an accessible form that people can fill in and agents can call. */
@@ -24,7 +45,19 @@ export function ActionForm(props: ActionFormProps): Markup {
   const options: FormOptions = {};
   if (props.url) options.url = props.url;
   if (props.idPrefix) options.idPrefix = props.idPrefix;
-  return renderForm(props.action, state, options);
+  if (props.target === undefined) return renderForm(props.action, state, options);
+  // One way to name the ids: the target's id, so the form the server sends back matches.
+  if (props.idPrefix) throw new Error(`<ActionForm action={${props.action.name}}>: give target or idPrefix, not both. With a target, field ids start with the target's id.`);
+  checkTarget(props.action, props.target);
+  const ctx = peekContext();
+  if (ctx) {
+    const seen = targets.get(ctx) ?? new Set<string>();
+    if (seen.has(props.target)) throw new Error(`Two <ActionForm>s on ${ctx.url.pathname} use the target "${props.target}". Ids must be unique on a page.`);
+    seen.add(props.target);
+    targets.set(ctx, seen);
+  }
+  options.target = props.target;
+  return html`<div id="${props.target}">${renderForm(props.action, state, options)}</div>`;
 }
 
 export interface UntrustedProps {

@@ -225,6 +225,22 @@ describe('the guide in AGENTS.md', () => {
 });
 
 describe('the guide’s plugin sections', () => {
+  it('updating part of the page runs as written', async () => {
+    const { inPlace } = await import('../../client/src/plugin.js');
+    expect(guide).toContain('<ActionForm action={bookTable} target="booking" />');
+    const note = defineAction({ name: 'book_table', title: 'Book a table', description: 'Books.', risk: 'write', public: true, input: { name: field.text({ label: 'Your name' }) }, run: (input) => ({ message: `Booked for ${input.name}.` }) });
+    const home = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <ActionForm action={note} target="booking" /> });
+    const app = createApp({ origin: 'http://localhost:3000', pages: [home], actions: [note], plugins: [inPlace()] });
+    const page = await (await app.fetch(new Request('http://localhost:3000/'))).text();
+    expect(page).toContain('<div id="booking"><form');
+    expect(page).toContain('src="/pexis/in-place.js"');
+    const reply = await app.fetch(
+      new Request('http://localhost:3000/actions/book_table', { method: 'POST', body: new URLSearchParams({ name: 'Ada' }), headers: { origin: 'http://localhost:3000', 'px-target': 'booking' } }),
+    );
+    expect(reply.headers.get('px-target')).toBe('booking');
+    expect(await reply.text()).toContain('<p class="px-result" role="status" tabindex="-1">Booked for Ada.</p>');
+  });
+
   it('components, translations, MCP and approvals run as written', async () => {
     const { Accordion, Dialog, inputs } = await import('../../components/src/index.js');
     const { i18n, LanguageLinks, t } = await import('../../i18n/src/index.js');

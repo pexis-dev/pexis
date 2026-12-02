@@ -14,6 +14,27 @@ export interface FormOptions {
   url?: string;
   /** Prefix for element ids, so the same action can appear twice on a page. */
   idPrefix?: string;
+  /**
+   * The id of the element around the form that its result replaces with
+   * JavaScript on (px-target). Field ids then start with it, unless idPrefix
+   * is given. Experimental.
+   */
+  target?: string;
+}
+
+/** What a px-target value must look like: an id that is safe to send as a header. */
+export const TARGET_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+/** Throws when target cannot name an in-place region for this action. */
+export function checkTarget(action: Action, target: string): void {
+  if (!TARGET_ID.test(target)) {
+    throw new Error(`The target "${target}" for "${action.name}" must start with a letter and use only letters, digits, hyphens and underscores (64 characters at most).`);
+  }
+  if (action.agents === false) {
+    // Staff actions and approval decisions need a real navigation (Fetch
+    // Metadata), which a fetch is not, so in place they would always refuse.
+    throw new Error(`"${action.name}" is for people only (agents: false), and people-only actions are sent as a full page. Leave out target.`);
+  }
 }
 
 function attr(name: string, value: string | number | undefined): SafeHtml | '' {
@@ -89,9 +110,11 @@ function fieldBlock(name: string, f: Field, prefix: string, state: FormState): S
  * tool descriptor as describeAction() returns; the conformance tests check that.
  */
 export function renderForm(action: Action, state: FormState = {}, options: FormOptions = {}): SafeHtml {
-  const prefix = options.idPrefix ?? action.name;
+  if (options.target !== undefined) checkTarget(action, options.target);
+  const prefix = options.idPrefix ?? options.target ?? action.name;
   const url = options.url ?? `/actions/${action.name}`;
   const fields = Object.entries(action.input).map(([name, f]) => fieldBlock(name, f, prefix, state));
+  const target = options.target === undefined ? '' : html` px-target="${options.target}"`;
   if (action.agents === false) {
     // A people-only action: a plain form, marked so agent tooling leaves it alone.
     return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-agent="exclude">
@@ -99,7 +122,7 @@ ${fields}
 <button type="submit">${action.title}</button>
 </form>`;
   }
-  return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-action="${action.name}" px-description="${action.description}" px-risk="${action.risk}"${flag('px-confirm', action.confirm)}>
+  return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-action="${action.name}" px-description="${action.description}" px-risk="${action.risk}"${flag('px-confirm', action.confirm)}${target}>
 ${fields}
 <button type="submit">${action.title}</button>
 </form>`;

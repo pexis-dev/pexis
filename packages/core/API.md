@@ -51,12 +51,13 @@ Every export of `@pexis/core`, which `@pexis/kit` re-exports. For how to use the
 | `validate(fields, input)` | Checks input against fields, as the server does on every call. |
 | `ValidationResult` | What `validate` returns. |
 | `ActionForm` | The action as an accessible form people fill in and agents read. |
-| `ActionFormProps` | Its props: `action`, `values`, `errors`, `url`, `idPrefix`. |
+| `ActionFormProps` | Its props: `action`, `values`, `errors`, `url`, `idPrefix`, and `target` (experimental: the id of a region rendered around the form, which its result replaces in place with JavaScript on and `inPlace()` from `@pexis/client/plugin`). |
+| `hasInPlaceForms(ctx)` | Whether this request rendered an `<ActionForm target>`, so a plugin adds the in-place script only to pages that need it. For plugins. Experimental. |
 | `actionFile(file, name, value)` | Checks an action file found in `actions/`; used by the generated `pexis.gen.ts`. For plugins and adapters. |
 | `describeAction(action)`, `ToolDescriptor` | An action as the tool description agents read. For plugins and adapters. |
 | `createRegistry(actions)`, `Registry` | The registry of actions behind `createApp`. For plugins and adapters. |
 | `toJsonSchema(fields)`, `fieldSchema(field)`, `ObjectSchema` | Fields as JSON Schema, as agents and OpenAPI see them. For plugins and adapters. |
-| `renderForm(action, state?, options?)`, `FormState`, `FormOptions` | The form as markup without JSX, for the `html` template path. For plugins and adapters. |
+| `renderForm(action, state?, options?)`, `FormState`, `FormOptions` | The form as markup without JSX, for the `html` template path; `FormOptions.target` (experimental) adds `px-target`. For plugins and adapters. |
 | `TOOLS_PATH` | `/pexis/actions.json`, where agents read the tools. |
 
 ## Markup and styles
@@ -125,5 +126,5 @@ Every export of `@pexis/core`, which `@pexis/kit` re-exports. For how to use the
 
 These may change or go without a deprecation period while they are designed:
 
-- In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/mcp`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), and the WebMCP registration in `@pexis/client`, whose browser API is itself a draft.
-- In core: nothing at the moment.
+- In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/mcp`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
+- In core: in-place updates, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

@@ -1,0 +1,203 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { updateInPlace } from '../src/in-place.js';
+
+const page = `
+<div id="note">
+  <form method="post" action="/actions/save_note" px-action="save_note" px-description="Saves." px-target="note">
+    <label for="note-title">Title</label><input id="note-title" name="title" value="Shopping">
+    <button type="submit" name="intent" value="save">Save</button>
+  </form>
+</div>
+<div id="search">
+  <form method="get" action="/actions/find" data-px-action="find" data-px-description="Finds." data-px-target="search">
+    <label for="search-words">Words</label><input id="search-words" name="words" value="soup">
+    <button type="submit">Find</button>
+  </form>
+</div>
+<div id="elsewhere"></div>
+<form id="outside" method="post" action="/actions/save_note" px-target="elsewhere"><button>Go</button></form>
+<div px-trust="untrusted"><div id="planted"><form method="post" action="/actions/save_note" px-target="planted"><button>Go</button></form></div></div>
+<div id="away"><form method="post" action="https://other.example/x" px-target="away"><button>Go</button></form></div>`;
+
+function reply(body: string, init: { status?: number; target?: string | null; type?: string; redirected?: boolean; url?: string } = {}): Response {
+  const headers = new Headers({ 'content-type': init.type ?? 'text/html; charset=utf-8' });
+  if (init.target !== null) headers.set('px-target', init.target ?? 'note');
+  const res = new Response(body, { status: init.status ?? 200, headers });
+  if (init.redirected) Object.defineProperties(res, { redirected: { value: true }, url: { value: init.url } });
+  return res;
+}
+
+const fragmentForm = (value: string, invalid = false) =>
+  `<form method="post" action="/actions/save_note" px-action="save_note" px-description="Saves." px-target="note"><label for="note-title">Title</label><input id="note-title" name="title" value="${value}"${invalid ? ' aria-invalid="true" aria-describedby="note-title-error"' : ''}>${invalid ? '<p class="px-error" id="note-title-error">Too short.</p>' : ''}<button type="submit">Save</button></form>`;
+
+let fetchMock: ReturnType<typeof vi.fn>;
+let assign: ReturnType<typeof vi.fn>;
+
+beforeAll(() => {
+  updateInPlace(document);
+  // A second call adds no second listener.
+  updateInPlace(document);
+});
+
+beforeEach(() => {
+  document.body.innerHTML = page;
+  fetchMock = vi.fn();
+  window.fetch = fetchMock as unknown as typeof fetch;
+  assign = vi.fn();
+  Object.defineProperty(window.location, 'assign', { value: assign, configurable: true, writable: true });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+const submit = (selector: string): boolean => {
+  const form = document.querySelector<HTMLFormElement>(selector)!;
+  const button = form.querySelector<HTMLButtonElement>('button') ?? null;
+  const event = new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button });
+  return form.dispatchEvent(event);
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('updateInPlace', () => {
+  it('sends the form to its action with Px-Target and swaps the fragment in', async () => {
+    fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Saved.</p>${fragmentForm('Shopping')}`));
+    expect(submit('#note form')).toBe(false);
+    const region = document.getElementById('note')!;
+    expect(region.getAttribute('aria-busy')).toBe('true');
+    expect(region.querySelector('button')!.getAttribute('aria-disabled')).toBe('true');
+    await settle();
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.href).toBe(`${location.origin}/actions/save_note`);
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({ accept: 'text/html', 'px-target': 'note' });
+    expect(init.credentials).toBe('same-origin');
+    expect(String(init.body)).toBe('title=Shopping&intent=save');
+    expect(region.hasAttribute('aria-busy')).toBe(false);
+    expect(region.querySelector('[role="status"]')!.textContent).toBe('Saved.');
+    expect(region.querySelectorAll('form')).toHaveLength(1);
+    expect(document.activeElement).toBe(region.querySelector('.px-result'));
+  });
+
+  it('moves focus to the first field with an error', async () => {
+    fetchMock.mockResolvedValue(reply(`<p class="px-result" tabindex="-1">Some values need fixing.</p>${fragmentForm('', true)}`, { status: 422 }));
+    submit('#note form');
+    await settle();
+    expect(document.activeElement).toBe(document.getElementById('note-title'));
+    expect(document.getElementById('note-title')!.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('sends a GET form’s data in the query, data-px-target too', async () => {
+    fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Found.</p><form method="get" action="/actions/find" data-px-target="search"><input name="words" value="soup"></form>`, { target: 'search' }));
+    submit('#search form');
+    await settle();
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.search).toBe('?words=soup');
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+    expect(document.querySelector('#search .px-result')!.textContent).toBe('Found.');
+  });
+
+  it('keeps the form when the reply is a message alone', async () => {
+    fetchMock.mockResolvedValue(reply('<p class="px-result" tabindex="-1">Too many requests.</p>', { status: 429 }));
+    const form = document.querySelector('#note form');
+    submit('#note form');
+    await settle();
+    const region = document.getElementById('note')!;
+    expect(region.querySelector('form')).toBe(form);
+    expect(region.firstElementChild!.textContent).toBe('Too many requests.');
+    expect(document.activeElement).toBe(region.firstElementChild);
+    // A later message replaces it rather than piling up.
+    fetchMock.mockResolvedValue(reply('<p class="px-result" tabindex="-1">Still too many.</p>', { status: 429 }));
+    submit('#note form');
+    await settle();
+    expect(region.querySelectorAll('.px-result')).toHaveLength(1);
+  });
+
+  it('never resubmits a POST that may have happened', async () => {
+    fetchMock.mockRejectedValue(new TypeError('offline'));
+    submit('#note form');
+    await settle();
+    const region = document.getElementById('note')!;
+    expect(region.firstElementChild!.textContent).toBe('We could not confirm this was done. Reload the page to check before trying again.');
+    expect(region.querySelector('input')!.value).toBe('Shopping');
+    expect(assign).not.toHaveBeenCalled();
+    // A reply that is not a fragment for this region is no better.
+    fetchMock.mockResolvedValue(reply('<!doctype html><title>Proxy error</title>', { target: null, status: 502 }));
+    submit('#note form');
+    await settle();
+    expect(region.querySelectorAll('.px-result')).toHaveLength(1);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('loads a GET as a normal page when the reply is not a fragment', async () => {
+    fetchMock.mockResolvedValue(reply('<!doctype html>', { target: null }));
+    submit('#search form');
+    await settle();
+    expect(assign).toHaveBeenCalledWith(`${location.origin}/actions/find?words=soup`);
+  });
+
+  it('follows a same-site redirect, such as to sign in, as a page', async () => {
+    fetchMock.mockResolvedValue(reply('<!doctype html>', { redirected: true, url: `${location.origin}/sign-in` }));
+    submit('#note form');
+    await settle();
+    expect(assign).toHaveBeenCalledWith(`${location.origin}/sign-in`);
+  });
+
+  it('sends one request per region at a time', async () => {
+    let resolve!: (r: Response) => void;
+    fetchMock.mockReturnValue(new Promise<Response>((r) => (resolve = r)));
+    submit('#note form');
+    expect(submit('#note form')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    resolve(reply(`<p class="px-result" role="status" tabindex="-1">Saved.</p>${fragmentForm('x')}`));
+    await settle();
+  });
+
+  it('leaves alone forms it must not take over', () => {
+    // The target does not contain the form, it sits in untrusted content, or it posts to another site.
+    for (const selector of ['#outside', '#planted form', '#away form']) expect(submit(selector)).toBe(true);
+    const plain = document.querySelector<HTMLFormElement>('#note form')!;
+    plain.setAttribute('target', '_blank');
+    expect(submit('#note form')).toBe(true);
+    plain.removeAttribute('target');
+    plain.setAttribute('enctype', 'multipart/form-data');
+    expect(submit('#note form')).toBe(true);
+    plain.removeAttribute('enctype');
+    plain.setAttribute('px-target', 'not an id');
+    expect(submit('#note form')).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves alone a submission another script already handled', () => {
+    const form = document.querySelector('#note form')!;
+    form.addEventListener('submit', (e) => e.preventDefault(), { once: true, capture: true });
+    submit('#note form');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('swaps inside a view transition where the browser has them, then moves focus', async () => {
+    const doc = document as unknown as { startViewTransition?: unknown };
+    const order: string[] = [];
+    doc.startViewTransition = vi.fn((update: () => void) => {
+      order.push('transition');
+      update();
+      return { updateCallbackDone: Promise.resolve() };
+    });
+    try {
+      fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Saved.</p>${fragmentForm('x')}`));
+      submit('#note form');
+      await settle();
+      expect(order).toEqual(['transition']);
+      expect(document.activeElement).toBe(document.querySelector('#note .px-result'));
+      // Not when the person asked for less motion.
+      vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+      fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Saved again.</p>${fragmentForm('x')}`));
+      submit('#note form');
+      await settle();
+      expect(order).toEqual(['transition']);
+      expect(document.querySelector('#note .px-result')!.textContent).toBe('Saved again.');
+    } finally {
+      delete doc.startViewTransition;
+    }
+  });
+});

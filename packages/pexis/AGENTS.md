@@ -230,7 +230,7 @@ export default defineAction({
 
 (`invalid` is imported from `@pexis/kit` too.) A refused call gets 422 with the errors; a person sees the form again with each message under its field. A JSON call with a field the action does not have is refused the same way, so a misspelled optional field is never silently dropped.
 
-After a person submits the form, they see a simple page with the action's `message` and a link back to the page the form was on.
+After a person submits the form, they see a simple page with the action's `message` and a link back to the page the form was on, or, with a `target`, the message in place (see [Updating part of the page](#updating-part-of-the-page)).
 
 | Field | Options (all take `label`, `description` for people and agents, and `optional`) |
 |---|---|
@@ -245,6 +245,24 @@ Show it on a page with `import bookTable from '../actions/book_table.js'` and `<
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
 
 AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. To also offer the tools as `window.pexis` and through WebMCP where a browser supports it, with approval in an in-page dialog, add `agentTools()` from `@pexis/client/plugin`: it puts one small module script on every page, so it is opt-in.
+
+### Updating part of the page
+
+Experimental. Give the form a `target`, and with JavaScript on its result replaces that part of the page instead of loading a new one:
+
+```tsx
+import { inPlace } from '@pexis/client/plugin';
+// plugins: [inPlace()]
+// In a page:
+<ActionForm action={bookTable} target="booking" />
+```
+
+`target` is the id of a region `<ActionForm>` renders around the form. On submit, a small script (sent only to pages with such a form) sends the same form to the same action endpoint with `fetch`, and the server answers with HTML for the region: the message, then the form again with the values sent. Invalid values show under their fields, and focus moves to the message, or to the first field with an error. With JavaScript off, or before the script loads, the form posts as always and the full result page comes back. Use it for searches, bookings and edits; it adds no client state, since the server renders every version.
+
+- While a request is out the region has `aria-busy="true"`: style `[aria-busy="true"]` to show it is working. The message has the class `px-result`.
+- Field ids start with the target's id, so two forms for one action need two targets, not `idPrefix`. Each target id must be unique on the page.
+- People-only actions (`agents: false`, staff actions included) refuse a target: they need a real page submission.
+- The reply brings no styles of its own: use the same `css` classes as the page.
 
 ### Using another team's action: `ctx.call`
 

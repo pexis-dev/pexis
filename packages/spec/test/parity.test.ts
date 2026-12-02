@@ -50,7 +50,7 @@ const cases: Record<string, Fields> = {
   },
 };
 
-function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write', confirm = false): void {
+function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write', confirm = false, target?: string): void {
   const action = defineAction({
     name: 'test_action',
     title: 'Test & check',
@@ -60,7 +60,7 @@ function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write'
     input: fields,
     run: () => ({ message: 'ok' }),
   });
-  document.body.innerHTML = renderForm(action).value;
+  document.body.innerHTML = renderForm(action, {}, target ? { target } : {}).value;
   const form = document.querySelector('form')!;
   expect(formToTool(form)).toEqual(describeAction(action));
 }
@@ -77,4 +77,6 @@ describe('server form and browser reader agree', () => {
   it('read actions', () => check(cases.integer!, 'read'));
   it('confirmed writes', () => check(cases.email!, 'write', true));
   it('irreversible actions', () => check(cases.email!, 'irreversible'));
+  // px-target changes how a person's submission comes back, never the tool.
+  it('forms that update in place', () => check(Object.assign({}, ...Object.values(cases)), 'write', true, 'booking'));
 });

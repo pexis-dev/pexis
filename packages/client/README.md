@@ -28,6 +28,16 @@ Agents fill and submit the same form a person would use. Forms inside untrusted 
 
 Live regions, experimental: `@pexis/client/live` has `defineLive({ name, every, render })` and the `live([...])` plugin. A region renders its current content in the page and is refreshed from the server as HTML by a tiny script sent only to pages that have one. Nothing changes with JavaScript off.
 
+Updating part of the page, experimental: give `<ActionForm>` a `target` and add `inPlace()`, and with JavaScript on the form's result replaces its region instead of loading a new page. The server renders the region's new HTML through the same action endpoint; focus moves to the message or the first field with an error. With JavaScript off the form posts as always.
+
+```tsx
+import { inPlace } from '@pexis/client/plugin';
+import { ActionForm, createApp } from '@pexis/core';
+
+// createApp({ ..., plugins: [inPlace()] })
+// <ActionForm action={bookTable} target="booking" />
+```
+
 ## More
 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)

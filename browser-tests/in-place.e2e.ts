@@ -1,0 +1,93 @@
+// In-place updates in real browsers: the script loads under the page's CSP,
+// sends the form with fetch, swaps the server's fragment into the region and
+// moves focus. With JavaScript off, the same form loads the full result page.
+import { expect, test } from './fixtures.js';
+import type { Page } from '@playwright/test';
+
+const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
+function watchForProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(m.text());
+  });
+  page.on('pageerror', (e) => problems.push(e.message));
+  return problems;
+}
+
+async function fillBooking(page: Page) {
+  const form = page.getByRole('form', { name: 'Book a table' });
+  await form.getByLabel('Your name').fill('Grace Hopper');
+  await form.getByLabel('Email').fill('grace@example.com');
+  await form.getByLabel('Date').fill(tomorrow);
+  await form.getByLabel('Time').fill('19:30');
+  await form.getByLabel('Number of guests').fill('2');
+  await form.getByLabel('Terrace').check();
+  return form;
+}
+
+test.describe('forms that update in place', () => {
+  test('a booking replaces its part of the page, and focus moves to the result', async ({ page }) => {
+    const problems = watchForProblems(page);
+    await page.goto('/');
+    // Wait for the module script, which a person would not notice.
+    await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+    const form = await fillBooking(page);
+    await form.getByRole('button', { name: 'Book a table' }).click();
+    const region = page.locator('#booking');
+    const status = region.getByRole('status');
+    await expect(status).toContainText('Booked a table for 2');
+    await expect(status).toBeFocused();
+    // Still the home page: nothing else on it was reloaded.
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('heading', { name: 'What guests say' })).toBeVisible();
+    // The form is back, with what was booked, ready for another.
+    await expect(region.getByRole('form', { name: 'Book a table' }).getByLabel('Your name')).toHaveValue('Grace Hopper');
+    await expect(region).not.toHaveAttribute('aria-busy', 'true');
+    expect(problems).toEqual([]);
+  });
+
+  test('the server’s errors appear on the fields, and focus moves to the first one', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+    const form = page.getByRole('form', { name: 'Book a table' });
+    // Past the browser's own checks, so the server decides.
+    await form.evaluate((f: HTMLFormElement) => (f.noValidate = true));
+    await form.getByLabel('Your name').fill('Grace Hopper');
+    await form.getByRole('button', { name: 'Book a table' }).click();
+    const region = page.locator('#booking');
+    await expect(region.locator('.px-result')).toHaveText('Some values need fixing.');
+    const email = region.getByLabel('Email');
+    await expect(email).toBeFocused();
+    await expect(email).toHaveAttribute('aria-invalid', 'true');
+    await expect(region.getByLabel('Your name')).toHaveValue('Grace Hopper');
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test('a search keeps its words and shows the matches, from the keyboard', async ({ page }) => {
+    await page.goto('/menu');
+    await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+    const search = page.getByRole('form', { name: 'Search the menu' }).getByRole('textbox');
+    await search.fill('cod');
+    await search.press('Enter');
+    const region = page.locator('#dish-search');
+    await expect(region.getByRole('status')).toContainText('Roast cod');
+    await expect(region.getByRole('status')).toBeFocused();
+    await expect(region.getByRole('textbox')).toHaveValue('cod');
+    await expect(page).toHaveURL(/\/menu$/);
+  });
+});
+
+test.describe('forms that update in place, with JavaScript off', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('the same form loads the full result page', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#booking form[px-target="booking"]')).toHaveCount(1);
+    const form = await fillBooking(page);
+    await form.getByRole('button', { name: 'Book a table' }).click();
+    await expect(page).toHaveURL(/\/actions\/book_table$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Book a table' })).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Booked a table for 2');
+  });
+});

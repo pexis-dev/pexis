@@ -1,7 +1,7 @@
 import { hasContextStorage, runWithContext } from './context.js';
 import { createCors } from './cors.js';
 import { crossSiteRefusal, isSafeMethod } from './csrf.js';
-import { renderForm } from './form.js';
+import { renderForm, TARGET_ID } from './form.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
@@ -154,6 +154,45 @@ const MAX_CALLS = 100;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+}
+
+function wantsJson(ctx: Context): boolean {
+  return (ctx.request.headers.get('accept') ?? '').includes('application/json');
+}
+
+/**
+ * The in-place region a person's form asked to update (the Px-Target header,
+ * sent by the in-place script), or null for a whole page. JSON wins, a token
+ * agent always gets JSON, and an unusable id is ignored, so the full page goes
+ * out instead of an error.
+ */
+function fragmentTarget(ctx: Context, action: Action): string | null {
+  if (ctx.agent || action.agents === false || wantsJson(ctx)) return null;
+  const id = ctx.request.headers.get('px-target');
+  return id !== null && TARGET_ID.test(id) ? id : null;
+}
+
+/**
+ * An HTML fragment for an in-place region. It echoes Px-Target, which is how
+ * the script knows the reply is meant for that region and not some other
+ * page. Its own policy keeps it inert if it is ever opened as a document.
+ */
+function fragment(target: string, status: number, body: SafeHtml): Response {
+  return new Response(body.value, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-robots-tag': 'noindex',
+      'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+      'px-target': target,
+    },
+  });
+}
+
+/** A message alone, for refusals made before the input was read: the page keeps its form. */
+function messageFragment(target: string, status: number, message: string): Response {
+  return fragment(target, status, html`<p class="px-result" tabindex="-1">${message}</p>`);
 }
 
 /** Serializes JSON-LD for a script block, adding the schema.org context. */
@@ -662,9 +701,34 @@ export function createApp(options: AppOptions): App {
     }
   }
 
-  async function tooManyRequests(ctx: Context, retryAfter: number): Promise<Response> {
+  /**
+   * The result for an in-place region: the outcome's message, then the form
+   * again with the values sent, so an edit form keeps what was saved and a
+   * search keeps its words. The same words and form markup as the full page,
+   * without its heading and Back link. Focus goes to the message, or to the
+   * first field with an error, so only the success message is a live region.
+   */
+  function actionFragment(action: Action, outcome: Outcome, ctx: Context, target: string, input: Record<string, unknown>): Response {
+    const values = outcome.kind === 'invalid' ? outcome.values : input;
+    const form = renderForm(action, outcome.kind === 'invalid' ? { values, errors: outcome.errors } : { values }, { url: new URL(ctx.request.url).pathname, target });
+    const status = STATUS[outcome.kind];
+    switch (outcome.kind) {
+      case 'done':
+        return fragment(target, status, html`<p class="px-result" role="status" tabindex="-1">${outcome.result.message}</p>${form}`);
+      case 'invalid':
+        return fragment(target, status, html`<p class="px-result" tabindex="-1">Some values need fixing.</p>${form}`);
+      case 'forbidden':
+        return fragment(target, status, html`<p class="px-result" tabindex="-1">You are not allowed to do this.</p>${form}`);
+      case 'failed':
+        return fragment(target, status, html`<p class="px-result" tabindex="-1">Something went wrong. Nothing was changed. Please try again.</p>${form}`);
+    }
+  }
+
+  async function tooManyRequests(ctx: Context, retryAfter: number, target: string | null = null): Promise<Response> {
     const message = `Too many requests. Please wait ${retryAfter} seconds and try again.`;
-    const response = (ctx.request.headers.get('accept') ?? '').includes('application/json')
+    const response = target
+      ? messageFragment(target, 429, message)
+      : wantsJson(ctx)
       ? json({ ok: false, message }, 429)
       : await simplePage(ctx, 429, 'Too many requests', 'Please wait a moment and try again.', html`<h1>Too many requests</h1><p role="alert">${message}</p>`);
     response.headers.set('retry-after', String(retryAfter));
@@ -696,8 +760,9 @@ export function createApp(options: AppOptions): App {
     // An agent with a token is counted per grant, so the people using one
     // hosted client do not share a single address's allowance.
     const limitKey = ctx.agent ? `grant-${ctx.agent.grantId}` : ctx.clientAddress;
+    const target = fragmentTarget(ctx, action);
     const limited = await actionLimiter?.hit(limitKey, action.risk === 'read' ? 'actions:read' : 'actions:write');
-    if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, limited.retryAfter));
+    if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, limited.retryAfter, target));
     if (ctx.agent) {
       // Whatever the Accept header says: the request is known to be an agent's.
       const why = agentRefusal(ctx.agent, action);
@@ -710,7 +775,7 @@ export function createApp(options: AppOptions): App {
     try {
       input = await readActionInput(ctx.request, ctx.url, maxBodyBytes);
     } catch (error) {
-      if (error instanceof BodyError) return refused(action, ctx, json({ ok: false, message: error.message }, error.status));
+      if (error instanceof BodyError) return refused(action, ctx, target ? messageFragment(target, error.status, error.message) : json({ ok: false, message: error.message }, error.status));
       throw error;
     }
     const started = performance.now();
@@ -731,7 +796,7 @@ export function createApp(options: AppOptions): App {
       fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
-    const response = viaJson ? actionJson(outcome) : await actionHtml(action, outcome, ctx);
+    const response = viaJson ? actionJson(outcome) : target ? actionFragment(action, outcome, ctx, target, input) : await actionHtml(action, outcome, ctx);
     // Results can hold personal data (a booking reference, a name): never cached.
     response.headers.set('cache-control', 'no-store');
     return response;
@@ -836,7 +901,10 @@ export function createApp(options: AppOptions): App {
     controller.abort(new Error(`The request took more than ${timeout} seconds.`));
     console.error(`[pexis] ${ctx.request.method} ${ctx.url.pathname} took more than ${timeout} seconds; answered 503.`);
     const message = 'This took too long. Please try again in a moment.';
-    const response = (ctx.request.headers.get('accept') ?? '').includes('application/json')
+    const target = ctx.route.kind === 'action' ? fragmentTarget(ctx, ctx.route.action) : null;
+    const response = target
+      ? messageFragment(target, 503, message)
+      : wantsJson(ctx)
       ? json({ ok: false, message }, 503)
       : await simplePage(ctx, 503, 'Took too long', 'The server took too long to answer.', html`<h1>This took too long</h1><p role="alert">${message}</p>`);
     response.headers.set('retry-after', '5');

@@ -7,7 +7,7 @@
 import { admin } from '@pexis/admin';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { approvals } from '@pexis/approvals';
-import { agentTools } from '@pexis/client/plugin';
+import { agentTools, inPlace } from '@pexis/client/plugin';
 import { devtools } from '@pexis/devtools';
 import {
   ActionForm,
@@ -132,6 +132,9 @@ const base = globalCss`
   .px-error { color: #a3261b; font-size: .875rem; margin: 0; }
   input, select, textarea { font: inherit; padding: .5rem .625rem; border: 1px solid #b9b2a3; border-radius: 6px; }
   button { font: inherit; font-weight: 600; padding: .625rem 1rem; border-radius: 6px; border: 0; background: #1b3a5c; color: #fff; cursor: pointer; }
+  /* An in-place form while its request is out. */
+  [aria-busy="true"] { opacity: .6; cursor: progress; }
+  .px-result { margin: 0 0 1rem; }
 `;
 
 const shell = css`
@@ -240,7 +243,8 @@ const home = definePage({
 
       <section aria-labelledby="book-heading" class={card}>
         <h2 id="book-heading">Book a table</h2>
-        <ActionForm action={bookTable} />
+        {/* With JavaScript on, the confirmation replaces the form's area instead of loading a new page. */}
+        <ActionForm action={bookTable} target="booking" />
       </section>
 
       <section aria-labelledby="reviews-heading" class={card}>
@@ -309,7 +313,7 @@ const menu = definePage({
           </li>
         ))}
       </ul>
-      <ActionForm action={findDishes} />
+      <ActionForm action={findDishes} target="dish-search" />
       <Dialog title="Allergen information" trigger="Allergens">
         <p>The leek soup contains milk. The plum tart contains almonds, eggs, wheat and milk. The cod contains fish.</p>
         <p>Tell us about any allergy when you book, and the kitchen will adapt your dish.</p>
@@ -373,6 +377,8 @@ export default createApp({
   plugins: [
     // The browser library on every page, for in-page agents (window.pexis, WebMCP).
     agentTools(),
+    // Forms with a target update their part of the page.
+    inPlace(),
     markdown(),
     openapi({ title: 'Aster', version: '1.0.0' }),
     mcp({ name: 'Aster' }),

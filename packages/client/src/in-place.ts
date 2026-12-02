@@ -1,0 +1,153 @@
+// In-place updates: a form with px-target="<id>" updates the region with that
+// id instead of loading a new page ("Updating part of the page" in
+// packages/spec/actions.md).
+//
+// The form goes to the same action endpoint with the same data, by fetch, with
+// a Px-Target header; the server answers with an HTML fragment for the region.
+// With JavaScript off, or before this loads, the form posts as always and the
+// full result page comes back. No client state: the server renders every
+// version of the region.
+//
+// The inPlace() plugin serves this function's own source as a file, so it
+// must not use anything outside its body: no imports, no module constants.
+
+/** Handles every px-target form in the document, including ones swapped in later. Experimental. */
+export function updateInPlace(doc: Document = document): void {
+  const marked = doc as Document & { pexisInPlace?: true };
+  if (marked.pexisInPlace) return;
+  marked.pexisInPlace = true;
+
+  const win = doc.defaultView;
+  if (!win) return;
+  const ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+  // A write may have happened, so the person is never told simply to try again.
+  const UNCONFIRMED = 'We could not confirm this was done. Reload the page to check before trying again.';
+  const busy = new WeakSet<Element>();
+  const attr = (el: Element, name: string): string | null => el.getAttribute(`px-${name}`) ?? el.getAttribute(`data-px-${name}`);
+
+  type Submitter = HTMLButtonElement | HTMLInputElement;
+
+  function dataOf(form: HTMLFormElement, submitter: Submitter | null): URLSearchParams | null {
+    let data: FormData;
+    try {
+      data = new FormData(form, submitter);
+    } catch {
+      data = new FormData(form);
+    }
+    // Browsers that ignore the second argument leave out the button's own value.
+    if (submitter?.name && !data.getAll(submitter.name).includes(submitter.value)) data.append(submitter.name, submitter.value);
+    const params = new URLSearchParams();
+    for (const [key, value] of data) {
+      // A file cannot go URL-encoded: leave such a form to the browser.
+      if (typeof value !== 'string') return null;
+      params.append(key, value);
+    }
+    return params;
+  }
+
+  function focusOn(el: HTMLElement): void {
+    if (!el.hasAttribute('tabindex') && el.tabIndex < 0) el.setAttribute('tabindex', '-1');
+    el.focus();
+  }
+
+  // The message goes above the form, which stays as the person left it.
+  function showMessage(region: HTMLElement, content: DocumentFragment | HTMLElement): void {
+    for (const old of Array.from(region.children)) if (old.classList.contains('px-result')) old.remove();
+    region.prepend(content);
+  }
+
+  async function send(region: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams, submitter: Submitter | null): Promise<void> {
+    busy.add(region);
+    region.setAttribute('aria-busy', 'true');
+    // aria-disabled, not disabled: a disabled button loses focus.
+    submitter?.setAttribute('aria-disabled', 'true');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60_000);
+    let response: Response | null = null;
+    let body: string | null = null;
+    try {
+      const init: RequestInit = { method: method.toUpperCase(), headers: { accept: 'text/html', 'px-target': id }, credentials: 'same-origin', signal: controller.signal };
+      if (method === 'post') init.body = params;
+      response = await win!.fetch(url, init);
+      // Only a reply meant for this region counts: a proxy's error page or a
+      // sign-in page reached by a redirect is not one.
+      const type = response.headers.get('content-type') ?? '';
+      if (response.headers.get('px-target') === id && !response.redirected && type.startsWith('text/html')) body = await response.text();
+    } catch {
+      body = null;
+    } finally {
+      clearTimeout(timer);
+      region.removeAttribute('aria-busy');
+      submitter?.removeAttribute('aria-disabled');
+      busy.delete(region);
+    }
+
+    if (body === null) {
+      if (response?.redirected && new URL(response.url).origin === win!.location.origin) {
+        win!.location.assign(response.url);
+        return;
+      }
+      // A read can safely be repeated as a normal page load.
+      if (method === 'get') {
+        win!.location.assign(url.href);
+        return;
+      }
+      const message = doc.createElement('p');
+      message.className = 'px-result';
+      message.textContent = UNCONFIRMED;
+      showMessage(region, message);
+      focusOn(message);
+      return;
+    }
+
+    const template = doc.createElement('template');
+    // Parsed in a template, so scripts in it never run.
+    template.innerHTML = body;
+    const content = template.content;
+    const status = response!.status;
+    const update = (): void => {
+      // A fragment with a form replaces the region; a message alone keeps the form.
+      if (content.querySelector('form')) region.replaceChildren(content);
+      else showMessage(region, content);
+    };
+    const motion = !win!.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const transition = (doc as Document & { startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void> } }).startViewTransition;
+    if (transition && motion) {
+      await transition.call(doc, update).updateCallbackDone.catch(() => {});
+    } else {
+      update();
+    }
+    // The button that had focus is gone: move it to the message, or to the
+    // first field with an error, whose description already names the error.
+    const message = region.querySelector<HTMLElement>('.px-result');
+    const invalid = status === 422 ? region.querySelector<HTMLElement>('[aria-invalid="true"]') : null;
+    focusOn(invalid ?? message ?? region);
+  }
+
+  doc.addEventListener('submit', (event) => {
+    const form = event.target as HTMLFormElement | null;
+    if (event.defaultPrevented || form?.tagName !== 'FORM') return;
+    const id = attr(form, 'target');
+    if (!id || !ID.test(id)) return;
+    const region = doc.getElementById(id);
+    if (!region || !region.contains(form)) return;
+    // A form inside content from users could have been planted: never enhanced.
+    if (form.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) return;
+    const submitter = ((event as SubmitEvent).submitter ?? null) as Submitter | null;
+    // A form or button aimed at another window or frame keeps going there.
+    if (form.getAttribute('target') || submitter?.getAttribute('formtarget')) return;
+    const method = (submitter?.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toLowerCase();
+    if (method !== 'get' && method !== 'post') return;
+    const enctype = (submitter?.getAttribute('formenctype') ?? form.getAttribute('enctype') ?? 'application/x-www-form-urlencoded').toLowerCase();
+    if (method === 'post' && enctype !== 'application/x-www-form-urlencoded') return;
+    const url = new URL(submitter?.getAttribute('formaction') ?? form.getAttribute('action') ?? '', doc.baseURI);
+    if (url.origin !== win.location.origin) return;
+    const params = dataOf(form, submitter);
+    if (!params) return;
+    event.preventDefault();
+    // One request per region: a second press while one is out does nothing.
+    if (busy.has(region)) return;
+    if (method === 'get') url.search = params.toString();
+    void send(region, id, method, url, params, submitter);
+  });
+}

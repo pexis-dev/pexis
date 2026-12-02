@@ -1,5 +1,5 @@
-// agentTools(): an opt-in Pexis plugin that loads this library on every page,
-// so in-page agents get the page's actions as window.pexis and through WebMCP
+// Opt-in Pexis plugins. agentTools() loads this library on every page, so
+// in-page agents get the page's actions as window.pexis and through WebMCP
 // where the browser supports it, with approval in an in-page dialog.
 //
 // Opt-in because it is JavaScript on every page, and Pexis is HTML first:
@@ -11,10 +11,12 @@
 // read files, so `pexis build --target cloudflare` puts it in the static
 // assets at the same address.
 
-import { definePlugin, escapeHtml, raw, type Context, type Plugin } from '@pexis/core';
+import { definePlugin, escapeHtml, hasInPlaceForms, raw, type Context, type Plugin } from '@pexis/core';
+import { updateInPlace } from './in-place.js';
 
 export const CLIENT_PATH = '/pexis/client.js';
 export const ENTRY_PATH = '/pexis/agent-tools.js';
+export const IN_PLACE_PATH = '/pexis/in-place.js';
 
 // The page's script: a file, not inline, so it needs no change to the
 // Content Security Policy. Its nonce attribute lets the approval dialog find
@@ -56,6 +58,27 @@ export function agentTools(): Plugin {
         return new Response(code, { headers: scriptHeaders });
       });
       api.bodyEnd((ctx: Context) => (ctx.route.kind === 'page' ? raw(`<script type="module" src="${ENTRY_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
+    },
+  });
+}
+
+// The function's own source, so the script is a small file of its own (no
+// tool reader, no dialog) that works on every host, Workers included.
+const IN_PLACE = `(${updateInPlace.toString()})(document);\n`;
+
+/**
+ * Updates in place: on pages with an <ActionForm target>, loads a small
+ * script that sends those forms with fetch and swaps the server's HTML
+ * fragment into their region. Pages without one stay script-free.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
+export function inPlace(): Plugin {
+  return definePlugin({
+    name: 'in-place',
+    setup(api) {
+      api.route('GET', IN_PLACE_PATH, () => new Response(IN_PLACE, { headers: scriptHeaders }));
+      api.bodyEnd((ctx: Context) => (hasInPlaceForms(ctx) ? raw(`<script type="module" src="${IN_PLACE_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
     },
   });
 }
