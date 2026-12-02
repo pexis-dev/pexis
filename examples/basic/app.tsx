@@ -115,6 +115,27 @@ const findDishes = defineAction({
   },
 });
 
+// A toggle: the form comes back showing the new setting, so with a target it
+// flips in place.
+const weeklyEmail = new Set<string>();
+const menuEmail = defineAction({
+  name: 'menu_email',
+  title: 'Weekly menu email',
+  description: 'Turns the weekly menu email on or off for an email address. Returns whether it is now on.',
+  risk: 'write',
+  public: true,
+  input: {
+    email: field.text({ label: 'Email', format: 'email', autocomplete: 'email' }),
+    weekly: field.boolean({ label: 'Send me the menu every Monday' }),
+  },
+  run(input) {
+    const address = input.email.toLowerCase();
+    if (input.weekly) weeklyEmail.add(address);
+    else weeklyEmail.delete(address);
+    return { message: input.weekly ? 'The weekly menu email is on.' : 'The weekly menu email is off.', data: { weekly: input.weekly } };
+  },
+});
+
 // --- Styles ----------------------------------------------------------------------------
 // Site-wide rules in globalCss; component rules next to their component with css``.
 // Each page ships only the component CSS it rendered.
@@ -314,6 +335,7 @@ const menu = definePage({
         ))}
       </ul>
       <ActionForm action={findDishes} target="dish-search" />
+      <ActionForm action={menuEmail} target="menu-email" />
       <Dialog title="Allergen information" trigger="Allergens">
         <p>The leek soup contains milk. The plum tart contains almonds, eggs, wheat and milk. The cod contains fish.</p>
         <p>Tell us about any allergy when you book, and the kitchen will adapt your dish.</p>
@@ -373,7 +395,7 @@ export default createApp({
   // Page transitions and near-instant navigation, from the browser, with no JavaScript.
   navigation: { viewTransitions: true, prefetch: 'moderate' },
   pages: [home, menu, dish],
-  actions: [bookTable, findDishes],
+  actions: [bookTable, findDishes, menuEmail],
   plugins: [
     // The browser library on every page, for in-page agents (window.pexis, WebMCP).
     agentTools(),

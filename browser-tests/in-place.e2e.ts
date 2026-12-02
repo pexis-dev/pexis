@@ -91,3 +91,19 @@ test.describe('forms that update in place, with JavaScript off', () => {
     await expect(page.getByRole('status')).toContainText('Booked a table for 2');
   });
 });
+
+test('a toggle flips in place and shows the new setting', async ({ page }) => {
+  await page.goto('/menu');
+  await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+  const region = page.locator('#menu-email');
+  await region.getByLabel('Email', { exact: true }).fill('grace@example.com');
+  await region.getByLabel('Send me the menu every Monday').check();
+  await region.getByRole('button', { name: 'Weekly menu email' }).click();
+  await expect(region.getByRole('status')).toHaveText('The weekly menu email is on.');
+  await expect(region.getByLabel('Send me the menu every Monday')).toBeChecked();
+  await region.getByLabel('Send me the menu every Monday').uncheck();
+  await region.getByRole('button', { name: 'Weekly menu email' }).click();
+  await expect(region.getByRole('status')).toHaveText('The weekly menu email is off.');
+  await expect(region.getByLabel('Send me the menu every Monday')).not.toBeChecked();
+  await expect(page).toHaveURL(/\/menu$/);
+});
