@@ -6,7 +6,9 @@ import { sessions } from '@pexis/sessions';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admin } from '../../admin/src/admin.js';
 import { approvals } from '@pexis/approvals';
-import { approvalStore, data, rateLimitStore, sessionStore, sql } from '../src/index.js';
+import { scriptedModel } from '@pexis/ai';
+import { models } from '@pexis/models';
+import { approvalStore, data, usageStore, rateLimitStore, sessionStore, sql } from '../src/index.js';
 import { sqlite } from '../src/node.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-data-'));
@@ -301,5 +303,33 @@ describe('approvalStore', () => {
     expect(await store.update('new', 'running', { status: 'done', message: 'ok', clearInput: true })).toBe(true);
     expect(await store.get('new')).toMatchObject({ status: 'done', message: 'ok', input: {}, decidedAt: 1 });
     db.close();
+  });
+});
+
+describe('usageStore', () => {
+  it('lets several servers spend one daily token budget', async () => {
+    const file = join(dir, 'usage.db');
+    const page = definePage({
+      path: '/',
+      head: { title: 'Home', description: 'Home page.' },
+      load: async (ctx) => (await ctx.ai.answer({ task: 'greeting', ask: { system: 'Greet.', prompt: `Say hello ${Math.random()}.`, parse: (t) => t }, fallback: () => 'Hello.' })).source,
+      render: ({ data }) => <p>{data}</p>,
+    });
+    const servers = [0, 1].map(() => {
+      const db = sqlite({ file });
+      const small = scriptedModel(['Hi!', 'Hi!', 'Hi!']);
+      return { db, small, app: createApp({ origin: 'https://example.com', pages: [page], plugins: [data({ db }), models({ small, tokensPerDay: 15, store: usageStore(db) })] }) };
+    });
+    const sources: string[] = [];
+    for (const i of [0, 1, 0]) sources.push((await (await servers[i]!.app.fetch(new Request('https://example.com/'))).text()).match(/<p>(\w+)<\/p>/)![1]!);
+    // Each call uses about 10 tokens: the first fits, the second takes the day over 15, the third is refused.
+    expect(sources).toEqual(['model', 'model', 'fallback']);
+    const store = usageStore(servers[1]!.db);
+    expect(await store.tokensOn(new Date().toISOString().slice(0, 10))).toBe(20);
+    const recent = await store.recent(10);
+    expect(recent.map((r) => r.kind)).toEqual(['answer', 'answer', 'call', 'answer', 'call']);
+    expect(recent[2]).toMatchObject({ kind: 'call', task: 'greeting', provider: 'scripted', model: 'scripted', outcome: 'accepted' });
+    expect(JSON.stringify(recent)).not.toContain('hello');
+    for (const s of servers) s.db.close();
   });
 });

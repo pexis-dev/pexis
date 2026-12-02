@@ -18,6 +18,8 @@
     { "path": "../../packages/openapi" },
     { "path": "../../packages/mcp" },
     { "path": "../../packages/approvals" },
+    { "path": "../../packages/ai" },
+    { "path": "../../packages/models" },
     { "path": "../../packages/site-files" },
     { "path": "../../packages/node" },
     { "path": "../../packages/admin" },

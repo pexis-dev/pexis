@@ -4,7 +4,8 @@
 //   parameter;
 // - migrations run once each, in order, recorded in a table;
 // - ctx.db in every page, action and plugin;
-// - persistent stores for @pexis/sessions, rate limits and @pexis/approvals;
+// - persistent stores for @pexis/sessions, rate limits, @pexis/approvals and
+//   @pexis/models usage;
 // - an admin page listing tables and row counts.
 // Drivers adapt a database: @pexis/data/node (node:sqlite), @pexis/data/bun
 // (bun:sqlite), @pexis/data/d1 (Cloudflare D1), @pexis/data/libsql (Turso),
@@ -14,6 +15,7 @@
 
 import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
 import { APPROVAL_RETENTION_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval } from '@pexis/approvals';
+import { dayOf, type AnswerSource, type CallRecord, type UsageRecord, type UsageStore } from '@pexis/models';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import { splitStatements } from './split.js';
 import { isSql, render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
@@ -351,6 +353,83 @@ export function approvalStore(db: Database): ApprovalStore {
       await init();
       const rows = await db.all<Stored>(sql`SELECT action, status, created_at, expires_at, decided_at FROM pexis_approvals ORDER BY created_at DESC LIMIT ${limit}`);
       return rows.map((r) => ({ action: r.action, status: r.status as ApprovalStatus, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at), decidedAt: r.decided_at === null ? null : Number(r.decided_at) }));
+    },
+  };
+}
+
+// --- Model usage -------------------------------------------------------------------
+
+/**
+ * Keeps @pexis/models usage in the database, so every server spends one daily
+ * token budget and the admin sees all of it: models({ store: usageStore(db) }).
+ * Holds counts and names only, never prompts or replies. Records are kept 30 days.
+ */
+export function usageStore(db: Database): UsageStore {
+  const day = sql.id('day');
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-ai-usage-001',
+          sql: render(
+            sql`CREATE TABLE pexis_ai_usage (at BIGINT NOT NULL, kind VARCHAR(8) NOT NULL, task VARCHAR(64) NOT NULL, source VARCHAR(16), provider VARCHAR(64), model VARCHAR(128), outcome VARCHAR(16), input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, duration_ms INTEGER NOT NULL); CREATE INDEX pexis_ai_usage_at ON pexis_ai_usage (at); CREATE TABLE pexis_ai_days (${day} VARCHAR(10) PRIMARY KEY, tokens BIGINT NOT NULL);`,
+            db.dialect,
+          ),
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  type Stored = { at: number; kind: string; task: string; source: string | null; provider: string | null; model: string | null; outcome: string | null; input_tokens: number; output_tokens: number; duration_ms: number };
+  let lastSweep = 0;
+  return {
+    async record(e) {
+      await init();
+      const call = e.kind === 'call' ? e : null;
+      const insert = sql`INSERT INTO pexis_ai_usage (at, kind, task, source, provider, model, outcome, input_tokens, output_tokens, duration_ms)
+        VALUES (${e.at}, ${e.kind}, ${e.task}, ${e.kind === 'answer' ? e.source : null}, ${call?.provider ?? null}, ${call?.model ?? null}, ${call?.outcome ?? null}, ${call?.inputTokens ?? 0}, ${call?.outputTokens ?? 0}, ${call?.durationMs ?? 0})`;
+      if (!call) {
+        await db.run(insert);
+      } else {
+        const tokens = call.inputTokens + call.outputTokens;
+        const add = sql`INSERT INTO pexis_ai_days (${day}, tokens) VALUES (${dayOf(call.at)}, ${tokens})`;
+        // One atomic add, so concurrent calls on several servers never lose tokens.
+        await db.batch([
+          insert,
+          db.dialect === 'mysql'
+            ? sql`${add} ON DUPLICATE KEY UPDATE tokens = tokens + ${tokens}`
+            : sql`${add} ON CONFLICT (${day}) DO UPDATE SET tokens = pexis_ai_days.tokens + ${tokens}`,
+        ]);
+      }
+      if (e.at - lastSweep > 60 * 60_000) {
+        lastSweep = e.at;
+        const cutoff = e.at - 30 * 24 * 60 * 60_000;
+        await db.batch([sql`DELETE FROM pexis_ai_usage WHERE at < ${cutoff}`, sql`DELETE FROM pexis_ai_days WHERE ${day} < ${dayOf(cutoff)}`]);
+      }
+    },
+    async tokensOn(d) {
+      await init();
+      const row = await db.get<{ tokens: number }>(sql`SELECT tokens FROM pexis_ai_days WHERE ${day} = ${d}`);
+      return Number(row?.tokens ?? 0);
+    },
+    async recent(limit) {
+      await init();
+      const rows = await db.all<Stored>(sql`SELECT * FROM pexis_ai_usage ORDER BY at DESC LIMIT ${limit}`);
+      return rows.map((r): UsageRecord =>
+        r.kind === 'answer'
+          ? { kind: 'answer', at: Number(r.at), task: r.task, source: r.source as AnswerSource }
+          : {
+              kind: 'call',
+              at: Number(r.at),
+              task: r.task,
+              provider: r.provider ?? '',
+              model: r.model ?? '',
+              outcome: r.outcome as CallRecord['outcome'],
+              inputTokens: Number(r.input_tokens),
+              outputTokens: Number(r.output_tokens),
+              durationMs: Number(r.duration_ms),
+            },
+      );
     },
   };
 }

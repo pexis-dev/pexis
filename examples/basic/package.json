@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@pexis/admin": "0.0.0",
+    "@pexis/ai": "0.0.0",
     "@pexis/approvals": "0.0.0",
     "@pexis/client": "0.0.0",
     "@pexis/components": "0.0.0",
@@ -15,6 +16,7 @@
     "@pexis/devtools": "0.0.0",
     "@pexis/markdown": "0.0.0",
     "@pexis/mcp": "0.0.0",
+    "@pexis/models": "0.0.0",
     "@pexis/node": "0.0.0",
     "@pexis/openapi": "0.0.0",
     "@pexis/site-files": "0.0.0"

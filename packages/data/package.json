@@ -2,7 +2,7 @@
   "name": "@pexis/data",
   "version": "0.0.0",
   "private": true,
-  "description": "Pexis data layer: SQLite next to the renderer, or Postgres, MySQL, libSQL/Turso or Cloudflare D1; injection-safe queries, migrations, ctx.db, and persistent sessions, rate limits and approvals.",
+  "description": "Pexis data layer: SQLite next to the renderer, or Postgres, MySQL, libSQL/Turso or Cloudflare D1; injection-safe queries, migrations, ctx.db, and persistent sessions, rate limits, approvals and model usage.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -45,6 +45,7 @@
   "dependencies": {
     "@pexis/approvals": "0.0.0",
     "@pexis/core": "0.0.0",
+    "@pexis/models": "0.0.0",
     "@pexis/sessions": "0.0.0"
   },
   "devDependencies": {

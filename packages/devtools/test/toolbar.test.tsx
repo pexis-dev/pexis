@@ -13,6 +13,7 @@ const data: ToolbarData = {
   tools: [],
   markdownHref: null,
   adminHref: '/pexis/admin',
+  ai: null,
 };
 
 describe('toolbar panel', () => {
@@ -25,6 +26,15 @@ describe('toolbar panel', () => {
     expect(items[0]).toMatch(/^Errorseo\/canonical/);
     expect(root.querySelector('.panel b')).toBeNull();
     expect(items[0]).toContain('<b>URL</b>');
+    host.remove();
+  });
+
+  it('shows the page’s AI use when the server reported it', () => {
+    const host = document.createElement('pexis-devtools');
+    document.body.append(host);
+    expect(render(host, data).textContent).not.toContain('AI on this page');
+    const root = render(host, { ...data, ai: '1 AI answer: 0 rule, 0 cached, 1 model, 0 fallback; 120 in, 30 out tokens' });
+    expect(root.textContent).toContain('AI on this page1 AI answer: 0 rule, 0 cached, 1 model, 0 fallback; 120 in, 30 out tokens.');
     host.remove();
   });
 

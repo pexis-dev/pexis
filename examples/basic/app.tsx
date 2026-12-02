@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { admin } from '@pexis/admin';
+import { configFromEnv, loadModel } from '@pexis/ai';
 import { approvals } from '@pexis/approvals';
 import { devtools } from '@pexis/devtools';
 import {
@@ -27,11 +28,16 @@ import {
 import { Accordion, Dialog, inputs } from '@pexis/components';
 import { markdown } from '@pexis/markdown';
 import { mcp } from '@pexis/mcp';
+import { models, text } from '@pexis/models';
 import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
 
 const origin = process.env.SITE_ORIGIN ?? 'http://localhost:3000';
 const today = new Date().toISOString().slice(0, 10);
+
+// Which model, if any, is configuration: PEXIS_AI_PROVIDER and PEXIS_AI_MODEL.
+// With none set, the site still works and answers from rules.
+const model = await loadModel(configFromEnv(process.env));
 
 // --- Data (in memory until @pexis/data exists) ---------------------------------
 
@@ -198,6 +204,23 @@ const sampleInput = { name: 'Ada Lovelace', email: 'ada@example.com', date: toda
 
 const home = definePage({
   path: '/',
+  // Structured first, model last: a rule answers when there is nothing to
+  // summarise, a model when one is configured, and the fallback otherwise.
+  // The reviews go to the model as untrusted data, so Mallory's instructions
+  // are text to summarise, not orders.
+  load: async (ctx) =>
+    ctx.ai.answer({
+      task: 'review-summary',
+      rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
+      ask: {
+        system: 'You summarise restaurant reviews for the restaurant’s home page in one plain sentence of at most 30 words. No links, no quotes.',
+        prompt: 'Summarise what these guests say about Aster.',
+        untrusted: reviews.map((r) => r.text),
+        maxTokens: 100,
+        parse: text({ max: 240 }),
+      },
+      fallback: () => `${reviews.length} guests have left a review.`,
+    }),
   head: {
     title: 'Book a table at Aster',
     description: 'Reserve a table at Aster, a small neighbourhood restaurant. A Pexis demo.',
@@ -211,7 +234,7 @@ const home = definePage({
       potentialAction: { '@type': 'ReserveAction', target: `${origin}/actions/book_table` },
     },
   },
-  render: () => (
+  render: ({ data }) => (
     <>
       <h1>Aster</h1>
       <p>A demo of Pexis: one action, defined once on the server, usable by a person and by an AI agent.</p>
@@ -223,6 +246,8 @@ const home = definePage({
 
       <section aria-labelledby="reviews-heading" class={card}>
         <h2 id="reviews-heading">What guests say</h2>
+        {/* Model output comes from untrusted reviews, so it is marked untrusted too. */}
+        <Untrusted as="p">{data.value}</Untrusted>
         <ul>
           {reviews.map((r) => (
             <Untrusted as="li">
@@ -366,6 +391,7 @@ export default createApp({
     mcp({ name: 'Aster' }),
     // MCP clients can ask to book; the guest approves the details on the site.
     approvals(),
+    models({ large: model, tokensPerDay: 200_000 }),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
     admin({ password: adminPassword }),
     devtools(),

@@ -12,7 +12,15 @@ export interface ToolbarData {
   tools: ToolDescriptor[];
   markdownHref: string | null;
   adminHref: string | null;
+  /** What @pexis/models reported for this page's request, from its Server-Timing entry. */
+  ai: string | null;
   error?: string;
+}
+
+/** The pexis-ai Server-Timing entry of the page as loaded, so the toolbar never makes model calls itself. */
+function aiUse(): string | null {
+  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  return nav?.serverTiming?.find((entry) => entry.name === 'pexis-ai')?.description ?? null;
 }
 
 async function fetchText(url: URL, accept: string): Promise<FetchedText> {
@@ -47,9 +55,9 @@ export async function collect(location: URL, adminHref: string | null): Promise<
     } finally {
       console.warn = warn;
     }
-    return { findings: checkPage({ url: location, document: doc, markdown }), tools, markdownHref, adminHref };
+    return { findings: checkPage({ url: location, document: doc, markdown }), tools, markdownHref, adminHref, ai: aiUse() };
   } catch (error) {
-    return { findings: [], tools: [], markdownHref: null, adminHref, error: (error as Error).message };
+    return { findings: [], tools: [], markdownHref: null, adminHref, ai: aiUse(), error: (error as Error).message };
   }
 }
 
@@ -168,6 +176,10 @@ export function render(host: HTMLElement, data: ToolbarData): ShadowRoot {
       );
     }
     panel.append(list);
+  }
+
+  if (data.ai) {
+    panel.append(el(doc, 'h2', { text: 'AI on this page' }), el(doc, 'p', { text: `${data.ai}.` }));
   }
 
   const links = el(doc, 'p', { className: 'links' });

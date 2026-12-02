@@ -18,6 +18,7 @@
     { "path": "packages/i18n" },
     { "path": "packages/components" },
     { "path": "packages/ai" },
+    { "path": "packages/models" },
     { "path": "packages/devtools" },
     { "path": "packages/pexis" },
     { "path": "packages/decorators" },

@@ -56,6 +56,14 @@ Also built: `@pexis/approvals`, with `approvalStore(db)` in `@pexis/data`. Decid
 - **Decisions need a browser's Fetch Metadata** (`Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode: navigate`). This stops agents and scripts that follow the link from approving their own request, by accident or because text they read told them to. It cannot stop a program built to forge headers while holding the person's credentials; that needs credentials the agent does not have (OAuth for MCP clients, later) or re-authentication.
 - **MCP offers approval-needing tools only when approvals is installed,** found with `api.hasPlugin('approvals')`, and says in the tool description that a call returns a link.
 
+Also built, completing milestone 5: `@pexis/models`, with `usageStore(db)` in `@pexis/data`. Decided while building:
+
+- **One call, `ctx.ai.answer({ task, rule, ask, fallback })`,** rather than a raw `ctx.model`. Rule 4 (structured first, model last, a non-AI fallback, token use reported) is then the shape of the API, not a convention to remember. A required `fallback` is how "works without AI" is enforced.
+- **Two rungs of models, `small` then `large`,** each any `Model` from `@pexis/ai`. A reply the question's `parse` rejects, or one cut off, moves up a rung. An in-browser model rung needs the browser and is not part of a server answer.
+- **Untrusted content is delimited with a random tag name** and stripped of that name, and the model has no tools: the lethal trifecta cannot form, because there is no way to send data out except text the page renders escaped.
+- **Records hold counts and names only.** The daily budget is a per-UTC-day token total, checked before each call; concurrent calls can overshoot it by the calls already in flight.
+- **Per-page use goes out as `Server-Timing`,** a standard header the dev toolbar reads from the page's own navigation entry, so the toolbar never repeats a model call. It is sent only when `NODE_ENV` is not "production".
+
 ## Packages
 
 | Package | Purpose | Depends on |
@@ -79,7 +87,7 @@ Also built: `@pexis/approvals`, with `approvalStore(db)` in `@pexis/data`. Decid
 | `@pexis/cli` | `pexis new`, `dev`, `build`, `check` | `core`, `checks` |
 | `@pexis/mcp` | The actions as Model Context Protocol tools (plugin) | `core` |
 | `@pexis/approvals` | Agents stage actions that need approval; the person approves on the site (plugin) | `core` |
-| Later: `@pexis/models` | Plugin | `core` |
+| `@pexis/models` | `ctx.ai.answer()`: rules, then models, then a fallback; budget and spend reports (plugin) | `core`, `ai` |
 
 ### Rules that keep it modular without fragmenting
 
@@ -496,7 +504,7 @@ Text on a page can steer an AI agent that reads it. This cannot be solved entire
 
 **Agents must not become a weapon against your site.** Every agent request is treated as coming from an untrusted client: server-side validation and permission checks on every action, risk levels, approval by the user in an in-page dialog showing the exact values, irreversible actions always confirmed, no passwords or files handed to agents, and CSRF and body limits as for any request.
 
-**When Pexis calls models itself (the planned model layer),** it follows the rule Simon Willison calls the lethal trifecta: a model call that sees untrusted content must not also have both private data and a way to send data out. Untrusted content goes to the model as clearly delimited data, and a model's output is rendered as text or through registered components only.
+**When Pexis calls models itself (`@pexis/models`),** it follows the rule Simon Willison calls the lethal trifecta: a model call that sees untrusted content must not also have both private data and a way to send data out. Untrusted content goes to the model as clearly delimited data, and a model's output is rendered as text or through registered components only.
 
 ## Data layer (outline)
 

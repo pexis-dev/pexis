@@ -55,6 +55,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
 - `packages/mcp`: plugin serving the actions as Model Context Protocol tools at `/pexis/mcp`
 - `packages/approvals`: plugin letting agents stage actions that need approval, for the person to approve on the site
+- `packages/models`: plugin adding `ctx.ai.answer()`: rules first, then a small model, then a large one, with a fallback always, a daily token budget and spend reports
 - `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
 - `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`, `translate`) and file-based routing
 - `examples/basic`: the restaurant demo; `examples/starter`: what `pexis new` creates, plus a blog post page
@@ -133,7 +134,7 @@ Fourth milestone, done: the dev toolbar and the admin.
   - Actions: every action with its risk, approval rule and who may call it, and its inputs.
   - Activity: recent action calls in memory, with field names only, never values.
   - Overview: flags write actions that have no permission check and are not declared `public: true`.
-- The admin is read-only. With `@pexis/approvals` it shows a log of approval requests; people approve on the site itself. Model providers and token spend come with the model layer.
+- The admin is read-only. With `@pexis/approvals` it shows a log of approval requests; people approve on the site itself. With `@pexis/models` it shows models, the daily token budget and spend by task.
 
 The demo prints a one-run admin password at startup unless `PEXIS_ADMIN_PASSWORD` is set.
 
@@ -284,10 +285,41 @@ createApp({ actions, plugins: [mcp(), approvals({ store: approvalStore(db) })] }
 - **The admin shows a log** of requests (action, status, when), never the values. It stays read-only.
 - **Stores:** memory by default, for one server; `approvalStore(db)` from `@pexis/data` when several servers or Cloudflare Workers share the work.
 
+The model layer, done (`@pexis/models`): structured first, model last, as one call.
+
+```tsx
+import { configFromEnv, loadModel } from '@pexis/ai';
+import { models, text } from '@pexis/models';
+
+const model = await loadModel(configFromEnv(process.env)); // null when nothing is configured
+createApp({ plugins: [models({ large: model, tokensPerDay: 200_000 })] });
+
+// In a page's load or an action's run:
+const summary = await ctx.ai.answer({
+  task: 'review-summary',
+  rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
+  ask: {
+    system: 'Summarise restaurant reviews in one plain sentence.',
+    prompt: 'Summarise what these guests say.',
+    untrusted: reviews.map((r) => r.text),
+    parse: text({ max: 240 }),
+  },
+  fallback: () => `${reviews.length} guests have left a review.`,
+});
+// summary.value, and summary.source: "rule", "cache", "model" or "fallback"
+```
+
+- **Cheapest answer first.** The rule answers if it can. Then the small model (`small`), then the large one (`large`) if the small one's reply was rejected or cut off, then the fallback. The fallback is required, so every feature works with no model, with the budget spent or with the provider down.
+- **Replies are untrusted.** Each goes through `parse`; `text({ max })` rejects empty or overlong replies and hidden control or text-reordering characters, `choice([...])` accepts only the given words. Render model text inside `<Untrusted>`, as the demo does.
+- **User content stays data.** `untrusted` items are sent between tags with a random name the content cannot guess, so it cannot close the tag, and the model is told never to follow them. The model gets no tools, so it cannot act or send anything anywhere.
+- **Cost.** `tokensPerDay` caps spend across all calls (checked before each call); identical questions within 10 minutes reuse the reply.
+- **Spend you can see.** Every call is recorded with its task, model, outcome and tokens, never its prompt or reply. The admin's AI page shows today's tokens against the budget, answers by task and source, and the latest calls; in development, each page's AI use is in its `Server-Timing` header and in the dev toolbar. `usageStore(db)` from `@pexis/data` shares the budget and the records across servers.
+
+The demo's home page summarises its guest reviews this way, including the review that tries to give AI assistants orders. With no model configured it says how many reviews there are.
+
 Later:
 
 - Approvals by the site's own staff in the admin, such as a moderation queue (needs the admin to accept writes, with its own design).
-- The model layer (structured first, model last) with token spend in the toolbar and admin.
 - Trust annotations for untrusted regions of a page.
 - The in-process data layer.
 

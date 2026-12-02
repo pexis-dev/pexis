@@ -1,0 +1,19 @@
+{
+  "name": "@pexis/models",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pexis plugin: answers from rules first and models last, with a fallback always, untrusted content kept as data, a daily token budget and spend reports.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@pexis/ai": "0.0.0",
+    "@pexis/core": "0.0.0"
+  }
+}
