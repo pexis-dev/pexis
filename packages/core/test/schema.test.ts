@@ -109,3 +109,32 @@ describe('actionFile', () => {
     expect(() => actionFile('actions/nothing.ts', 'nothing', undefined)).toThrow(/must default-export defineAction/);
   });
 });
+
+describe('url fields', () => {
+  it('accept web addresses only', () => {
+    const fields = { site: field.text({ label: 'Website', format: 'url' }) };
+    for (const ok of ['https://example.com', 'http://example.com/a?b=c', 'HTTPS://EXAMPLE.COM']) expect(validate(fields, { site: ok }).ok, ok).toBe(true);
+    for (const bad of ['javascript:alert(1)', 'data:text/html,<b>x</b>', 'ftp://example.com', 'mailto:a@example.com', 'example.com', 'https://', 'file:///etc/passwd']) {
+      const result = validate(fields, { site: bad });
+      expect(result.ok, bad).toBe(false);
+    }
+    expect(validate(fields, { site: 'javascript:x' })).toEqual({ ok: false, errors: { site: 'Website must be a full web address starting with http:// or https://.' } });
+  });
+});
+
+describe('actions never take passwords or files', () => {
+  it('refuses them when the action is defined', async () => {
+    const { defineAction } = await import('../src/registry.js');
+    const { defineFieldKind } = await import('../src/schema.js');
+    const { html } = await import('../src/html.js');
+    const kind = (type: string) =>
+      defineFieldKind({ name: `k-${type.toLowerCase()}`, schema: () => ({ type: 'string' }), control: (_f, p) => html`<input type="${type}"${p.attributes}>`, parse: (raw) => ({ value: String(raw) }) });
+    const make = (input: Record<string, never>) => () => defineAction({ name: 'sign_up', title: 'Sign up', description: 'Signs up.', risk: 'write', public: true, input, run: () => ({ message: '' }) });
+    expect(make({ secret: kind('password')({ label: 'Password' }) } as never)).toThrow(/Field "secret" in action "sign_up" asks for a password/);
+    expect(make({ photo: kind('FILE')({ label: 'Photo' }) } as never)).toThrow(/asks for a file/);
+    expect(make({ pin: field.text({ label: 'PIN', autocomplete: 'one-time-code' }) } as never)).toThrow(/asks for a password/);
+    expect(make({ old: field.text({ label: 'Old', autocomplete: 'section-a current-password' }) } as never)).toThrow(/asks for a password/);
+    // Ordinary controls and hints are fine.
+    expect(make({ colour: kind('color')({ label: 'Colour' }), email: field.text({ label: 'Email', autocomplete: 'email' }) } as never)).not.toThrow();
+  });
+});

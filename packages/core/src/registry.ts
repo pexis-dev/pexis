@@ -1,4 +1,5 @@
-import { toJsonSchema, type Fields, type Infer, type ObjectSchema } from './schema.js';
+import { raw } from './html.js';
+import { toJsonSchema, type Field, type Fields, type Infer, type ObjectSchema } from './schema.js';
 import type { Context } from './types.js';
 
 export type Risk = 'read' | 'write' | 'irreversible';
@@ -58,6 +59,26 @@ export interface ToolDescriptor {
 }
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
+const PASSWORD_HINTS = new Set(['current-password', 'new-password', 'one-time-code']);
+
+/**
+ * Why a field asks for a password or a file, or null. The actions spec
+ * forbids both: agents must never be handed credentials or files through an
+ * action. Custom field kinds are rendered once to see what control they make.
+ */
+function forbiddenInput(f: Field, name: string): string | null {
+  if (f.kind === 'text' && f.autocomplete && f.autocomplete.split(/\s+/).some((token) => PASSWORD_HINTS.has(token))) return 'a password';
+  if (f.kind !== 'custom') return null;
+  const control = f.fieldKind.control(f, { id: `check-${name}`, name, value: undefined, required: false, invalid: false, attributes: raw('') }).value;
+  for (let at = control.toLowerCase().indexOf('<input'); at !== -1; at = control.toLowerCase().indexOf('<input', at + 6)) {
+    const end = control.indexOf('>', at);
+    const tag = control.slice(at, end === -1 ? undefined : end);
+    const type = /\btype\s*=\s*["']?([a-z]+)/i.exec(tag)?.[1]?.toLowerCase();
+    if (type === 'password') return 'a password';
+    if (type === 'file') return 'a file';
+  }
+  return null;
+}
 const RISKS: readonly Risk[] = ['read', 'write', 'irreversible'];
 
 export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action<F> {
@@ -74,8 +95,22 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
   if (def.public === true && def.permission) {
     throw new Error(`Action "${def.name}" is declared public but also has a permission check; choose one.`);
   }
-  for (const key of Object.keys(def.input)) {
+  for (const [key, f] of Object.entries(def.input)) {
     if (!NAME.test(key)) throw new Error(`Field "${key}" in action "${def.name}" has an invalid name.`);
+    const forbidden = forbiddenInput(f, key);
+    if (forbidden) {
+      throw new Error(
+        `Field "${key}" in action "${def.name}" asks for ${forbidden}. Actions never take passwords or files, because agents would be handed them: sign people in with @pexis/auth, and take files in a form of your own outside actions.`,
+      );
+    }
+    // A broken pattern would otherwise only show up on the first request.
+    if (f.kind === 'text' && f.pattern !== undefined) {
+      try {
+        new RegExp(`^(?:${f.pattern})$`, 'v');
+      } catch (error) {
+        throw new Error(`Field "${key}" in action "${def.name}" has a pattern that is not a valid regular expression: ${(error as Error).message}`);
+      }
+    }
   }
   return {
     ...def,

@@ -142,3 +142,18 @@ describe('render failures', () => {
     }
   });
 });
+
+describe('boolean attributes', () => {
+  it('render ARIA and enumerated values as words, and true HTML booleans as presence', async () => {
+    expect(await text(<div aria-hidden={true} aria-expanded={false} />)).toBe('<div aria-hidden="true" aria-expanded="false"></div>');
+    expect(await text(<p draggable={false} spellcheck={true} translate={false} />)).toBe('<p draggable="false" spellcheck="true" translate="no"></p>');
+    expect(await text(<input type="checkbox" checked={true} disabled={false} />)).toBe('<input type="checkbox" checked>');
+  });
+});
+
+describe('iframe srcdoc', () => {
+  it('takes only markup marked trusted, since the browser parses it as HTML', async () => {
+    expect(await text(<iframe title="Preview" srcdoc={raw('<p class="x">Hi & bye</p>')} />)).toBe('<iframe title="Preview" srcdoc="&lt;p class=&quot;x&quot;&gt;Hi &amp; bye&lt;/p&gt;"></iframe>');
+    expect(() => <iframe title="Preview" srcdoc={'<img src=x onerror=alert(1)>' as never} />).toThrow(/srcdoc is parsed as HTML, so pass raw/);
+  });
+});

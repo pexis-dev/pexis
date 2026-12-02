@@ -6,6 +6,7 @@
 // trusted HTML. The type uses a plain brand property instead, so two copies of
 // the package (source and build, or two versions) still agree on the type.
 import { classNames, isStyleSheet } from './styles.js';
+import { BLOCKED_URL, isScriptUrl, URL_ATTRIBUTES } from './urls.js';
 
 const SAFE = Symbol.for('pexis.safe-html');
 
@@ -57,14 +58,51 @@ function render(v: unknown): string {
 }
 
 /**
+ * The attribute a value starts, when the text before it ends by opening one:
+ * href=" or src=' or action=. A scan from the end rather than a regular
+ * expression, so long template text costs one pass.
+ */
+function attributeOpenedAtEnd(text: string): string | null {
+  let i = text.length - 1;
+  if (text[i] === '"' || text[i] === "'") i--;
+  while (i >= 0 && /\s/.test(text[i]!)) i--;
+  if (text[i] !== '=') return null;
+  i--;
+  while (i >= 0 && /\s/.test(text[i]!)) i--;
+  const end = i + 1;
+  while (i >= 0 && /[a-zA-Z:-]/.test(text[i]!)) i--;
+  return end > i + 1 ? text.slice(i + 1, end).toLowerCase() : null;
+}
+
+/**
  * Tagged template for HTML, for code without a JSX build step. Always quote
  * attribute values: escaping protects quoted attributes and text, not
  * unquoted attribute positions. Synchronous JSX output can be interpolated.
+ * Values at the start of a URL attribute (href, src, action and others) are
+ * checked as JSX checks them: a javascript: URL is replaced, never rendered.
  */
 export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeHtml {
   let out = strings[0] ?? '';
+  // Text of the URL attribute so far, while it is still made only of values:
+  // the scheme is decided there, so "${''}${'javascript:…'}" is caught too.
+  let urlStart: string | null = null;
   for (let i = 0; i < values.length; i++) {
-    out += render(values[i]) + (strings[i + 1] ?? '');
+    const before = strings[i] ?? '';
+    if (before !== '' || i === 0) {
+      const opened = attributeOpenedAtEnd(before);
+      urlStart = opened && URL_ATTRIBUTES.has(opened) ? '' : null;
+    }
+    const value = values[i];
+    let rendered = render(value);
+    if (urlStart !== null && !isSafeHtml(value)) {
+      const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+      if (isScriptUrl(urlStart + text)) {
+        console.warn('[pexis] Blocked a javascript: URL in an html`` template.');
+        rendered = escapeHtml(BLOCKED_URL);
+      }
+      urlStart += text;
+    }
+    out += rendered + (strings[i + 1] ?? '');
   }
   return safe(out);
 }

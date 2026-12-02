@@ -279,8 +279,10 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
         return { error: `${f.label} must be at most ${f.max} characters.` };
       if (f.format === 'email' && !EMAIL.test(raw))
         return { error: `${f.label} must be an email address.` };
-      if (f.format === 'url' && !URL.canParse(raw))
-        return { error: `${f.label} must be a full web address.` };
+      // Web addresses only: javascript:, data: and other schemes are refused,
+      // because a validated URL is likely to end up in a link or an image.
+      if (f.format === 'url' && !isWebUrl(raw))
+        return { error: `${f.label} must be a full web address starting with http:// or https://.` };
       if (f.pattern !== undefined && !new RegExp(`^(?:${f.pattern})$`, 'v').test(raw))
         return { error: `${f.label} is not in the expected format.` };
       return { value: raw };
@@ -319,6 +321,12 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
  * fields. Unknown keys are dropped, so hidden inputs such as CSRF tokens do not
  * leak into the action's input.
  */
+function isWebUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const { protocol, hostname } = new URL(value);
+  return (protocol === 'https:' || protocol === 'http:') && hostname !== '';
+}
+
 export function validate<F extends Fields>(
   fields: F,
   input: Record<string, unknown>,

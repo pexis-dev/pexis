@@ -8,24 +8,17 @@
 import { escapeHtml, isSafeHtml, raw, type Markup, type SafeHtml } from './html.js';
 import { peekContext } from './context.js';
 import { classNames, type StyleSheet } from './styles.js';
+import { BLOCKED_URL, isScriptUrl, URL_ATTRIBUTES } from './urls.js';
+
+export { BLOCKED_URL, isScriptUrl };
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const RAW_TEXT = new Set(['script', 'style']);
 const TAG = /^[a-z][a-z0-9-]*$/;
 const ATTRIBUTE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/;
-// Attributes whose value is a URL the browser may navigate to or load.
-const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'cite', 'background', 'ping']);
-export const BLOCKED_URL = 'about:blank#blocked';
+// Attributes whose values are the words "true" and "false", not presence.
+const STRING_BOOLEANS = new Set(['draggable', 'spellcheck', 'contenteditable']);
 
-/**
- * True for javascript: URLs, including disguised ones. Browsers ignore
- * leading spaces and control characters and remove tabs and newlines
- * anywhere in the scheme, so "java\tscript:" still runs; normalise first.
- */
-export function isScriptUrl(value: string): boolean {
-  const normalised = value.replace(/^[\u0000-\u0020]+/, '').replace(/[\t\n\r]/g, '');
-  return /^javascript:/i.test(normalised);
-}
 
 export type Child = Markup | string | number | bigint | boolean | null | undefined | readonly Child[];
 
@@ -100,6 +93,26 @@ function attributes(tag: string, props: Props): string {
       const resolved = classNames(value);
       if (resolved) out += ` class="${escapeHtml(resolved)}"`;
       continue;
+    }
+    if (name.toLowerCase() === 'srcdoc') {
+      // The browser parses srcdoc as a whole HTML document, so escaping does
+      // not make text safe here: only markup marked trusted with raw() may go in.
+      if (value === null || value === undefined || value === false) continue;
+      if (!isSafeHtml(value)) throw new Error(`<${tag} srcdoc>: srcdoc is parsed as HTML, so pass raw(...) to show the markup is trusted. Never put user or model content here.`);
+      out += ` srcdoc="${escapeHtml(value.value)}"`;
+      continue;
+    }
+    if (typeof value === 'boolean') {
+      // ARIA and these attributes take the words "true" and "false": a bare
+      // aria-hidden is not "true", and a missing aria-expanded is not "false".
+      if (name.startsWith('aria-') || STRING_BOOLEANS.has(name)) {
+        out += ` ${name}="${value}"`;
+        continue;
+      }
+      if (name === 'translate') {
+        out += ` translate="${value ? 'yes' : 'no'}"`;
+        continue;
+      }
     }
     if (value === false || value === null || value === undefined) continue;
     if (value === true) {
@@ -186,7 +199,7 @@ interface GlobalAttributes {
   contenteditable?: boolean | 'true' | 'false' | 'plaintext-only';
   draggable?: boolean | 'true' | 'false';
   spellcheck?: boolean | 'true' | 'false';
-  translate?: 'yes' | 'no';
+  translate?: boolean | 'yes' | 'no';
   enterkeyhint?: string;
   inputmode?: string;
   popover?: boolean | 'auto' | 'manual' | 'hint';
@@ -398,7 +411,8 @@ interface MediaAttributes extends GlobalAttributes {
 
 interface IframeAttributes extends GlobalAttributes {
   src?: string;
-  srcdoc?: string;
+  /** Parsed as a whole HTML document: only raw(...) markup you trust. */
+  srcdoc?: SafeHtml;
   /** Required for accessibility: what the frame contains. */
   title: string;
   width?: number | string;

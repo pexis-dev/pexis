@@ -414,10 +414,13 @@ export function createApp(options: AppOptions): App {
   }
 
   async function runAction(action: Action, ctx: Context, input: Record<string, unknown>): Promise<Outcome> {
-    if (action.permission && !(await action.permission(ctx))) return { kind: 'forbidden' };
-    const checked = validate(action.input, input);
-    if (!checked.ok) return { kind: 'invalid', errors: checked.errors, values: input };
+    // The permission check and validation run inside the same guard as run():
+    // a throwing check, or a custom field's parser, fails the call the way the
+    // caller asked for (JSON or a page) and is recorded as an action event.
     try {
+      if (action.permission && !(await action.permission(ctx))) return { kind: 'forbidden' };
+      const checked = validate(action.input, input);
+      if (!checked.ok) return { kind: 'invalid', errors: checked.errors, values: input };
       return { kind: 'done', result: await action.run(checked.value, ctx) };
     } catch (error) {
       console.error(`[pexis] Action "${action.name}" failed:`, error);

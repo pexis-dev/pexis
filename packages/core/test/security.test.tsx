@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createApp, definePlugin } from '../src/app.js';
 import { ActionForm, HumanOnly } from '../src/components.js';
-import { raw } from '../src/html.js';
+import { html, raw } from '../src/html.js';
 import { definePage, redirect } from '../src/page.js';
 import { defineAction } from '../src/registry.js';
 import { field } from '../src/schema.js';
@@ -133,6 +133,30 @@ describe('XSS through URLs', () => {
     expect((<a href="https://example.com/?q=javascript:">x</a>).toString()).toContain('q=javascript:');
     expect((<p title="javascript:fine">x</p>).toString()).toContain('title="javascript:fine"');
   });
+
+  it('blocks them the same way in html`` templates', () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      for (const evil of ['javascript:alert(1)', '  JavaScript:alert(1)', 'java\tscript:alert(1)', '\u0001javascript:alert(1)']) {
+        expect(html`<a href="${evil}">x</a>`.value, JSON.stringify(evil)).toBe('<a href="about:blank#blocked">x</a>');
+      }
+      expect(html`<a href='${'javascript:x'}'>x</a>`.value).toBe("<a href='about:blank#blocked'>x</a>");
+      expect(html`<form action = "${'javascript:x'}"></form>`.value).toContain('"about:blank#blocked"');
+      expect(html`<img src=${'javascript:x'} alt="">`.value).toContain('src=about:blank#blocked');
+      // A scheme split across values is still one URL.
+      expect(html`<a href="${''}${'javascript:x'}">x</a>`.value).toBe('<a href="about:blank#blocked">x</a>');
+      expect(html`<a href="${'java'}${'script:x'}">x</a>`.value).toContain('about:blank#blocked');
+    } finally {
+      console.warn = warn;
+    }
+    // Values after the scheme, other attributes and text are untouched.
+    expect(html`<a href="/docs/${'javascript:intro'}">x</a>`.value).toBe('<a href="/docs/javascript:intro">x</a>');
+    expect(html`<a href="${'https://example.com'}/${'javascript:'}">x</a>`.value).toContain('https://example.com/javascript:');
+    expect(html`<p title="${'javascript:fine'}">${'javascript:text'}</p>`.value).toBe('<p title="javascript:fine">javascript:text</p>');
+    // Trusted markup passed with raw() is the developer's own and is left alone.
+    expect(html`<a href="${raw('/home')}">x</a>`.value).toBe('<a href="/home">x</a>');
+  });
 });
 
 describe('open redirects', () => {
@@ -251,5 +275,51 @@ describe('people-only content and actions', () => {
 
   it('HumanOnly marks content for people only', async () => {
     expect((<HumanOnly as="section">x</HumanOnly>).toString()).toBe('<section px-agent="exclude">x</section>');
+  });
+});
+
+describe('action errors', () => {
+  const quiet = async (fn: () => Promise<void>) => {
+    const error = console.error;
+    console.error = () => {};
+    try {
+      await fn();
+    } finally {
+      console.error = error;
+    }
+  };
+
+  it('from a permission check or a field parser fail the call as the caller asked, and are recorded', async () => {
+    const events: ActionEvent[] = [];
+    const broken = defineAction({
+      name: 'broken_check',
+      title: 'Broken',
+      description: 'Its permission check throws.',
+      risk: 'write',
+      permission: () => {
+        throw new Error('database down');
+      },
+      input: {},
+      run: () => ({ message: 'ok' }),
+    });
+    const app = createApp({ origin, actions: [broken], plugins: [definePlugin({ name: 'listen', setup: (api) => api.onAction((e) => events.push(e)) })] });
+    const call = (accept: string) =>
+      app.fetch(new Request(`${origin}/actions/broken_check`, { method: 'POST', headers: { accept, 'content-type': 'application/json', origin }, body: '{}' }));
+    await quiet(async () => {
+      const asJson = await call('application/json');
+      expect(asJson.status).toBe(500);
+      expect(asJson.headers.get('content-type')).toContain('application/json');
+      expect(await asJson.json()).toEqual({ ok: false, message: 'Something went wrong. Nothing was changed.' });
+      const asPage = await call('text/html');
+      expect(asPage.status).toBe(500);
+      expect(asPage.headers.get('content-type')).toContain('text/html');
+    });
+    expect(events.map((e) => e.outcome)).toEqual(['failed', 'failed']);
+  });
+
+  it('from a broken pattern are caught when the action is defined, not on the first request', () => {
+    expect(() =>
+      defineAction({ name: 'bad', title: 'Bad', description: 'Bad.', risk: 'read', input: { code: field.text({ label: 'Code', pattern: '[a-' }) }, run: () => ({ message: '' }) }),
+    ).toThrow(/Field "code" in action "bad" has a pattern that is not a valid regular expression/);
   });
 });
