@@ -57,6 +57,8 @@ export interface OAuthStore {
   burn(hash: string, now: number): Promise<void>;
   /** New access and refresh tokens for a grant. */
   issue(secrets: StoredSecret[]): Promise<void>;
+  /** Any code or token by hash, used or not, for revocation. */
+  lookup(hash: string): Promise<StoredSecret | undefined>;
   /** An access token, if it exists and has not expired; its grant must still be checked. */
   access(hash: string, now: number): Promise<StoredSecret | undefined>;
   /** Ends a grant and deletes its tokens. Codes stay, so a reused code is still recognised. */
@@ -131,6 +133,10 @@ export function memoryOAuthStore(options: { maxGrants?: number } = {}): OAuthSto
     },
     async issue(list) {
       for (const s of list) secrets.set(s.hash, { ...s });
+    },
+    async lookup(hash) {
+      const s = secrets.get(hash);
+      return s ? { ...s } : undefined;
     },
     async access(hash, now) {
       const s = secrets.get(hash);

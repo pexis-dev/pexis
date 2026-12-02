@@ -51,6 +51,9 @@ export async function checkOAuthStore(store: OAuthStore): Promise<void> {
   await store.burn('code2', now);
   expect(await store.use('code2', 'code', now)).toMatchObject({ ok: false, reason: 'reused' });
 
+  expect(await store.lookup('refresh1')).toMatchObject({ grantId: 'g1', kind: 'refresh' });
+  expect(await store.lookup('nope')).toBeUndefined();
+
   // Access tokens until they expire.
   expect(await store.access('access1', now)).toMatchObject({ grantId: 'g1', kind: 'access' });
   expect(await store.access('access1', now + 900_000)).toBeUndefined();

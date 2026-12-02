@@ -72,6 +72,13 @@ export interface Context {
    */
   readonly agent?: AgentIdentity;
   /**
+   * The result of checking an Authorization: Bearer token, set by an
+   * authorization plugin (@pexis/auth/server) only on the routes it protects,
+   * such as /pexis/mcp. Undefined when the request carried no bearer token.
+   * Experimental.
+   */
+  bearer?: BearerCheck;
+  /**
    * Runs another action of this app, the way a form or an agent would: its
    * permission check (as the person making this request, never with more
    * rights), validation and an action event, but no rate limit, since this
@@ -88,6 +95,9 @@ export interface Context {
    */
   call<F extends Fields>(action: Action<F>, input: Infer<F>): Promise<CallResult>;
 }
+
+/** A bearer token, checked. Experimental. */
+export type BearerCheck = { readonly ok: true; readonly agent: AgentIdentity } | { readonly ok: false; readonly error: 'invalid_token' };
 
 /** What ctx.call returns: the same answer an agent gets as JSON. Experimental. */
 export type CallResult =

@@ -84,8 +84,9 @@ Every export of `@pexis/core`, which `pexis` re-exports. For how to use them tog
 
 | Export | What it is |
 |---|---|
-| `Context` | What pages, actions, middleware and plugins receive: `request`, `url`, `params`, `route`, `app`, `nonce`, `lang`, `clientAddress`, `response`, `signal`, `call` and `agent` (experimental), and fields plugins add (`db`, `user`, `session`, `ai`). |
+| `Context` | What pages, actions, middleware and plugins receive: `request`, `url`, `params`, `route`, `app`, `nonce`, `lang`, `clientAddress`, `response`, `signal`, `call`, `agent` and `bearer` (experimental), and fields plugins add (`db`, `user`, `session`, `ai`). |
 | `AgentIdentity` | An agent acting for a person with a token: `user`, `clientId`, `scopes`, `grantId`. Set as `Connection.agent` by plugin code through `api.fetch`, never by an adapter, and seen as `ctx.agent`. Experimental. |
+| `BearerCheck` | `ctx.bearer`: the result of checking an `Authorization: Bearer` token, `{ ok: true, agent }` or `{ ok: false, error: 'invalid_token' }`, set by an authorization plugin only on the routes it protects. Experimental. |
 | `agentRefusal(agent, action)` | Why an agent may not run an action (needs approval, people only, or outside its scopes), or null. The core applies it to every agent request; for plugins that list or stage actions. Experimental. |
 | `CallResult` | What `ctx.call(action, input)` returns: `{ ok: true, message, data }`, or `{ ok: false, outcome, message }` with `errors` when the outcome is `invalid`. Experimental. |
 | `getContext()` | The current request's context, from anywhere in the request. |

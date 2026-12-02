@@ -572,6 +572,11 @@ export function oauthStore(db: Database): OAuthStore {
       await init();
       if (list.length) await db.batch(list.map(insertSecret));
     },
+    async lookup(hash) {
+      await init();
+      const row = await db.get<SecretRow>(sql`SELECT * FROM pexis_oauth_secrets WHERE hash = ${hash}`);
+      return row ? toSecret(row) : undefined;
+    },
     async access(hash, now) {
       await init();
       const row = await db.get<SecretRow>(sql`SELECT * FROM pexis_oauth_secrets WHERE hash = ${hash} AND kind = ${'access'} AND expires_at > ${now}`);

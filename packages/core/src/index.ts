@@ -53,6 +53,7 @@ export type {
   ActionEvent,
   AdminPanel,
   AgentIdentity,
+  BearerCheck,
   CallResult,
   CheckRuleLike,
   AppConfig,
