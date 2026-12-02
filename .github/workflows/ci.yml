@@ -79,6 +79,8 @@ jobs:
       - run: npm run install-test
       - name: Every package could be published
         run: npm run release:check
+      - name: Rendering performance against the baseline
+        run: npm run perf
 
   browsers:
     # The browser tests on Chromium, Firefox and WebKit (Safari's engine):

@@ -1,0 +1,34 @@
+{
+  "pages": {
+    "/": {
+      "bytes": 7700,
+      "gzip": 2971,
+      "ratio": 0.91
+    },
+    "/menu": {
+      "bytes": 6381,
+      "gzip": 2517,
+      "ratio": 0.64
+    },
+    "/menu/leek-soup": {
+      "bytes": 3283,
+      "gzip": 1455,
+      "ratio": 0.35
+    },
+    "/menu/roast-cod": {
+      "bytes": 3255,
+      "gzip": 1450,
+      "ratio": 0.35
+    },
+    "/menu/plum-tart": {
+      "bytes": 3193,
+      "gzip": 1439,
+      "ratio": 0.29
+    },
+    "synthetic /big": {
+      "bytes": 243044,
+      "gzip": 23606,
+      "ratio": 18.14
+    }
+  }
+}

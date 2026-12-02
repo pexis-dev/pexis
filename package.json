@@ -18,7 +18,8 @@
     "install-test": "node scripts/install-test.mjs",
     "test:browsers": "playwright test",
     "test:safari": "node scripts/safari-pass.mjs",
-    "release:check": "node scripts/release.mjs check"
+    "release:check": "node scripts/release.mjs check",
+    "perf": "node scripts/perf.mjs"
   },
   "engines": {
     "node": ">=24"

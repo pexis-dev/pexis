@@ -107,6 +107,7 @@ Run from the repository root. Needs Node 24 or later.
 | `npm run test:browsers` | After `npm run build`: the browser tests in `browser-tests/` on Chromium, Firefox and WebKit, against the demo (first time: `npx playwright install chromium firefox webkit`). CI runs them |
 | `npm run test:safari` | macOS only, after `npm run build`: the same checks in real Safari through `safaridriver` (once: Safari > Settings > Advanced > Show features for web developers, then Develop > Allow Remote Automation) |
 | `npm run release:check` | After `npm run build`: every package could be published (fields, versions, files in the tarball); see RELEASING.md |
+| `npm run perf` | After `npm run build`: renders each demo page and a large synthetic page, and compares bytes and render time with `scripts/perf-baseline.json`; exits 1 on a large regression. `node scripts/perf.mjs --update` writes a new baseline, committed with a reason (CI runs it) |
 | `npm run install-test` | Packs every package, creates an app outside the repository from the tarballs, and checks it type-checks, passes `pexis check`, builds and serves (CI runs it) |
 | `npm run gen` | Writes `pexis.gen.ts` for the example apps (run by `typecheck` and `test`; the file is never committed) |
 | `npm run dev` | Serves the demo for development: rebuilds on every save, restarts the server, and reloads open pages. One admin password for the session, printed at startup |
