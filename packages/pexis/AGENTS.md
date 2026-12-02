@@ -147,6 +147,7 @@ export default definePage({
 - Inside a component, `getContext()` returns the current request's `ctx` without passing it down.
 - Headers, cookies and status go on `ctx.response` in `load` or `run`: `ctx.response.headers.set('cache-control', 'public, max-age=300')`, `ctx.response.headers.append('set-cookie', '...')`, `ctx.response.status = 410`. Security headers and the content type cannot be set there, and redirects use `redirect()`.
 - Your own "not found" and "something went wrong" pages: `createApp({ errorPages: { notFound: { head, render }, serverError: { head, render } } })`. Keep the error page simple; if it fails, the built-in one is shown.
+- `stream: true` (experimental) sends the head and the top of the layout as soon as `load` finishes, while slow async components on the page are still working. Put slow data in an async component, not in `load`, to benefit. Once streaming starts the status is 200, so an error after that shows a short message in the page and is logged.
 - A page or action that takes more than 30 seconds gets 503 (`security.timeoutSeconds` changes it). Pass `ctx.signal` to `fetch()` and database calls, so they stop when the request does.
 - Each page has one address: `/menu/` redirects to `/menu`, and a wrong method gets 405 with the methods that work.
 

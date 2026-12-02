@@ -226,6 +226,13 @@ export interface PageDefinition<P extends string, D> {
   index?: boolean;
   /** Overrides the app language. */
   lang?: string;
+  /**
+   * Sends the head and the start of the layout as soon as load() finishes,
+   * while async components in the page are still working. Put slow data in
+   * async components to benefit. Once streaming has started the status is
+   * 200: an error after that is shown in the page and logged. Experimental.
+   */
+  stream?: boolean;
 }
 
 export interface Page {
@@ -239,6 +246,7 @@ export interface Page {
   readonly load: ((ctx: Context) => unknown) | undefined;
   readonly head: HeadData | ((data: unknown, ctx: Context) => HeadData);
   readonly render: (props: { data: unknown; ctx: Context; params: Record<string, string> }) => Markup | null | undefined;
+  readonly stream: boolean;
 }
 
 // --- Middleware and plugins --------------------------------------------------

@@ -380,27 +380,15 @@ export function createApp(options: AppOptions): App {
     status: number;
   }
 
-  async function documentResponse(ctx: Context, doc: DocumentOptions): Promise<Response> {
+  /** Everything inside <head>, with the given CSS. */
+  async function headHtml(ctx: Context, doc: DocumentOptions, css: string): Promise<string> {
     const { head } = doc;
-    if (!head.title?.trim() || !head.description?.trim()) {
-      throw new Error(`The page at ${ctx.url.pathname} needs a non-empty head title and description.`);
-    }
-    const body = await renderToString(doc.body);
-    const inner = doc.layout ? await renderToString(doc.layout.render({ children: raw(body), ctx })) : body;
     const canonical = head.canonical ?? new URL(ctx.url.pathname, config.origin).href;
     const structured = head.structuredData === undefined ? [] : Array.isArray(head.structuredData) ? head.structuredData : [head.structuredData];
     const contributed = await Promise.all(heads.map((fn) => renderToString(fn(ctx))));
-    const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
     const extra = await renderToString(head.extra);
-    // Only the CSS this page used, gathered while rendering it.
-    const css = [
-      options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '',
-      ...globalStyles.map((s) => s.text),
-      ...usedStyles(ctx, hasContextStorage()).map((s) => s.text),
-    ].join('');
     const prefetch = options.navigation?.prefetch;
-
-    const headParts = [
+    return [
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${escapeHtml(head.title)}</title>`,
@@ -412,13 +400,76 @@ export function createApp(options: AppOptions): App {
       prefetch ? `<script type="speculationrules" nonce="${ctx.nonce}">${speculationRules(prefetch, [...prefetchExclusions])}</script>` : '',
       extra,
       ...contributed,
-    ].filter(Boolean);
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
 
-    const page = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${headParts.join('\n')}\n</head>\n<body>\n${inner}\n${ends.filter(Boolean).join('\n')}${ends.some(Boolean) ? '\n' : ''}</body>\n</html>\n`;
+  function documentHeaders(ctx: Context, doc: DocumentOptions): Headers {
     const headers = new Headers({ 'content-type': 'text/html; charset=utf-8' });
     if (!doc.index) headers.set('x-robots-tag', 'noindex');
     documentSecurityHeaders(headers, config.origin, cspExtra === false ? null : contentSecurityPolicy(ctx.nonce, cspExtra ?? {}));
-    return new Response(page, { status: doc.status, headers });
+    return headers;
+  }
+
+  const MARKER = '\u0001pexis-stream\u0001';
+
+  /**
+   * The same document, sent in two parts: the head and the layout up to the
+   * page's content as soon as they are ready, then the content when its async
+   * components finish. Styles first used by the content go just before it, so
+   * nothing shows unstyled.
+   */
+  async function streamingResponse(ctx: Context, doc: DocumentOptions): Promise<Response> {
+    const { head } = doc;
+    if (!head.title?.trim() || !head.description?.trim()) {
+      throw new Error(`The page at ${ctx.url.pathname} needs a non-empty head title and description.`);
+    }
+    const shell = doc.layout ? await renderToString(doc.layout.render({ children: raw(MARKER), ctx })) : MARKER;
+    const at = shell.indexOf(MARKER);
+    // A layout that does not show its children cannot be split: send it whole.
+    if (at === -1 || shell.indexOf(MARKER, at + 1) !== -1) return documentResponse(ctx, doc);
+    const sentStyles = new Set(usedStyles(ctx, hasContextStorage()));
+    const css = [options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '', ...globalStyles.map((s) => s.text), ...[...sentStyles].map((s) => s.text)].join('');
+    const start = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${await headHtml(ctx, doc, css)}\n</head>\n<body>\n${shell.slice(0, at)}`;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(start));
+        let content: string;
+        try {
+          content = await renderToString(doc.body);
+        } catch (error) {
+          // The status has already gone out: say so in the page instead.
+          console.error(`[pexis] Streaming ${ctx.url.pathname} failed after it started:`, error);
+          content = '<p role="alert">Part of this page could not be shown. Please try again in a moment.</p>';
+        }
+        const late = usedStyles(ctx, hasContextStorage()).filter((s) => !sentStyles.has(s));
+        const lateCss = late.length ? `<style nonce="${ctx.nonce}">${late.map((s) => s.text).join('')}</style>` : '';
+        const ends = (await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))))).filter(Boolean);
+        controller.enqueue(encoder.encode(`${lateCss}${content}${shell.slice(at + MARKER.length)}\n${ends.join('\n')}${ends.length ? '\n' : ''}</body>\n</html>\n`));
+        controller.close();
+      },
+    });
+    return new Response(stream, { status: doc.status, headers: documentHeaders(ctx, doc) });
+  }
+
+  async function documentResponse(ctx: Context, doc: DocumentOptions): Promise<Response> {
+    const { head } = doc;
+    if (!head.title?.trim() || !head.description?.trim()) {
+      throw new Error(`The page at ${ctx.url.pathname} needs a non-empty head title and description.`);
+    }
+    const body = await renderToString(doc.body);
+    const inner = doc.layout ? await renderToString(doc.layout.render({ children: raw(body), ctx })) : body;
+    const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
+    // Only the CSS this page used, gathered while rendering it.
+    const css = [
+      options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '',
+      ...globalStyles.map((s) => s.text),
+      ...usedStyles(ctx, hasContextStorage()).map((s) => s.text),
+    ].join('');
+    const page = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${await headHtml(ctx, doc, css)}\n</head>\n<body>\n${inner}\n${ends.filter(Boolean).join('\n')}${ends.some(Boolean) ? '\n' : ''}</body>\n</html>\n`;
+    return new Response(page, { status: doc.status, headers: documentHeaders(ctx, doc) });
   }
 
   function simplePage(ctx: Context, status: number, title: string, description: string, body: SafeHtml): Promise<Response> {
@@ -460,14 +511,15 @@ export function createApp(options: AppOptions): App {
       if (isSignal(data)) return signalResponse(data, ctx);
     }
     const head = typeof page.head === 'function' ? page.head(data, ctx) : page.head;
-    return documentResponse(ctx, {
+    const doc: DocumentOptions = {
       head,
       body: page.render({ data, ctx, params: ctx.params }),
       layout: page.layout === undefined ? appLayout : page.layout,
       lang: page.lang ?? ctx.lang ?? config.lang,
       index: page.index,
       status: 200,
-    });
+    };
+    return page.stream ? streamingResponse(ctx, doc) : documentResponse(ctx, doc);
   }
 
   async function renderPageAt(path: string, ctx: Context): Promise<Response | null> {

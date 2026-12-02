@@ -25,7 +25,7 @@ Every export of `@pexis/core`, which `@pexis/kit` re-exports. For how to use the
 
 | Export | What it is |
 |---|---|
-| `definePage(definition)` | A page: `path` (or a file in `pages/`), `load`, `head`, `render`, `entries`, `index`, `lang`, `layout`. |
+| `definePage(definition)` | A page: `path` (or a file in `pages/`), `load`, `head`, `render`, `entries`, `index`, `lang`, `layout`, `stream` (experimental). |
 | `defineLayout(render)` | A layout that wraps page bodies; it must include `<main>`. |
 | `notFound()` | From `load`: answer 404 with the not-found page. |
 | `redirect(location, status?, { external? })` | From `load`: redirect, to this site only unless `external`. |

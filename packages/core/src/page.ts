@@ -55,6 +55,7 @@ function routedPage<P extends string, D>(def: PageDefinition<P, D>): Page {
     load: def.load as Page['load'],
     head: def.head as Page['head'],
     render: def.render as Page['render'],
+    stream: def.stream === true,
   };
 }
 
