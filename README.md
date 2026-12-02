@@ -2,7 +2,7 @@
 
 An open-source web framework and markup convention that makes a site usable by people and by AI agents from one definition. Built by Intelligant AI.
 
-Status: first milestone built (1 December 2026). Nothing is published yet. This file records the decisions made so far.
+Status: milestones 1 to 5 of `ARCHITECTURE.md` built (2 December 2026). Nothing is published to npm yet. This file records the decisions made so far.
 
 ## What it is
 
@@ -322,13 +322,18 @@ Reload on save, done: with `pexis dev` (or `npm run dev` for the demo), saving a
 Later:
 
 - Approvals by the site's own staff in the admin, such as a moderation queue (needs the admin to accept writes, with its own design).
-- Trust annotations for untrusted regions of a page.
-- The in-process data layer.
+- Sign-in for MCP clients (OAuth, as the MCP authorization spec describes).
+- Generate once, store: stable model output (summaries, image descriptions) made at publish time and reused, rather than per request.
+- Token spend as OpenTelemetry output, beside the admin and toolbar.
+- Search by meaning, with its index in the same database.
+- Live pages updated by HTML pushed from the server.
+- Rolling back agent writes.
+- Streaming page rendering, as a per-page opt-in.
 
 ## Open items
 
 - npm: the organization `pexis` exists (created 1 December 2026). A placeholder package named `pexis` is not published yet, so the unscoped name is not reserved.
-- GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. No repository pushed yet.
+- GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. The code is at github.com/pexis-dev/pexis.
 - Attribute prefix: the draft uses `px-`, with `data-px-` accepted. Not final.
 - Trademark clearance by a lawyer. Only US records for the exact spelling were searched (none found, 1 December 2026).
 - The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` and `pexis.io` were unregistered on 1 December 2026.
