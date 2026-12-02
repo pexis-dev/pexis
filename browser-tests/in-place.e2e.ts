@@ -60,6 +60,14 @@ test.describe('forms that update in place', () => {
     const email = region.getByLabel('Email');
     await expect(email).toBeFocused();
     await expect(email).toHaveAttribute('aria-invalid', 'true');
+    // What a screen reader is given from the focus move alone: the label, that
+    // the field is invalid, and the error itself as its description (PEX-74).
+    await expect(email).toHaveAccessibleName('Email');
+    const errorIds = ((await email.getAttribute('aria-describedby')) ?? '').split(/\s+/).filter(Boolean);
+    const errors = await Promise.all(errorIds.map((id) => page.locator(`[id="${id}"]`).innerText()));
+    const error = errors.find((text) => text.trim()) ?? '';
+    expect(error.trim()).not.toBe('');
+    await expect(email).toHaveAccessibleDescription(new RegExp(error.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     await expect(region.getByLabel('Your name')).toHaveValue('Grace Hopper');
     await expect(page).toHaveURL(/\/$/);
   });
