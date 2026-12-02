@@ -92,3 +92,26 @@ describe('event handler props', () => {
     for (const name of ['onclick', 'onClick', 'ONCLICK', 'OnLoad']) expect(() => jsx('button', { [name]: 'x' }), name).toThrow(/event handler/);
   });
 });
+
+describe('fairness under load', () => {
+  it('keeps the counts of clients near their limit when a flood fills the store', async () => {
+    const { memoryRateStore } = await import('../src/rate-limit.js');
+    const store = memoryRateStore({ maxKeys: 10 });
+    for (let i = 0; i < 5; i++) await store.hit('abuser', 60_000);
+    for (let i = 0; i < 50; i++) await store.hit(`flood-${i}`, 60_000);
+    expect((await store.get('abuser'))?.count).toBe(5);
+  });
+
+  it('counts reads and changes separately', async () => {
+    const { createApp } = await import('../src/app.js');
+    const { defineAction } = await import('../src/registry.js');
+    const search = defineAction({ name: 'search', title: 'Search', description: 'Searches.', risk: 'read', input: {}, run: () => ({ message: 'found' }) });
+    const book = defineAction({ name: 'book', title: 'Book', description: 'Books.', risk: 'write', public: true, input: {}, run: () => ({ message: 'booked' }) });
+    const app = createApp({ origin: 'https://example.com', actions: [search, book], security: { rateLimit: { actions: { limit: 2, windowSeconds: 60 } } } });
+    const call = (name: string, method: string) =>
+      app.fetch(new Request(`https://example.com/actions/${name}`, { method, headers: { accept: 'application/json', 'content-type': 'application/json' }, ...(method === 'POST' ? { body: '{}' } : {}) }), { clientAddress: '203.0.113.8' });
+    for (let i = 0; i < 2; i++) expect((await call('search', 'GET')).status).toBe(200);
+    expect((await call('search', 'GET')).status).toBe(429);
+    expect((await call('book', 'POST')).status).toBe(200);
+  });
+});

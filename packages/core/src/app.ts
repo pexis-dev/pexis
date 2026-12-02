@@ -529,7 +529,8 @@ export function createApp(options: AppOptions): App {
       return refused(action, ctx, new Response('Method not allowed', { status: 405, headers: { allow: action.method } }));
     }
     // Counted before the body is read, so a flood costs as little as possible.
-    const limited = await actionLimiter?.hit(ctx.clientAddress, 'actions');
+    // Reads and writes count separately, so heavy searching never locks a client out of booking.
+    const limited = await actionLimiter?.hit(ctx.clientAddress, action.risk === 'read' ? 'actions:read' : 'actions:write');
     if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, limited.retryAfter));
     if (action.agents === false && (ctx.request.headers.get('accept') ?? '').includes('application/json')) {
       return refused(action, ctx, json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403));

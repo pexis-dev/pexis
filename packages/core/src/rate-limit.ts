@@ -38,7 +38,9 @@ export interface RateLimiter {
 /**
  * In-memory counts with a cap on how many clients are tracked, so a flood of
  * distinct addresses cannot exhaust memory. When full, expired entries are
- * dropped first, then the oldest.
+ * dropped first, then the ones with the fewest hits: a flood of new
+ * addresses then pushes out clients who barely called, never the one close
+ * to its limit, whose count would otherwise reset.
  */
 export function memoryRateStore(options: { maxKeys?: number } = {}): RateLimitStore {
   const maxKeys = options.maxKeys ?? 100_000;
@@ -51,10 +53,11 @@ export function memoryRateStore(options: { maxKeys?: number } = {}): RateLimitSt
         if (entry) entries.delete(key);
         if (entries.size >= maxKeys) {
           for (const [k, e] of entries) if (e.resetAt <= now) entries.delete(k);
-          // Maps keep insertion order, so the first keys are the oldest windows.
-          for (const k of entries.keys()) {
-            if (entries.size < maxKeys) break;
-            entries.delete(k);
+          // In one go, down to nine tenths, so a flood sorts once per many
+          // new clients rather than on every request.
+          if (entries.size >= maxKeys) {
+            const quietest = [...entries].sort((a, b) => a[1].count - b[1].count);
+            for (const [k] of quietest.slice(0, entries.size - Math.floor(maxKeys * 0.9))) entries.delete(k);
           }
         }
         entry = { count: 0, resetAt: now + windowMs };
