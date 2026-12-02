@@ -19,7 +19,8 @@ import { checkSite, formatReport } from '@pexis/checks';
 import { bundleOptions, findApp, formatErrors, TARGETS, writePagesModule, type Target } from './project.js';
 import { scanPages } from './routes.js';
 import { scaffold } from './scaffold.js';
-import { loadModel, translateFolder } from './translate.js';
+import { configFromEnv, loadModel } from '@pexis/ai';
+import { translateFolder } from './translate.js';
 
 const [command, ...rest] = process.argv.slice(2);
 const flag = (name: string): boolean => rest.includes(`--${name}`);
@@ -193,7 +194,7 @@ try {
     case 'translate': {
       const from = option('from');
       if (!from) fail('Usage: pexis translate --from <lang> [--dir messages]', 2);
-      const model = await loadModel(root, process.env);
+      const model = await loadModel(configFromEnv(process.env));
       const run = await translateFolder({ dir: resolve(root, option('dir') ?? 'messages'), from, model });
       console.log(run.lines.join('\n'));
       break;

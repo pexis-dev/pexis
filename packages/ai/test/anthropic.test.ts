@@ -1,10 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { fileURLToPath } from 'node:url';
-import { createModel } from '@pexis/ai';
+import { createModel, loadModel } from '../src/index.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadModel } from '../../cli/src/translate.js';
-import { provider } from '../src/index.js';
+import { provider } from '../src/anthropic.js';
 
 // A local stand-in for the Messages API, so the real SDK runs end to end
 // without a network call or a real key.
@@ -55,10 +53,8 @@ describe('anthropic provider', () => {
     expect((await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).incomplete).toBe(true);
   });
 
-  it('is found by pexis translate from configuration alone', async () => {
-    const root = fileURLToPath(new URL('../../..', import.meta.url));
-    const model = await loadModel(root, { PEXIS_AI_PROVIDER: 'anthropic', PEXIS_AI_MODEL: 'claude-opus-5-5' });
-    expect(model?.provider).toBe('anthropic');
-    expect(model?.model).toBe('claude-opus-5-5');
+  it('is loaded from configuration alone', async () => {
+    const model = await loadModel({ provider: 'anthropic', model: 'claude-opus-5-5' });
+    expect([model?.provider, model?.model]).toEqual(['anthropic', 'claude-opus-5-5']);
   });
 });

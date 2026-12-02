@@ -36,7 +36,7 @@ Also built: `@pexis/components` (native-HTML components and more input kinds), w
 
 Also built: `@pexis/ai`, the model factory: a `Model` interface (`generate` returning text, token use and whether the reply was cut off), `defineProvider`, `createModel(config, providers)` returning null when nothing is configured, and `configFromEnv`. Model-assisted translation is `translateMissing` in `@pexis/i18n/translate` and the `pexis translate` command.
 
-Also built: the provider packages `@pexis/ai-anthropic` and `@pexis/ai-openai`; rate limiting (`security.rateLimit`, `rateLimiter`, `memoryRateStore`, a `RateLimitStore` interface for shared counts) with `ctx.clientAddress` supplied by adapters through `app.fetch(request, { clientAddress })`, and an admin sign-in lockout; the Bun and D1 data drivers with `db.batch()`; `@pexis/devtools`, split out of `@pexis/admin`; and the `pexis` package.
+Also built: the Anthropic and OpenAI providers inside `@pexis/ai` (`loadModel`, SDKs as optional peers); rate limiting (`security.rateLimit`, `rateLimiter`, `memoryRateStore`, a `RateLimitStore` interface for shared counts) with `ctx.clientAddress` supplied by adapters through `app.fetch(request, { clientAddress })`, and an admin sign-in lockout; the Bun and D1 data drivers with `db.batch()`; `@pexis/devtools`, split out of `@pexis/admin`; and the `pexis` package.
 
 Also built: `rateLimitStore(db)` in `@pexis/data`, so servers sharing a database count rate limits together.
 

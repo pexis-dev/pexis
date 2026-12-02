@@ -1,10 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { fileURLToPath } from 'node:url';
-import { createModel } from '@pexis/ai';
+import { createModel, loadModel } from '../src/index.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadModel } from '../../cli/src/translate.js';
-import { provider } from '../src/index.js';
+import { provider } from '../src/openai.js';
 
 // A local stand-in for an OpenAI-compatible server (as Ollama or vLLM would
 // be), so the real SDK runs end to end without a network call or a real key.
@@ -61,9 +59,8 @@ describe('openai provider', () => {
     expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toEqual({ text: '{"bo', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true });
   });
 
-  it('is found by pexis translate from configuration alone', async () => {
-    const root = fileURLToPath(new URL('../../..', import.meta.url));
-    const model = await loadModel(root, { PEXIS_AI_PROVIDER: 'openai', PEXIS_AI_MODEL: 'gpt-model', PEXIS_AI_BASE_URL: baseUrl });
+  it('is loaded from configuration alone', async () => {
+    const model = await loadModel({ provider: 'openai', model: 'gpt-model', options: { baseUrl } });
     expect(model?.provider).toBe('openai');
   });
 });

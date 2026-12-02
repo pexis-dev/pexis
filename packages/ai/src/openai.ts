@@ -7,7 +7,7 @@
 // key, or to any value if it needs none.
 
 import OpenAI from 'openai';
-import { defineProvider, type Model } from '@pexis/ai';
+import { defineProvider, type Model } from './index.js';
 
 export const provider = defineProvider({
   name: 'openai',

@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scriptedModel } from '@pexis/ai';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadModel, translateFolder } from '../src/translate.js';
+import { configFromEnv, loadModel, scriptedModel } from '@pexis/ai';
+import { translateFolder } from '../src/translate.js';
 
 let dir: string;
 const setup = (files: Record<string, unknown>) => {
@@ -43,12 +43,9 @@ describe('pexis translate', () => {
     expect(existsSync(join(dir, 'de.review.json'))).toBe(false);
   });
 
-  it('turns AI on only through configuration, and explains a missing provider', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'pexis-root-'));
-    dir = root;
-    expect(await loadModel(root, {})).toBeNull();
-    await expect(loadModel(root, { PEXIS_AI_PROVIDER: 'gemini', PEXIS_AI_MODEL: 'x' })).rejects.toThrow(/Pexis has providers for: anthropic, openai/);
-    await expect(loadModel(root, { PEXIS_AI_PROVIDER: 'anthropic', PEXIS_AI_MODEL: 'claude-opus-5-5' })).rejects.toThrow(/npm install @pexis\/ai-anthropic/);
+  it('turns AI on only through configuration', async () => {
+    expect(await loadModel(configFromEnv({}))).toBeNull();
+    await expect(loadModel(configFromEnv({ PEXIS_AI_PROVIDER: 'gemini', PEXIS_AI_MODEL: 'x' }))).rejects.toThrow(/Unknown model provider "gemini". Available: anthropic, openai/);
   });
 
   it('runs from the command line', () => {

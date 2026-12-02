@@ -3,33 +3,9 @@
 // copy across. Never edits the catalogs the site uses.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { addUsage, configFromEnv, createModel, noUsage, type Model, type Provider, type Usage } from '@pexis/ai';
+import { addUsage, noUsage, type Model, type Usage } from '@pexis/ai';
 import { flatten, nest, translateMissing, type Messages } from '@pexis/i18n/translate';
-
-/** The provider packages Pexis knows, by provider name. Each exports `provider`. */
-export const PROVIDER_PACKAGES: Readonly<Record<string, string>> = {
-  anthropic: '@pexis/ai-anthropic',
-  openai: '@pexis/ai-openai',
-};
-
-/** Loads the configured provider from the app's own node_modules. */
-export async function loadModel(root: string, env: Record<string, string | undefined>): Promise<Model | null> {
-  const config = configFromEnv(env);
-  if (!config) return null;
-  const pkg = PROVIDER_PACKAGES[config.provider];
-  if (!pkg) throw new Error(`Unknown model provider "${config.provider}". Pexis has providers for: ${Object.keys(PROVIDER_PACKAGES).join(', ')}.`);
-  let provider: Provider;
-  try {
-    const path = createRequire(join(root, 'package.json')).resolve(pkg);
-    ({ provider } = (await import(pathToFileURL(path).href)) as { provider: Provider });
-  } catch {
-    throw new Error(`The "${config.provider}" provider is not installed. Run: npm install ${pkg}`);
-  }
-  return createModel(config, [provider]);
-}
 
 const REVIEW = '.review.json';
 
@@ -81,7 +57,7 @@ export async function translateFolder(options: { dir: string; from: string; mode
     lines.push(`Review each ${REVIEW} file, then move the messages you accept into the language's catalog.`);
   } else {
     lines.push(`No model configured, so nothing was translated. Missing messages fall back to ${from} on the site.`);
-    lines.push('To translate with a model, set PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, and install the provider package.');
+    lines.push("To translate with a model, set PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, and install that provider's SDK (@anthropic-ai/sdk or openai).");
   }
   return { lines, usage };
 }

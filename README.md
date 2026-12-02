@@ -50,9 +50,8 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/devtools`: the development toolbar plugin
 - `packages/i18n`: translations, with one URL per language, `hreflang`, `t()` with plurals, and locale-aware formatting
 - `packages/components`: common components on native HTML (dialog, popover menu, accordion, tabs, notice, image, button, card, theme), and more input kinds (time, date and time, colour, slider, money amount, radio buttons), none of which ship JavaScript
-- `packages/ai`: one interface for any model provider, chosen by configuration; no configuration means no AI
+- `packages/ai`: one interface for any model provider, chosen by configuration (Anthropic, OpenAI and OpenAI-compatible servers built in, each SDK installed only when configured); no configuration means no AI
 - `packages/pexis`: the package apps install: the core and the default plugins at one version
-- `packages/ai-anthropic`, `packages/ai-openai`: model providers wrapping each vendor's official SDK
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
 - `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
 - `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`, `translate`) and file-based routing
@@ -239,7 +238,7 @@ Model-assisted translation, done (`@pexis/ai` and `pexis translate`): which mode
 PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5 npx pexis translate --from en
 ```
 
-Providers are separate packages so an app installs only the vendor it uses, and anyone can write one with `defineProvider()`. Two are written, each wrapping its vendor's official SDK: `@pexis/ai-anthropic` (Claude; reads `ANTHROPIC_API_KEY` or an `ant auth login` profile) and `@pexis/ai-openai` (OpenAI, and through `PEXIS_AI_BASE_URL` any server that speaks its chat format: Ollama, Groq, Mistral, OpenRouter, vLLM). A provider that is configured but not installed is an error that says what to install.
+Two providers are built into `@pexis/ai`, each on its vendor's official SDK, which is an optional peer dependency: `anthropic` (Claude; install `@anthropic-ai/sdk`; reads `ANTHROPIC_API_KEY` or an `ant auth login` profile) and `openai` (install `openai`; also any server that speaks its chat format through `PEXIS_AI_BASE_URL`: Ollama, Groq, Mistral, OpenRouter, vLLM). `loadModel(configFromEnv(process.env))` imports only the configured provider; a missing SDK is an error that names the package to install. Anyone can add another with `defineProvider()`.
 
 Rate limiting, on by default: each client address can call actions 60 times a minute, then gets `429 Too Many Requests` with `Retry-After` (a page for people, JSON for agents). Change it with `security: { rateLimit: { actions: { limit, windowSeconds } } }`, share counts across servers with `store: rateLimitStore(db)` from `@pexis/data` (any driver, including D1), or turn it off with `false`. IPv6 clients are counted by their /64, since one client can rotate addresses inside it. The admin locks an address out for 15 minutes after 10 wrong passwords, and refuses a locked-out address before looking at the password, so the reply never shows whether a guess was right.
 

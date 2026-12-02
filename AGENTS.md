@@ -36,7 +36,8 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 - The browser library has no runtime dependencies.
 - No new dependency without asking first. Say what it is for and what it costs in size.
 - Databases are configuration too. `connect(url)` from `@pexis/data/connect` picks the driver from the URL (`postgres://`, `mysql://`, `libsql://`, `file:`), and an app installs only that database's client; the clients are optional peer dependencies of `@pexis/data`. SQLite built into Node and Bun needs nothing installed and stays the default. Drivers stay thin: no ORM, no query builder beyond `sql`.
-- Models are configuration, never code. A feature that can use a model gets it from `@pexis/ai` (`createModel` or `configFromEnv`), works without one, and reports token use. Each vendor is its own provider package wrapping that vendor's official SDK, so apps install only what they use.
+- Models are configuration, never code. A feature that can use a model gets it from `@pexis/ai` (`loadModel(configFromEnv(env))`), works without one, and reports token use. Vendor SDKs are optional peer dependencies, loaded only for the configured provider.
+- No wrapper packages. A package must add real logic. Code specific to one vendor or client library lives inside the package that does the work (`@pexis/ai/anthropic`, `@pexis/data/postgres`), with the vendor's library as an optional peer dependency that the app installs only when its configuration names it.
 
 ## Not decided yet: ask before building on these
 

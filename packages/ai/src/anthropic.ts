@@ -6,7 +6,7 @@
 // proxy instead of the Anthropic API.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { defineProvider, type Model } from '@pexis/ai';
+import { defineProvider, type Model } from './index.js';
 
 export const provider = defineProvider({
   name: 'anthropic',

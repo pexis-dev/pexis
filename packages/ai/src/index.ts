@@ -6,9 +6,10 @@
 // Model from the providers that are installed. Nothing configured means no
 // model, and every feature that could use one falls back to its non-AI path.
 //
-// Providers are separate packages that wrap each vendor's official SDK, so an
-// app only installs the vendor it uses. Anyone can write one with
-// defineProvider().
+// Pexis has providers for Anthropic and OpenAI (and every server that speaks
+// OpenAI's format). Each uses its vendor's official SDK, which the app installs
+// only if it configures that provider: loadModel() imports just the one named.
+// Anyone can add another with defineProvider() and createModel().
 //
 // Model output is untrusted: callers validate it before using it, and every
 // call reports its token use.
@@ -85,6 +86,41 @@ export function createModel(config: ModelConfig | null | undefined, providers: r
     throw new Error(`Unknown model provider "${config.provider}". Available: ${known}.`);
   }
   return provider.create(config.model, options);
+}
+
+// The SDK each built-in provider needs, named in the error when it is missing.
+const SDKS: Record<string, string> = { anthropic: '@anthropic-ai/sdk', openai: 'openai' };
+
+async function builtIn(name: string): Promise<Provider | null> {
+  try {
+    if (name === 'anthropic') return (await import('./anthropic.js')).provider;
+    if (name === 'openai') return (await import('./openai.js')).provider;
+    return null;
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') {
+      throw new Error(`The "${name}" model provider needs its SDK. Run: npm install ${SDKS[name]}`);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Builds the configured model, loading only that provider's SDK. Null when
+ * nothing is configured. Custom providers passed in are used before the
+ * built-in ones.
+ *
+ *   const model = await loadModel(configFromEnv(process.env));
+ */
+export async function loadModel(config: ModelConfig | null | undefined, providers: readonly Provider[] = []): Promise<Model | null> {
+  if (!config) return null;
+  if (providers.some((p) => p.name === config.provider)) return createModel(config, providers);
+  const provider = await builtIn(config.provider);
+  if (!provider) {
+    const known = [...providers.map((p) => p.name), ...Object.keys(SDKS)].join(', ');
+    throw new Error(`Unknown model provider "${config.provider}". Available: ${known}.`);
+  }
+  return createModel(config, [provider]);
 }
 
 /**

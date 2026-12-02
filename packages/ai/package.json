@@ -2,14 +2,40 @@
   "name": "@pexis/ai",
   "version": "0.0.0",
   "private": true,
-  "description": "Pexis model providers: one interface for any model, chosen by configuration. No configuration means no AI.",
+  "description": "Pexis model providers: one interface for any model, chosen by configuration; each vendor's SDK is installed by the app only when configured. No configuration means no AI.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./anthropic": {
+      "types": "./dist/anthropic.d.ts",
+      "default": "./dist/anthropic.js"
+    },
+    "./openai": {
+      "types": "./dist/openai.d.ts",
+      "default": "./dist/openai.js"
     }
   },
-  "files": ["dist"]
+  "files": [
+    "dist"
+  ],
+  "peerDependencies": {
+    "@anthropic-ai/sdk": ">=1.16.0",
+    "openai": ">=7.67.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
+    "openai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "openai": "^7.68.0"
+  }
 }

@@ -18,8 +18,6 @@
     { "path": "packages/ai" },
     { "path": "packages/devtools" },
     { "path": "packages/pexis" },
-    { "path": "packages/ai-anthropic" },
-    { "path": "packages/ai-openai" },
     { "path": "packages/decorators" },
     { "path": "packages/admin" },
     { "path": "packages/cli" },
