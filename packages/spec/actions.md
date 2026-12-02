@@ -81,7 +81,7 @@ A reader turns each `form[px-action]` into this descriptor:
 | `input type="checkbox"` | `{"type": "boolean"}`. If `required`, also `"const": true` |
 | Other `input` types | `{"type": "string"}` |
 
-Constraint attributes map as follows: `minlength` to `minLength`, `maxlength` to `maxLength`, `pattern` to `pattern`, and `min` and `max` on number inputs to `minimum` and `maximum`. A `pattern` keeps HTML's meaning: it must match the whole value.
+Constraint attributes map as follows: `minlength` to `minLength`, `maxlength` to `maxLength`, `pattern` to `pattern`, and `min` and `max` on number inputs to `minimum` and `maximum`. A `pattern` must match the whole value in HTML but only somewhere in the value in JSON Schema, so it is written as `^(?:` + the attribute's value + `)$`: `pattern="[A-Z]{3}"` becomes `"pattern": "^(?:[A-Z]{3})$"`.
 
 A control with `required` is listed in `required`. Controls that are `disabled` are skipped.
 

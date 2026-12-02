@@ -76,7 +76,9 @@ export interface ControlProps {
  * A new kind of input, for apps and plugins. It must render a standard HTML
  * control (input, select or textarea) whose constraint attributes say what
  * schema() says, so browsers enforce for people what agents are told. The
- * agents/action-matches-server check catches any difference.
+ * agents/action-matches-server check catches any difference. A pattern
+ * attribute matches the whole value, so schema() writes it as
+ * `^(?:${pattern})$`, as JSON Schema patterns match anywhere.
  */
 export interface FieldKind<O extends FieldBase = FieldBase, V = unknown> {
   /** A short name, shown in the admin. */
@@ -197,7 +199,8 @@ export function fieldSchema(f: Field): JsonSchemaProperty {
         format: f.format === 'email' ? 'email' : f.format === 'url' ? 'uri' : undefined,
         minLength: f.min,
         maxLength: f.max,
-        pattern: f.pattern,
+        // JSON Schema patterns match anywhere in the value; HTML's match all of it.
+        pattern: f.pattern === undefined ? undefined : `^(?:${f.pattern})$`,
       });
     case 'integer':
       return compact({ ...base, type: 'integer', minimum: f.min, maximum: f.max });

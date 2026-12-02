@@ -14,7 +14,7 @@ interface PhoneOptions extends FieldBase {
 const PATTERN = '\\+[0-9 ]{7,20}';
 const phone = defineFieldKind<PhoneOptions, string>({
   name: 'phone',
-  schema: () => ({ type: 'string', pattern: PATTERN }),
+  schema: () => ({ type: 'string', pattern: `^(?:${PATTERN})$` }),
   control: (f, props) => html`<input type="tel"${props.attributes} pattern="${PATTERN}" autocomplete="tel" placeholder="${f.country ?? '+'}" value="${String(props.value ?? '')}">`,
   parse: (raw, f) =>
     typeof raw === 'string' && new RegExp(`^(?:${PATTERN})$`).test(raw)
@@ -65,7 +65,7 @@ describe('custom field kinds', () => {
     const report = await checkSite({ handler: (r) => app.fetch(r), origin, paths: ['/'] });
     expect(report.findings.filter((f) => f.rule.startsWith('agents/'))).toEqual([]);
     const tools = (await (await app.fetch(new Request(`${origin}/pexis/actions.json`))).json()).tools;
-    expect(tools[0].inputSchema.properties.number).toEqual({ title: 'Phone', type: 'string', pattern: PATTERN });
+    expect(tools[0].inputSchema.properties.number).toEqual({ title: 'Phone', type: 'string', pattern: `^(?:${PATTERN})$` });
   });
 
   it('refuse bad names', () => {

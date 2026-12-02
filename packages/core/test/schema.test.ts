@@ -68,6 +68,13 @@ describe('validate', () => {
     expect(result.ok).toBe(false);
   });
 
+  it('publishes patterns anchored, since JSON Schema patterns match anywhere', () => {
+    const schema = toJsonSchema({ code: field.text({ label: 'Code', pattern: '[A-Z]{3}' }) });
+    expect(schema.properties.code!.pattern).toBe('^(?:[A-Z]{3})$');
+    // What an agent reading the schema checks agrees with what the server accepts.
+    expect(new RegExp(String(schema.properties.code!.pattern), 'v').test('xABCx')).toBe(false);
+  });
+
   it('rejects impossible dates', () => {
     const result = validate({ d: field.date({ label: 'D' }) }, { d: '2026-02-30' });
     expect(result.ok).toBe(false);

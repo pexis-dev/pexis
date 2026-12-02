@@ -149,7 +149,9 @@ function propertyFor(el: Control, type: string): Record<string, unknown> {
       if (type === 'url') p.format = 'uri';
       put(p, 'minLength', intAttr(el, 'minlength'));
       put(p, 'maxLength', intAttr(el, 'maxlength'));
-      put(p, 'pattern', el.getAttribute('pattern'));
+      // HTML's pattern must match the whole value; a JSON Schema pattern only somewhere in it.
+      const pattern = el.getAttribute('pattern');
+      put(p, 'pattern', pattern === null ? undefined : `^(?:${pattern})$`);
     }
   }
   return p;

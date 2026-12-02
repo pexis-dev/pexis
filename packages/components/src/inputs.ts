@@ -26,7 +26,7 @@ function matches(pattern: string, raw: unknown): raw is string {
 /** A time of day, HH:MM, 24-hour. The browser shows a time picker in the visitor's own format. */
 export const time = defineFieldKind<FieldBase, string>({
   name: 'time',
-  schema: () => ({ type: 'string', pattern: TIME }),
+  schema: () => ({ type: 'string', pattern: `^(?:${TIME})$` }),
   control: (_f, p) => html`<input type="time"${p.attributes} pattern="${TIME}" value="${text(p.value)}">`,
   parse: (value, f) => (matches(TIME, value) ? { value } : { error: `${f.label} must be a time in the form HH:MM.` }),
   describe: () => 'time of day, HH:MM',
@@ -35,7 +35,7 @@ export const time = defineFieldKind<FieldBase, string>({
 /** A local date and time, YYYY-MM-DDTHH:MM, with no time zone. Store the zone separately if it matters. */
 export const dateTime = defineFieldKind<FieldBase, string>({
   name: 'date-time',
-  schema: () => ({ type: 'string', pattern: DATE_TIME }),
+  schema: () => ({ type: 'string', pattern: `^(?:${DATE_TIME})$` }),
   control: (_f, p) => html`<input type="datetime-local"${p.attributes} pattern="${DATE_TIME}" value="${text(p.value)}">`,
   parse: (value, f) => {
     if (!matches(DATE_TIME, value)) return { error: `${f.label} must be a date and time in the form YYYY-MM-DDTHH:MM.` };
@@ -49,7 +49,7 @@ export const dateTime = defineFieldKind<FieldBase, string>({
 /** A color, as #rrggbb. */
 export const color = defineFieldKind<FieldBase, string>({
   name: 'color',
-  schema: () => ({ type: 'string', pattern: COLOR }),
+  schema: () => ({ type: 'string', pattern: `^(?:${COLOR})$` }),
   control: (_f, p) => html`<input type="color"${p.attributes} pattern="${COLOR}" value="${text(p.value) || '#000000'}">`,
   parse: (value, f) => (matches(COLOR, value) ? { value: value.toLowerCase() } : { error: `${f.label} must be a color such as #1b3a5c.` }),
   describe: () => 'color, #rrggbb',
