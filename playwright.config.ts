@@ -21,10 +21,19 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
-  webServer: {
-    command: 'node examples/basic/dist/server.js',
-    url: origin,
-    reuseExistingServer: false,
-    env: { PORT: String(port), SITE_ORIGIN: origin, PEXIS_ADMIN_PASSWORD: 'browser-tests-password', NODE_ENV: 'development', PEXIS_TRUSTED_PROXIES: '1' },
-  },
+  webServer: [
+    {
+      command: 'node examples/basic/dist/server.js',
+      url: origin,
+      reuseExistingServer: false,
+      env: { PORT: String(port), SITE_ORIGIN: origin, PEXIS_ADMIN_PASSWORD: 'browser-tests-password', NODE_ENV: 'development', PEXIS_TRUSTED_PROXIES: '1' },
+    },
+    {
+      // A site with oauthServer(), for the MCP sign-in consent page.
+      command: 'node browser-tests/oauth-app.mjs',
+      url: 'http://localhost:3932/.well-known/oauth-authorization-server',
+      reuseExistingServer: false,
+      env: { PORT: '3932', NODE_ENV: 'development' },
+    },
+  ],
 });

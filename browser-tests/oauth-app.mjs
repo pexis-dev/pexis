@@ -1,0 +1,56 @@
+// A small site with oauthServer() for the browser tests: consent is a real
+// page in a real browser, and its redirect to the app must get past the
+// page's own Content Security Policy (form-action applies to the redirect
+// after a form post). Test-only: signing in is a link that signs in user u1.
+// Run by playwright.config.ts after npm run build.
+
+import { createServer } from 'node:http';
+import { oauthServer } from '@pexis/auth/server';
+import { createApp, definePlugin } from '@pexis/core';
+import { serve } from '@pexis/node';
+import { sessions } from '@pexis/sessions';
+
+const port = Number(process.env.PORT ?? 3932);
+const origin = `http://localhost:${port}`;
+export const CLIENT = 'https://client.example.com/oauth/meta.json';
+const redirectUris = ['http://127.0.0.1:4556/callback'];
+
+// The client's metadata document, without the network.
+const fetchMetadata = async (url) => ({
+  status: 200,
+  headers: new Headers({ 'content-type': 'application/json' }),
+  body: new TextEncoder().encode(JSON.stringify({ client_id: url.href, client_name: 'Browser test client', redirect_uris: redirectUris })),
+});
+
+const signIn = definePlugin({
+  name: 'test-sign-in',
+  setup(api) {
+    // Stands in for @pexis/auth's sign-in page, which requireUser() sends people to.
+    api.route('GET', '/auth/sign-in', (ctx) => {
+      ctx.session.signIn({ id: 'u1', email: 'ada@example.com' });
+      const back = ctx.url.searchParams.get('returnTo') ?? '/';
+      return new Response(null, { status: 303, headers: { location: back.startsWith('/') && !back.startsWith('//') ? back : '/' } });
+    });
+  },
+});
+
+const app = createApp({
+  origin,
+  plugins: [sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+});
+
+const server = serve(app, { port });
+server.on('listening', () => console.log(`OAuth test site at ${origin}`));
+
+// The app on the person's computer, which the consent page sends people back to.
+// Also another site, trying to frame the consent page.
+createServer((req, res) => {
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  const url = new URL(req.url ?? '/', 'http://127.0.0.1:4556');
+  if (url.pathname === '/frame') {
+    const src = (url.searchParams.get('src') ?? '').replaceAll('"', '&quot;');
+    res.end(`<!doctype html><html lang="en"><title>Other site</title><h1>Other site</h1><iframe title="consent" src="${src}"></iframe></html>`);
+    return;
+  }
+  res.end('<!doctype html><html lang="en"><title>App</title><h1>Back in the app</h1></html>');
+}).listen(4556, '127.0.0.1');
