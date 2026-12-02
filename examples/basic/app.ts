@@ -4,6 +4,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { createAdmin } from '@pexis/admin';
 import {
   createHandler,
   createRegistry,
@@ -30,6 +31,8 @@ const bookTable = defineAction({
     'Reserve a table at Aster, a small restaurant. Needs a name, an email address, a date and the number of guests. Returns a booking reference.',
   risk: 'write',
   confirm: true,
+  // A restaurant's booking form is open to everyone on purpose.
+  public: true,
   input: {
     name: field.text({ label: 'Your name', min: 1, max: 80, autocomplete: 'name' }),
     email: field.text({
@@ -179,8 +182,22 @@ function home(): Response {
 
 const clientPath = fileURLToPath(import.meta.resolve('@pexis/client'));
 
+// The admin password comes from the environment. Without one, a random
+// password is made for this run and printed by server.ts.
+export const adminPasswordFromEnv = process.env.PEXIS_ADMIN_PASSWORD !== undefined;
+export const adminPassword = process.env.PEXIS_ADMIN_PASSWORD ?? crypto.randomUUID();
+
+const admin = createAdmin({
+  registry,
+  password: adminPassword,
+  // Read lazily: the handler below is defined after the admin.
+  site: { handler: () => handler, origin, paths },
+});
+
 export const handler = createHandler({
   registry,
+  onAction: admin.record,
+  extensions: [admin.extension],
   layout: (title, body) => page({ title, description: title }, body),
   routes: {
     'GET /': () => home(),
@@ -188,7 +205,7 @@ export const handler = createHandler({
       textResponse(
         robotsTxt({
           sitemap: new URL('/sitemap.xml', origin).href,
-          disallow: ['/actions/'],
+          disallow: ['/actions/', '/pexis/admin', '/pexis/dev/'],
           contentSignals: { search: true, aiInput: true, aiTrain: false },
         }),
         'text/plain; charset=utf-8',

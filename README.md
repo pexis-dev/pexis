@@ -35,7 +35,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/client`: the browser library that reads the attributes
 - `packages/server`: rendering, the capability registry, the request handler, Markdown views, and robots.txt, sitemap and JSON-LD helpers
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
-- `packages/admin` (not started): capabilities, agent activity and approvals, model providers, token spend, and the checks below
+- `packages/admin`: the admin (checks, actions, recent activity) and the development toolbar
 - `examples`: runnable demos
 
 Kept in Intelligant AI's private repositories instead:
@@ -97,10 +97,23 @@ Third milestone, done: Markdown views. Every GET page route automatically gets a
 
 A parity check compares each page with its Markdown version. The demo passes every check with no errors or warnings. Turn the feature off with `createHandler({ markdown: false })`.
 
+Fourth milestone, done: the dev toolbar and the admin.
+
+- **Dev toolbar** (`withDevToolbar` from `@pexis/admin/dev`): in development, every HTML page gets a small panel. It re-fetches the page's server HTML, runs the same page checks as the build in the browser, and lists the page's agent actions, with links to the Markdown version and the admin. Off when `NODE_ENV=production`.
+- **Admin** (`createAdmin` from `@pexis/admin`, at `/pexis/admin`): server-rendered, no JavaScript, behind a password (HTTP Basic; serve over HTTPS outside local development). Pages:
+  - Checks: runs the site checks on demand.
+  - Actions: every action with its risk, approval rule and who may call it, and its inputs.
+  - Activity: recent action calls in memory, with field names only, never values.
+  - Overview: flags write actions that have no permission check and are not declared `public: true`.
+- The admin is read-only for now. Approvals, model providers and token spend come with the model layer.
+
+The demo prints a one-run admin password at startup unless `PEXIS_ADMIN_PASSWORD` is set.
+
 Candidates for the next milestone:
 
-- Showing check results in a dev toolbar and the admin.
 - An MCP endpoint generated from the registry.
+- Approvals: staging agent writes for a person to approve in the admin.
+- The model layer (structured first, model last) with token spend in the toolbar and admin.
 - Trust annotations for untrusted regions of a page.
 - The in-process data layer.
 

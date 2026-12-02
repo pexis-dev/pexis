@@ -17,6 +17,32 @@ export interface HandlerOptions {
    * clients that ask for text/markdown, and link it from the HTML. Default true.
    */
   markdown?: boolean;
+  /**
+   * Called after every action call, for logging and the admin. Never receives
+   * input values, only field names, so personal data does not leak into logs.
+   */
+  onAction?: (event: ActionEvent) => void;
+  /**
+   * Extra handlers tried before page routes, such as the admin. Each returns a
+   * Response for requests it owns, or undefined to pass.
+   */
+  extensions?: Extension[];
+}
+
+export type Extension = (request: Request) => Response | undefined | Promise<Response | undefined>;
+
+export interface ActionEvent {
+  action: string;
+  /** ISO timestamp. */
+  at: string;
+  /** "json" for scripts and agents asking for JSON, "form" for a plain form submission. */
+  via: 'json' | 'form';
+  outcome: Outcome['kind'];
+  status: number;
+  durationMs: number;
+  /** Names of the input fields that were sent. Values are never recorded. */
+  fields: string[];
+  userAgent: string | null;
 }
 
 export type Outcome =
@@ -189,10 +215,25 @@ async function withMarkdownLink(page: Response, pagePath: string): Promise<Respo
  * host that speaks Fetch; see ./node.ts for a Node adapter.
  */
 export function createHandler(options: HandlerOptions): (request: Request) => Promise<Response> {
-  const { registry, routes = {}, layout, markdown = true } = options;
+  const { registry, routes = {}, layout, markdown = true, onAction, extensions = [] } = options;
+
+  const report = (event: ActionEvent): void => {
+    if (!onAction) return;
+    try {
+      onAction(event);
+    } catch (error) {
+      // A broken logger must not break the action.
+      console.error('onAction failed:', error);
+    }
+  };
 
   return async (request) => {
     const url = new URL(request.url);
+
+    for (const extension of extensions) {
+      const response = await extension(request);
+      if (response) return response;
+    }
 
     if (request.method === 'GET' && url.pathname === TOOLS_PATH) {
       return json({ tools: registry.describe() });
@@ -211,8 +252,20 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
       } catch {
         return json({ ok: false, message: 'The request body could not be read.' }, 400);
       }
+      const started = performance.now();
       const outcome = await runAction(action, request, input);
-      return wantsJson(request) ? toJson(outcome) : toHtml(action, outcome, request, layout);
+      const viaJson = wantsJson(request);
+      report({
+        action: action.name,
+        at: new Date().toISOString(),
+        via: viaJson ? 'json' : 'form',
+        outcome: outcome.kind,
+        status: STATUS[outcome.kind],
+        durationMs: Math.round((performance.now() - started) * 10) / 10,
+        fields: Object.keys(input).filter((key) => key in action.input),
+        userAgent: request.headers.get('user-agent'),
+      });
+      return viaJson ? toJson(outcome) : toHtml(action, outcome, request, layout);
     }
 
     const route = routes[`${request.method} ${url.pathname}`];

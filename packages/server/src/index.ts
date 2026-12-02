@@ -23,7 +23,16 @@ export {
 } from './registry.js';
 export { html, raw, escapeHtml, htmlResponse, type SafeHtml } from './html.js';
 export { renderForm, type FormState, type FormOptions } from './form.js';
-export { createHandler, runAction, TOOLS_PATH, type HandlerOptions, type Outcome, type RouteHandler } from './handler.js';
+export {
+  createHandler,
+  runAction,
+  TOOLS_PATH,
+  type ActionEvent,
+  type Extension,
+  type HandlerOptions,
+  type Outcome,
+  type RouteHandler,
+} from './handler.js';
 export { htmlToMarkdown, markdownPath, pagePathForMarkdown, type MarkdownOptions } from './markdown.js';
 export {
   robotsTxt,

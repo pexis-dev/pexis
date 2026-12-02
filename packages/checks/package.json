@@ -16,6 +16,10 @@
     "./rules": {
       "types": "./dist/rules.d.ts",
       "default": "./dist/rules.js"
+    },
+    "./engine": {
+      "types": "./dist/engine.d.ts",
+      "default": "./dist/engine.js"
     }
   },
   "files": ["dist", "RULES.md"],

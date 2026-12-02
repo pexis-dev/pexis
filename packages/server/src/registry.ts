@@ -23,6 +23,12 @@ export interface ActionDefinition<F extends Fields> {
   risk: Risk;
   /** Require the user's approval before an agent submits. Always true for irreversible actions. */
   confirm?: boolean;
+  /**
+   * Declares that anyone may call this action, such as a public booking or
+   * contact form. The admin warns about actions that change data and have
+   * neither a permission check nor this declaration.
+   */
+  public?: boolean;
   // Method syntax keeps these bivariant, so actions with different inputs can
   // share one registry.
   permission?(ctx: ActionContext): boolean | Promise<boolean>;
@@ -56,6 +62,9 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
   if (def.description.trim() === '') throw new Error(`Action "${def.name}" needs a description.`);
   if (!RISKS.includes(def.risk)) {
     throw new Error(`Action "${def.name}" has risk "${String(def.risk)}"; use read, write or irreversible.`);
+  }
+  if (def.public === true && def.permission) {
+    throw new Error(`Action "${def.name}" is declared public but also has a permission check; choose one.`);
   }
   for (const key of Object.keys(def.input)) {
     if (!NAME.test(key)) throw new Error(`Field "${key}" in action "${def.name}" has an invalid name.`);

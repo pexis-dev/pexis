@@ -7,6 +7,7 @@
     "start": "node server.ts"
   },
   "dependencies": {
+    "@pexis/admin": "0.0.0",
     "@pexis/server": "0.0.0",
     "@pexis/client": "0.0.0"
   }
