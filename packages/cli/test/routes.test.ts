@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -75,9 +75,21 @@ describe('file-based routing', () => {
 describe('pexis new', () => {
   it('creates a starter and refuses a folder that is not empty', () => {
     const dir = join(temp(), 'my site');
-    expect(scaffold(dir).sort()).toEqual(['.gitignore', 'app.tsx', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
+    expect(scaffold(dir).sort()).toEqual(['.gitignore', 'AGENTS.md', 'app.tsx', 'package.json', 'pages/index.tsx', 'tsconfig.json']);
     expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name).toBe('my-site');
     expect(() => scaffold(dir)).toThrow(/not empty/);
+    const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
+    expect(agents).toContain('node_modules/pexis/AGENTS.md');
+    expect(existsSync(join(dir, 'CLAUDE.md'))).toBe(false);
+  });
+
+  it('adds a bridge file only for assistants that do not read AGENTS.md themselves', () => {
+    const claude = join(temp(), 'a');
+    expect(scaffold(claude, { agent: 'claude' })).toContain('CLAUDE.md');
+    expect(readFileSync(join(claude, 'CLAUDE.md'), 'utf8')).toBe('@AGENTS.md\n');
+    const gemini = join(temp(), 'b');
+    scaffold(gemini, { agent: 'gemini' });
+    expect(JSON.parse(readFileSync(join(gemini, '.gemini/settings.json'), 'utf8'))).toEqual({ context: { fileName: ['AGENTS.md', 'GEMINI.md'] } });
   });
 });
 

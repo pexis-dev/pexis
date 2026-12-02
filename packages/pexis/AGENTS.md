@@ -1,0 +1,235 @@
+# Building a site with Pexis
+
+For coding agents and people building an app on Pexis. This file ships inside the `pexis` package, so it always matches the version installed: `node_modules/pexis/AGENTS.md`. Read it before writing code; it is short on purpose.
+
+Pexis is a server-rendered web framework. You define each page and each action once, and Pexis produces the HTML a person uses, the tool an AI agent calls, the head tags and structured data search engines read, and a Markdown copy for AI readers. Build checks fail when one of those would come out wrong.
+
+## Rules
+
+These keep a Pexis site correct for people, search engines and agents at once. Code that breaks one is wrong even if it works.
+
+1. **HTML first.** The server sends HTML, and every page and form works with JavaScript turned off. Reach for a link, a form, `<details>`, `<dialog>` or the popover attribute before a script. `@pexis/components` has accessible ones ready.
+2. **No React-style state.** There are no hooks, no `useState`, no client state library, and components are plain functions that return markup. Data lives on the server and is loaded in a page's `load`.
+3. **Every change goes through an action.** Anything that writes data or has an effect is a `defineAction`, listed in `createApp({ actions })` and shown with `<ActionForm>`. Never handle a form post in a custom route: actions are what agents, MCP clients, the OpenAPI description, rate limits and the admin's log all see.
+4. **Permissions live on the action.** Give every action that changes data either `permission: (ctx) => ...` or `public: true`. Hiding a button is not a permission check.
+5. **Say how risky an action is.** `risk: 'read'` (safe to repeat; a GET form), `'write'`, or `'irreversible'` (always needs the person's approval). Add `confirm: true` when an agent must show the person the values before sending.
+6. **Content written by users is untrusted.** Render reviews, comments, posts and anything from another site inside `<Untrusted>`. Never put it in an action's title or description.
+7. **Never `alert()`, `confirm()` or `prompt()`.** Use `<Dialog>` from `@pexis/components`.
+8. **Styles with `css` and `globalCss`.** They carry the Content Security Policy nonce for you. An inline `<script>` or `<style>` written another way needs `nonce={ctx.nonce}`.
+9. **Secrets come from environment variables,** never source code. Never log form values, tokens or session IDs.
+10. **AI is optional and last.** Answer from data and rules first. When a model can help, use `ctx.ai.answer()` from `@pexis/models`, which needs a fallback that works without AI. Do not call a model SDK directly. Render model text inside `<Untrusted>`.
+11. **Accessible by default.** Every control has a label (fields do this for you), every image has alt text, headings go in order from one `<h1>`, and everything works from the keyboard.
+12. **Fix the page, not the check.** When `pexis check` reports an error, change the page. Turning a rule off needs a reason a person agreed to.
+
+## The project
+
+```
+app.tsx          createApp(): the site's settings, layout, actions and plugins
+pages/           one file per page; the file name is the URL
+actions/         your actions (a convention; list them in app.tsx)
+pages.gen.ts     generated from pages/; never edit it
+.pexis/          build output; never edit it
+```
+
+Page files map to URLs:
+
+| File | URL |
+|---|---|
+| `pages/index.tsx` | `/` |
+| `pages/menu.tsx` or `pages/menu/index.tsx` | `/menu` |
+| `pages/menu/[dish].tsx` | `/menu/:dish` |
+| `pages/docs/[...rest].tsx` | `/docs/*` |
+
+Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` files.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npx pexis dev` | Runs the site at http://localhost:3000. Saving a file rebuilds, restarts and reloads open pages |
+| `npx pexis check` | Builds, then runs every check on every page; exits 1 on errors |
+| `npx pexis build` | Production build in `.pexis/build` (`--target bun` or `--target cloudflare` for other hosts) |
+| `npx pexis routes` | Lists the URLs found in `pages/` |
+
+## Pages
+
+```tsx
+// pages/menu/[dish].tsx
+import { definePage, notFound } from 'pexis';
+import { dishes } from '../../data.js';
+
+export default definePage({
+  // Runs on the server before rendering. Return notFound() or redirect(url) to stop.
+  load: (ctx) => dishes.find((d) => d.slug === ctx.params.dish) ?? notFound(),
+  // Title, description, canonical link and structured data come from here.
+  head: (dish) => ({
+    title: dish.name,
+    description: dish.summary,
+    structuredData: { '@type': 'MenuItem', name: dish.name },
+  }),
+  render: ({ data: dish }) => (
+    <>
+      <h1>{dish.name}</h1>
+      <p>{dish.summary}</p>
+    </>
+  ),
+  // Pages with parameters list their public URLs, for the sitemap and the checks.
+  entries: () => dishes.map((d) => ({ dish: d.slug })),
+});
+```
+
+- Every page needs a title and a description. The checks fail without them.
+- `index: false` keeps a page out of search results, the sitemap and the checks (account pages, drafts).
+- Values in JSX are escaped. Never build HTML from strings; `raw()` is for markup you wrote yourself, never for user input.
+- `redirect('/somewhere')` only goes to this site; another site needs `redirect(url, 303, { external: true })`, and never with a URL a visitor supplied.
+- Inside a component, `getContext()` returns the current request's `ctx` without passing it down.
+
+## Layout and styles
+
+```tsx
+// app.tsx
+import { createApp, css, defineLayout, globalCss } from 'pexis';
+import { devtools, markdown, openapi, siteFiles } from 'pexis/plugins';
+import pages from './pages.gen.js';
+import { bookTable } from './actions/book-table.js';
+
+const base = globalCss`body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }`;
+const shell = css`max-width: 40rem; margin: 0 auto; padding: 1rem;`;
+
+const layout = defineLayout(({ children }) => (
+  <>
+    <header>
+      <a href="/">Home</a> <a href="/menu">Menu</a>
+    </header>
+    {/* A custom layout must include the <main> element. */}
+    <main class={shell}>{children}</main>
+  </>
+));
+
+export default createApp({
+  origin: process.env.SITE_ORIGIN ?? 'http://localhost:3000',
+  layout,
+  styles: [base],
+  pages,
+  actions: [bookTable],
+  plugins: [markdown(), openapi(), siteFiles(), devtools()],
+});
+```
+
+`css` styles are scoped to where they are used and only sent with pages that use them.
+
+## Actions
+
+```tsx
+// actions/book-table.ts
+import { defineAction, field } from 'pexis';
+
+export const bookTable = defineAction({
+  name: 'book_table', // the tool name agents see: lowercase, digits, underscores
+  title: 'Book a table', // the form's name and button text
+  description: 'Reserves a table. Needs a name, an email, a date and the number of guests. Returns a booking reference.',
+  risk: 'write',
+  confirm: true, // agents show the person the values first
+  public: true, // anyone may book; otherwise give permission: (ctx) => ...
+  input: {
+    name: field.text({ label: 'Your name', min: 1, max: 80, autocomplete: 'name' }),
+    email: field.text({ label: 'Email', format: 'email' }),
+    date: field.date({ label: 'Date' }),
+    guests: field.integer({ label: 'Guests', min: 1, max: 12 }),
+    seating: field.choice({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] }),
+    notes: field.text({ label: 'Notes', multiline: true, optional: true }),
+  },
+  // input is validated and typed before run() is called.
+  async run(input, ctx) {
+    return { message: `Booked for ${input.guests} on ${input.date}.`, data: { reference: 'AST-0001' } };
+  },
+});
+```
+
+Show it on a page with `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json`, the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords or files in an action.
+
+A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
+
+## Plugins
+
+Add each to `plugins` in `createApp`. Each is one line, and none turns itself on.
+
+| You need | Add | From |
+|---|---|---|
+| Markdown copies of pages for AI readers | `markdown()` | `pexis/plugins` |
+| robots.txt and sitemap.xml | `siteFiles()` | `pexis/plugins` |
+| An OpenAPI description of the actions | `openapi()` | `pexis/plugins` |
+| The dev toolbar and reload on save | `devtools()` | `pexis/plugins` |
+| Sessions and `ctx.user` | `sessions()` | `pexis/plugins` |
+| Sign-in with Google, Microsoft, GitHub, Apple or any OpenID provider | `auth({ providers })`, after `sessions()` | `@pexis/auth` |
+| A database at `ctx.db` | `data({ db, migrations })` | `@pexis/data` |
+| Translations at `/fr/...` | `i18n({ locales, defaultLocale, messages })` | `@pexis/i18n` |
+| A password-protected, read-only admin | `admin({ password: process.env.PEXIS_ADMIN_PASSWORD })` | `@pexis/admin` |
+| AI answers with a fallback and a token budget | `models({ large })` | `@pexis/models` |
+| The actions as MCP tools for AI apps | `mcp()` | `@pexis/mcp` |
+| A person approving what an AI app asks for | `approvals()` | `@pexis/approvals` |
+
+### Data
+
+```ts
+import { data, sql } from '@pexis/data';
+import { connect } from '@pexis/data/connect';
+
+// file:data.db (SQLite, built in), postgres://, mysql:// or libsql://. Install only that database's client.
+const db = await connect(process.env.DATABASE_URL ?? 'file:data.db');
+// plugins: [data({ db, migrations: [{ id: '001-bookings', sql: 'CREATE TABLE bookings (id INTEGER PRIMARY KEY, name TEXT NOT NULL)' }] })]
+
+// In load() or run(): every ${value} is a bound parameter, never pasted into the SQL.
+await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);
+const rows = await ctx.db.all(sql`SELECT name FROM bookings ORDER BY id DESC`);
+```
+
+### Sign-in
+
+```ts
+import { auth, google, requireUser } from '@pexis/auth';
+// plugins: [sessions(), auth({ providers: [google({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! })] })]
+
+// A page for signed-in people only:
+// load: (ctx) => requireUser(ctx) ?? loadAccount(ctx.user!)
+// An action for signed-in people only:
+// permission: (ctx) => ctx.user !== null
+```
+
+### AI
+
+```tsx
+import { configFromEnv, loadModel } from '@pexis/ai';
+import { models, text } from '@pexis/models';
+
+// Which model is configuration (PEXIS_AI_PROVIDER, PEXIS_AI_MODEL); null means none.
+const model = await loadModel(configFromEnv(process.env));
+// plugins: [models({ large: model, tokensPerDay: 200_000 })]
+
+const summary = await ctx.ai.answer({
+  task: 'review-summary',
+  rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
+  ask: {
+    system: 'Summarise restaurant reviews in one plain sentence.',
+    prompt: 'Summarise what these guests say.',
+    untrusted: reviews.map((r) => r.text), // user content goes here, never in system or prompt
+    parse: text({ max: 240 }),
+  },
+  fallback: () => `${reviews.length} reviews.`,
+});
+// <Untrusted as="p">{summary.value}</Untrusted>
+```
+
+## Before you say it is done
+
+1. `npx pexis check` passes with no errors.
+2. Load the page in a browser, with and without JavaScript, and use it from the keyboard.
+3. For an action, submit the form once as a person and once as JSON (`curl -H 'accept: application/json' -d ...`).
+4. Say what you ran and what you could not run.
+
+## More
+
+- What each package does, with examples: its `README.md` in `node_modules/@pexis/<name>/`.
+- The HTML attributes Pexis emits for agents: `node_modules/@pexis/spec/actions.md`.
+- The check rules: `node_modules/@pexis/checks/RULES.md`.
+- Source and issues: https://github.com/pexis-dev/pexis

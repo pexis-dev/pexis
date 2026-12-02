@@ -1,6 +1,6 @@
 # Working on Pexis
 
-Instructions for coding agents and people working in this repository. Read `README.md` first, and `STANDARDS.md` before adding anything the platform might already do: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
+Instructions for coding agents and people working in this repository. The guide for people building apps with Pexis is `packages/pexis/AGENTS.md`, which ships in the `pexis` package and is tested by `packages/pexis/test/guide.test.tsx`; a change to the public API updates it in the same change. Read `README.md` first, and `STANDARDS.md` before adding anything the platform might already do: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
 
 ## Current state
 
@@ -115,7 +115,7 @@ The `pexis` command (from `@pexis/cli`), run inside an app folder such as `examp
 | `npx pexis check [--json]` | Builds, then runs every check on every page; exits 1 on errors |
 | `npx pexis routes` | Lists the routes found in `pages/` |
 | `npx pexis translate --from en [--dir messages]` | Fills missing messages in each `messages/<lang>.json` with the model named by `PEXIS_AI_PROVIDER` and `PEXIS_AI_MODEL`, into `<lang>.review.json` files for a person to check. Without a model, lists what is missing. Reports token use |
-| `node packages/cli/dist/cli.js new <folder>` | Creates a starter app |
+| `node packages/cli/dist/cli.js new <folder> [--agent claude\|gemini\|none]` | Creates a starter app with an AGENTS.md for coding agents; asks which assistant you use and adds its bridge file (CLAUDE.md, or Gemini CLI settings) only if it needs one |
 
 To check another app: `node packages/checks/dist/cli.js path/to/app.js [--json]`, where the module default-exports an app from `createApp()`.
 

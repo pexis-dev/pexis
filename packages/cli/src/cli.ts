@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The pexis command.
 //
-//   pexis new <folder>          create a starter app
+//   pexis new <folder> [--agent claude|gemini|none]   create a starter app
 //   pexis dev [--port 3000]     build, run, rebuild and restart on changes, and reload open pages
 //   pexis build [--minify] [--target node|bun|cloudflare]   build for production
 //   pexis check [--json]        build, then run the checks against every page
@@ -18,7 +18,8 @@ import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
 import { bundleOptions, findApp, formatErrors, TARGETS, writePagesModule, type Target } from './project.js';
 import { scanPages } from './routes.js';
-import { scaffold } from './scaffold.js';
+import { AGENT_TOOLS, scaffold, type AgentTool } from './scaffold.js';
+import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { translateFolder } from './translate.js';
 
@@ -108,6 +109,30 @@ async function dev(): Promise<void> {
   process.on('SIGTERM', () => void stop());
 }
 
+/**
+ * Every app gets AGENTS.md, which most coding assistants read. The ones that
+ * need their own file get it too, chosen with --agent or asked for here.
+ */
+async function whichAgent(): Promise<AgentTool | null> {
+  const names = Object.keys(AGENT_TOOLS) as AgentTool[];
+  const given = option('agent');
+  if (given !== undefined) {
+    if (given === 'none') return null;
+    if (!(names as string[]).includes(given)) fail(`Unknown --agent "${given}". Use ${[...names, 'none'].join(', ')}.`, 2);
+    return given as AgentTool;
+  }
+  if (!process.stdin.isTTY) return null;
+  const choices = [...names.map((n) => AGENT_TOOLS[n].name), 'Another, or none (Codex, Cursor, Copilot, Windsurf and most others read AGENTS.md as it is)'];
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await rl.question(`Which AI coding assistant will you use?\n${choices.map((c, i) => `  ${i + 1}. ${c}`).join('\n')}\nNumber [${choices.length}]: `);
+    const picked = Number(answer.trim() || choices.length);
+    return picked >= 1 && picked <= names.length ? names[picked - 1]! : null;
+  } finally {
+    rl.close();
+  }
+}
+
 interface AppLike {
   fetch(request: Request): Promise<Response>;
   entries(): Promise<string[]>;
@@ -133,7 +158,8 @@ async function check(): Promise<void> {
 
 const help = `Usage: pexis <command>
 
-  new <folder>        Create a starter app
+  new <folder> [--agent claude|gemini|none]
+                      Create a starter app, with AGENTS.md for coding agents
   dev [--port 3000]   Build, run, rebuild and restart on every change, and
                       reload open pages (with the dev toolbar plugin)
   build [--minify] [--target node|bun|cloudflare]
@@ -154,7 +180,7 @@ try {
       const target = rest.find((a) => !a.startsWith('--'));
       if (!target) fail('Usage: pexis new <folder>', 2);
       const dir = resolve(root, target);
-      const written = scaffold(dir);
+      const written = scaffold(dir, { agent: await whichAgent() });
       console.log(`Created ${written.length} files in ${target}:\n${written.map((f) => `  ${f}`).join('\n')}\n\nNext:\n  cd ${target}\n  npm install\n  npx pexis dev`);
       break;
     }

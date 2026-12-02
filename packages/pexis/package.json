@@ -27,7 +27,10 @@
       "default": "./dist/jsx-runtime.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "AGENTS.md"
+  ],
   "dependencies": {
     "@pexis/core": "0.0.0",
     "@pexis/devtools": "0.0.0",
