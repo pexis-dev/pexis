@@ -558,6 +558,22 @@ The CLI compiles `.tsx` and `.jsx` with **esbuild**. Pexis renders on the server
 4. **Sessions and data:** `@pexis/sessions` and `@pexis/data`, with their own design notes first.
 5. Then MCP, approvals and models, each as a plugin.
 
+All five are built (2 December 2026).
+
+## Roadmap
+
+Agreed 2 December 2026. Work is tracked as one epic per package and one release per ticket.
+
+| Release | Goal | Done when |
+|---|---|---|
+| **0.1 Foundation**, the first public, open-source release | Core is solid and safe, and a newcomer can build a site from the docs alone | The core review's findings are fixed; CI covers Chromium, Firefox and WebKit; every package has a README; a fresh agent with only the README builds a site that passes `pexis check`; packed packages install and work outside the repository; the contributor setup (code of conduct, contributor agreement, public issues) is in place |
+| **0.2 Teams** | Large apps and many teams in one codebase | The layout standard and its import rules are checks; a module ships as a package with its own folders; one team's action calls another's through the registry |
+| **0.3 Agents** | Agents act for signed-in people safely | An MCP client signs in, calls an action that needs a permission, and cannot approve its own request; agent writes can be undone |
+| **0.4 AI and observability** | AI features that cost little and are visible | Model output is generated once and stored; search by meaning works with and without a model; spend and traces reach a standard OpenTelemetry collector |
+| **0.5 Scale** | Big sites and live data | Slow pages stream; live regions update from the server; a site can split into separately deployed areas by URL |
+
+0.1 is the gate for going public and should not shrink; later releases can be reordered.
+
 ## Decisions
 
 Made 1 December 2026:

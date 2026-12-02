@@ -323,16 +323,7 @@ The demo's home page summarises its guest reviews this way, including the review
 
 Reload on save, done: with `pexis dev` (or `npm run dev` for the demo), saving a file rebuilds the app, restarts the server and reloads every open page. The dev toolbar plugin streams the name of each server run over Server-Sent Events (`/pexis/dev/reload`); a page that sees a new name reloads, and the browser keeps its scroll position. It works with JavaScript-free pages too, since only the dev script listens, and is off in production with the rest of the toolbar. Pages reload rather than patch in place: Pexis renders on the server, so a full reload is the one way to be sure the page matches the new code.
 
-Later:
-
-- Approvals by the site's own staff in the admin, such as a moderation queue (needs the admin to accept writes, with its own design).
-- Sign-in for MCP clients (OAuth, as the MCP authorization spec describes).
-- Generate once, store: stable model output (summaries, image descriptions) made at publish time and reused, rather than per request.
-- Token spend as OpenTelemetry output, beside the admin and toolbar.
-- Search by meaning, with its index in the same database.
-- Live pages updated by HTML pushed from the server.
-- Rolling back agent writes.
-- Streaming page rendering, as a per-page opt-in.
+Next: the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap). 0.1 Foundation (a solid core and docs a newcomer can build from) is the first public release; then 0.2 Teams, 0.3 Agents, 0.4 AI and observability, and 0.5 Scale.
 
 ## Open items
 
