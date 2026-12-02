@@ -14,7 +14,8 @@
     "check": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js",
     "demo": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js && node examples/basic/dist/server.js",
     "dev": "node examples/basic/dev.mjs",
-    "gen": "cd examples/starter && node ../../packages/cli/dist/cli.js routes > /dev/null && cd ../decorators && node ../../packages/cli/dist/cli.js routes > /dev/null"
+    "gen": "cd examples/starter && node ../../packages/cli/dist/cli.js routes > /dev/null && cd ../decorators && node ../../packages/cli/dist/cli.js routes > /dev/null",
+    "install-test": "node scripts/install-test.mjs"
   },
   "engines": {
     "node": ">=24"
