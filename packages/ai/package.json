@@ -1,0 +1,15 @@
+{
+  "name": "@pexis/ai",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pexis model providers: one interface for any model, chosen by configuration. No configuration means no AI.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"]
+}

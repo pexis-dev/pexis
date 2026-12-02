@@ -80,3 +80,23 @@ describe('pexis new', () => {
     expect(() => scaffold(dir)).toThrow(/not empty/);
   });
 });
+
+describe('build targets', () => {
+  it('bundle everything for Cloudflare and keep dependencies external for Node and Bun', async () => {
+    const { bundleOptions } = await import('../src/project.js');
+    const root = temp();
+    touch(root, 'app.tsx');
+    const cf = bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'cloudflare'), mode: 'production', target: 'cloudflare' });
+    expect(cf.packages).toBeUndefined();
+    expect(cf.platform).toBe('neutral');
+    expect(cf.conditions).toContain('workerd');
+    expect(Object.keys(cf.entryPoints as Record<string, string>)).toEqual(['worker']);
+    expect(readFileSync((cf.entryPoints as Record<string, string>).worker!, 'utf8')).toContain('export default worker(app);');
+    for (const target of ['node', 'bun'] as const) {
+      const o = bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', target), mode: 'production', target });
+      expect(o.packages).toBe('external');
+      expect(readFileSync((o.entryPoints as Record<string, string>).server!, 'utf8')).toContain(`from '@pexis/${target}'`);
+      expect(o.define).toEqual({ 'process.env.NODE_ENV': '"production"' });
+    }
+  });
+});

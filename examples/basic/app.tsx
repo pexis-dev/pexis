@@ -23,7 +23,9 @@ import {
   notFound,
   raw,
 } from '@pexis/core';
+import { Accordion, Dialog, inputs } from '@pexis/components';
 import { markdown } from '@pexis/markdown';
+import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
 
 const origin = process.env.SITE_ORIGIN ?? 'http://localhost:3000';
@@ -68,8 +70,9 @@ const bookTable = defineAction({
     name: field.text({ label: 'Your name', min: 1, max: 80, autocomplete: 'name' }),
     email: field.text({ label: 'Email', format: 'email', autocomplete: 'email', description: 'We send the confirmation here.' }),
     date: field.date({ label: 'Date', min: today }),
+    time: inputs.time({ label: 'Time', description: 'We seat guests from 12:00 to 21:30.' }),
     party_size: field.integer({ label: 'Number of guests', min: 1, max: 12 }),
-    seating: field.choice({
+    seating: inputs.radio({
       label: 'Seating',
       options: [
         { value: 'inside', label: 'Inside' },
@@ -82,7 +85,7 @@ const bookTable = defineAction({
     const reference = `AST-${String(bookings.length + 1).padStart(4, '0')}`;
     bookings.push({ reference, name: input.name, date: input.date, party_size: input.party_size });
     return {
-      message: `Booked a table for ${input.party_size} on ${input.date} under ${input.name}. Your reference is ${reference}.`,
+      message: `Booked a table for ${input.party_size} on ${input.date} at ${input.time} under ${input.name}. Your reference is ${reference}.`,
       data: { reference },
     };
   },
@@ -171,7 +174,7 @@ const price = (n: number) => `£${n.toFixed(2)}`;
 
 // --- Pages ---------------------------------------------------------------------------
 
-const sampleInput = { name: 'Ada Lovelace', email: 'ada@example.com', date: today, party_size: 2, seating: 'terrace', notes: 'A quiet table, please.' };
+const sampleInput = { name: 'Ada Lovelace', email: 'ada@example.com', date: today, time: '19:30', party_size: 2, seating: 'terrace', notes: 'A quiet table, please.' };
 
 const home = definePage({
   path: '/',
@@ -262,6 +265,18 @@ const menu = definePage({
           </li>
         ))}
       </ul>
+      <Dialog title="Allergen information" trigger="Allergens">
+        <p>The leek soup contains milk. The plum tart contains almonds, eggs, wheat and milk. The cod contains fish.</p>
+        <p>Tell us about any allergy when you book, and the kitchen will adapt your dish.</p>
+      </Dialog>
+      <h2>Questions</h2>
+      <Accordion
+        items={[
+          { title: 'Can the kitchen cook for allergies?', content: <p>Yes. Add the allergy to the notes when you book.</p> },
+          { title: 'Do you have vegan dishes?', content: <p>The soup can be made vegan; ask your server.</p> },
+          { title: 'Is the terrace heated?', content: <p>Yes, from October to April.</p> },
+        ]}
+      />
     </>
   ),
 });
@@ -319,11 +334,14 @@ export default createApp({
   lang: 'en',
   layout: SiteLayout,
   styles: [base],
+  // Page transitions and near-instant navigation, from the browser, with no JavaScript.
+  navigation: { viewTransitions: true, prefetch: 'moderate' },
   pages: [home, menu, dish],
   actions: [bookTable],
   plugins: [
     demoAssets,
     markdown(),
+    openapi({ title: 'Aster', version: '1.0.0' }),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
     admin({ password: adminPassword }),
     devtools(),

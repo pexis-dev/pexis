@@ -8,8 +8,8 @@ export interface AppConfig {
   readonly origin: string;
   /** Default language of pages, for <html lang>. */
   readonly lang: string;
-  /** Severity overrides for the build checks. */
-  readonly checks: { readonly overrides?: Readonly<Record<string, 'error' | 'warning' | 'off'>> };
+  /** Severity overrides and extra rules for the build checks. */
+  readonly checks: { readonly overrides?: Readonly<Record<string, 'error' | 'warning' | 'off'>>; readonly rules?: readonly CheckRuleLike[] };
 }
 
 export type RouteMatch =
@@ -37,7 +37,15 @@ export interface Context {
    * written another way: <script nonce="${ctx.nonce}">.
    */
   readonly nonce: string;
+  /** The page language for this request, when a plugin sets one (translations). Overrides the app's default. */
+  lang?: string;
 }
+
+/**
+ * Maps a request path to the path routing should use, plus context fields,
+ * before routing. Return null to leave the request alone.
+ */
+export type Rewrite = (url: URL) => { pathname: string; context?: { lang?: string } & Record<string, unknown> } | null;
 
 // --- Pages -------------------------------------------------------------------
 
@@ -127,6 +135,27 @@ export interface ActionEvent {
   userAgent: string | null;
 }
 
+/**
+ * A build check rule, in the shape @pexis/checks runs. The core only stores
+ * them; see @pexis/checks for the full type.
+ */
+export interface CheckRuleLike {
+  id: string;
+  scope: 'page' | 'site';
+  category: string;
+  severity: 'error' | 'warning';
+  check: (ctx: never) => unknown;
+}
+
+/** A page in the admin, added by a plugin. Rendered without scripts. */
+export interface AdminPanel {
+  /** URL segment under the admin, such as "tables". */
+  path: string;
+  /** Shown in the admin's navigation and as the page heading. */
+  title: string;
+  render(ctx: Context): Markup | Promise<Markup>;
+}
+
 export interface PluginApi {
   readonly config: AppConfig;
   /** Add middleware. Plugin middleware runs before the app's, in plugin order. */
@@ -147,6 +176,23 @@ export interface PluginApi {
   actions(): readonly Action[];
   /** Whether a plugin with this name is installed. Reliable at request time, when every plugin is set up. */
   hasPlugin(name: string): boolean;
+  /**
+   * Lets one exact origin send form posts to this app past the CSRF check,
+   * for a sign-in provider that posts its callback (Apple). Use sparingly.
+   */
+  trustOrigin(origin: string): void;
+  /** Rewrites request paths before routing, such as removing a language prefix. */
+  rewrite(rewrite: Rewrite): void;
+  /** Adds to or changes the list of public pages, for the sitemap and checks (such as one copy per language). */
+  transformEntries(transform: (paths: string[]) => string[] | Promise<string[]>): void;
+  /** Adds a build check, run by pexis check, the admin and the dev toolbar. Ids look like "myplugin/rule-name". */
+  rule(rule: CheckRuleLike): void;
+  /** Adds a page to the admin. */
+  adminPanel(panel: AdminPanel): void;
+  /** Check rules added by plugins and the app. */
+  checkRules(): readonly CheckRuleLike[];
+  /** Admin pages added by plugins. */
+  adminPanels(): readonly AdminPanel[];
   /** Every public page path, with route parameters filled in. */
   entries(): Promise<string[]>;
   /** The whole app as a request handler, for plugins that call the site itself. */

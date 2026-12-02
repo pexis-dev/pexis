@@ -1,0 +1,158 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp, defineAction, definePage, field } from '@pexis/core';
+import { sessions } from '@pexis/sessions';
+import { afterAll, describe, expect, it } from 'vitest';
+import { admin } from '../../admin/src/admin.js';
+import { data, sessionStore, sql } from '../src/index.js';
+import { sqlite } from '../src/node.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'pexis-data-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('sql``', () => {
+  it('turns every value into a bound parameter', () => {
+    const evil = "x'; DROP TABLE users; --";
+    const q = sql`SELECT * FROM users WHERE name = ${evil} AND age > ${30} AND active = ${true}`;
+    expect(q.text).toBe('SELECT * FROM users WHERE name = ? AND age > ? AND active = ?');
+    expect(q.params).toEqual([evil, 30, 1]);
+  });
+
+  it('splices nested fragments, lists and checked identifiers', () => {
+    const where = sql`status = ${'open'}`;
+    const q = sql`SELECT * FROM ${sql.id('orders')} WHERE ${where} AND id IN (${sql.list([1, 2, 3])})`;
+    expect(q.text).toBe('SELECT * FROM "orders" WHERE status = ? AND id IN (?, ?, ?)');
+    expect(q.params).toEqual(['open', 1, 2, 3]);
+    expect(() => sql.id('orders; DROP TABLE x')).toThrow(/plain identifier/);
+    expect(() => sql.list([])).toThrow();
+  });
+
+  it('refuses values that would be ambiguous', () => {
+    expect(() => sql`SELECT ${undefined}`).toThrow(/null/);
+    expect(() => sql`SELECT ${{ a: 1 }}`).toThrow(/JSON/);
+    expect(sql`SELECT ${new Date('2026-12-01T00:00:00Z')}`.params).toEqual(['2026-12-01T00:00:00.000Z']);
+  });
+});
+
+describe('sqlite on node:sqlite', () => {
+  it('stores and reads rows, and never runs a value as SQL', async () => {
+    const db = sqlite({ file: ':memory:' });
+    await db.migrate([{ id: '001', sql: 'CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)' }]);
+    const evil = "Robert'); DROP TABLE users; --";
+    const { lastInsertRowid } = await db.run(sql`INSERT INTO users (name) VALUES (${evil})`);
+    expect(Number(lastInsertRowid)).toBe(1);
+    expect(await db.get(sql`SELECT name FROM users WHERE id = ${1}`)).toEqual({ name: evil });
+    expect(await db.all(sql`SELECT count(*) AS n FROM users`)).toEqual([{ n: 1 }]);
+    // A plain string is refused: queries must be sql`` so values are parameters.
+    await expect(db.all('SELECT 1' as never)).rejects.toThrow(/sql`/);
+    db.close();
+  });
+
+  it('runs each migration once, in order, and rolls back a failing one', async () => {
+    const db = sqlite({ file: ':memory:' });
+    const first = [
+      { id: '001-a', sql: 'CREATE TABLE a (x)' },
+      { id: '002-b', sql: 'CREATE TABLE b (y)' },
+    ];
+    expect(await db.migrate(first)).toEqual(['001-a', '002-b']);
+    expect(await db.migrate(first)).toEqual([]);
+    await expect(db.migrate([...first, { id: '003-bad', sql: 'CREATE TABLE c (z); THIS IS NOT SQL' }])).rejects.toThrow();
+    const tables = (await db.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)).map((t) => t.name);
+    expect(tables).not.toContain('c');
+    expect((await db.all(sql`SELECT id FROM pexis_migrations`)).map((r) => r.id)).toEqual(['001-a', '002-b']);
+    await expect(db.migrate([{ id: 'x', sql: '' }, { id: 'x', sql: '' }])).rejects.toThrow(/Two migrations/);
+    db.close();
+  });
+
+  it('commits, rolls back, and nests transactions with savepoints', async () => {
+    const db = sqlite({ file: ':memory:' });
+    await db.migrate([{ id: '001', sql: 'CREATE TABLE t (v TEXT)' }]);
+    await db.transaction(async (tx) => {
+      await tx.run(sql`INSERT INTO t VALUES (${'kept'})`);
+    });
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.run(sql`INSERT INTO t VALUES (${'dropped'})`);
+        throw new Error('fail');
+      }),
+    ).rejects.toThrow('fail');
+    await db.transaction(async (tx) => {
+      await tx.run(sql`INSERT INTO t VALUES (${'outer'})`);
+      await tx
+        .transaction(async (inner) => {
+          await inner.run(sql`INSERT INTO t VALUES (${'inner'})`);
+          throw new Error('inner fails');
+        })
+        .catch(() => {});
+    });
+    expect((await db.all<{ v: string }>(sql`SELECT v FROM t ORDER BY rowid`)).map((r) => r.v)).toEqual(['kept', 'outer']);
+    db.close();
+  });
+
+  it('keeps another request’s write when a concurrent transaction rolls back', async () => {
+    const db = sqlite({ file: ':memory:' });
+    await db.migrate([{ id: '001', sql: 'CREATE TABLE t (v TEXT)' }]);
+    let midway!: () => void;
+    const reached = new Promise<void>((r) => (midway = r));
+    const a = db
+      .transaction(async (tx) => {
+        await tx.run(sql`INSERT INTO t VALUES (${'a'})`);
+        midway();
+        await new Promise((r) => setTimeout(r, 20));
+        throw new Error('a rolls back');
+      })
+      .catch(() => {});
+    await reached;
+    // Request B writes while A's transaction is open and waiting.
+    const b = db.run(sql`INSERT INTO t VALUES (${'b'})`);
+    await Promise.all([a, b]);
+    expect((await db.all<{ v: string }>(sql`SELECT v FROM t`)).map((r) => r.v)).toEqual(['b']);
+    db.close();
+  });
+});
+
+describe('persistent sessions and the data plugin', () => {
+  it('keeps sessions across restarts in the same database file', async () => {
+    const file = join(dir, 'sessions.sqlite');
+    const login = defineAction({ name: 'login', title: 'Log in', description: 'Signs in.', risk: 'write', public: true, input: { id: field.text({ label: 'Id' }) }, run: ({ id }, ctx) => (ctx.session.signIn({ id }), { message: 'in' }) });
+    const who = definePage({ path: '/', head: { title: 'Who', description: 'Who.' }, render: ({ ctx }) => <p>{ctx.user?.id ?? 'nobody'}</p> });
+    const boot = () => {
+      const db = sqlite({ file });
+      return { db, app: createApp({ origin: 'https://example.com', pages: [who], actions: [login], plugins: [sessions({ store: sessionStore(db) })] }) };
+    };
+    const first = boot();
+    const res = await first.app.fetch(new Request('https://example.com/actions/login', { method: 'POST', body: new URLSearchParams({ id: 'ada' }), headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }));
+    const cookie = res.headers.getSetCookie()[0]!.split(';')[0]!;
+    first.db.close();
+    // A new process: the same database, a fresh app.
+    const second = boot();
+    expect(await (await second.app.fetch(new Request('https://example.com/', { headers: { cookie } }))).text()).toContain('<p>ada</p>');
+    const stored = await second.db.all<{ key: string }>(sql`SELECT key FROM pexis_sessions`);
+    expect(stored).toHaveLength(1);
+    expect(cookie).not.toContain(stored[0]!.key);
+    second.db.close();
+  });
+
+  it('puts the database on ctx.db, runs migrations first, and shows tables in the admin', async () => {
+    const db = sqlite({ file: ':memory:' });
+    const dishes = definePage({
+      path: '/',
+      head: { title: 'Dishes', description: 'Dishes.' },
+      load: async ({ db }) => db.all<{ name: string }>(sql`SELECT name FROM dishes ORDER BY name`),
+      render: ({ data: rows }) => <ul>{rows.map((r) => <li>{r.name}</li>)}</ul>,
+    });
+    const app = createApp({
+      origin: 'https://example.com',
+      pages: [dishes],
+      plugins: [
+        data({ db, migrations: [{ id: '001', sql: "CREATE TABLE dishes (name TEXT); INSERT INTO dishes VALUES ('soup'), ('cod');" }] }),
+        admin({ password: 'correct-horse-battery' }),
+      ],
+    });
+    expect(await (await app.fetch(new Request('https://example.com/'))).text()).toContain('<ul><li>cod</li><li>soup</li></ul>');
+    const panel = await (await app.fetch(new Request('https://example.com/pexis/admin/data', { headers: { authorization: `Basic ${btoa('a:correct-horse-battery')}` } }))).text();
+    expect(panel).toContain('<code>dishes</code></td><td>2</td>');
+    db.close();
+  });
+});

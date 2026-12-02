@@ -4,7 +4,8 @@
 
 import { Window } from 'happy-dom';
 import { checkPage, checkSiteFiles } from './engine.js';
-import { RULESET_VERSION, type Finding, type Overrides, type Resource } from './types.js';
+import { rules as builtInRules } from './rules.js';
+import { RULESET_VERSION, type Finding, type Overrides, type Resource, type Rule } from './types.js';
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
 
@@ -15,6 +16,8 @@ export interface SiteCheckOptions {
   /** Paths of the public pages to check, for example ["/", "/menu"]. */
   paths: string[];
   overrides?: Overrides;
+  /** Extra rules from plugins and the app, run alongside the built-in ones. */
+  rules?: readonly Rule[];
 }
 
 export interface Report {
@@ -75,6 +78,7 @@ function sitemapFromRobots(robots: string | null): string | null {
 export async function checkSite(options: SiteCheckOptions): Promise<Report> {
   const origin = options.origin.replace(/\/+$/, '');
   const overrides = options.overrides ?? {};
+  const allRules = [...builtInRules, ...(options.rules ?? [])];
   const findings: Finding[] = [];
   const pages: string[] = [];
 
@@ -132,7 +136,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
         if (mdUrl.origin === url.origin) markdown = await fetchText(options.handler, mdUrl.href, 'text/markdown');
       }
       const resources = await measure(options.handler, document, url);
-      findings.push(...checkPage({ url, document, markdown, resources, serverTools }, { overrides }));
+      findings.push(...checkPage({ url, document, markdown, resources, serverTools }, { overrides, rules: allRules }));
     }
 
     const robots = await fetchText(options.handler, `${origin}/robots.txt`, 'text/plain');
@@ -144,7 +148,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
     const sitemap = await fetchText(options.handler, `${origin}${sitemapPath}`, 'application/xml');
     const sitemapXml = sitemap.status === 200 && sitemap.text.includes('<urlset') ? sitemap.text : null;
 
-    findings.push(...checkSiteFiles({ origin, pages, robotsTxt, sitemapXml }, { overrides }));
+    findings.push(...checkSiteFiles({ origin, pages, robotsTxt, sitemapXml }, { overrides, rules: allRules }));
   } finally {
     await window.happyDOM.close();
   }

@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { formToTool } from '../../client/src/index.js';
+import { inputs } from '../../components/src/index.js';
 import { defineAction, describeAction, field, renderForm, type Fields } from '../../core/src/index.js';
 
 const cases: Record<string, Fields> = {
@@ -28,6 +29,25 @@ const cases: Record<string, Fields> = {
   },
   checkbox: { newsletter: field.boolean({ label: 'Send me news' }) },
   'labels that need escaping': { a: field.text({ label: 'Rock & "roll" <now>' }) },
+  // Field kinds from @pexis/components, built on defineFieldKind.
+  time: { arrival: inputs.time({ label: 'Arrival time', description: 'Local time.' }) },
+  'date and time': { starts: inputs.dateTime({ label: 'Starts', optional: true }) },
+  colour: { brand: inputs.color({ label: 'Brand colour' }) },
+  range: { spice: inputs.range({ label: 'Spice level', min: 0, max: 5 }) },
+  amount: { budget: inputs.amount({ label: 'Budget', currency: 'USD', min: 5, max: 500 }) },
+  'radio group': {
+    size: inputs.radio({
+      label: 'Size',
+      description: 'Pick one.',
+      options: [
+        { value: 's', label: 'Small' },
+        { value: 'l', label: 'Large' },
+      ],
+    }),
+  },
+  'optional radio group': {
+    side: inputs.radio({ label: 'Side', optional: true, options: [{ value: 'fries', label: 'Fries' }, { value: 'salad', label: 'Salad' }] }),
+  },
 };
 
 function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write', confirm = false): void {

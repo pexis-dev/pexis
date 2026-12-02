@@ -85,6 +85,37 @@ const canonical = page({
   },
 });
 
+const hreflang = page({
+  id: 'seo/hreflang',
+  category: 'seo',
+  evidence: 'platform',
+  severity: 'warning',
+  summary: 'Language alternates are absolute, valid, include this page and an x-default.',
+  check: ({ document }) => {
+    const links = all(document, 'link[rel~="alternate" i][hreflang]');
+    if (links.length === 0) return [];
+    const issues: Issue[] = [];
+    for (const link of links) {
+      const lang = link.getAttribute('hreflang') ?? '';
+      const href = link.getAttribute('href') ?? '';
+      if (lang !== 'x-default') {
+        try {
+          Intl.getCanonicalLocales(lang);
+        } catch {
+          issues.push({ message: `hreflang="${lang}" is not a valid language tag.`, element: describeElement(link) });
+        }
+      }
+      if (!isAbsoluteUrl(href)) issues.push({ message: `The ${lang} alternate must be an absolute URL, not "${href}".`, element: describeElement(link) });
+    }
+    if (!links.some((l) => l.getAttribute('hreflang') === 'x-default')) issues.push({ message: 'Language alternates should include hreflang="x-default" for visitors whose language is not listed.' });
+    const canonicalHref = document.querySelector('link[rel~="canonical" i]')?.getAttribute('href');
+    if (canonicalHref && !links.some((l) => l.getAttribute('href') === canonicalHref && l.getAttribute('hreflang') !== 'x-default')) {
+      issues.push({ message: 'Language alternates should include this page itself; search engines ignore alternates that do not link back.' });
+    }
+    return issues;
+  },
+});
+
 const viewport = page({
   id: 'seo/viewport',
   category: 'seo',
@@ -720,6 +751,7 @@ export const rules: readonly Rule[] = [
   description,
   descriptionLength,
   canonical,
+  hreflang,
   viewport,
   h1,
   headingOrder,

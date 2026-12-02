@@ -1,0 +1,24 @@
+{
+  "name": "@pexis/example-decorators",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pexis dev",
+    "build": "pexis build",
+    "check": "pexis check"
+  },
+  "dependencies": {
+    "@pexis/core": "0.0.0",
+    "@pexis/decorators": "0.0.0",
+    "@pexis/markdown": "0.0.0",
+    "@pexis/node": "0.0.0",
+    "@pexis/openapi": "0.0.0",
+    "@pexis/site-files": "0.0.0"
+  },
+  "devDependencies": {
+    "@pexis/cli": "0.0.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

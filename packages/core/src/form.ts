@@ -54,6 +54,8 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
       )}</select>`;
     case 'boolean':
       return html`<input type="checkbox" value="on"${common}${flag('checked', value === true || value === 'on')}>`;
+    case 'custom':
+      return f.fieldKind.control(f, { id, name, value, required: isRequired(f), invalid, attributes: common });
   }
 }
 
@@ -74,6 +76,9 @@ function fieldBlock(name: string, f: Field, prefix: string, state: FormState): S
 
   if (f.kind === 'boolean') {
     return html`<div class="px-field px-field-checkbox">${input} ${label}${hint}${err}</div>`;
+  }
+  if (f.kind === 'custom' && f.fieldKind.group) {
+    return html`<fieldset class="px-field"${describedBy ? html` aria-describedby="${describedBy}"` : ''}><legend>${f.label}</legend>${optional}${hint}${input}${err}</fieldset>`;
   }
   return html`<div class="px-field">${label}${hint}${input}${err}</div>`;
 }

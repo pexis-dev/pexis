@@ -3,9 +3,10 @@
 //
 //   pexis new <folder>          create a starter app
 //   pexis dev [--port 3000]     build, run, and rebuild and restart on changes
-//   pexis build [--minify]      build for production into .pexis/build
+//   pexis build [--minify] [--target node|bun|cloudflare]   build for production
 //   pexis check [--json]        build, then run the checks against every page
 //   pexis routes                print the routes found in pages/
+//   pexis translate --from en   fill missing translations with the configured model, for review
 //
 // Options: --app <file> picks the app file (default: app.tsx, app.ts, ...).
 
@@ -15,9 +16,10 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
-import { bundleOptions, findApp, formatErrors, writePagesModule } from './project.js';
+import { bundleOptions, findApp, formatErrors, TARGETS, writePagesModule, type Target } from './project.js';
 import { scanPages } from './routes.js';
 import { scaffold } from './scaffold.js';
+import { loadModel, translateFolder } from './translate.js';
 
 const [command, ...rest] = process.argv.slice(2);
 const flag = (name: string): boolean => rest.includes(`--${name}`);
@@ -32,10 +34,10 @@ function fail(message: string, code = 1): never {
   process.exit(code);
 }
 
-async function build(mode: 'development' | 'production', outDir: string): Promise<string> {
+async function build(mode: 'development' | 'production', outDir: string, target: Target = 'node'): Promise<string> {
   const appFile = findApp(root, option('app'));
   writePagesModule(root, appFile);
-  const result = await esbuild.build(bundleOptions({ root, appFile, outDir, mode, minify: flag('minify') })).catch((error: { errors?: esbuild.Message[] }) => {
+  const result = await esbuild.build(bundleOptions({ root, appFile, outDir, mode, minify: flag('minify'), target })).catch((error: { errors?: esbuild.Message[] }) => {
     fail(error.errors ? formatErrors(error.errors) : String(error));
   });
   if (result.errors.length > 0) fail(formatErrors(result.errors));
@@ -109,6 +111,7 @@ interface AppLike {
   fetch(request: Request): Promise<Response>;
   entries(): Promise<string[]>;
   config: { origin: string; checks?: { overrides?: Record<string, 'error' | 'warning' | 'off'> } };
+  checkRules?: readonly unknown[];
 }
 
 async function check(): Promise<void> {
@@ -121,6 +124,7 @@ async function check(): Promise<void> {
     origin: app.config.origin,
     paths: await app.entries(),
     ...(overrides ? { overrides } : {}),
+    ...(app.checkRules?.length ? { rules: app.checkRules as never } : {}),
   });
   console.log(flag('json') ? JSON.stringify(report, null, 2) : formatReport(report));
   process.exit(report.errors > 0 ? 1 : 0);
@@ -130,9 +134,15 @@ const help = `Usage: pexis <command>
 
   new <folder>        Create a starter app
   dev [--port 3000]   Build, run, and rebuild and restart on every change
-  build [--minify]    Build for production into .pexis/build
+  build [--minify] [--target node|bun|cloudflare]
+                      Build for production (default target: node)
   check [--json]      Build, then check every page; exits 1 on errors
   routes              List the routes found in pages/
+  translate --from <lang> [--dir messages]
+                      Fill missing messages in <dir>/<lang>.json files with the
+                      model named by PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, into
+                      <lang>.review.json files to check. Without a model, lists
+                      what is missing.
 
   --app <file>        The app file (default: app.tsx, app.ts, app.jsx or app.js)`;
 
@@ -150,8 +160,25 @@ try {
       await dev();
       break;
     case 'build': {
-      const out = await build('production', join(root, '.pexis', 'build'));
-      console.log(`Built into ${out}.\nRun it with: NODE_ENV=production node ${join(out, 'server.js')}`);
+      const target = (option('target') ?? 'node') as Target;
+      if (!TARGETS.includes(target)) fail(`Unknown target "${target}". Use ${TARGETS.join(', ')}.`, 2);
+      const out = await build('production', join(root, '.pexis', target === 'node' ? 'build' : target), target);
+      if (target === 'node') console.log(`Built into ${out}.\nRun it with: NODE_ENV=production node ${join(out, 'server.js')}`);
+      if (target === 'bun') console.log(`Built into ${out}.\nRun it with: NODE_ENV=production bun ${join(out, 'server.js')}`);
+      if (target === 'cloudflare') {
+        console.log(
+          [
+            `Built ${join(out, 'worker.js')}.`,
+            'Deploy it with Wrangler. In wrangler.toml:',
+            '',
+            `  main = ".pexis/cloudflare/worker.js"`,
+            `  compatibility_date = "${new Date().toISOString().slice(0, 10)}"`,
+            '  compatibility_flags = ["nodejs_compat"]',
+            '',
+            'nodejs_compat gives Workers the AsyncLocalStorage that getContext() uses. Add cloudflare() from @pexis/cloudflare to your plugins to read bindings as ctx.cloudflare.',
+          ].join('\n'),
+        );
+      }
       break;
     }
     case 'check':
@@ -161,6 +188,14 @@ try {
       const appFile = findApp(root, option('app'));
       const pages = scanPages(join(appFile, '..'));
       console.log(pages.length ? pages.map((p) => `${p.path.padEnd(30)} ${p.file}`).join('\n') : 'No pages/ folder, or it is empty.');
+      break;
+    }
+    case 'translate': {
+      const from = option('from');
+      if (!from) fail('Usage: pexis translate --from <lang> [--dir messages]', 2);
+      const model = await loadModel(root, process.env);
+      const run = await translateFolder({ dir: resolve(root, option('dir') ?? 'messages'), from, model });
+      console.log(run.lines.join('\n'));
       break;
     }
     case undefined:

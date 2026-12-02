@@ -1,0 +1,204 @@
+import { createApp, definePage } from '@pexis/core';
+import { memoryStore, sessions } from '@pexis/sessions';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { auth, oidc, requireUser, safeReturnTo } from '../src/index.js';
+import { base64urlEncode } from '../src/jwt.js';
+
+const origin = 'https://app.example';
+const issuer = 'https://id.example';
+
+// --- A fake OpenID Connect provider -------------------------------------------------
+
+let signingKey: CryptoKey;
+let otherKey: CryptoKey;
+let publicJwk: JsonWebKey;
+
+async function rsa() {
+  return crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+}
+
+beforeAll(async () => {
+  const main = await rsa();
+  signingKey = main.privateKey;
+  publicJwk = { ...(await crypto.subtle.exportKey('jwk', main.publicKey)), kid: 'k1', use: 'sig', alg: 'RS256' } as JsonWebKey;
+  otherKey = (await rsa()).privateKey;
+});
+
+async function sign(claims: Record<string, unknown>, key = signingKey, header: Record<string, unknown> = { alg: 'RS256', kid: 'k1' }) {
+  const input = `${base64urlEncode(JSON.stringify(header))}.${base64urlEncode(JSON.stringify(claims))}`;
+  if (header.alg === 'none') return `${input}.`;
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(input));
+  return `${input}.${base64urlEncode(new Uint8Array(sig))}`;
+}
+
+interface Pending {
+  challenge: string;
+  nonce: string;
+}
+let pending: Pending;
+let tamper: (claims: Record<string, unknown>) => Promise<string> | string = (c) => sign(c);
+
+const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+  const url = new URL(String(input instanceof Request ? input.url : input));
+  if (url.href === `${issuer}/.well-known/openid-configuration`) {
+    return Response.json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks` });
+  }
+  if (url.href === `${issuer}/jwks`) return Response.json({ keys: [publicJwk] });
+  if (url.href === `${issuer}/token`) {
+    const body = new URLSearchParams(String(init?.body));
+    // PKCE: the verifier must hash to the challenge sent at the start.
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body.get('code_verifier') ?? '')));
+    if (base64urlEncode(digest) !== pending.challenge || body.get('code') !== 'good-code' || body.get('client_secret') !== 'shh') {
+      return Response.json({ error: 'invalid_grant' }, { status: 400 });
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const id_token = await tamper({ iss: issuer, aud: 'client', sub: 'user-42', nonce: pending.nonce, iat: now, exp: now + 300, email: 'ada@example.com', email_verified: true, name: 'Ada' });
+    return Response.json({ access_token: 'at', token_type: 'Bearer', id_token });
+  }
+  return new Response('not found', { status: 404 });
+});
+
+const account = definePage({
+  path: '/account',
+  index: false,
+  load: (ctx) => requireUser(ctx) ?? ctx.user!,
+  head: { title: 'Account', description: 'Your account.' },
+  render: ({ data }) => <p>Hello {data.name} ({data.id}, {data.email})</p>,
+});
+
+function makeApp() {
+  return createApp({
+    origin,
+    pages: [account],
+    plugins: [sessions({ store: memoryStore() }), auth({ providers: [oidc({ id: 'test', name: 'Test ID', issuer, clientId: 'client', clientSecret: 'shh' })], fetch: fakeFetch as unknown as typeof fetch })],
+  });
+}
+
+const cookies = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0]!);
+
+async function start(app: ReturnType<typeof makeApp>, returnTo = '/account') {
+  const res = await app.fetch(new Request(`${origin}/auth/test/start?returnTo=${encodeURIComponent(returnTo)}`));
+  expect(res.status).toBe(303);
+  const location = new URL(res.headers.get('location')!);
+  pending = { challenge: location.searchParams.get('code_challenge')!, nonce: location.searchParams.get('nonce')! };
+  return { location, binding: cookies(res)[0]!, state: location.searchParams.get('state')! };
+}
+
+const callback = (app: ReturnType<typeof makeApp>, query: Record<string, string>, cookie: string) =>
+  app.fetch(new Request(`${origin}/auth/test/callback?${new URLSearchParams(query)}`, { headers: cookie ? { cookie } : {} }));
+
+const quiet = async <T,>(fn: () => Promise<T>): Promise<T> => {
+  const err = console.error;
+  console.error = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.error = err;
+  }
+};
+
+describe('sign-in flow', () => {
+  it('sends unsigned visitors to the sign-in page, then signs them in and back', async () => {
+    tamper = (c) => sign(c);
+    const app = makeApp();
+    const gate = await app.fetch(new Request(`${origin}/account`));
+    expect(gate.headers.get('location')).toBe(`${origin}/auth/sign-in?returnTo=%2Faccount`);
+    const signInPage = await (await app.fetch(new Request(`${origin}/auth/sign-in?returnTo=%2Faccount`))).text();
+    expect(signInPage).toContain('href="/auth/test/start?returnTo=%2Faccount"');
+    expect(signInPage).toContain('Continue with Test ID');
+
+    const { location, binding, state } = await start(app);
+    expect(location.origin + location.pathname).toBe(`${issuer}/authorize`);
+    for (const [k, v] of Object.entries({ response_type: 'code', client_id: 'client', redirect_uri: `${origin}/auth/test/callback`, code_challenge_method: 'S256' })) {
+      expect(location.searchParams.get(k)).toBe(v);
+    }
+    expect(binding).toMatch(/^__Host-pexis_auth=/);
+
+    const done = await callback(app, { code: 'good-code', state }, binding);
+    expect(done.status).toBe(303);
+    expect(done.headers.get('location')).toBe('/account');
+    const session = cookies(done).find((c) => c.startsWith('__Host-pexis_session='))!;
+    const page = await (await app.fetch(new Request(`${origin}/account`, { headers: { cookie: session } }))).text();
+    expect(page).toContain('Hello Ada (test:user-42, ada@example.com)');
+  });
+
+  it('refuses a replayed state', async () => {
+    tamper = (c) => sign(c);
+    const app = makeApp();
+    const { binding, state } = await start(app);
+    expect((await callback(app, { code: 'good-code', state }, binding)).headers.get('location')).toBe('/account');
+    expect((await callback(app, { code: 'good-code', state }, binding)).headers.get('location')).toMatch(/error=expired/);
+  });
+
+  it('refuses a callback without the browser binding (login CSRF)', async () => {
+    tamper = (c) => sign(c);
+    const app = makeApp();
+    const { state } = await start(app);
+    const res = await callback(app, { code: 'good-code', state }, '__Host-pexis_auth=someone-else');
+    expect(res.headers.get('location')).toMatch(/error=expired/);
+    expect(cookies(res).some((c) => c.startsWith('__Host-pexis_session=') && c.length > 30)).toBe(false);
+  });
+
+  it('refuses an unknown state', async () => {
+    const app = makeApp();
+    const { binding } = await start(app);
+    expect((await callback(app, { code: 'good-code', state: 'made-up' }, binding)).headers.get('location')).toMatch(/error=expired/);
+  });
+
+  for (const [name, forge] of [
+    ['a token signed with another key', (c: Record<string, unknown>) => sign(c, otherKey)],
+    ['an unsigned token (alg none)', (c: Record<string, unknown>) => sign(c, signingKey, { alg: 'none', kid: 'k1' })],
+    ['a token for another application', (c: Record<string, unknown>) => sign({ ...c, aud: 'someone-else' })],
+    ['a token from another issuer', (c: Record<string, unknown>) => sign({ ...c, iss: 'https://evil.example' })],
+    ['a token with the wrong nonce', (c: Record<string, unknown>) => sign({ ...c, nonce: 'replayed' })],
+    ['an expired token', (c: Record<string, unknown>) => sign({ ...c, exp: 1000 })],
+  ] as const) {
+    it(`refuses ${name}`, async () => {
+      tamper = forge;
+      const app = makeApp();
+      const { binding, state } = await start(app);
+      const res = await quiet(() => callback(app, { code: 'good-code', state }, binding));
+      expect(res.headers.get('location')).toMatch(/error=failed/);
+      expect(cookies(res).some((c) => c.startsWith('__Host-pexis_session='))).toBe(false);
+    });
+  }
+
+  it('refuses a stolen code without the PKCE verifier', async () => {
+    tamper = (c) => sign(c);
+    const app = makeApp();
+    const { binding, state } = await start(app);
+    pending.challenge = 'a-different-challenge';
+    const res = await quiet(() => callback(app, { code: 'good-code', state }, binding));
+    expect(res.headers.get('location')).toMatch(/error=failed/);
+  });
+
+  it('reports a cancelled sign-in plainly', async () => {
+    const app = makeApp();
+    const { binding, state } = await start(app);
+    const res = await callback(app, { error: 'access_denied', state }, binding);
+    expect(res.headers.get('location')).toMatch(/error=denied/);
+    const page = await (await app.fetch(new Request(`${origin}${res.headers.get('location')}`))).text();
+    expect(page).toContain('<p role="alert">Sign-in was cancelled.</p>');
+  });
+
+  it('never sends people to another site after signing in', async () => {
+    for (const evil of ['https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/ok\u0000']) expect(safeReturnTo(evil)).toBe('/');
+    expect(safeReturnTo('/account?tab=2')).toBe('/account?tab=2');
+    tamper = (c) => sign(c);
+    const app = makeApp();
+    const { binding, state } = await start(app, 'https://evil.example/phish');
+    expect((await callback(app, { code: 'good-code', state }, binding)).headers.get('location')).toBe('/');
+  });
+
+  it('signs out with a POST only', async () => {
+    const app = makeApp();
+    expect((await app.fetch(new Request(`${origin}/auth/sign-out`))).status).toBe(404);
+    const out = await app.fetch(new Request(`${origin}/auth/sign-out`, { method: 'POST', headers: { origin } }));
+    expect(out.status).toBe(303);
+    expect((await app.fetch(new Request(`${origin}/auth/sign-out`, { method: 'POST', headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' } }))).status).toBe(403);
+  });
+
+  it('needs the sessions plugin listed first', () => {
+    expect(() => createApp({ origin, plugins: [auth({ providers: [] })] })).toThrow(/needs "sessions"/);
+  });
+});

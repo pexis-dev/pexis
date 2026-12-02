@@ -11,3 +11,6 @@ reports/
 research_notes/
 logos/herma-*
 .pexis/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

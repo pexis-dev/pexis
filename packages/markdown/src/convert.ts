@@ -26,9 +26,11 @@ const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title']);
 // Opening one of these closes an open element of the same kind, as in HTML.
 const AUTO_CLOSE = new Set(['p', 'li', 'dt', 'dd', 'tr', 'td', 'th', 'option']);
 
+// <dialog> is not skipped: a closed dialog holds content a person can open
+// with one click, like a closed <details>, so agents get it too.
 const SKIP = new Set([
   'head', 'script', 'style', 'noscript', 'template', 'svg', 'canvas', 'iframe', 'object', 'embed',
-  'video', 'audio', 'button', 'input', 'select', 'textarea', 'option', 'dialog',
+  'video', 'audio', 'button', 'input', 'select', 'textarea', 'option',
 ]);
 
 const ENTITIES: Record<string, string> = {
@@ -278,7 +280,7 @@ function paragraph(s: string): string {
 
 const BLOCK = new Set([
   'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr', 'table', 'div', 'section',
-  'article', 'main', 'header', 'footer', 'nav', 'aside', 'figure', 'figcaption', 'details', 'summary', 'form',
+  'article', 'main', 'header', 'footer', 'nav', 'aside', 'figure', 'figcaption', 'details', 'summary', 'dialog', 'form',
   'fieldset', 'legend', 'dl', 'dt', 'dd', 'address', 'body', 'html', 'hgroup', 'search',
 ]);
 

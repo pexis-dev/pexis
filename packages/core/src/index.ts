@@ -1,4 +1,4 @@
-export { createApp, definePlugin, jsonLd, TOOLS_PATH, type App, type AppOptions } from './app.js';
+export { createApp, definePlugin, jsonLd, speculationRules, TOOLS_PATH, type App, type AppOptions, type NavigationOptions } from './app.js';
 export { definePage, defineLayout, notFound, redirect, isSignal, atPath, type UnroutedPage } from './page.js';
 export { getContext, setContextStorage, runWithContext, type ContextStorage } from './context.js';
 export { ActionForm, HumanOnly, Untrusted, type ActionFormProps, type UntrustedProps } from './components.js';
@@ -20,6 +20,11 @@ export {
   type DateField,
   type ChoiceField,
   type BooleanField,
+  type CustomField,
+  type FieldKind,
+  type FieldBase,
+  type ControlProps,
+  defineFieldKind,
   type Infer,
   type ObjectSchema,
   type ValidationResult,
@@ -37,9 +42,12 @@ export {
   type ToolDescriptor,
 } from './registry.js';
 export { html, raw, escapeHtml, htmlResponse, renderToString, isSafeHtml, type SafeHtml, type Markup } from './html.js';
+export type { Child } from './jsx-runtime.js';
 export { renderForm, type FormState, type FormOptions } from './form.js';
 export type {
   ActionEvent,
+  AdminPanel,
+  CheckRuleLike,
   AppConfig,
   Context,
   HeadContribution,
@@ -56,5 +64,6 @@ export type {
   Redirect,
   RouteHandler,
   RouteMatch,
+  Rewrite,
   Signal,
 } from './types.js';

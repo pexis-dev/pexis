@@ -1,0 +1,206 @@
+// The Pexis data layer: SQLite next to the renderer, so reads take
+// microseconds. A thin, safe layer, not an ORM:
+// - queries are written as sql`` templates, where every value is a bound
+//   parameter;
+// - migrations run once each, in order, recorded in a table;
+// - ctx.db in every page, action and plugin;
+// - a persistent session store for @pexis/sessions;
+// - an admin page listing tables and row counts.
+// Drivers adapt a SQLite engine; @pexis/data/node uses Node's built-in node:sqlite.
+
+import { definePlugin, type Context, type Plugin } from '@pexis/core';
+import type { SessionStore, StoredSession } from '@pexis/sessions';
+import { sql, type Sql, type SqlValue } from './sql.js';
+
+export { sql, type Sql, type SqlValue } from './sql.js';
+
+export type Row = Record<string, unknown>;
+
+/** What a SQLite engine provides. Async, so remote engines such as Cloudflare D1 fit too. */
+export interface Driver {
+  all(text: string, params: SqlValue[]): Promise<Row[]>;
+  run(text: string, params: SqlValue[]): Promise<{ changes: number; lastInsertRowid?: number | bigint }>;
+  /** Runs several statements of trusted SQL, for migrations. */
+  exec(text: string): Promise<void>;
+  /** Runs fn in a transaction: commit on success, roll back on error. */
+  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  close?(): void;
+}
+
+export interface Migration {
+  /** Unique and ordered, such as "001-create-bookings". Never rename one that has run. */
+  id: string;
+  sql: string;
+}
+
+export interface Database {
+  /** Every row. */
+  all<T extends Row = Row>(query: Sql): Promise<T[]>;
+  /** The first row, or undefined. */
+  get<T extends Row = Row>(query: Sql): Promise<T | undefined>;
+  /** For INSERT, UPDATE and DELETE. */
+  run(query: Sql): Promise<{ changes: number; lastInsertRowid?: number | bigint }>;
+  transaction<T>(fn: (db: Database) => Promise<T>): Promise<T>;
+  /** Applies migrations that have not run yet, in order. Returns the ids applied. */
+  migrate(migrations: readonly Migration[]): Promise<string[]>;
+  close(): void;
+}
+
+declare module '@pexis/core' {
+  interface Context {
+    /** The app's database. From @pexis/data. */
+    db: Database;
+  }
+}
+
+const MIGRATION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+export function createDatabase(driver: Driver): Database {
+  const assertQuery = (query: Sql): void => {
+    if (typeof query !== 'object' || query === null || typeof (query as Sql).text !== 'string') {
+      throw new Error('Queries must be written as sql`...`, so values are bound parameters.');
+    }
+  };
+  const db: Database = {
+    async all<T extends Row>(query: Sql) {
+      assertQuery(query);
+      return (await driver.all(query.text, query.params)) as T[];
+    },
+    async get<T extends Row>(query: Sql) {
+      assertQuery(query);
+      return (await driver.all(query.text, query.params))[0] as T | undefined;
+    },
+    async run(query) {
+      assertQuery(query);
+      return driver.run(query.text, query.params);
+    },
+    transaction: (fn) => driver.transaction(() => fn(db)),
+    async migrate(migrations) {
+      const ids = new Set<string>();
+      for (const m of migrations) {
+        if (!MIGRATION_ID.test(m.id)) throw new Error(`Migration id "${m.id}" must be letters, digits, ".", "_" and "-".`);
+        if (ids.has(m.id)) throw new Error(`Two migrations have the id "${m.id}".`);
+        ids.add(m.id);
+      }
+      await driver.exec('CREATE TABLE IF NOT EXISTS pexis_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+      const done = new Set((await driver.all('SELECT id FROM pexis_migrations', [])).map((r) => String(r.id)));
+      const applied: string[] = [];
+      for (const m of migrations) {
+        if (done.has(m.id)) continue;
+        await driver.transaction(async () => {
+          await driver.exec(m.sql);
+          await driver.run('INSERT INTO pexis_migrations (id, applied_at) VALUES (?, ?)', [m.id, new Date().toISOString()]);
+        });
+        applied.push(m.id);
+      }
+      return applied;
+    },
+    close: () => driver.close?.(),
+  };
+  return db;
+}
+
+// --- Sessions ----------------------------------------------------------------------
+
+/**
+ * Stores @pexis/sessions sessions in the database, so they survive restarts
+ * and are shared by every server using the same database.
+ */
+export function sessionStore(db: Database): SessionStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= db.migrate([
+      {
+        id: 'pexis-sessions-001',
+        sql: 'CREATE TABLE pexis_sessions (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NOT NULL); CREATE INDEX pexis_sessions_expiry ON pexis_sessions (expires_at);',
+      },
+    ]));
+  let lastSweep = 0;
+  return {
+    async get(key) {
+      await init();
+      const row = await db.get<{ value: string; expires_at: number }>(sql`SELECT value, expires_at FROM pexis_sessions WHERE key = ${key}`);
+      if (!row) return undefined;
+      if (Number(row.expires_at) <= Date.now()) {
+        await db.run(sql`DELETE FROM pexis_sessions WHERE key = ${key}`);
+        return undefined;
+      }
+      return JSON.parse(row.value) as StoredSession;
+    },
+    async set(key, value, expiresAt) {
+      await init();
+      await db.run(
+        sql`INSERT INTO pexis_sessions (key, value, expires_at) VALUES (${key}, ${JSON.stringify(value)}, ${expiresAt})
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`,
+      );
+      // Clear out expired sessions now and then.
+      if (Date.now() - lastSweep > 10 * 60 * 1000) {
+        lastSweep = Date.now();
+        await db.run(sql`DELETE FROM pexis_sessions WHERE expires_at <= ${Date.now()}`);
+      }
+    },
+    async delete(key) {
+      await init();
+      await db.run(sql`DELETE FROM pexis_sessions WHERE key = ${key}`);
+    },
+  };
+}
+
+// --- Plugin ------------------------------------------------------------------------
+
+export interface DataOptions {
+  db: Database;
+  /** Applied when the app starts handling requests, before the first one is served. */
+  migrations?: Migration[];
+}
+
+/** Puts the database on ctx.db, runs migrations, and adds a Data page to the admin. */
+export function data(options: DataOptions): Plugin {
+  return definePlugin({
+    name: 'data',
+    setup(api) {
+      let migrated: Promise<unknown> | undefined;
+      api.use(async (ctx: Context, next) => {
+        // Migrations finish before any request reads the database.
+        await (migrated ??= options.db.migrate(options.migrations ?? []));
+        ctx.db = options.db;
+        return next();
+      });
+      api.adminPanel({
+        path: 'data',
+        title: 'Data',
+        async render() {
+          const tables = await options.db.all<{ name: string }>(
+            sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+          );
+          const counts = await Promise.all(
+            tables.map(async (t) => ({ name: t.name, rows: Number((await options.db.get<{ n: number }>(sql`SELECT count(*) AS n FROM ${sql.id(t.name)}`))?.n ?? 0) })),
+          );
+          return (
+            <section>
+              <table>
+                <caption>Tables</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Table</th>
+                    <th scope="col">Rows</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {counts.map((t) => (
+                    <tr>
+                      <td>
+                        <code>{t.name}</code>
+                      </td>
+                      <td>{t.rows}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          );
+        },
+      });
+    },
+  });
+}

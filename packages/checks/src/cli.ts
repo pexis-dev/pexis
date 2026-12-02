@@ -16,6 +16,7 @@ interface AppLike {
   fetch: FetchHandler;
   entries(): Promise<string[]>;
   config: { origin: string; checks?: { overrides?: Overrides } };
+  checkRules?: readonly unknown[];
 }
 
 interface AppModule {
@@ -56,6 +57,7 @@ if (isApp(mod.default)) {
     origin: app.config.origin,
     paths: await app.entries(),
     ...(overrides ? { overrides } : {}),
+    ...(app.checkRules?.length ? { rules: app.checkRules as never } : {}),
   };
 } else if (typeof mod.handler === 'function' && Array.isArray(mod.paths) && typeof mod.origin === 'string') {
   options = { handler: mod.handler, origin: mod.origin, paths: mod.paths, ...(mod.checks ? { overrides: mod.checks } : {}) };

@@ -18,6 +18,8 @@ import {
 import { usedStyles, type GlobalStyle } from './styles.js';
 import type {
   ActionEvent,
+  AdminPanel,
+  CheckRuleLike,
   AppConfig,
   Context,
   HeadContribution,
@@ -28,6 +30,7 @@ import type {
   Plugin,
   PluginApi,
   RouteHandler,
+  Rewrite,
   RouteMatch,
   Signal,
 } from './types.js';
@@ -52,6 +55,44 @@ export interface AppOptions {
   styles?: GlobalStyle[];
   /** Content Security Policy and request limits. Secure by default. */
   security?: SecurityOptions;
+  /** Faster, smoother navigation from the platform itself, with no JavaScript. Off by default. */
+  navigation?: NavigationOptions;
+}
+
+export interface NavigationOptions {
+  /**
+   * Cross-document View Transitions: browsers animate between pages of this
+   * site. Turned off for people who prefer reduced motion. Browsers without
+   * support navigate as usual.
+   */
+  viewTransitions?: boolean;
+  /**
+   * Speculation Rules: the browser fetches a same-site page before the visit
+   * when a visitor shows intent. "conservative" waits for a press, "moderate"
+   * for a hover, "eager" starts sooner. Prefetch only: no page script runs
+   * early. Never used for actions, sign-in or /pexis/ addresses.
+   */
+  prefetch?: false | 'conservative' | 'moderate' | 'eager';
+}
+
+const VIEW_TRANSITIONS =
+  '@view-transition{navigation:auto}@media (prefers-reduced-motion: reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}';
+
+export function speculationRules(eagerness: 'conservative' | 'moderate' | 'eager', exclude: readonly string[]): string {
+  return JSON.stringify({
+    prefetch: [
+      {
+        where: {
+          and: [
+            { href_matches: '/*' },
+            { not: { href_matches: exclude.map((p) => `${p}*`) } },
+            { not: { selector_matches: '[rel~=nofollow], [download], [px-agent=exclude] a' } },
+          ],
+        },
+        eagerness,
+      },
+    ],
+  }).replaceAll('<', '\\u003c');
 }
 
 export interface App {
@@ -62,6 +103,8 @@ export interface App {
   readonly actions: readonly Action[];
   /** Every public page path, with route parameters filled in. */
   entries(): Promise<string[]>;
+  /** Check rules from plugins and the app, for @pexis/checks. */
+  readonly checkRules: readonly CheckRuleLike[];
 }
 
 export const TOOLS_PATH = '/pexis/actions.json';
@@ -125,6 +168,26 @@ export function createApp(options: AppOptions): App {
   const heads: HeadContribution[] = [];
   const bodyEnds: HeadContribution[] = [];
   const listeners: ((event: ActionEvent) => void)[] = [];
+  const RULE_ID = /^[a-z][a-z0-9-]*\/[a-z0-9-]+$/;
+  const RESERVED_RULE_PREFIXES = ['seo/', 'aeo/', 'geo/', 'accessibility/', 'agents/', 'performance/', 'site/'];
+  const checkRules: CheckRuleLike[] = [];
+  const addRule = (rule: CheckRuleLike): void => {
+    if (!RULE_ID.test(rule.id)) throw new Error(`Check rule id "${rule.id}" must look like "plugin/rule-name".`);
+    if (RESERVED_RULE_PREFIXES.some((p) => rule.id.startsWith(p))) throw new Error(`Check rule id "${rule.id}" uses a prefix reserved for built-in rules.`);
+    if (checkRules.some((r) => r.id === rule.id)) throw new Error(`Two check rules are named "${rule.id}".`);
+    checkRules.push(rule);
+  };
+  for (const rule of options.checks?.rules ?? []) addRule(rule);
+  const adminPanels: AdminPanel[] = [];
+  const rewrites: Rewrite[] = [];
+  const entryTransforms: ((paths: string[]) => string[] | Promise<string[]>)[] = [];
+  const applyRewrites = (url: URL): { pathname: string; context: Record<string, unknown> } => {
+    for (const rewrite of rewrites) {
+      const result = rewrite(url);
+      if (result) return { pathname: result.pathname, context: result.context ?? {} };
+    }
+    return { pathname: url.pathname, context: {} };
+  };
   let app: App | undefined;
   const seen = new Set<string>();
 
@@ -140,6 +203,22 @@ export function createApp(options: AppOptions): App {
     pages: () => pages,
     actions: () => actions,
     hasPlugin: (name) => seen.has(name),
+    rewrite: (fn) => void rewrites.push(fn),
+    transformEntries: (fn) => void entryTransforms.push(fn),
+    rule: addRule,
+    adminPanel: (panel) => {
+      if (!/^[a-z0-9-]+$/.test(panel.path) || ['checks', 'actions', 'activity'].includes(panel.path)) {
+        throw new Error(`Admin panel path "${panel.path}" must be lowercase letters, digits and hyphens, and not checks, actions or activity.`);
+      }
+      if (adminPanels.some((p) => p.path === panel.path)) throw new Error(`Two admin panels use the path "${panel.path}".`);
+      adminPanels.push(panel);
+    },
+    checkRules: () => checkRules,
+    adminPanels: () => adminPanels,
+    trustOrigin: (origin) => {
+      if (!/^https:\/\/[^/]+$/.test(origin) || !URL.canParse(origin)) throw new Error(`trustOrigin("${origin}"): give one https origin, without a path.`);
+      trusted.add(new URL(origin).origin);
+    },
     entries: () => entries(),
     fetch: (request) => app!.fetch(request),
     renderPage: (path, ctx) => renderPageAt(path, ctx),
@@ -209,7 +288,9 @@ export function createApp(options: AppOptions): App {
       if (!page.hasParams) out.push(page.path);
       else if (page.entries) for (const params of await page.entries()) out.push(compiled.get(page)!.fill(params));
     }
-    return out;
+    let result = out;
+    for (const transform of entryTransforms) result = await transform(result);
+    return result;
   }
 
   // --- Documents ---------------------------------------------------------------
@@ -236,7 +317,12 @@ export function createApp(options: AppOptions): App {
     const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
     const extra = await renderToString(head.extra);
     // Only the CSS this page used, gathered while rendering it.
-    const css = [...globalStyles.map((s) => s.text), ...usedStyles(ctx, hasContextStorage()).map((s) => s.text)].join('');
+    const css = [
+      options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '',
+      ...globalStyles.map((s) => s.text),
+      ...usedStyles(ctx, hasContextStorage()).map((s) => s.text),
+    ].join('');
+    const prefetch = options.navigation?.prefetch;
 
     const headParts = [
       '<meta charset="utf-8">',
@@ -247,6 +333,7 @@ export function createApp(options: AppOptions): App {
       doc.index ? '' : '<meta name="robots" content="noindex">',
       ...structured.map((data) => `<script type="application/ld+json">${jsonLd(data)}</script>`),
       css ? `<style nonce="${ctx.nonce}">${css}</style>` : '',
+      prefetch ? `<script type="speculationrules" nonce="${ctx.nonce}">${speculationRules(prefetch, ['/actions/', '/auth/', '/pexis/'])}</script>` : '',
       extra,
       ...contributed,
     ].filter(Boolean);
@@ -288,7 +375,7 @@ export function createApp(options: AppOptions): App {
       head,
       body: page.render({ data, ctx, params: ctx.params }),
       layout: page.layout === undefined ? appLayout : page.layout,
-      lang: page.lang ?? config.lang,
+      lang: page.lang ?? ctx.lang ?? config.lang,
       index: page.index,
       status: 200,
     });
@@ -296,9 +383,10 @@ export function createApp(options: AppOptions): App {
 
   async function renderPageAt(path: string, ctx: Context): Promise<Response | null> {
     const url = new URL(path, ctx.url);
-    const found = matchPage(url.pathname);
+    const rewritten = applyRewrites(url);
+    const found = matchPage(rewritten.pathname);
     if (!found) return null;
-    const pageCtx: Context = { ...ctx, url, params: found.params, route: { kind: 'page', page: found.page, params: found.params } };
+    const pageCtx: Context = { ...ctx, ...rewritten.context, url, params: found.params, route: { kind: 'page', page: found.page, params: found.params } };
     return runWithContext(pageCtx, () => pageResponse(found.page, pageCtx));
   }
 
@@ -411,8 +499,9 @@ export function createApp(options: AppOptions): App {
     const preflight = cors?.preflight(request, url.pathname);
     if (preflight) return preflight;
     const method = request.method === 'HEAD' ? 'GET' : request.method;
-    const route = matchRoute(method, url.pathname);
-    const ctx: Context = { request, url, params: 'params' in route ? route.params : {}, route, app: config, nonce: createNonce() };
+    const rewritten = applyRewrites(url);
+    const route = matchRoute(method, rewritten.pathname);
+    const ctx: Context = { ...rewritten.context, request, url, params: 'params' in route ? route.params : {}, route, app: config, nonce: createNonce() };
 
     let response = await runWithContext(ctx, async () => {
       try {
@@ -442,7 +531,7 @@ export function createApp(options: AppOptions): App {
     return response;
   }
 
-  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries });
+  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules });
   return app;
 }
 

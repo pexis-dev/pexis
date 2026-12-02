@@ -1,0 +1,136 @@
+import { createApp, defineAction, definePage, field } from '@pexis/core';
+import { describe, expect, it } from 'vitest';
+import { memoryStore, sessions, sha256, signedIn, type SessionStore } from '../src/index.js';
+
+const origin = 'https://example.com';
+
+function makeApp(store: SessionStore = memoryStore(), opts: { idleSeconds?: number; origin?: string } = {}) {
+  const remember = defineAction({
+    name: 'remember',
+    title: 'Remember',
+    description: 'Stores a value in the session.',
+    risk: 'write',
+    public: true,
+    input: { value: field.text({ label: 'Value' }) },
+    run: ({ value }, ctx) => {
+      ctx.session.set('value', value);
+      return { message: 'ok' };
+    },
+  });
+  const login = defineAction({
+    name: 'login',
+    title: 'Log in',
+    description: 'Signs in a test user.',
+    risk: 'write',
+    public: true,
+    input: { id: field.text({ label: 'Id' }) },
+    run: ({ id }, ctx) => {
+      ctx.session.signIn({ id, name: 'Ada' });
+      return { message: 'in' };
+    },
+  });
+  const logout = defineAction({ name: 'logout', title: 'Log out', description: 'Signs out.', risk: 'write', public: true, input: {}, run: (_i, ctx) => (ctx.session.signOut(), { message: 'out' }) });
+  const secret = defineAction({ name: 'secret', title: 'Secret', description: 'Signed-in only.', risk: 'read', permission: signedIn, input: {}, run: (_i, ctx) => ({ message: `hi ${ctx.user!.id}` }) });
+  const page = definePage({
+    path: '/',
+    head: { title: 'Home', description: 'Home.' },
+    render: ({ ctx }) => <p>{ctx.user ? `user ${ctx.user.id}` : 'anonymous'} {String(ctx.session.get('value') ?? '')}</p>,
+  });
+  const plain = definePage({ path: '/plain', head: { title: 'Plain', description: 'Plain.' }, render: () => <p>static</p> });
+  return createApp({ origin: opts.origin ?? origin, pages: [page, plain], actions: [remember, login, logout, secret], plugins: [sessions({ store, ...(opts.idleSeconds ? { idleSeconds: opts.idleSeconds } : {}) })] });
+}
+
+const cookieOf = (res: Response) => res.headers.getSetCookie()[0] ?? '';
+const valueOf = (setCookie: string) => setCookie.split(';')[0]!;
+const post = (app: ReturnType<typeof makeApp>, action: string, body: Record<string, string>, cookie = '') =>
+  app.fetch(
+    new Request(`${origin}/actions/${action}`, {
+      method: 'POST',
+      body: new URLSearchParams(body),
+      headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
+    }),
+  );
+const get = (app: ReturnType<typeof makeApp>, path: string, cookie = '') =>
+  app.fetch(new Request(`${origin}${path}`, { headers: cookie ? { cookie } : {} }));
+
+describe('sessions', () => {
+  it('sets no cookie for anonymous visitors', async () => {
+    const res = await get(makeApp(), '/');
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(await res.text()).toContain('anonymous');
+  });
+
+  it('sets a hardened cookie once something is stored, and reads it back', async () => {
+    const app = makeApp();
+    const res = await post(app, 'remember', { value: 'blue' });
+    const set = cookieOf(res);
+    expect(set).toMatch(/^__Host-pexis_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/);
+    expect(await (await get(app, '/', valueOf(set))).text()).toContain('blue');
+  });
+
+  it('uses a plain cookie name without Secure on http origins (local development)', async () => {
+    const app = makeApp(memoryStore(), { origin: 'http://localhost:3000' });
+    const res = await app.fetch(new Request('http://localhost:3000/actions/remember', { method: 'POST', body: new URLSearchParams({ value: 'x' }), headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }));
+    expect(cookieOf(res)).toMatch(/^pexis_session=.*SameSite=Lax; Max-Age=\d+$/);
+  });
+
+  it('stores sessions under a hash of the ID, never the ID itself', async () => {
+    const keys: string[] = [];
+    const inner = memoryStore();
+    const spy: SessionStore = { get: (k) => inner.get(k), set: (k, v, e) => (keys.push(k), inner.set(k, v, e)), delete: (k) => inner.delete(k) };
+    const res = await post(makeApp(spy), 'remember', { value: 'x' });
+    const id = valueOf(cookieOf(res)).split('=')[1]!;
+    expect(keys).toEqual([await sha256(id)]);
+    expect(keys[0]).not.toContain(id);
+  });
+
+  it('replaces the session ID on sign-in, so a planted ID is useless', async () => {
+    const app = makeApp();
+    const before = valueOf(cookieOf(await post(app, 'remember', { value: 'x' })));
+    const after = valueOf(cookieOf(await post(app, 'login', { id: 'u1' }, before)));
+    expect(after).not.toBe(before);
+    expect(await (await get(app, '/', after)).text()).toContain('user u1');
+    // The old ID no longer works.
+    expect(await (await get(app, '/', before)).text()).toContain('anonymous');
+  });
+
+  it('ends the session on sign-out and clears the cookie', async () => {
+    const app = makeApp();
+    const cookie = valueOf(cookieOf(await post(app, 'login', { id: 'u1' })));
+    const out = await post(app, 'logout', {}, cookie);
+    expect(cookieOf(out)).toMatch(/Max-Age=0/);
+    expect(await (await get(app, '/', cookie)).text()).toContain('anonymous');
+  });
+
+  it('guards actions with signedIn', async () => {
+    const app = makeApp();
+    // A read action is called with GET.
+    const read = (cookie = '') => app.fetch(new Request(`${origin}/actions/secret`, { headers: { accept: 'application/json', ...(cookie ? { cookie } : {}) } }));
+    expect((await read()).status).toBe(403);
+    const cookie = valueOf(cookieOf(await post(app, 'login', { id: 'u9' })));
+    expect(await (await read(cookie)).json()).toMatchObject({ message: 'hi u9' });
+  });
+
+  it('marks personal responses private and leaves static pages cacheable', async () => {
+    const app = makeApp();
+    const cookie = valueOf(cookieOf(await post(app, 'login', { id: 'u1' })));
+    const personal = await get(app, '/', cookie);
+    expect(personal.headers.get('cache-control')).toBe('private, no-store');
+    expect(personal.headers.get('vary')).toContain('Cookie');
+    expect((await get(app, '/plain')).headers.get('cache-control')).toBeNull();
+  });
+
+  it('ignores malformed cookies and clears cookies for sessions that no longer exist', async () => {
+    const app = makeApp();
+    expect(await (await get(app, '/', '__Host-pexis_session=../../etc')).text()).toContain('anonymous');
+    const stale = await get(app, '/', `__Host-pexis_session=${'a'.repeat(43)}`);
+    expect(cookieOf(stale)).toMatch(/Max-Age=0/);
+  });
+
+  it('expires idle sessions', async () => {
+    const app = makeApp(memoryStore(), { idleSeconds: 1 });
+    const cookie = valueOf(cookieOf(await post(app, 'login', { id: 'u1' })));
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(await (await get(app, '/', cookie)).text()).toContain('anonymous');
+  });
+});

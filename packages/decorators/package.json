@@ -1,0 +1,18 @@
+{
+  "name": "@pexis/decorators",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Annotation-style pages and actions for Pexis: decorated classes that compile to the same definitions.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@pexis/core": "0.0.0"
+  }
+}

@@ -26,6 +26,7 @@ A rule moves from warning to error only when a standard or a measured effect bac
 | `seo/meta-description` | seo | platform | error | The page has a non-empty meta description |
 | `seo/description-length` | seo | platform | warning | The description is at most 160 characters |
 | `seo/canonical` | seo | platform | error | The page has one `<link rel="canonical">` with an absolute URL |
+| `seo/hreflang` | seo | platform | warning | When a page lists language alternates, each is an absolute URL with a valid language tag, the page itself is among them, and an `x-default` is given |
 | `seo/viewport` | seo | platform | error | The page has a viewport meta tag, needed for mobile-first indexing |
 | `seo/h1` | seo | platform | warning | The page has exactly one `<h1>` |
 | `seo/heading-order` | seo | platform | warning | Heading levels do not skip (an `<h2>` is not followed by an `<h4>`) |

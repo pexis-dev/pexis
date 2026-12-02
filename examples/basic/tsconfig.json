@@ -13,7 +13,9 @@
   "exclude": ["dist"],
   "references": [
     { "path": "../../packages/core" },
+    { "path": "../../packages/components" },
     { "path": "../../packages/markdown" },
+    { "path": "../../packages/openapi" },
     { "path": "../../packages/site-files" },
     { "path": "../../packages/node" },
     { "path": "../../packages/admin" }

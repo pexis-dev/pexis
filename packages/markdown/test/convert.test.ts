@@ -102,6 +102,11 @@ describe('prompt injection defences', () => {
     );
     expect(out).toBe('Visible\n\n- kept');
   });
+
+  it('keeps content one click away, in closed details and dialogs, but not their buttons', () => {
+    const out = bodyOf(md('<details><summary>Parking</summary><p>On the street.</p></details><button>Allergens</button><dialog><h2>Allergens</h2><p>Contains nuts.</p><button>Close</button></dialog>'));
+    expect(out).toBe('**Parking**\n\nOn the street.\n\n## Allergens\n\nContains nuts.');
+  });
 });
 
 describe('people-only content', () => {

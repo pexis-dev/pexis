@@ -2,7 +2,9 @@
 // control and a JSON Schema property, so the form a person sees and the tool
 // an agent sees can be derived from the same definition and checked for parity.
 
-interface FieldBase {
+import type { SafeHtml } from './html.js';
+
+export interface FieldBase {
   label: string;
   description?: string;
   optional?: boolean;
@@ -54,17 +56,71 @@ export interface BooleanField extends Omit<FieldBase, 'optional'> {
   kind: 'boolean';
 }
 
+/** What a custom field kind gets to render its control. */
+export interface ControlProps {
+  id: string;
+  name: string;
+  /** The value to show (after a failed submission, for example). */
+  value: unknown;
+  required: boolean;
+  invalid: boolean;
+  /**
+   * id, name, px-description, aria-describedby, aria-invalid and required,
+   * ready to place inside the control's tag. Always include it, so the form a
+   * person sees and the tool an agent reads describe the same input.
+   */
+  attributes: SafeHtml;
+}
+
+/**
+ * A new kind of input, for apps and plugins. It must render a standard HTML
+ * control (input, select or textarea) whose constraint attributes say what
+ * schema() says, so browsers enforce for people what agents are told. The
+ * agents/action-matches-server check catches any difference.
+ */
+export interface FieldKind<O extends FieldBase = FieldBase, V = unknown> {
+  /** A short name, shown in the admin. */
+  name: string;
+  /** JSON Schema for the value, without title and description (added for you). */
+  schema(field: O): JsonSchemaProperty;
+  control(field: O, props: ControlProps): SafeHtml;
+  /** Turns raw input into a value. Only called with a non-empty value. */
+  parse(raw: unknown, field: O): { value: V } | { error: string };
+  /** A short description of what it accepts, for the admin. */
+  describe?(field: O): string;
+  /**
+   * The control is a group of inputs, such as radio buttons. The form wraps it
+   * in a fieldset whose legend is the label, instead of a label element,
+   * because a label can only name one input.
+   */
+  group?: boolean;
+}
+
+export interface CustomField<O extends FieldBase = FieldBase, V = unknown> extends FieldBase {
+  kind: 'custom';
+  fieldKind: FieldKind<O, V>;
+}
+
 export type Field =
   | TextField
   | IntegerField
   | NumberField
   | DateField
   | ChoiceField
-  | BooleanField;
+  | BooleanField
+  | CustomField<any, any>;
+
+/** Defines a new field kind. Returns a function to use it in action inputs. */
+export function defineFieldKind<O extends FieldBase, V>(kind: FieldKind<O, V>): <const P extends O>(options: P) => P & CustomField<O, V> {
+  if (!/^[a-z][a-z0-9-]*$/.test(kind.name)) throw new Error(`defineFieldKind: "${kind.name}" must be lowercase letters, digits and hyphens.`);
+  return (options) => ({ ...options, kind: 'custom', fieldKind: kind }) as never;
+}
 
 export type Fields = Record<string, Field>;
 
-type ValueOf<F> = F extends TextField | DateField
+type ValueOf<F> = F extends CustomField<any, infer V>
+  ? V
+  : F extends TextField | DateField
   ? string
   : F extends IntegerField | NumberField
     ? number
@@ -159,6 +215,8 @@ export function fieldSchema(f: Field): JsonSchemaProperty {
       return compact({ ...base, type: 'string', enum: f.options.map((o) => o.value) });
     case 'boolean':
       return compact({ ...base, type: 'boolean' });
+    case 'custom':
+      return compact({ ...base, ...f.fieldKind.schema(f) });
   }
 }
 
@@ -243,6 +301,10 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
       if (typeof raw !== 'string' || !f.options.some((o) => o.value === raw))
         return { error: `${f.label} must be one of: ${f.options.map((o) => o.label).join(', ')}.` };
       return { value: raw };
+    }
+    case 'custom': {
+      const result = f.fieldKind.parse(raw, f);
+      return 'error' in result ? { error: result.error } : { value: result.value };
     }
   }
 }

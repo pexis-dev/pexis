@@ -24,7 +24,19 @@ Differences from the design below, decided while building:
 
 Also built since: component styles (`css`, `globalCss`, per-page CSS), performance budgets in the checks, the CLI (`new`, `dev`, `build`, `check`, `routes`, file-based routing with esbuild), and the security defaults (strict CSP with automatic nonces, security headers, body limits, `javascript:` URL blocking, same-site `redirect()`).
 
-Not built yet: the OpenAPI plugin, `api.field`, `api.rule`, `api.adminPanel`, decorators, sessions (with SSO and social sign-in), the data layer, translations, an inputs and components library, and the Bun and Cloudflare adapters.
+Also built: `@pexis/sessions` and `@pexis/auth` (Google, Microsoft, GitHub, Apple, generic OpenID Connect), `api.trustOrigin()` for providers that post their callback, and DNS-rebinding protection in the Node adapter.
+
+Also built: the OpenAPI plugin; custom field kinds (`defineFieldKind`, values rather than an `api.field` registration); `api.rule` and `api.adminPanel`; `@pexis/decorators` with a `controllers()` plugin; opt-in View Transitions and Speculation Rules; and `STANDARDS.md`.
+
+Also built: the Bun and Cloudflare adapters with `pexis build --target`, and `@pexis/data` (Node driver, migrations, isolated transactions, `ctx.db`, persistent sessions, an admin Data page).
+
+Also built: `@pexis/i18n`, with the core hooks it needed: `api.rewrite()` (path rewriting before routing), `api.transformEntries()`, and `ctx.lang`.
+
+Also built: `@pexis/components` (native-HTML components and more input kinds), with one core addition: `FieldKind.group`, so a field kind made of several inputs is named by a fieldset and legend instead of a label.
+
+Also built: `@pexis/ai`, the model factory: a `Model` interface (`generate` returning text, token use and whether the reply was cut off), `defineProvider`, `createModel(config, providers)` returning null when nothing is configured, and `configFromEnv`. Model-assisted translation is `translateMissing` in `@pexis/i18n/translate` and the `pexis translate` command.
+
+Not built yet: the provider packages (`@pexis/ai-anthropic`, `@pexis/ai-openai`, each wrapping its vendor's official SDK), and the Bun and D1 data drivers.
 
 ## Packages
 
@@ -42,6 +54,8 @@ Not built yet: the OpenAPI plugin, `api.field`, `api.rule`, `api.adminPanel`, de
 | `@pexis/admin` | Admin pages and panel API (plugin) | `core`, `checks` |
 | `@pexis/devtools` | Development toolbar (plugin) | `core`, `checks`, `client` |
 | `@pexis/openapi` | OpenAPI 3.1 description of the actions (plugin) | `core` |
+| `@pexis/components` | Common components on native HTML, a theme, and more input kinds | `core` |
+| `@pexis/ai` | One model interface; providers chosen by configuration; none configured means no AI | none |
 | `@pexis/decorators` | Annotation-style classes that compile to pages and actions (opt-in) | `core` |
 | `@pexis/node`, `@pexis/bun`, `@pexis/cloudflare` | Hosting adapters | `core` |
 | `@pexis/cli` | `pexis new`, `dev`, `build`, `check` | `core`, `checks` |
@@ -290,9 +304,9 @@ class BookingInput {
 
 @controller('/bookings')
 export class Bookings {
-  @page('/', { title: 'Book a table at Aster', description: 'Reserve a table at Aster.' })
+  @page('/', { head: { title: 'Book a table at Aster', description: 'Reserve a table at Aster.' } })
   index() {
-    return <ActionForm action={this.book} />;
+    return <ActionForm action={actionFor(this.book)} />;
   }
 
   @action({
@@ -310,14 +324,14 @@ export class Bookings {
   }
 }
 
-export default createApp({ origin: 'https://aster.example', controllers: [Bookings] });
+export default createApp({ origin: 'https://aster.example', plugins: [controllers(Bookings)] });
 ```
 
 How it fits:
 
 - **Standard decorators only.** Pexis uses the JavaScript standard decorators that TypeScript supports natively, not the older `experimentalDecorators` mode that Angular and NestJS were built on. One consequence: standard decorators cannot annotate function parameters, so action input is a decorated class (`BookingInput` above) rather than annotated parameters.
 - **Input classes are the fields.** Each field decorator (`@text`, `@integer`, `@number`, `@date`, `@choice`, `@boolean`, and any custom field kind a plugin registers) takes exactly the same options as its `field.*` function. The validated input arrives typed as the class.
-- **Collected at startup.** Decorators record their definitions as class metadata; `createApp({ controllers })` reads it once and registers ordinary pages and actions. Mistakes such as a missing `description`, a duplicate action name or a field with no label fail at startup with the same messages as the function style.
+- **Collected at startup.** Decorators record their definitions as class metadata; the `controllers(...)` plugin reads it once and registers ordinary pages and actions. `actionFor(this.book)` gives the registered action for a decorated method, to render its form. Mistakes such as a missing `description`, a duplicate action name or a field with no label fail at startup with the same messages as the function style.
 - **Compiled, not run raw.** As far as I know, JavaScript engines do not run decorators natively yet, so decorated files need the CLI's esbuild step. Node's built-in type stripping cannot run them. The decorator metadata symbol is polyfilled by the package where an engine lacks it.
 - **No dependency injection container.** Controllers are instantiated once by `createApp` with no constructor arguments; services come from the request context (`db`, `user`, `getContext()`). A DI container could be a plugin later if there is demand.
 
@@ -442,6 +456,8 @@ Pages render completely before the first byte is sent.
 - **Authorization is declared:** every action that changes data needs `permission` or `public: true`. `createApp` warns at startup about any that have neither.
 - **No passwords or files to agents:** the actions spec already forbids them; the core refuses to register such actions.
 - **Logs never hold input values,** only field names.
+- **Host checking:** the Node adapter answers only the app's own host and loopback names, so a hostile site cannot reach a local dev server through DNS rebinding.
+- **Sessions and sign-in:** see `@pexis/sessions` and `@pexis/auth`. Session cookies are `HttpOnly`, `SameSite=Lax` and `__Host-` prefixed on https; sign-in uses PKCE, browser-bound single-use state, nonces and verified ID tokens.
 - **CORS:** off by default. `security: { cors: { origins } }` shares only the API surface (action endpoints and `/pexis/actions.json`), never pages. Named origins may read and write, with cookies only when `credentials` is set; `"*"` is read-only and never with cookies; only `Content-Type` and `Accept` headers are allowed. Named origins are trusted by the CSRF check too.
 - **People-only content and actions:** `<HumanOnly>` (`px-agent="exclude"`) leaves content out of Markdown views and tool lists; `agents: false` keeps an action out of the tool list, renders a plain form, and refuses JSON calls. Neither hides anything from browser agents that act as the user, so sensitive actions need re-authentication on the server.
 - **Admin:** read-only, script-free, password-protected, no-index. Write features such as approvals wait for their own design.

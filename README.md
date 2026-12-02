@@ -27,6 +27,10 @@ The attribute spec is language-neutral (HTML attributes plus JSON Schema), so a 
 
 Intended fit: content, commerce and form-driven sites. Not a fit for highly interactive apps such as a design tool.
 
+## Standards
+
+Pexis builds on web standards rather than around them, and adopts newer ones early as progressive enhancements. [STANDARDS.md](STANDARDS.md) lists every standard it uses, why, and what that gives a site that other frameworks do not by default.
+
 ## Parts
 
 This repository is open source, TypeScript, with npm workspaces. It is meant for the public GitHub organization `pexis-dev`:
@@ -36,9 +40,18 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/core`: `createApp`, pages, layouts, routing with parameters, actions, fields, request context (`getContext()`), the document shell with automatic head tags, CSRF protection, the plugin API, and the server-only JSX runtime
 - `packages/markdown`: plugin serving a Markdown version of every indexed page
 - `packages/site-files`: plugin serving robots.txt (with AI-use preferences) and a sitemap built from the app's pages
-- `packages/node`: Node adapter (`serve(app)`)
+- `packages/node`: Node adapter (`serve(app)`), with DNS-rebinding protection
+- `packages/bun`, `packages/cloudflare`: adapters for Bun and Cloudflare Workers
+- `packages/data`: SQLite next to the renderer (`sql` queries with bound parameters, migrations, `ctx.db`, a persistent session store)
+- `packages/sessions`: cookie sessions with a server-side store; `ctx.session`, `ctx.user`, `signedIn`
+- `packages/auth`: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
 - `packages/admin`: the admin plugin (checks, actions, recent activity) and the development toolbar plugin
+- `packages/i18n`: translations, with one URL per language, `hreflang`, `t()` with plurals, and locale-aware formatting
+- `packages/components`: common components on native HTML (dialog, popover menu, accordion, tabs, notice, image, button, card, theme), and more input kinds (time, date and time, colour, slider, money amount, radio buttons), none of which ship JavaScript
+- `packages/ai`: one interface for any model provider, chosen by configuration; no configuration means no AI
+- `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
+- `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
 - `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`) and file-based routing
 - `examples/basic`: the restaurant demo; `examples/starter`: what `pexis new` creates, plus a blog post page
 - `examples`: runnable demos
@@ -97,7 +110,7 @@ Site: `pexis.intelligant.ai` for now.
 
 First milestone, done: workspace scaffold, the actions draft (`packages/spec/actions.md`), the browser library, the server registry, and a demo where one form works for a person and an agent. A parity test renders every field kind on the server, reads it back with the browser library, and requires identical tool descriptions.
 
-Second milestone, done: the build checks. 28 rules across search, answer engines, generative engines, agents and accessibility, graded by evidence, with per-project overrides. `npm run check` fails on errors.
+Second milestone, done: the build checks. Now 38 rules across search, answer engines, generative engines, agents and accessibility, graded by evidence, with per-project overrides. `npm run check` fails on errors.
 
 Third milestone, done: Markdown views. Every GET page route automatically gets a Markdown version, converted from its own rendered HTML:
 
@@ -142,7 +155,72 @@ Prompt-injection defences, done: `<Untrusted>` marks user and third-party conten
 
 Also: a CORS allowlist for the API (off by default; `"*"` is read-only), and people-only controls: `<HumanOnly>` keeps content out of agent views, and `agents: false` keeps an action from being offered to agents.
 
-Next: the OpenAPI plugin, the field-kind and check-rule APIs, decorators, the Bun and Cloudflare adapters, then sessions with SSO and social sign-in, the data layer, translations, and a library of inputs and common components.
+Sessions and sign-in, done:
+
+```tsx
+createApp({
+  plugins: [
+    sessions(),
+    auth({
+      providers: [
+        google({ clientId: env.GOOGLE_ID, clientSecret: env.GOOGLE_SECRET }),
+        github({ clientId: env.GITHUB_ID, clientSecret: env.GITHUB_SECRET }),
+      ],
+    }),
+  ],
+});
+```
+
+- **Sessions:** the cookie holds only a random 256-bit ID (`HttpOnly`, `SameSite=Lax`, and `Secure` with the `__Host-` prefix on https). The store is keyed by a hash of the ID, so a leaked store holds no usable cookies. The ID changes on sign-in and sign-out, sessions expire after 7 days idle and 30 days total, anonymous visitors get no cookie, and personal responses are never cached.
+- **Sign-in:** authorization code with PKCE, single-use state bound to the browser, nonce, and ID tokens verified against the provider's keys (RS256 and ES256 only; issuer, audience, expiry and nonce checked). Return addresses must be on this site. `/auth/sign-in` lists the providers; `requireUser(ctx)` protects pages; `permission: signedIn` protects actions; sign-out is a POST.
+- **Host checking:** the Node adapter refuses requests for host names it does not serve, which stops DNS rebinding against a local dev server.
+
+The in-memory session store is for development and single servers; production needs a shared store, which comes with the data layer.
+
+Also: an OpenAPI 3.1 description of the actions (`@pexis/openapi`); extension points for custom field kinds (`defineFieldKind`), check rules (`api.rule`) and admin pages (`api.adminPanel`); and opt-in cross-document View Transitions and Speculation Rules (`navigation: { viewTransitions, prefetch }`).
+
+Decorators, done: see `examples/decorators`, a site written entirely as decorated classes, built and checked by the CLI.
+
+Adapters, done: `pexis build --target node|bun|cloudflare`. The Cloudflare target bundles one Worker file and prints the Wrangler settings (`nodejs_compat` is required); `cloudflare()` exposes bindings as `ctx.cloudflare`. The Bun adapter checks hosts like the Node one. Neither has run on its real runtime yet: they are tested against stand-ins, and the Worker bundle was exercised by calling its `fetch` the way Workers do.
+
+Data layer, done (`@pexis/data`, `@pexis/data/node`):
+
+```ts
+const db = sqlite({ file: 'data.sqlite' });
+createApp({ plugins: [data({ db, migrations }), sessions({ store: sessionStore(db) })] });
+// in a page or action:
+const dish = await ctx.db.get(sql`SELECT * FROM dishes WHERE slug = ${slug}`);
+```
+
+Every value in a `sql` query is a bound parameter; table names go through `sql.id()`. Migrations run once each, atomically. Transactions on Node's single connection are isolated per request, so one request's rollback never discards another's writes. Sessions persist across restarts. Drivers exist for Node's built-in `node:sqlite`; Bun and Cloudflare D1 drivers are not written yet.
+
+Translations, done (`@pexis/i18n`): `/menu` in the default language and `/fr/menu` in French, with no language redirects; `<html lang>` per request; `hreflang` alternates with `x-default` on every page; every language in the sitemap and in Markdown; `t('key', { name, count })` with ICU-style plurals using each language's rules; `formatNumber`, `formatCurrency`, `formatDate`; and `<LanguageLinks />`. A new `seo/hreflang` check keeps alternates valid. Model-assisted translation of missing messages is next.
+
+Components, done (`@pexis/components`): each one is the browser's own element. `<Dialog>` is a native modal `<dialog>` opened by invoker commands (`commandfor`), so it traps focus, closes on Escape and makes the page behind it inert with no script. `<Menu>` and `<Popover>` use the `popover` attribute. `<Accordion>` is exclusive `<details name>`, so search engines and agents read every answer. `<Tabs>` are links to real URLs. `<Notice>` uses `role="status"` or `role="alert"`. `<Image>` requires alt text, width and height, and lazy-loads. `theme()` sets colours and radius once as CSS custom properties. Each component brings only its own CSS, on the pages that use it.
+
+```tsx
+import { Dialog, inputs } from '@pexis/components';
+
+<Dialog title="Allergen information" trigger="Allergens"><p>The tart contains almonds.</p></Dialog>
+
+input: {
+  time: inputs.time({ label: 'Time' }),
+  seating: inputs.radio({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] }),
+  tip: inputs.amount({ label: 'Tip', currency: 'USD', optional: true }),
+}
+```
+
+The input kinds are built on `defineFieldKind`, and each has a parity test: the form a person sees and the tool an agent reads describe the same input, and the server checks it again. Field kinds that are groups (radio buttons) render as a `<fieldset>` with a `<legend>`. There is no password input: the actions spec forbids agents from filling one; use sign-in through `@pexis/auth`. Markdown views now include the content of closed dialogs, as they already did for closed `<details>`.
+
+Model-assisted translation, done (`@pexis/ai` and `pexis translate`): which model to use is configuration, never code. Set `PEXIS_AI_PROVIDER` and `PEXIS_AI_MODEL` (and `PEXIS_AI_BASE_URL` for an OpenAI-compatible server such as Ollama); API keys stay in each provider's own environment variable. With nothing set, there is no AI: `pexis translate` lists the missing messages and the site falls back to the default language. With a model set, it sends only the missing messages, checks every reply (same placeholders and plural variables, plausible length, no control or text-direction characters), writes what passes to `messages/<lang>.review.json` for a person to check, and reports the tokens used. It never edits the catalogs the site serves.
+
+```bash
+PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5 npx pexis translate --from en
+```
+
+Providers are separate packages so an app installs only the vendor it uses, and anyone can write one with `defineProvider()`. The Anthropic and OpenAI provider packages (`@pexis/ai-anthropic`, `@pexis/ai-openai`) are not written yet; until they are, `pexis translate` explains how to install them and otherwise works without AI.
+
+Next: the provider packages.
 
 Later:
 

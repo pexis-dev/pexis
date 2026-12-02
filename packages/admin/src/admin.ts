@@ -2,7 +2,7 @@
 // the site's checks, the actions it exposes to agents, and recent action calls.
 // Read-only for now, so it changes nothing and needs no CSRF protection.
 
-import { checkSite, RULESET_VERSION, type Finding, type Overrides, type Report } from '@pexis/checks';
+import { checkSite, RULESET_VERSION, type Finding, type Overrides, type Report, type Rule } from '@pexis/checks';
 import {
   definePlugin,
   describeAction,
@@ -11,6 +11,9 @@ import {
   raw,
   type Action,
   type ActionEvent,
+  type AdminPanel,
+  type CheckRuleLike,
+  type Context,
   type Field,
   type Plugin,
   type Registry,
@@ -18,7 +21,7 @@ import {
 } from '@pexis/core';
 
 /** Answers requests the admin owns, or returns undefined to pass them on. */
-export type Extension = (request: Request) => Response | undefined | Promise<Response | undefined>;
+export type Extension = (request: Request, ctx?: Context) => Response | undefined | Promise<Response | undefined>;
 import { hasPassword, MIN_PASSWORD_LENGTH } from './auth.js';
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
@@ -33,7 +36,11 @@ export interface AdminOptions {
     origin: string;
     paths: string[] | (() => Promise<string[]>);
     overrides?: Overrides | undefined;
+    /** Extra check rules from plugins and the app. */
+    rules?: () => readonly CheckRuleLike[];
   };
+  /** Extra admin pages from plugins. */
+  panels?: () => readonly AdminPanel[];
   /** Where the admin lives. Default /pexis/admin. */
   basePath?: string;
   /** How many action calls to keep in memory. Default 200. */
@@ -82,7 +89,9 @@ const styles = raw(`
   :focus-visible { outline: 3px solid #c4572e; outline-offset: 2px; }
 `);
 
-type Page = 'overview' | 'checks' | 'actions' | 'activity';
+type Page = string;
+
+let panelLinks: readonly AdminPanel[] = [];
 
 function layout(base: string, current: Page, title: string, body: SafeHtml): SafeHtml {
   const link = (page: Page, label: string, href: string) =>
@@ -103,6 +112,7 @@ ${link('overview', 'Overview', base)}
 ${link('checks', 'Checks', `${base}/checks`)}
 ${link('actions', 'Actions', `${base}/actions`)}
 ${link('activity', 'Activity', `${base}/activity`)}
+${panelLinks.map((p) => link(p.path, p.title, `${base}/${p.path}`))}
 </ul></nav>
 </header>
 <main>
@@ -166,6 +176,7 @@ async function checks(options: AdminOptions): Promise<SafeHtml> {
     origin: options.site.origin,
     paths: typeof options.site.paths === 'function' ? await options.site.paths() : options.site.paths,
     ...(options.site.overrides ? { overrides: options.site.overrides } : {}),
+    ...(options.site.rules ? { rules: options.site.rules() as unknown as Rule[] } : {}),
   });
   const byPath = new Map<string, Finding[]>();
   for (const f of report.findings) byPath.set(f.path ?? 'Site-wide', [...(byPath.get(f.path ?? 'Site-wide') ?? []), f]);
@@ -203,6 +214,8 @@ function describeField(f: Field): string {
     if (f.max !== undefined) parts.push(`to ${f.max}`);
   } else if (f.kind === 'choice') {
     parts.push(`one of: ${f.options.map((o) => o.value).join(', ')}`);
+  } else if (f.kind === 'custom') {
+    parts.push(f.fieldKind.describe?.(f) ?? f.fieldKind.name);
   } else {
     parts.push('yes or no');
   }
@@ -290,7 +303,7 @@ export function createAdmin(options: AdminOptions): Admin {
     if (history.length > size) history.splice(0, history.length - size);
   };
 
-  const extension: Extension = async (request) => {
+  const extension: Extension = async (request, ctx) => {
     const { pathname } = new URL(request.url);
     if (pathname !== base && !pathname.startsWith(`${base}/`)) return undefined;
 
@@ -305,6 +318,7 @@ export function createAdmin(options: AdminOptions): Admin {
     }
 
     const sub = pathname.slice(base.length).replace(/\/+$/, '');
+    panelLinks = options.panels?.() ?? [];
     switch (sub) {
       case '':
         return respond(layout(base, 'overview', 'Overview', overview(options, history, base)));
@@ -314,8 +328,15 @@ export function createAdmin(options: AdminOptions): Admin {
         return respond(layout(base, 'actions', 'Actions', actions(options)));
       case '/activity':
         return respond(layout(base, 'activity', 'Activity', activity(history, size)));
-      default:
+      default: {
+        const panel = options.panels?.().find((p) => `/${p.path}` === sub);
+        if (panel && ctx) {
+          // Panel output is rendered as markup, escaped like everything else; the admin runs no scripts.
+          const body = await panel.render(ctx);
+          return respond(layout(base, panel.path, panel.title, raw((await body).value)));
+        }
         return respond(layout(base, 'overview', 'Not found', html`<p><a href="${base}">Back to the overview</a></p>`), 404);
+      }
     }
   };
 
@@ -356,12 +377,14 @@ export function admin(options: AdminPluginOptions): Plugin {
           origin: api.config.origin,
           paths: () => api.entries(),
           overrides: api.config.checks.overrides,
+          rules: () => api.checkRules(),
         },
+        panels: () => api.adminPanels(),
         ...(options.basePath ? { basePath: options.basePath } : {}),
         ...(options.historySize ? { historySize: options.historySize } : {}),
       });
       api.onAction(instance.record);
-      api.use(async (ctx, next) => (await instance.extension(ctx.request)) ?? next());
+      api.use(async (ctx, next) => (await instance.extension(ctx.request, ctx)) ?? next());
     },
   });
 }

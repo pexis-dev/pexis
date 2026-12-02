@@ -1,6 +1,6 @@
 # Working on Pexis
 
-Instructions for coding agents and people working in this repository. Read `README.md` first: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
+Instructions for coding agents and people working in this repository. Read `README.md` first, and `STANDARDS.md` before adding anything the platform might already do: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
 
 ## Current state
 
@@ -26,7 +26,7 @@ These come from the design. A change that breaks one is wrong even if it works.
 Chosen so work can start. Change them only by agreement, and update this file when you do.
 
 - TypeScript 7 in strict mode, ES modules only, erasable syntax only (no enums or namespaces), so Node can run `.ts` files directly.
-- npm workspaces. Packages live in `packages/` (`core`, `client`, `spec`, `checks`, `markdown`, `site-files`, `node`, `admin`), with `examples/` beside them.
+- npm workspaces. Packages live in `packages/` (`core`, `client`, `spec`, `checks`, `markdown`, `site-files`, `node`, `admin`, and the others listed in `README.md`), with `examples/` beside them.
 - Markup is TSX on Pexis's own JSX runtime (`jsxImportSource: "@pexis/core"`). No React. Components are plain functions; never add hooks or client state.
 - New capabilities go in plugins built on the public plugin API (`definePlugin`), never as special cases in `createApp`.
 - Vitest for tests, with happy-dom for tests that need a DOM. happy-dom does not flag an empty required radio group; check that kind of behaviour in a real browser.
@@ -35,6 +35,7 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 - The server core uses only web-standard APIs (`Request`, `Response`, `fetch`, streams), so it runs on Node, Bun and Cloudflare Workers. Host-specific code goes in an adapter, never in the core.
 - The browser library has no runtime dependencies.
 - No new dependency without asking first. Say what it is for and what it costs in size.
+- Models are configuration, never code. A feature that can use a model gets it from `@pexis/ai` (`createModel` or `configFromEnv`), works without one, and reports token use. Each vendor is its own provider package wrapping that vendor's official SDK, so apps install only what they use.
 
 ## Not decided yet: ask before building on these
 
@@ -77,6 +78,7 @@ Start a fresh session for each milestone step. Long sessions cost more per messa
 - Inline `<script>` and `<style>` written outside JSX must carry `nonce={ctx.nonce}`.
 - Never use `alert()`, `confirm()` or `prompt()`; use an in-page `<dialog>`.
 - Render anything written by users or third parties (reviews, comments, posts, feeds) inside `<Untrusted>`. Never put user content in an action's title or description.
+- Provider secrets and the admin password come from environment variables, never source code. Never log tokens, codes or session IDs.
 - Never widen CORS to make something work: name the origins, never combine `"*"` with credentials.
 - Do not rely on `<HumanOnly>` or `agents: false` for security; browser agents act as the user. Protect sensitive actions on the server.
 - Run `npm audit` after adding or updating a dependency.
@@ -109,6 +111,7 @@ The `pexis` command (from `@pexis/cli`), run inside an app folder such as `examp
 | `npx pexis build [--minify]` | Production bundle in `.pexis/build`; run with `NODE_ENV=production node .pexis/build/server.js` |
 | `npx pexis check [--json]` | Builds, then runs every check on every page; exits 1 on errors |
 | `npx pexis routes` | Lists the routes found in `pages/` |
+| `npx pexis translate --from en [--dir messages]` | Fills missing messages in each `messages/<lang>.json` with the model named by `PEXIS_AI_PROVIDER` and `PEXIS_AI_MODEL`, into `<lang>.review.json` files for a person to check. Without a model, lists what is missing. Reports token use |
 | `node packages/cli/dist/cli.js new <folder>` | Creates a starter app |
 
 To check another app: `node packages/checks/dist/cli.js path/to/app.js [--json]`, where the module default-exports an app from `createApp()`.

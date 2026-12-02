@@ -1,0 +1,339 @@
+// Sign-in with external providers, on top of @pexis/sessions.
+//
+// The flow is the OAuth 2.0 authorization code flow with PKCE, plus OpenID
+// Connect where the provider supports it:
+// 1. /auth/<provider>/start stores single-use state server-side, binds it to
+//    this browser with a cookie, and sends the person to the provider.
+// 2. /auth/<provider>/callback checks the state and the binding, exchanges
+//    the code (with the PKCE verifier), verifies the ID token's signature and
+//    claims, signs the person in (a new session ID), and sends them back to a
+//    page on this site.
+
+import {
+  definePage,
+  type Child,
+  definePlugin,
+  getContext,
+  redirect,
+  type Context,
+  type Markup,
+  type Plugin,
+  type Redirect,
+} from '@pexis/core';
+import { parseCookies, randomToken, sha256, type User } from '@pexis/sessions';
+import { KeySet, verifyJwt, type Claims } from './jwt.js';
+import type { Profile, Provider, TokenResponse } from './providers.js';
+
+export { apple, github, google, microsoft, oidc, type AppleOptions, type OidcOptions, type Profile, type Provider, type TokenResponse } from './providers.js';
+export { decodeJwt, verifyJwt, KeySet, JwtError, signEs256, base64urlEncode, type Claims, type Jwk } from './jwt.js';
+
+export interface AuthOptions {
+  providers: Provider[];
+  /**
+   * Turns a provider profile into your user, or returns null to refuse the
+   * sign-in. Use it to find or create the user in your database. Default: a
+   * user whose id is "<provider>:<subject>".
+   */
+  onSignIn?: (profile: Profile & { provider: string }, ctx: Context) => User | null | Promise<User | null>;
+  /** Where the auth routes live. Default /auth. */
+  basePath?: string;
+  /** For tests: the fetch used to reach providers. */
+  fetch?: typeof fetch;
+}
+
+interface Flow {
+  provider: string;
+  verifier: string;
+  nonce: string;
+  returnTo: string;
+  bindingHash: string;
+  expiresAt: number;
+}
+
+interface Discovered {
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  jwksUri?: string;
+  keys?: KeySet;
+}
+
+const FLOW_TTL_MS = 10 * 60 * 1000;
+const MAX_FLOWS = 10_000;
+
+/** Only paths on this site: never another origin, never "//host". */
+export function safeReturnTo(value: string | null | undefined, fallback = '/'): string {
+  if (!value || value.length > 2000) return fallback;
+  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return fallback;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\\]/.test(value)) return fallback;
+  return value;
+}
+
+const MESSAGES: Record<string, string> = {
+  denied: 'Sign-in was cancelled.',
+  expired: 'That sign-in took too long or was already used. Please try again.',
+  failed: 'Sign-in could not be completed. Please try again.',
+  refused: 'This account cannot sign in here.',
+};
+
+let base = '/auth';
+
+/** A link that starts signing in with a provider. */
+export function SignInLink({ provider, returnTo, children }: { provider: string; returnTo?: string; children?: Child }): Markup {
+  const query = returnTo ? `?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}` : '';
+  return <a href={`${base}/${encodeURIComponent(provider)}/start${query}`}>{children ?? 'Sign in'}</a>;
+}
+
+/** A sign-out button. Signing out is a POST, so other sites cannot sign people out. */
+export function SignOutButton({ children }: { children?: Child }): Markup {
+  return (
+    <form method="post" action={`${base}/sign-out`}>
+      <button type="submit">{children ?? 'Sign out'}</button>
+    </form>
+  );
+}
+
+/**
+ * For a page's load(): sends visitors who are not signed in to the sign-in
+ * page, and back here afterwards.
+ *
+ *   load: (ctx) => requireUser(ctx) ?? loadAccount(ctx.user!)
+ */
+export function requireUser(ctx: Context = getContext()): Redirect | null {
+  if (ctx.user) return null;
+  return redirect(`${base}/sign-in?returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
+}
+
+export function auth(options: AuthOptions): Plugin {
+  const providers = new Map<string, Provider>();
+  for (const p of options.providers) {
+    if (providers.has(p.id)) throw new Error(`auth(): two providers are named "${p.id}".`);
+    if (!p.clientId) throw new Error(`auth(): the ${p.name} provider needs a clientId.`);
+    if (!p.issuer && (!p.authorizationEndpoint || !p.tokenEndpoint)) throw new Error(`auth(): ${p.name} needs an issuer, or authorization and token endpoints.`);
+    providers.set(p.id, p);
+  }
+  const basePath = (options.basePath ?? '/auth').replace(/\/$/, '');
+  if (!/^\/[a-z0-9/_-]*$/.test(basePath)) throw new Error('auth(): basePath must be a simple path such as /auth.');
+  const doFetch = options.fetch ?? fetch;
+  const flows = new Map<string, Flow>();
+  const discovered = new Map<string, Promise<Discovered>>();
+
+  async function endpoints(p: Provider): Promise<Discovered> {
+    let pending = discovered.get(p.id);
+    if (!pending) {
+      pending = (async () => {
+        let found: Discovered;
+        if (p.issuer && (!p.authorizationEndpoint || !p.tokenEndpoint || (p.oidc && !p.jwksUri))) {
+          const res = await doFetch(`${p.issuer}/.well-known/openid-configuration`, { headers: { accept: 'application/json' } });
+          if (!res.ok) throw new Error(`${p.name}: discovery failed (${res.status}).`);
+          const doc = (await res.json()) as { issuer?: string; authorization_endpoint?: string; token_endpoint?: string; jwks_uri?: string };
+          // A fixed issuer must match exactly; multi-tenant providers check per token.
+          if (!p.issuerCheck && doc.issuer !== p.issuer) throw new Error(`${p.name}: discovery issuer ${String(doc.issuer)} does not match ${p.issuer}.`);
+          for (const url of [doc.authorization_endpoint, doc.token_endpoint, doc.jwks_uri]) {
+            if (url !== undefined && !/^https:\/\//.test(url) && !p.issuer.startsWith('http://localhost')) throw new Error(`${p.name}: endpoints must use https.`);
+          }
+          found = {
+            authorizationEndpoint: p.authorizationEndpoint ?? doc.authorization_endpoint ?? '',
+            tokenEndpoint: p.tokenEndpoint ?? doc.token_endpoint ?? '',
+            ...((p.jwksUri ?? doc.jwks_uri) ? { jwksUri: (p.jwksUri ?? doc.jwks_uri)! } : {}),
+          };
+        } else {
+          found = { authorizationEndpoint: p.authorizationEndpoint!, tokenEndpoint: p.tokenEndpoint!, ...(p.jwksUri ? { jwksUri: p.jwksUri } : {}) };
+        }
+        if (!found.authorizationEndpoint || !found.tokenEndpoint) throw new Error(`${p.name}: missing endpoints.`);
+        if (found.jwksUri) found.keys = new KeySet(found.jwksUri, doFetch);
+        return found;
+      })();
+      // Do not cache a failure: try discovery again next time.
+      pending.catch(() => discovered.delete(p.id));
+      discovered.set(p.id, pending);
+    }
+    return pending;
+  }
+
+  function sweepFlows(): void {
+    const now = Date.now();
+    for (const [state, flow] of flows) if (flow.expiresAt <= now) flows.delete(state);
+  }
+
+  return definePlugin({
+    name: 'auth',
+    requires: ['sessions'],
+    setup(api) {
+      base = basePath;
+      const origin = api.config.origin;
+      const secure = origin.startsWith('https://');
+      const bindingName = secure ? '__Host-pexis_auth' : 'pexis_auth';
+      const callbackUrl = (p: Provider) => `${origin}${basePath}/${p.id}/callback`;
+
+      // Apple posts its callback from its own origin; allow that one form post.
+      if ([...providers.values()].some((p) => p.responseMode === 'form_post')) api.trustOrigin('https://appleid.apple.com');
+
+      const bindingCookie = (value: string, maxAge: number, crossSitePost: boolean) =>
+        [
+          `${bindingName}=${value}`,
+          'Path=/',
+          'HttpOnly',
+          // A form_post callback is a cross-site POST, which only carries SameSite=None cookies.
+          crossSitePost && secure ? 'SameSite=None' : 'SameSite=Lax',
+          `Max-Age=${maxAge}`,
+          secure ? 'Secure' : '',
+        ]
+          .filter(Boolean)
+          .join('; ');
+
+      const failWith = (code: keyof typeof MESSAGES, returnTo = '/'): Response =>
+        new Response(null, {
+          status: 303,
+          headers: { location: `${basePath}/sign-in?error=${code}&returnTo=${encodeURIComponent(returnTo)}`, 'cache-control': 'no-store' },
+        });
+
+      api.route('GET', `${basePath}/:provider/start`, async (ctx) => {
+        const p = providers.get(ctx.params.provider ?? '');
+        if (!p) return new Response('Unknown sign-in provider.', { status: 404 });
+        const found = await endpoints(p);
+        if (flows.size >= MAX_FLOWS) sweepFlows();
+        if (flows.size >= MAX_FLOWS) return new Response('Too many sign-ins in progress. Try again shortly.', { status: 503, headers: { 'retry-after': '60' } });
+
+        const state = randomToken();
+        const verifier = randomToken(48);
+        const nonce = randomToken();
+        const binding = randomToken();
+        const returnTo = safeReturnTo(ctx.url.searchParams.get('returnTo'));
+        flows.set(state, { provider: p.id, verifier, nonce, returnTo, bindingHash: await sha256(binding), expiresAt: Date.now() + FLOW_TTL_MS });
+
+        const challenge = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+        const url = new URL(found.authorizationEndpoint);
+        const params: Record<string, string> = {
+          response_type: 'code',
+          client_id: p.clientId,
+          redirect_uri: callbackUrl(p),
+          scope: p.scopes.join(' '),
+          state,
+          code_challenge: btoa(String.fromCharCode(...challenge)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''),
+          code_challenge_method: 'S256',
+          ...(p.oidc ? { nonce } : {}),
+          ...(p.responseMode === 'form_post' ? { response_mode: 'form_post' } : {}),
+          ...p.authorizationParams,
+        };
+        for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+        return new Response(null, {
+          status: 303,
+          headers: { location: url.href, 'set-cookie': bindingCookie(binding, FLOW_TTL_MS / 1000, p.responseMode === 'form_post'), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+        });
+      });
+
+      const callback = async (ctx: Context): Promise<Response> => {
+        const p = providers.get(ctx.params.provider ?? '');
+        if (!p) return new Response('Unknown sign-in provider.', { status: 404 });
+        let fields: Record<string, string>;
+        if (ctx.request.method === 'POST') {
+          const text = (await ctx.request.text()).slice(0, 64_000);
+          fields = Object.fromEntries(new URLSearchParams(text));
+        } else {
+          fields = Object.fromEntries(ctx.url.searchParams);
+        }
+        const state = fields.state ?? '';
+        const flow = flows.get(state);
+        // Single use, whatever happens next.
+        flows.delete(state);
+        const clear = bindingCookie('', 0, p.responseMode === 'form_post');
+        const done = (res: Response): Response => {
+          res.headers.append('set-cookie', clear);
+          return res;
+        };
+
+        if (!flow || flow.expiresAt < Date.now() || flow.provider !== p.id) return done(failWith('expired'));
+        const binding = parseCookies(ctx.request.headers.get('cookie'))[bindingName];
+        // The state must come back to the same browser that started it.
+        if (!binding || (await sha256(binding)) !== flow.bindingHash) return done(failWith('expired', flow.returnTo));
+        if (fields.error) return done(failWith(fields.error === 'access_denied' ? 'denied' : 'failed', flow.returnTo));
+        if (!fields.code) return done(failWith('failed', flow.returnTo));
+
+        try {
+          const found = await endpoints(p);
+          const secret = typeof p.clientSecret === 'function' ? await p.clientSecret() : p.clientSecret;
+          const body = new URLSearchParams({
+            grant_type: 'authorization_code',
+            code: fields.code,
+            redirect_uri: callbackUrl(p),
+            client_id: p.clientId,
+            code_verifier: flow.verifier,
+          });
+          const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
+          if (secret && p.tokenAuth === 'basic') headers.authorization = `Basic ${btoa(`${encodeURIComponent(p.clientId)}:${encodeURIComponent(secret)}`)}`;
+          else if (secret) body.set('client_secret', secret);
+          const res = await doFetch(found.tokenEndpoint, { method: 'POST', headers, body });
+          if (!res.ok) throw new Error(`${p.name} token request failed (${res.status}).`);
+          const tokens = (await res.json()) as TokenResponse;
+
+          let claims: Claims | undefined;
+          if (p.oidc) {
+            if (!tokens.id_token || !found.keys) throw new Error(`${p.name} returned no ID token.`);
+            claims = await verifyJwt(tokens.id_token, found.keys, { issuer: p.issuerCheck ?? p.issuer!, audience: p.clientId, nonce: flow.nonce });
+          }
+          const profile = await p.profile({ ...(claims ? { claims } : {}), tokens, fetch: doFetch, form: fields });
+          const user = options.onSignIn
+            ? await options.onSignIn({ ...profile, provider: p.id }, ctx)
+            : ({
+                id: `${p.id}:${profile.subject}`,
+                provider: p.id,
+                emailVerified: profile.emailVerified,
+                ...(profile.email ? { email: profile.email } : {}),
+                ...(profile.name ? { name: profile.name } : {}),
+                ...(profile.picture ? { picture: profile.picture } : {}),
+              } satisfies User);
+          if (!user) return done(failWith('refused', flow.returnTo));
+          ctx.session.signIn(user);
+          return done(new Response(null, { status: 303, headers: { location: flow.returnTo, 'cache-control': 'no-store' } }));
+        } catch (error) {
+          // Details stay in the server log; the person sees a plain message.
+          console.error(`[pexis] ${p.name} sign-in failed:`, error);
+          return done(failWith('failed', flow.returnTo));
+        }
+      };
+      api.route('GET', `${basePath}/:provider/callback`, callback);
+      api.route('POST', `${basePath}/:provider/callback`, callback);
+
+      api.route('POST', `${basePath}/sign-out`, (ctx) => {
+        ctx.session.signOut();
+        return new Response(null, { status: 303, headers: { location: '/', 'cache-control': 'no-store' } });
+      });
+
+      api.page(
+        definePage({
+          path: `${basePath}/sign-in`,
+          index: false,
+          load: (ctx) => ({
+            returnTo: safeReturnTo(ctx.url.searchParams.get('returnTo')),
+            error: MESSAGES[ctx.url.searchParams.get('error') ?? ''] ?? null,
+            user: ctx.user,
+          }),
+          head: { title: 'Sign in', description: 'Sign in to continue.' },
+          render: ({ data }) => (
+            <>
+              <h1>Sign in</h1>
+              {data.error ? <p role="alert">{data.error}</p> : null}
+              {data.user ? (
+                <>
+                  <p>You are signed in{data.user.name ? ` as ${data.user.name}` : ''}.</p>
+                  <SignOutButton />
+                </>
+              ) : (
+                <ul>
+                  {[...providers.values()].map((p) => (
+                    <li>
+                      <SignInLink provider={p.id} returnTo={data.returnTo}>
+                        Continue with {p.name}
+                      </SignInLink>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ),
+        }),
+      );
+    },
+  });
+}

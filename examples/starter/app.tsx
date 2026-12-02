@@ -1,6 +1,7 @@
 import { devtools } from '@pexis/admin/dev';
 import { createApp, defineLayout, globalCss } from '@pexis/core';
 import { markdown } from '@pexis/markdown';
+import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
 import pages from './pages.gen.js';
 
@@ -19,6 +20,7 @@ export default createApp({
   pages,
   plugins: [
     markdown(),
+    openapi(),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
     // The dev toolbar: on in pexis dev, off in production builds.
     devtools(),

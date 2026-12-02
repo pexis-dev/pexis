@@ -1,0 +1,18 @@
+{
+  "name": "@pexis/components",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pexis components on native HTML: dialog, popover, accordion, tabs, notices, images, buttons and cards. No JavaScript.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@pexis/core": "0.0.0"
+  }
+}

@@ -269,3 +269,26 @@ describe('plugins and middleware', () => {
     expect(() => definePlugin({ name: 'Bad Name', setup: () => {} })).toThrow();
   });
 });
+
+describe('navigation enhancements', () => {
+  const page = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <h1>Home</h1> });
+
+  it('are off by default', async () => {
+    const body = await (await createApp({ origin, pages: [page] }).fetch(new Request(`${origin}/`))).text();
+    expect(body).not.toContain('@view-transition');
+    expect(body).not.toContain('speculationrules');
+  });
+
+  it('add CSS view transitions, respecting reduced motion, and prefetch rules that skip actions and sign-in', async () => {
+    const app = createApp({ origin, pages: [page], navigation: { viewTransitions: true, prefetch: 'moderate' } });
+    const res = await app.fetch(new Request(`${origin}/`));
+    const nonce = /'nonce-([^']+)'/.exec(res.headers.get('content-security-policy')!)![1];
+    const body = await res.text();
+    expect(body).toContain('@view-transition{navigation:auto}');
+    expect(body).toContain('prefers-reduced-motion: reduce');
+    const rules = JSON.parse(new RegExp(`<script type="speculationrules" nonce="${nonce!.replace(/[+/]/g, '\\$&')}">(.*?)</script>`).exec(body)![1]!);
+    expect(rules.prefetch[0].eagerness).toBe('moderate');
+    expect(rules.prefetch[0].where.and[1].not.href_matches).toEqual(['/actions/*', '/auth/*', '/pexis/*']);
+    expect(rules.prerender).toBeUndefined();
+  });
+});

@@ -15,6 +15,7 @@ const files = (name: string): Record<string, string> => ({
         '@pexis/core': '0.0.0',
         '@pexis/markdown': '0.0.0',
         '@pexis/node': '0.0.0',
+        '@pexis/openapi': '0.0.0',
         '@pexis/site-files': '0.0.0',
       },
       devDependencies: { '@pexis/cli': '0.0.0', '@types/node': '^26.6.11', typescript: '^7.0.2' },
@@ -46,6 +47,7 @@ const files = (name: string): Record<string, string> => ({
   'app.tsx': `import { devtools } from '@pexis/admin/dev';
 import { createApp, defineLayout, globalCss } from '@pexis/core';
 import { markdown } from '@pexis/markdown';
+import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
 import pages from './pages.gen.js';
 
@@ -64,6 +66,7 @@ export default createApp({
   pages,
   plugins: [
     markdown(),
+    openapi(),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
     // The dev toolbar: on in pexis dev, off in production builds.
     devtools(),
