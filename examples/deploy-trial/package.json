@@ -1,0 +1,22 @@
+{
+  "name": "deploy-trial",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pexis build",
+    "build:cloudflare": "pexis build --target cloudflare --app app.cloudflare.ts",
+    "start": "NODE_ENV=production node .pexis/build/server.js"
+  },
+  "dependencies": {
+    "@pexis/client": "0.0.0",
+    "@pexis/cloudflare": "0.0.0",
+    "@pexis/data": "0.0.0",
+    "@pexis/kit": "0.0.0",
+    "@pexis/mcp": "0.0.0"
+  },
+  "devDependencies": {
+    "@pexis/cli": "0.0.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,17 @@
+# Built inside the image, never copied from the machine building it.
+**/node_modules
+**/dist
+**/.pexis
+**/*.tsbuildinfo
+**/pexis.gen.ts
+# Never in an image.
+.git
+.env
+.env.*
+.claude
+reports
+research_notes
+logos
+proposals
+test-results
+playwright-report
