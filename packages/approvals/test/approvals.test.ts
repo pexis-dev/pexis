@@ -263,6 +263,59 @@ describe('deciding', () => {
   });
 });
 
+describe('agents with a token', () => {
+  const agent = (scopes: string[]) => ({ agent: { user: { id: 'ada' }, clientId: 'https://client.example/m.json', scopes, grantId: 'g1' } });
+
+  it('stage for the person who granted the token, so only that person decides', async () => {
+    const { app, booked } = setup({ signedIn: true });
+    const res = await app.fetch(stage('book', { name: 'Ada', guests: 2, seating: 'inside' }), agent(['actions:write']));
+    expect(res.status).toBe(202);
+    const url = (await res.json()).approval.url as string;
+    await app.fetch(decide(url, 'approve'));
+    await app.fetch(decide(url, 'approve', { cookie: 'user=bob' }));
+    expect(booked).toEqual([]);
+    await app.fetch(decide(url, 'approve', { cookie: 'user=ada' }));
+    expect(booked).toHaveLength(1);
+  });
+
+  it('need the write scope to stage a change', async () => {
+    const { app } = setup({ signedIn: true });
+    const res = await app.fetch(stage('book', { name: 'Ada', guests: 2, seating: 'inside' }), agent(['actions:read']));
+    expect(res.status).toBe(403);
+    expect((await res.json()).message).toContain('actions:write');
+  });
+
+  it('never decide: not with a token in the request, nor as an agent identity, even with forged browser headers', async () => {
+    const { app, booked } = setup({ signedIn: true });
+    const url = await staged(app);
+    expect((await app.fetch(decide(url, 'approve', { authorization: 'Bearer stolen-or-granted' }))).status).toBe(403);
+    expect((await app.fetch(decide(url, 'approve'), agent(['actions:write']))).status).toBe(403);
+    expect(booked).toEqual([]);
+    expect((await statusOf(app, url)).status).toBe('pending');
+  });
+
+  it('do not get a token forwarded to the action when a person approves', async () => {
+    const seen: (string | null)[] = [];
+    const keyed = defineAction({
+      name: 'keyed',
+      title: 'Keyed',
+      description: 'Records the Authorization header it receives.',
+      risk: 'write',
+      confirm: true,
+      public: true,
+      input: {},
+      run: (_, ctx) => {
+        seen.push(ctx.request.headers.get('authorization'));
+        return { message: 'ok' };
+      },
+    });
+    const app = createApp({ origin: ORIGIN, actions: [keyed], plugins: [approvals()] });
+    const url = await staged(app, 'keyed', {});
+    await app.fetch(decide(url, 'approve', { cookie: 'sid=person' }));
+    expect(seen).toEqual([null]);
+  });
+});
+
 describe('memoryApprovalStore', () => {
   it('forgets the values once decided, and lists requests without them', async () => {
     const store = memoryApprovalStore();

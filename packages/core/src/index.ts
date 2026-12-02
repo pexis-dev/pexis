@@ -1,4 +1,4 @@
-export { createApp, definePlugin, jsonLd, speculationRules, TOOLS_PATH, type App, type AppOptions, type NavigationOptions } from './app.js';
+export { agentRefusal, createApp, definePlugin, jsonLd, speculationRules, TOOLS_PATH, type App, type AppOptions, type NavigationOptions } from './app.js';
 export { definePage, defineLayout, notFound, redirect, isSignal, atPath, type UnroutedPage } from './page.js';
 export { getContext, setContextStorage, runWithContext, type ContextStorage } from './context.js';
 export { ActionForm, HumanOnly, Untrusted, type ActionFormProps, type UntrustedProps } from './components.js';
@@ -52,6 +52,7 @@ export { renderForm, type FormState, type FormOptions } from './form.js';
 export type {
   ActionEvent,
   AdminPanel,
+  AgentIdentity,
   CallResult,
   CheckRuleLike,
   AppConfig,

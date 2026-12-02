@@ -235,6 +235,30 @@ export function sessions(options: SessionOptions = {}): Plugin {
       const settings = cookieSettings(api.config.origin);
 
       api.use(async (ctx: Context, next) => {
+        // An agent acting with a token: the person is the one who granted it.
+        // Cookies are ignored, nothing is written, and there is no recent
+        // sign-in, so requireRecentSignIn and signedInWithin refuse it.
+        if (ctx.agent) {
+          const user = ctx.agent.user as User;
+          const refuse = (what: string) => () => {
+            throw new Error(`An agent request cannot ${what}.`);
+          };
+          const readOnly: Session = {
+            user,
+            signedInAt: null,
+            get: <T>() => undefined as T | undefined,
+            set: refuse('write to the session'),
+            delete: () => {},
+            signIn: refuse('sign anyone in'),
+            signOut: refuse('sign out; revoke the grant instead'),
+          };
+          ctx.session = Object.freeze(readOnly);
+          Object.defineProperty(ctx, 'user', { configurable: true, enumerable: true, value: user });
+          const response = await next();
+          const headers = new Headers(response.headers);
+          headers.set('cache-control', 'private, no-store');
+          return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+        }
         const cookie = parseCookies(ctx.request.headers.get('cookie'))[settings.name];
         const token = cookie && TOKEN.test(cookie) ? cookie : undefined;
         let stored: StoredSession | undefined;

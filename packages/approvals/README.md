@@ -14,7 +14,7 @@ import { approvalStore } from '@pexis/data';
 createApp({ plugins: [mcp(), approvals({ store: approvalStore(db) })] });
 ```
 
-The agent gets a link; nothing runs until the person opens it, checks every value and approves. Approval runs the action as that person. The link is a 256-bit secret stored as a hash, good for one decision, expiring after an hour; values are deleted once decided. A request made while signed in can be approved only by that account.
+The agent gets a link; nothing runs until the person opens it, checks every value and approves. Approval runs the action as that person. The link is a 256-bit secret stored as a hash, good for one decision, expiring after an hour; values are deleted once decided. A request made while signed in, or by an agent with a token the person granted, can be approved only by that account. Agents never decide: a decision carrying a token is refused, and the person's approval runs the action with their own session, never a token.
 
 ## More
 

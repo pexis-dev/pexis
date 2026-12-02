@@ -134,3 +134,34 @@ describe('sessions', () => {
     expect(await (await get(app, '/', cookie)).text()).toContain('anonymous');
   });
 });
+
+describe('agent requests', () => {
+  it('use the person the grant names, ignore cookies, write nothing and have no recent sign-in', async () => {
+    const seen: Record<string, unknown> = {};
+    const who = defineAction({
+      name: 'who',
+      title: 'Who',
+      description: 'Says who is asking.',
+      risk: 'read',
+      input: {},
+      run: (_, ctx) => {
+        seen.user = ctx.user;
+        seen.signedInAt = ctx.session.signedInAt;
+        try {
+          ctx.session.set('x', 1);
+        } catch (error) {
+          seen.write = (error as Error).message;
+        }
+        return { message: 'ok' };
+      },
+    });
+    const app = createApp({ origin: 'https://example.com', actions: [who], plugins: [sessions()] });
+    const res = await app.fetch(new Request('https://example.com/actions/who', { headers: { accept: 'application/json', cookie: '__Host-pexis-session=forged' } }), {
+      agent: { user: { id: 'u7' }, clientId: 'https://client.example/m.json', scopes: ['actions:read'], grantId: 'g' },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(seen).toEqual({ user: { id: 'u7' }, signedInAt: null, write: 'An agent request cannot write to the session.' });
+  });
+});

@@ -140,9 +140,10 @@ export interface ApprovalsOptions {
 
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const MAX_INPUT_BYTES = 64 * 1024;
-// The approver's headers the action endpoint needs: who is signed in, which
-// language, and which browser.
-const FORWARDED = ['cookie', 'authorization', 'accept-language', 'user-agent'];
+// The approver's headers the action endpoint needs: who is signed in (their
+// session cookie), which language, and which browser. Never Authorization: a
+// token belongs to an agent, and the person approving is not an agent.
+const FORWARDED = ['cookie', 'accept-language', 'user-agent'];
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -161,6 +162,8 @@ async function keyOf(secret: string): Promise<string> {
 
 /** The signed-in user's id, when a sessions plugin provides one. */
 function userIdOf(ctx: Context): string | null {
+  // An agent with a token acts for the person who granted it.
+  if (ctx.agent) return ctx.agent.user.id;
   const user = (ctx as Partial<{ user: { id?: unknown } | null }>).user;
   return user && typeof user.id === 'string' && user.id !== '' ? user.id : null;
 }
@@ -237,6 +240,11 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
         if (!action) return json({ ok: false, message: 'No such action.' }, 404);
         if (action.agents === false) return json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403);
         if (!action.confirm) return json({ ok: false, message: `This action does not need approval. Call /actions/${action.name} directly.` }, 400);
+        if (ctx.agent) {
+          // Staging asks the person to do it, so the grant must cover the action itself.
+          const needed = action.risk === 'read' ? ['actions:read', 'actions:write'] : ['actions:write'];
+          if (!ctx.agent.scopes.some((scope) => needed.includes(scope))) return json({ ok: false, message: `The person did not allow this: it needs the ${needed.at(-1)} scope.` }, 403);
+        }
 
         // Only the action's own fields are kept, and only valid values are put to a person.
         const kept = Object.fromEntries(Object.entries(input).filter(([name]) => Object.hasOwn(action.input, name)));
@@ -369,7 +377,9 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
         // send it. A program built to forge it while holding the person's
         // credentials is not stopped here: guard such actions with re-authentication.
         const headers = ctx.request.headers;
-        if (headers.get('sec-fetch-site') !== 'same-origin' || headers.get('sec-fetch-mode') !== 'navigate') {
+        // An agent never decides, even holding the link: not with a token in
+        // the request, and not through a plugin acting as one.
+        if (ctx.agent || headers.has('authorization') || headers.get('sec-fetch-site') !== 'same-origin' || headers.get('sec-fetch-mode') !== 'navigate') {
           return new Response('Approve or decline on the page, in a web browser.', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
         }
         let decision: string | null;

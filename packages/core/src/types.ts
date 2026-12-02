@@ -66,6 +66,12 @@ export interface Context {
    */
   readonly signal: AbortSignal;
   /**
+   * Set when an agent acts for a person with a token (see AgentIdentity),
+   * so a permission can tell: permission: (ctx) => !ctx.agent && isStaff(ctx.user).
+   * Experimental.
+   */
+  readonly agent?: AgentIdentity;
+  /**
    * Runs another action of this app, the way a form or an agent would: its
    * permission check (as the person making this request, never with more
    * rights), validation and an action event, but no rate limit, since this
@@ -92,6 +98,28 @@ export type CallResult =
 /** What the adapter knows about the connection a request came in on. */
 export interface Connection {
   clientAddress?: string;
+  /**
+   * Set only by plugin code through api.fetch, never by an adapter: the
+   * request is an agent acting for a person with a token it was granted
+   * (such as an MCP client signed in through OAuth). Experimental.
+   */
+  agent?: AgentIdentity;
+}
+
+/**
+ * An agent acting for a signed-in person. The core refuses agent requests to
+ * actions that need the person's approval or are for people only, and to
+ * actions outside the granted scopes. Experimental.
+ */
+export interface AgentIdentity {
+  /** The person the agent acts for, as the app's sign-in knows them. */
+  readonly user: { readonly id: string };
+  /** Who the agent is, such as the client's metadata URL. */
+  readonly clientId: string;
+  /** What the person allowed: "actions:read", and "actions:write" for changes. */
+  readonly scopes: readonly string[];
+  /** The grant behind the token, for rate limits and revocation. */
+  readonly grantId: string;
 }
 
 /**

@@ -21,6 +21,7 @@ import { usedStyles, type GlobalStyle } from './styles.js';
 import type {
   ActionEvent,
   AdminPanel,
+  AgentIdentity,
   CallResult,
   CheckRuleLike,
   AppConfig,
@@ -134,6 +135,16 @@ type Outcome =
   | { kind: 'failed' };
 
 const STATUS: Record<Outcome['kind'], number> = { done: 200, invalid: 422, forbidden: 403, failed: 500 };
+
+/** Why an agent with a token may not run this action, or null if it may. */
+export function agentRefusal(agent: AgentIdentity, action: Action): string | null {
+  if (action.agents === false) return 'This action is for people only. Use the form on the page.';
+  if (action.confirm) return 'This action needs the person’s approval first. Ask for it through approvals.';
+  // actions:write includes actions:read.
+  const needed = action.risk === 'read' ? ['actions:read', 'actions:write'] : ['actions:write'];
+  if (!agent.scopes.some((scope) => needed.includes(scope))) return `The person did not allow this: it needs the ${needed.at(-1)} scope.`;
+  return null;
+}
 
 const RISK_ORDER: Record<Action['risk'], number> = { read: 0, write: 1, irreversible: 2 };
 /** Calls one request may make, so actions calling each other in a circle stop. */
@@ -547,8 +558,16 @@ export function createApp(options: AppOptions): App {
     }
     // Counted before the body is read, so a flood costs as little as possible.
     // Reads and writes count separately, so heavy searching never locks a client out of booking.
-    const limited = await actionLimiter?.hit(ctx.clientAddress, action.risk === 'read' ? 'actions:read' : 'actions:write');
+    // An agent with a token is counted per grant, so the people using one
+    // hosted client do not share a single address's allowance.
+    const limitKey = ctx.agent ? `grant-${ctx.agent.grantId}` : ctx.clientAddress;
+    const limited = await actionLimiter?.hit(limitKey, action.risk === 'read' ? 'actions:read' : 'actions:write');
     if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, limited.retryAfter));
+    if (ctx.agent) {
+      // Whatever the Accept header says: the request is known to be an agent's.
+      const why = agentRefusal(ctx.agent, action);
+      if (why) return refused(action, ctx, json({ ok: false, message: why }, 403));
+    }
     if (action.agents === false && (ctx.request.headers.get('accept') ?? '').includes('application/json')) {
       return refused(action, ctx, json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403));
     }
@@ -606,8 +625,8 @@ export function createApp(options: AppOptions): App {
     }
     const started = performance.now();
     const viaJson = (ctx.request.headers.get('accept') ?? '').includes('application/json');
-    const outcome: Outcome | { kind: 'refused' } =
-      target.agents === false && viaJson ? { kind: 'refused' } : await runAction(target, ctx, input, true);
+    const peopleOnly = target.agents === false && (viaJson || ctx.agent !== undefined);
+    const outcome: Outcome | { kind: 'refused' } = peopleOnly ? { kind: 'refused' } : await runAction(target, ctx, input, true);
     emit({
       action: target.name,
       at: new Date().toISOString(),
@@ -759,6 +778,7 @@ export function createApp(options: AppOptions): App {
         return callAction(this ?? ctx, action as unknown as Action, input as Record<string, unknown>, () => ++calls);
       },
       ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
+      ...(connection.agent ? { agent: Object.freeze({ ...connection.agent, scopes: Object.freeze([...connection.agent.scopes]) }) } : {}),
     };
 
     let response = await runWithContext(ctx, async () => {
