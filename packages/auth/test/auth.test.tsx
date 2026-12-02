@@ -3,7 +3,7 @@ import { memoryStore, sessions, signedInWithin } from '@pexis/sessions';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { auth, oidc, requireRecentSignIn, requireUser, safeReturnTo } from '../src/index.js';
 import { microsoft } from '../src/providers.js';
-import { base64urlEncode } from '../src/jwt.js';
+import { base64urlDecode, base64urlEncode } from '../src/jwt.js';
 
 const origin = 'https://app.example';
 const issuer = 'https://id.example';
@@ -35,6 +35,7 @@ async function sign(claims: Record<string, unknown>, key = signingKey, header: R
 interface Pending {
   challenge: string;
   nonce: string;
+  used?: boolean;
 }
 let pending: Pending;
 let tamper: (claims: Record<string, unknown>) => Promise<string> | string = (c) => sign(c);
@@ -49,9 +50,11 @@ const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit
     const body = new URLSearchParams(String(init?.body));
     // PKCE: the verifier must hash to the challenge sent at the start.
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body.get('code_verifier') ?? '')));
-    if (base64urlEncode(digest) !== pending.challenge || body.get('code') !== 'good-code' || body.get('client_secret') !== 'shh') {
+    if (base64urlEncode(digest) !== pending.challenge || body.get('code') !== 'good-code' || body.get('client_secret') !== 'shh' || pending.used) {
       return Response.json({ error: 'invalid_grant' }, { status: 400 });
     }
+    // Like every provider, a code works once.
+    pending.used = true;
     const now = Math.floor(Date.now() / 1000);
     const id_token = await tamper({ iss: issuer, aud: 'client', sub: 'user-42', nonce: pending.nonce, iat: now, exp: now + 300, email: 'ada@example.com', email_verified: true, name: 'Ada' });
     return Response.json({ access_token: 'at', token_type: 'Bearer', id_token });
@@ -123,12 +126,39 @@ describe('sign-in flow', () => {
     expect(page).toContain('Hello Ada (test:user-42, ada@example.com)');
   });
 
-  it('refuses a replayed state', async () => {
+  it('finishes a sign-in on another server than the one that started it', async () => {
+    // Lambda, Cloud Run and Workers send each request to any of several instances.
+    tamper = (c) => sign(c);
+    const store = memoryStore();
+    const instance = () =>
+      createApp({ origin, pages: [account], plugins: [sessions({ store }), auth({ providers: [oidc({ id: 'test', name: 'Test ID', issuer, clientId: 'client', clientSecret: 'shh' })], fetch: fakeFetch as unknown as typeof fetch })] });
+    const { binding, state } = await start(instance());
+    const done = await callback(instance(), { code: 'good-code', state }, binding);
+    expect(done.headers.get('location')).toBe('/account');
+  });
+
+  it('refuses a replayed callback and clears the browser flow', async () => {
     tamper = (c) => sign(c);
     const app = makeApp();
     const { binding, state } = await start(app);
-    expect((await callback(app, { code: 'good-code', state }, binding)).headers.get('location')).toBe('/account');
-    expect((await callback(app, { code: 'good-code', state }, binding)).headers.get('location')).toMatch(/error=expired/);
+    const first = await callback(app, { code: 'good-code', state }, binding);
+    expect(first.headers.get('location')).toBe('/account');
+    expect(first.headers.getSetCookie().some((c) => c.startsWith('__Host-pexis_auth=;') && c.includes('Max-Age=0'))).toBe(true);
+    const again = await quiet(() => callback(app, { code: 'good-code', state }, binding));
+    expect(again.headers.get('location')).toMatch(/error=/);
+    expect(cookies(again).some((c) => c.startsWith('__Host-pexis_session=') && c.length > 30)).toBe(false);
+  });
+
+  it('refuses a flow cookie that was altered or made up', async () => {
+    tamper = (c) => sign(c);
+    const app = makeApp();
+    const { binding, state } = await start(app);
+    expect((await callback(app, { code: 'good-code', state }, '__Host-pexis_auth=bm90LWpzb24')).headers.get('location')).toMatch(/error=expired/);
+    // Another provider's flow does not finish this one.
+    const value = binding.split('=')[1]!;
+    const flow = JSON.parse(new TextDecoder().decode(base64urlDecode(value)));
+    const other = `__Host-pexis_auth=${base64urlEncode(JSON.stringify({ ...flow, provider: 'other' }))}`;
+    expect((await callback(app, { code: 'good-code', state }, other)).headers.get('location')).toMatch(/error=expired/);
   });
 
   it('refuses a callback without the browser binding (login CSRF)', async () => {

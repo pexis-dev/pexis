@@ -2,9 +2,10 @@
 //
 // The flow is the OAuth 2.0 authorization code flow with PKCE, plus OpenID
 // Connect where the provider supports it:
-// 1. /auth/<provider>/start stores single-use state server-side, binds it to
-//    this browser with a cookie, and sends the person to the provider.
-// 2. /auth/<provider>/callback checks the state and the binding, exchanges
+// 1. /auth/<provider>/start puts the state, the PKCE verifier and the nonce
+//    in an HttpOnly cookie on this browser (not in server memory, so any
+//    instance can finish the sign-in) and sends the person to the provider.
+// 2. /auth/<provider>/callback checks the state against that cookie, exchanges
 //    the code (with the PKCE verifier), verifies the ID token's signature and
 //    claims, signs the person in (a new session ID), and sends them back to a
 //    page on this site.
@@ -22,7 +23,7 @@ import {
   type Redirect,
 } from '@pexis/core';
 import { parseCookies, randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
-import { KeySet, verifyJwt, type Claims } from './jwt.js';
+import { base64urlDecode, base64urlEncode, KeySet, verifyJwt, type Claims } from './jwt.js';
 import type { Profile, Provider, TokenResponse } from './providers.js';
 
 export { apple, github, google, microsoft, oidc, type AppleOptions, type OidcOptions, type Profile, type Provider, type TokenResponse } from './providers.js';
@@ -42,16 +43,42 @@ export interface AuthOptions {
   fetch?: typeof fetch;
 }
 
+/**
+ * A sign-in in progress. It travels in the browser's own HttpOnly cookie, not
+ * in this server's memory, so the callback can land on any instance of the
+ * app (Lambda, Cloud Run, Workers). The state in the cookie must match the
+ * state the provider sends back, which ties the callback to the browser that
+ * started it (no login CSRF). The PKCE verifier never leaves that browser
+ * and this server, and the provider accepts each code once.
+ */
 interface Flow {
+  state: string;
   provider: string;
   verifier: string;
   nonce: string;
   returnTo: string;
-  bindingHash: string;
   expiresAt: number;
   /** Signing in again before something sensitive: the provider must ask for credentials. */
   fresh: boolean;
   startedAt: number;
+}
+
+function encodeFlow(flow: Flow): string {
+  return base64urlEncode(JSON.stringify(flow));
+}
+
+/** Reads the flow cookie, or null when it is missing or not one this code wrote. */
+function decodeFlow(value: string | undefined): Flow | null {
+  if (!value) return null;
+  try {
+    const f = JSON.parse(new TextDecoder().decode(base64urlDecode(value))) as Record<string, unknown>;
+    const strings = ['state', 'provider', 'verifier', 'nonce', 'returnTo'] as const;
+    if (!strings.every((k) => typeof f[k] === 'string' && f[k])) return null;
+    if (typeof f.expiresAt !== 'number' || typeof f.startedAt !== 'number' || typeof f.fresh !== 'boolean') return null;
+    return { ...(f as unknown as Flow), returnTo: safeReturnTo(f.returnTo as string) };
+  } catch {
+    return null;
+  }
 }
 
 interface Discovered {
@@ -62,7 +89,6 @@ interface Discovered {
 }
 
 const FLOW_TTL_MS = 10 * 60 * 1000;
-const MAX_FLOWS = 10_000;
 // A provider's form_post callback carries a code, a state and perhaps an ID
 // token and a user object: a few kilobytes.
 const MAX_CALLBACK_BYTES = 64_000;
@@ -171,7 +197,6 @@ export function auth(options: AuthOptions): Plugin {
   const basePath = (options.basePath ?? '/auth').replace(/\/$/, '');
   if (!/^\/[a-z0-9/_-]*$/.test(basePath)) throw new Error('auth(): basePath must be a simple path such as /auth.');
   const doFetch = options.fetch ?? fetch;
-  const flows = new Map<string, Flow>();
   const startLimiter = rateLimiter(START_LIMIT);
   const discovered = new Map<string, Promise<Discovered>>();
 
@@ -206,11 +231,6 @@ export function auth(options: AuthOptions): Plugin {
       discovered.set(p.id, pending);
     }
     return pending;
-  }
-
-  function sweepFlows(): void {
-    const now = Date.now();
-    for (const [state, flow] of flows) if (flow.expiresAt <= now) flows.delete(state);
   }
 
   return definePlugin({
@@ -250,25 +270,18 @@ export function auth(options: AuthOptions): Plugin {
       api.route('GET', `${basePath}/:provider/start`, async (ctx) => {
         const p = providers.get(ctx.params.provider ?? '');
         if (!p) return new Response('Unknown sign-in provider.', { status: 404 });
-        // Each start stores a flow for ten minutes, so one client may only
-        // start so many; otherwise anyone could fill the table for everyone.
+        // Each start sends this app's client to the provider; one visitor
+        // should not be able to do that without limit.
         const limited = await startLimiter.hit(ctx.clientAddress, 'sign-in-start');
         if (!limited.allowed) return new Response('Too many sign-in attempts. Try again shortly.', { status: 429, headers: { 'retry-after': String(limited.retryAfter) } });
         const found = await endpoints(p);
-        if (flows.size >= MAX_FLOWS) sweepFlows();
-        // Still full: drop the oldest flows rather than refuse everyone.
-        for (const state of flows.keys()) {
-          if (flows.size < MAX_FLOWS) break;
-          flows.delete(state);
-        }
 
         const state = randomToken();
         const verifier = randomToken(48);
         const nonce = randomToken();
-        const binding = randomToken();
         const returnTo = safeReturnTo(ctx.url.searchParams.get('returnTo'));
         const fresh = ctx.url.searchParams.get('fresh') === '1';
-        flows.set(state, { provider: p.id, verifier, nonce, returnTo, bindingHash: await sha256(binding), expiresAt: Date.now() + FLOW_TTL_MS, fresh, startedAt: Date.now() });
+        const flow = encodeFlow({ state, provider: p.id, verifier, nonce, returnTo, expiresAt: Date.now() + FLOW_TTL_MS, fresh, startedAt: Date.now() });
 
         const challenge = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
         const url = new URL(found.authorizationEndpoint);
@@ -289,7 +302,7 @@ export function auth(options: AuthOptions): Plugin {
         for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
         return new Response(null, {
           status: 303,
-          headers: { location: url.href, 'set-cookie': bindingCookie(binding, FLOW_TTL_MS / 1000, p.responseMode === 'form_post'), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+          headers: { location: url.href, 'set-cookie': bindingCookie(flow, FLOW_TTL_MS / 1000, p.responseMode === 'form_post'), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
         });
       });
 
@@ -305,19 +318,17 @@ export function auth(options: AuthOptions): Plugin {
           fields = Object.fromEntries(ctx.url.searchParams);
         }
         const state = fields.state ?? '';
-        const flow = flows.get(state);
-        // Single use, whatever happens next.
-        flows.delete(state);
+        // Cleared whatever happens next, so the browser holds a flow only once.
         const clear = bindingCookie('', 0, p.responseMode === 'form_post');
         const done = (res: Response): Response => {
           res.headers.append('set-cookie', clear);
           return res;
         };
 
-        if (!flow || flow.expiresAt < Date.now() || flow.provider !== p.id) return done(failWith('expired'));
-        const binding = parseCookies(ctx.request.headers.get('cookie'))[bindingName];
+        const flow = decodeFlow(parseCookies(ctx.request.headers.get('cookie'))[bindingName]);
         // The state must come back to the same browser that started it.
-        if (!binding || (await sha256(binding)) !== flow.bindingHash) return done(failWith('expired', flow.returnTo));
+        if (!flow || !state || (await sha256(flow.state)) !== (await sha256(state))) return done(failWith('expired', flow?.returnTo));
+        if (flow.expiresAt < Date.now() || flow.provider !== p.id) return done(failWith('expired', flow.returnTo));
         if (fields.error) return done(failWith(fields.error === 'access_denied' ? 'denied' : 'failed', flow.returnTo));
         if (!fields.code) return done(failWith('failed', flow.returnTo));
 
