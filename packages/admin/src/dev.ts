@@ -1,16 +1,16 @@
-// Development-only wrapper: serves the dev toolbar's modules and injects the
-// toolbar into HTML pages. Node only (it reads built files from disk).
+// The development toolbar as a plugin. Serves the toolbar's modules and adds
+// it to indexed pages through head and body contributions. Node only (it
+// reads built files from disk). Off when NODE_ENV is "production".
 
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { definePlugin, escapeHtml, raw, type Context, type Plugin } from '@pexis/core';
 
-export type FetchHandler = (request: Request) => Response | Promise<Response>;
-
-export interface DevToolbarOptions {
+export interface DevtoolsOptions {
   /** Default: on unless NODE_ENV is "production". */
   enabled?: boolean;
-  /** Linked from the toolbar. Default /pexis/admin; null for no link. */
+  /** Linked from the toolbar. Default: /pexis/admin when the admin plugin is installed. */
   adminPath?: string | null;
 }
 
@@ -31,57 +31,41 @@ function moduleFiles(): Map<string, string> {
   ]);
 }
 
-const IMPORT_MAP = JSON.stringify({
+export const IMPORT_MAP = JSON.stringify({
   imports: {
     '@pexis/client': `${PREFIX}client.js`,
     '@pexis/checks/engine': `${PREFIX}checks/engine.js`,
   },
 });
 
-function escapeAttr(s: string): string {
-  return s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-}
+export function devtools(options: DevtoolsOptions = {}): Plugin {
+  return definePlugin({
+    name: 'devtools',
+    setup(api) {
+      const enabled = options.enabled ?? process.env.NODE_ENV !== 'production';
+      if (!enabled) return;
 
-export function injectToolbar(body: string, adminPath: string | null): string {
-  if (body.includes('data-pexis-toolbar')) return body;
-  const importMap = `<script type="importmap">${IMPORT_MAP}</script>`;
-  const script = `<script type="module" src="${PREFIX}toolbar-entry.js" data-pexis-toolbar${adminPath ? ` data-admin="${escapeAttr(adminPath)}"` : ''}></script>`;
-  // The import map must come before any module script, so it goes first in <head>.
-  let out = /<head[^>]*>/i.test(body) ? body.replace(/<head[^>]*>/i, (m) => `${m}\n${importMap}`) : `${importMap}\n${body}`;
-  out = /<\/body>/i.test(out) ? out.replace(/<\/body>/i, `${script}\n</body>`) : `${out}\n${script}`;
-  return out;
-}
+      for (const [path, file] of moduleFiles()) {
+        api.route('GET', path, async () =>
+          new Response(await readFile(file, 'utf8'), {
+            headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' },
+          }),
+        );
+      }
 
-export function withDevToolbar(handler: FetchHandler, options: DevToolbarOptions = {}): FetchHandler {
-  const enabled = options.enabled ?? process.env.NODE_ENV !== 'production';
-  if (!enabled) return handler;
-  const adminPath = options.adminPath === undefined ? '/pexis/admin' : options.adminPath;
-  const files = moduleFiles();
+      // The toolbar's own fetch of the page sends x-pexis-devtools: off, and
+      // pages kept out of the index (such as error pages) get no toolbar.
+      const show = (ctx: Context): boolean =>
+        ctx.route.kind === 'page' && ctx.route.page.index && ctx.request.headers.get('x-pexis-devtools') !== 'off';
 
-  return async (request) => {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith(PREFIX)) {
-      const file = request.method === 'GET' ? files.get(pathname) : undefined;
-      if (!file) return new Response('Not found', { status: 404 });
-      return new Response(await readFile(file, 'utf8'), {
-        headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' },
+      // The import map must come before any module script, so it goes in <head>.
+      api.head((ctx) => (show(ctx) ? raw(`<script type="importmap">${IMPORT_MAP}</script>`) : null));
+      api.bodyEnd((ctx) => {
+        if (!show(ctx)) return null;
+        const adminPath = options.adminPath === undefined ? (api.hasPlugin('admin') ? '/pexis/admin' : null) : options.adminPath;
+        const admin = adminPath ? ` data-admin="${escapeHtml(adminPath)}"` : '';
+        return raw(`<script type="module" src="${PREFIX}toolbar-entry.js" data-pexis-toolbar${admin}></script>`);
       });
-    }
-
-    const response = await handler(request);
-    const type = response.headers.get('content-type') ?? '';
-    const skip =
-      request.method !== 'GET' ||
-      response.status !== 200 ||
-      !type.includes('text/html') ||
-      // The toolbar's own fetch of the page, and pages that opt out of indexing
-      // (such as the admin), get no toolbar.
-      request.headers.get('x-pexis-devtools') === 'off' ||
-      /noindex/i.test(response.headers.get('x-robots-tag') ?? '');
-    if (skip) return response;
-
-    const headers = new Headers(response.headers);
-    headers.delete('content-length');
-    return new Response(injectToolbar(await response.text(), adminPath), { status: response.status, headers });
-  };
+    },
+  });
 }

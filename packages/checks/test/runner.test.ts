@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as demo from '../../../examples/basic/app.ts';
+import demo from '../../../examples/basic/dist/app.js';
 import { formatReport } from '../src/report.js';
 import { checkSite } from '../src/runner.js';
 
@@ -25,7 +25,7 @@ describe('checkSite', () => {
   });
 
   it('passes the demo app with no errors or warnings, Markdown parity included', async () => {
-    const report = await checkSite({ handler: demo.handler, origin: demo.origin, paths: demo.paths });
+    const report = await checkSite({ handler: (r) => demo.fetch(r), origin: demo.config.origin, paths: await demo.entries() });
     expect(report.findings).toEqual([]);
   });
 

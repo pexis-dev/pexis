@@ -33,9 +33,12 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 
 - `packages/spec`: the attribute spec (`actions.md`) and its conformance tests
 - `packages/client`: the browser library that reads the attributes
-- `packages/server`: rendering, the capability registry, the request handler, Markdown views, and robots.txt, sitemap and JSON-LD helpers
+- `packages/core`: `createApp`, pages, layouts, routing with parameters, actions, fields, request context (`getContext()`), the document shell with automatic head tags, CSRF protection, the plugin API, and the server-only JSX runtime
+- `packages/markdown`: plugin serving a Markdown version of every indexed page
+- `packages/site-files`: plugin serving robots.txt (with AI-use preferences) and a sitemap built from the app's pages
+- `packages/node`: Node adapter (`serve(app)`)
 - `packages/checks`: the build checks and their published ruleset (`RULES.md`), with a command-line runner
-- `packages/admin`: the admin (checks, actions, recent activity) and the development toolbar
+- `packages/admin`: the admin plugin (checks, actions, recent activity) and the development toolbar plugin
 - `examples`: runnable demos
 
 Kept in Intelligant AI's private repositories instead:
@@ -109,7 +112,19 @@ Fourth milestone, done: the dev toolbar and the admin.
 
 The demo prints a one-run admin password at startup unless `PEXIS_ADMIN_PASSWORD` is set.
 
-Candidates for the next milestone:
+Fifth milestone, done: the core architecture from `ARCHITECTURE.md`, milestone 1, plus most of milestone 2.
+
+- `createApp`, `definePage` (route parameters, `load`, `notFound()`, `redirect()`, `entries()` for the sitemap and checks), `defineLayout`, and `<ActionForm>`.
+- Every page gets `lang`, charset, viewport, title, description, canonical URL and JSON-LD from its declared head data, so the SEO checks pass by construction.
+- A server-only JSX runtime: typed elements (`<img>` requires `alt`, unknown attributes are errors), escaping by default, async components, and clear errors for React habits such as `onClick` and `className`.
+- `getContext()` in any component, on `AsyncLocalStorage`, detected without host-specific imports.
+- CSRF protection on every state-changing request, with Fetch Metadata and no form tokens.
+- A plugin API (routes, pages, actions, middleware, head and body contributions, action events, `renderPage`). Markdown, site files, the admin and the dev toolbar are now plugins built on it.
+- The demo is written in TSX, with a menu and a dish page per menu item.
+
+Next, from `ARCHITECTURE.md`: component styles and bundle size, the OpenAPI plugin, the field-kind and check-rule APIs, the CLI (`pexis dev`, `build`, file-based routing, esbuild), decorators, then sessions and the data layer.
+
+Later:
 
 - An MCP endpoint generated from the registry.
 - Approvals: staging agent writes for a person to approve in the admin.

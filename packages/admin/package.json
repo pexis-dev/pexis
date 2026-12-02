@@ -15,10 +15,12 @@
       "default": "./dist/dev.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "dependencies": {
     "@pexis/checks": "0.0.0",
     "@pexis/client": "0.0.0",
-    "@pexis/server": "0.0.0"
+    "@pexis/core": "0.0.0"
   }
 }

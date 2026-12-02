@@ -1,10 +1,10 @@
 # Working on Pexis
 
-Instructions for coding agents and people working in this repository. Read `README.md` first: it holds what Pexis is and every design decision made so far. This file is how to work here.
+Instructions for coding agents and people working in this repository. Read `README.md` first: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
 
 ## Current state
 
-Built: `packages/spec`, `packages/client`, `packages/server`, `packages/checks`, `packages/admin` and `examples/basic`. The admin must stay read-only, script-free and behind its password until approvals get a proper design (CSRF, audit). Never log action input values anywhere; field names only. The ruleset the checks enforce is `packages/checks/RULES.md`; a rule change updates that file in the same change, and an emerging practice is never an error by default. Public repository: github.com/pexis-dev/pexis, default branch `main`. Whoever adds a command adds it to the commands section in the same change.
+Built: see `ARCHITECTURE.md`, "Progress". The admin must stay read-only, script-free and behind its password until approvals get a proper design (CSRF, audit). Never log action input values anywhere; field names only. The ruleset the checks enforce is `packages/checks/RULES.md`; a rule change updates that file in the same change, and an emerging practice is never an error by default. Public repository: github.com/pexis-dev/pexis, default branch `main`. Whoever adds a command adds it to the commands section in the same change.
 
 The docs site and the paid hosted app do not belong in this repository. They live in Intelligant AI's private repositories.
 
@@ -26,7 +26,9 @@ These come from the design. A change that breaks one is wrong even if it works.
 Chosen so work can start. Change them only by agreement, and update this file when you do.
 
 - TypeScript 7 in strict mode, ES modules only, erasable syntax only (no enums or namespaces), so Node can run `.ts` files directly.
-- npm workspaces. Packages live in `packages/` (`spec`, `client`, `server`, later `admin`), with `examples/` beside them.
+- npm workspaces. Packages live in `packages/` (`core`, `client`, `spec`, `checks`, `markdown`, `site-files`, `node`, `admin`), with `examples/` beside them.
+- Markup is TSX on Pexis's own JSX runtime (`jsxImportSource: "@pexis/core"`). No React. Components are plain functions; never add hooks or client state.
+- New capabilities go in plugins built on the public plugin API (`definePlugin`), never as special cases in `createApp`.
 - Vitest for tests, with happy-dom for tests that need a DOM. happy-dom does not flag an empty required radio group; check that kind of behaviour in a real browser.
 - Source imports use `.js` extensions; `tsc -b` builds each package to `dist/`.
 - The parity test in `packages/spec/test/` must keep passing: a form rendered by the server and read back by the client must produce the same tool description. Any new field kind needs a parity case.
@@ -87,8 +89,8 @@ Run from the repository root. Needs Node 24 or later.
 | `npm run typecheck` | Type-checks the packages, the tests and the examples |
 | `npm test` | Builds, then runs all tests once |
 | `npm run check` | Runs the search, answer-engine, agent and accessibility checks on the demo; exits 1 on any error |
-| `npm run demo` | Builds, runs the checks, then serves the booking demo at http://localhost:3000 with the dev toolbar; the admin is at /pexis/admin and the password is printed at startup |
+| `npm run demo` | Builds, runs the checks, then serves the demo at http://localhost:3000 with the dev toolbar; the admin is at /pexis/admin and the password is printed at startup. `PORT` and `SITE_ORIGIN` change the port and public origin |
 
-To check another app: `node packages/checks/dist/cli.js path/to/app.ts [--json]`. The app module exports `handler`, `paths` and `origin`, and optionally `checks` with severity overrides.
+To check another app: `node packages/checks/dist/cli.js path/to/app.js [--json]`, where the module default-exports an app from `createApp()`.
 
 No linter is set up yet.

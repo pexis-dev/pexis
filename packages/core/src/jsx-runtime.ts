@@ -1,0 +1,488 @@
+// Pexis's server-only JSX runtime. Components are plain functions of props that
+// return markup: no hooks, no state, no virtual DOM. Elements render straight
+// to escaped HTML strings. An async component makes its ancestors async too;
+// the page renderer awaits the result.
+//
+// Use with: { "jsx": "react-jsx", "jsxImportSource": "@pexis/core" }
+
+import { escapeHtml, isSafeHtml, raw, type Markup, type SafeHtml } from './html.js';
+
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const RAW_TEXT = new Set(['script', 'style']);
+const TAG = /^[a-z][a-z0-9-]*$/;
+const ATTRIBUTE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/;
+
+export type Child = Markup | string | number | bigint | boolean | null | undefined | readonly Child[];
+
+type Props = Record<string, unknown> & { children?: unknown };
+type Component = (props: never) => Markup | null | undefined;
+
+function collect(child: unknown, out: (string | Promise<string>)[]): void {
+  if (child === null || child === undefined || child === false || child === true) return;
+  if (Array.isArray(child)) {
+    for (const c of child) collect(c, out);
+    return;
+  }
+  if (isSafeHtml(child)) {
+    out.push(child.value);
+    return;
+  }
+  if (child instanceof Promise) {
+    out.push(child.then((value) => join(value)));
+    return;
+  }
+  if (typeof child === 'object' || typeof child === 'function') {
+    throw new Error(`A ${typeof child} cannot be rendered as a child. Render it to text or markup first.`);
+  }
+  out.push(escapeHtml(String(child)));
+}
+
+async function join(children: unknown): Promise<string> {
+  const parts: (string | Promise<string>)[] = [];
+  collect(children, parts);
+  return (await Promise.all(parts)).join('');
+}
+
+function renderChildren(children: unknown): Markup {
+  const parts: (string | Promise<string>)[] = [];
+  collect(children, parts);
+  if (parts.every((p): p is string => typeof p === 'string')) return raw(parts.join(''));
+  return Promise.all(parts).then((p) => raw(p.join('')));
+}
+
+function attributes(tag: string, props: Props): string {
+  let out = '';
+  for (const [name, value] of Object.entries(props)) {
+    if (name === 'children' || name === 'key') continue;
+    if (/^on[A-Za-z]/.test(name)) {
+      throw new Error(
+        `<${tag} ${name}>: Pexis renders HTML on the server, so there are no event handler props. Use an action for things that change data, or a plain <script> for behaviour in the browser.`,
+      );
+    }
+    if (name === 'className' || name === 'htmlFor') {
+      throw new Error(`<${tag} ${name}>: write "${name === 'className' ? 'class' : 'for'}", as in HTML.`);
+    }
+    if (name === 'dangerouslySetInnerHTML') {
+      throw new Error(`<${tag} dangerouslySetInnerHTML>: pass raw(html) as the child instead, so trusted HTML is easy to find.`);
+    }
+    if (!ATTRIBUTE.test(name)) throw new Error(`<${tag}>: "${name}" is not a valid attribute name.`);
+    if (value === false || value === null || value === undefined) continue;
+    if (value === true) {
+      out += ` ${name}`;
+      continue;
+    }
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') {
+      throw new Error(`<${tag} ${name}>: attribute values must be text, numbers or booleans, not ${typeof value}.`);
+    }
+    out += ` ${name}="${escapeHtml(String(value))}"`;
+  }
+  return out;
+}
+
+function element(tag: string, props: Props): Markup {
+  if (!TAG.test(tag)) throw new Error(`"${tag}" is not a valid element name.`);
+  const open = `<${tag}${attributes(tag, props)}>`;
+  if (VOID.has(tag)) {
+    if (props.children !== undefined && props.children !== null) throw new Error(`<${tag}> cannot have children.`);
+    return raw(open);
+  }
+  if (RAW_TEXT.has(tag)) {
+    const { children } = props;
+    if (children !== undefined && children !== null && !isSafeHtml(children)) {
+      throw new Error(`<${tag}> content is not escaped by browsers, so it must be passed as raw(...) to show it is trusted.`);
+    }
+    return raw(`${open}${children ? (children as SafeHtml).value : ''}</${tag}>`);
+  }
+  const inner = renderChildren(props.children);
+  return isSafeHtml(inner) ? raw(`${open}${inner.value}</${tag}>`) : inner.then((c) => raw(`${open}${c.value}</${tag}>`));
+}
+
+export function Fragment(props: { children?: Child }): Markup {
+  return renderChildren(props.children);
+}
+
+export function jsx(type: string | Component, props: Props, _key?: unknown): Markup {
+  if (typeof type === 'function') {
+    const result = (type as (p: Props) => Markup | null | undefined)(props);
+    if (result === null || result === undefined) return raw('');
+    return result;
+  }
+  return element(type, props);
+}
+
+export { jsx as jsxs, jsx as jsxDEV };
+
+// --- Types -------------------------------------------------------------------
+
+type AttrValue = string | number | boolean | null | undefined;
+type Risk = 'read' | 'write' | 'irreversible';
+
+interface GlobalAttributes {
+  children?: Child;
+  id?: string;
+  class?: string;
+  style?: string;
+  title?: string;
+  lang?: string;
+  dir?: 'ltr' | 'rtl' | 'auto';
+  hidden?: boolean | 'until-found';
+  inert?: boolean;
+  tabindex?: number | string;
+  role?: string;
+  slot?: string;
+  part?: string;
+  is?: string;
+  accesskey?: string;
+  autofocus?: boolean;
+  autocapitalize?: string;
+  contenteditable?: boolean | 'true' | 'false' | 'plaintext-only';
+  draggable?: boolean | 'true' | 'false';
+  spellcheck?: boolean | 'true' | 'false';
+  translate?: 'yes' | 'no';
+  enterkeyhint?: string;
+  inputmode?: string;
+  popover?: boolean | 'auto' | 'manual' | 'hint';
+  nonce?: string;
+  itemscope?: boolean;
+  itemtype?: string;
+  itemprop?: string;
+  itemid?: string;
+  itemref?: string;
+  [aria: `aria-${string}`]: AttrValue;
+  [data: `data-${string}`]: AttrValue;
+  // React habits are type errors here; the runtime explains the fix.
+  [handler: `on${string}`]: never;
+  className?: never;
+  htmlFor?: never;
+  dangerouslySetInnerHTML?: never;
+  key?: string | number;
+}
+
+interface FormControl {
+  name?: string;
+  disabled?: boolean;
+  form?: string;
+  required?: boolean;
+  autocomplete?: string;
+  'px-description'?: string;
+}
+
+interface AnchorAttributes extends GlobalAttributes {
+  href?: string;
+  target?: string;
+  rel?: string;
+  download?: boolean | string;
+  hreflang?: string;
+  type?: string;
+  referrerpolicy?: string;
+  ping?: string;
+}
+
+interface ImgAttributes extends GlobalAttributes {
+  /** Required. Describe the image, or use alt="" if it is decorative. */
+  alt: string;
+  src: string;
+  srcset?: string;
+  sizes?: string;
+  width?: number | string;
+  height?: number | string;
+  loading?: 'lazy' | 'eager';
+  decoding?: 'async' | 'sync' | 'auto';
+  fetchpriority?: 'high' | 'low' | 'auto';
+  crossorigin?: 'anonymous' | 'use-credentials' | '';
+  referrerpolicy?: string;
+  usemap?: string;
+  ismap?: boolean;
+}
+
+interface FormAttributes extends GlobalAttributes {
+  action?: string;
+  method?: 'get' | 'post' | 'dialog';
+  enctype?: string;
+  target?: string;
+  novalidate?: boolean;
+  autocomplete?: 'on' | 'off';
+  name?: string;
+  'accept-charset'?: string;
+  /** Pexis actions draft: the tool name. */
+  'px-action'?: string;
+  'px-description'?: string;
+  'px-risk'?: Risk;
+  'px-confirm'?: boolean;
+}
+
+interface InputAttributes extends GlobalAttributes, FormControl {
+  type?:
+    | 'text' | 'search' | 'email' | 'url' | 'tel' | 'password' | 'number' | 'range' | 'date' | 'time'
+    | 'datetime-local' | 'month' | 'week' | 'color' | 'checkbox' | 'radio' | 'file' | 'hidden'
+    | 'submit' | 'reset' | 'button' | 'image';
+  value?: string | number;
+  checked?: boolean;
+  placeholder?: string;
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
+  minlength?: number;
+  maxlength?: number;
+  pattern?: string;
+  readonly?: boolean;
+  multiple?: boolean;
+  accept?: string;
+  list?: string;
+  size?: number;
+  src?: string;
+  alt?: string;
+  width?: number | string;
+  height?: number | string;
+  dirname?: string;
+  capture?: string;
+  formaction?: string;
+  formmethod?: string;
+  formnovalidate?: boolean;
+  popovertarget?: string;
+  popovertargetaction?: 'show' | 'hide' | 'toggle';
+}
+
+interface ButtonAttributes extends GlobalAttributes, Omit<FormControl, 'required' | 'autocomplete' | 'px-description'> {
+  type?: 'submit' | 'reset' | 'button';
+  value?: string;
+  formaction?: string;
+  formmethod?: string;
+  formnovalidate?: boolean;
+  command?: string;
+  commandfor?: string;
+  popovertarget?: string;
+  popovertargetaction?: 'show' | 'hide' | 'toggle';
+}
+
+interface SelectAttributes extends GlobalAttributes, FormControl {
+  multiple?: boolean;
+  size?: number;
+}
+
+interface OptionAttributes extends GlobalAttributes {
+  value?: string;
+  selected?: boolean;
+  disabled?: boolean;
+  label?: string;
+}
+
+interface TextareaAttributes extends GlobalAttributes, FormControl {
+  rows?: number;
+  cols?: number;
+  minlength?: number;
+  maxlength?: number;
+  placeholder?: string;
+  readonly?: boolean;
+  wrap?: 'soft' | 'hard';
+  dirname?: string;
+}
+
+interface LabelAttributes extends GlobalAttributes {
+  for?: string;
+}
+
+interface MetaAttributes extends GlobalAttributes {
+  name?: string;
+  content?: string;
+  property?: string;
+  charset?: string;
+  'http-equiv'?: string;
+  media?: string;
+}
+
+interface LinkAttributes extends GlobalAttributes {
+  rel: string;
+  href: string;
+  type?: string;
+  media?: string;
+  hreflang?: string;
+  sizes?: string;
+  as?: string;
+  crossorigin?: 'anonymous' | 'use-credentials' | '';
+  integrity?: string;
+  fetchpriority?: 'high' | 'low' | 'auto';
+  referrerpolicy?: string;
+  blocking?: string;
+}
+
+interface ScriptAttributes extends GlobalAttributes {
+  src?: string;
+  type?: string;
+  async?: boolean;
+  defer?: boolean;
+  nomodule?: boolean;
+  crossorigin?: 'anonymous' | 'use-credentials' | '';
+  integrity?: string;
+  referrerpolicy?: string;
+  blocking?: string;
+  /** Script content must be raw(...), because browsers do not unescape it. */
+  children?: SafeHtml;
+}
+
+interface StyleAttributes extends GlobalAttributes {
+  media?: string;
+  blocking?: string;
+  children?: SafeHtml;
+}
+
+interface CellAttributes extends GlobalAttributes {
+  colspan?: number;
+  rowspan?: number;
+  headers?: string;
+  scope?: 'row' | 'col' | 'rowgroup' | 'colgroup';
+  abbr?: string;
+}
+
+interface MediaAttributes extends GlobalAttributes {
+  src?: string;
+  controls?: boolean;
+  autoplay?: boolean;
+  loop?: boolean;
+  muted?: boolean;
+  preload?: 'none' | 'metadata' | 'auto';
+  crossorigin?: 'anonymous' | 'use-credentials' | '';
+}
+
+interface IframeAttributes extends GlobalAttributes {
+  src?: string;
+  srcdoc?: string;
+  /** Required for accessibility: what the frame contains. */
+  title: string;
+  width?: number | string;
+  height?: number | string;
+  loading?: 'lazy' | 'eager';
+  sandbox?: string;
+  allow?: string;
+  referrerpolicy?: string;
+  name?: string;
+}
+
+type Plain = GlobalAttributes;
+
+interface Elements {
+  a: AnchorAttributes;
+  abbr: Plain;
+  address: Plain;
+  area: GlobalAttributes & { alt: string; href?: string; shape?: string; coords?: string };
+  article: Plain;
+  aside: Plain;
+  audio: MediaAttributes;
+  b: Plain;
+  bdi: Plain;
+  bdo: Plain;
+  blockquote: GlobalAttributes & { cite?: string };
+  br: Plain;
+  button: ButtonAttributes;
+  canvas: GlobalAttributes & { width?: number | string; height?: number | string };
+  caption: Plain;
+  cite: Plain;
+  code: Plain;
+  col: GlobalAttributes & { span?: number };
+  colgroup: GlobalAttributes & { span?: number };
+  data: GlobalAttributes & { value: string };
+  datalist: Plain;
+  dd: Plain;
+  del: GlobalAttributes & { cite?: string; datetime?: string };
+  details: GlobalAttributes & { open?: boolean; name?: string };
+  dfn: Plain;
+  dialog: GlobalAttributes & { open?: boolean; closedby?: string };
+  div: Plain;
+  dl: Plain;
+  dt: Plain;
+  em: Plain;
+  embed: GlobalAttributes & { src: string; type?: string; width?: number | string; height?: number | string };
+  fieldset: GlobalAttributes & { disabled?: boolean; name?: string; form?: string };
+  figcaption: Plain;
+  figure: Plain;
+  footer: Plain;
+  form: FormAttributes;
+  h1: Plain;
+  h2: Plain;
+  h3: Plain;
+  h4: Plain;
+  h5: Plain;
+  h6: Plain;
+  header: Plain;
+  hgroup: Plain;
+  hr: Plain;
+  i: Plain;
+  iframe: IframeAttributes;
+  img: ImgAttributes;
+  input: InputAttributes;
+  ins: GlobalAttributes & { cite?: string; datetime?: string };
+  kbd: Plain;
+  label: LabelAttributes;
+  legend: Plain;
+  li: GlobalAttributes & { value?: number };
+  link: LinkAttributes;
+  main: Plain;
+  map: GlobalAttributes & { name: string };
+  mark: Plain;
+  menu: Plain;
+  meta: MetaAttributes;
+  meter: GlobalAttributes & { value: number; min?: number; max?: number; low?: number; high?: number; optimum?: number };
+  nav: Plain;
+  noscript: Plain;
+  object: GlobalAttributes & { data?: string; type?: string; name?: string; width?: number | string; height?: number | string };
+  ol: GlobalAttributes & { start?: number; reversed?: boolean; type?: '1' | 'a' | 'A' | 'i' | 'I' };
+  optgroup: GlobalAttributes & { label: string; disabled?: boolean };
+  option: OptionAttributes;
+  output: GlobalAttributes & { for?: string; name?: string; form?: string };
+  p: Plain;
+  picture: Plain;
+  pre: Plain;
+  progress: GlobalAttributes & { value?: number; max?: number };
+  q: GlobalAttributes & { cite?: string };
+  rp: Plain;
+  rt: Plain;
+  ruby: Plain;
+  s: Plain;
+  samp: Plain;
+  script: ScriptAttributes;
+  search: Plain;
+  section: Plain;
+  select: SelectAttributes;
+  slot: GlobalAttributes & { name?: string };
+  small: Plain;
+  source: GlobalAttributes & { src?: string; srcset?: string; sizes?: string; type?: string; media?: string; width?: number; height?: number };
+  span: Plain;
+  strong: Plain;
+  style: StyleAttributes;
+  sub: Plain;
+  summary: Plain;
+  sup: Plain;
+  table: Plain;
+  tbody: Plain;
+  td: CellAttributes;
+  template: GlobalAttributes & { shadowrootmode?: 'open' | 'closed'; shadowrootdelegatesfocus?: boolean; shadowrootclonable?: boolean; shadowrootserializable?: boolean; for?: string };
+  textarea: TextareaAttributes;
+  tfoot: Plain;
+  th: CellAttributes;
+  thead: Plain;
+  time: GlobalAttributes & { datetime?: string };
+  tr: Plain;
+  track: GlobalAttributes & { src: string; kind?: string; srclang?: string; label?: string; default?: boolean };
+  u: Plain;
+  ul: Plain;
+  var: Plain;
+  video: MediaAttributes & { poster?: string; playsinline?: boolean; width?: number | string; height?: number | string };
+  wbr: Plain;
+}
+
+export declare namespace JSX {
+  type Element = Markup;
+  type ElementType = keyof IntrinsicElements | ((props: any) => Markup | null | undefined);
+  interface ElementChildrenAttribute {
+    children: unknown;
+  }
+  interface IntrinsicAttributes {
+    key?: string | number;
+  }
+  type IntrinsicElements = Elements & {
+    // Custom elements (names with a hyphen) accept global attributes plus
+    // anything else. Listed HTML elements stay strict, so attribute typos are
+    // errors; inline SVG is not typed yet and can be passed as raw(...).
+    [tag: `${string}-${string}`]: GlobalAttributes & Record<string, unknown>;
+  };
+}

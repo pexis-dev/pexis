@@ -1,0 +1,429 @@
+import { runWithContext } from './context.js';
+import { crossSiteRefusal, isSafeMethod } from './csrf.js';
+import { renderForm } from './form.js';
+import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
+import { compilePath, isSignal, type CompiledPath } from './page.js';
+import { createRegistry, type Action, type ActionResult } from './registry.js';
+import { validate } from './schema.js';
+import type {
+  ActionEvent,
+  AppConfig,
+  Context,
+  HeadContribution,
+  HeadData,
+  Layout,
+  Middleware,
+  Page,
+  Plugin,
+  PluginApi,
+  RouteHandler,
+  RouteMatch,
+  Signal,
+} from './types.js';
+
+export interface AppOptions {
+  /** Public origin, for example https://example.com. */
+  origin: string;
+  /** Default <html lang>. Default "en". */
+  lang?: string;
+  /** Wraps every page body. Default: the body inside <main>. null for no wrapper. */
+  layout?: Layout | null;
+  pages?: Page[];
+  actions?: Action[];
+  plugins?: Plugin[];
+  /** App middleware, run after plugin middleware. */
+  middleware?: Middleware[];
+  /** Severity overrides for the build checks. */
+  checks?: AppConfig['checks'];
+  /** Other origins allowed to submit forms to this app, for example a separate front end. */
+  trustedOrigins?: string[];
+}
+
+export interface App {
+  /** The whole site, as one web-standard request handler. */
+  fetch(request: Request): Promise<Response>;
+  readonly config: AppConfig;
+  readonly pages: readonly Page[];
+  readonly actions: readonly Action[];
+  /** Every public page path, with route parameters filled in. */
+  entries(): Promise<string[]>;
+}
+
+export const TOOLS_PATH = '/pexis/actions.json';
+const ACTION_PATH = /^\/actions\/([a-z][a-z0-9_]{0,63})$/;
+const PLUGIN_NAME = /^[a-z0-9@][a-z0-9@/._-]*$/;
+
+interface PluginRoute {
+  method: string;
+  compiled: CompiledPath;
+  handler: RouteHandler;
+}
+
+type Outcome =
+  | { kind: 'done'; result: ActionResult }
+  | { kind: 'invalid'; errors: Record<string, string>; values: Record<string, unknown> }
+  | { kind: 'forbidden' }
+  | { kind: 'failed' };
+
+const STATUS: Record<Outcome['kind'], number> = { done: 200, invalid: 422, forbidden: 403, failed: 500 };
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+}
+
+/** Serialises JSON-LD for a script block, adding the schema.org context. */
+export function jsonLd(data: Record<string, unknown>): string {
+  // Escaping "<" stops a value such as "</script>" from ending the block.
+  return JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c');
+}
+
+async function readInput(request: Request, url: URL): Promise<Record<string, unknown>> {
+  if (request.method === 'GET' || request.method === 'HEAD') return Object.fromEntries(url.searchParams);
+  const type = request.headers.get('content-type') ?? '';
+  if (type.includes('application/json')) {
+    const body: unknown = await request.json();
+    return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  }
+  const form = await request.formData();
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of form) {
+    // Single-value inputs only in this draft; the first value wins.
+    if (!(key in out) && typeof value === 'string') out[key] = value;
+  }
+  return out;
+}
+
+function backLink(ctx: Context): string {
+  const referer = ctx.request.headers.get('referer');
+  if (referer && URL.canParse(referer) && new URL(referer).origin === ctx.url.origin) return referer;
+  return '/';
+}
+
+const defaultLayout: Layout = { kind: 'layout', render: ({ children }) => html`<main>${children}</main>` };
+
+export function createApp(options: AppOptions): App {
+  if (!/^https?:\/\//.test(options.origin) || !URL.canParse(options.origin)) {
+    throw new Error(`createApp: origin "${options.origin}" must be an absolute http(s) URL, such as https://example.com.`);
+  }
+  const config: AppConfig = Object.freeze({
+    origin: new URL(options.origin).origin,
+    lang: options.lang ?? 'en',
+    checks: options.checks ?? {},
+  });
+  const trusted = new Set([config.origin, ...(options.trustedOrigins ?? []).map((o) => new URL(o).origin)]);
+  const appLayout = options.layout === undefined ? defaultLayout : options.layout;
+
+  const pages: Page[] = [...(options.pages ?? [])];
+  const actions: Action[] = [...(options.actions ?? [])];
+  const pluginRoutes: PluginRoute[] = [];
+  const pluginMiddleware: Middleware[] = [];
+  const heads: HeadContribution[] = [];
+  const bodyEnds: HeadContribution[] = [];
+  const listeners: ((event: ActionEvent) => void)[] = [];
+  let app: App | undefined;
+  const seen = new Set<string>();
+
+  const api: PluginApi = {
+    config,
+    use: (mw) => void pluginMiddleware.push(mw),
+    route: (method, path, handler) => void pluginRoutes.push({ method, compiled: compilePath(path), handler }),
+    page: (page) => void pages.push(page),
+    action: (action) => void actions.push(action),
+    head: (fn) => void heads.push(fn),
+    bodyEnd: (fn) => void bodyEnds.push(fn),
+    onAction: (listener) => void listeners.push(listener),
+    pages: () => pages,
+    actions: () => actions,
+    hasPlugin: (name) => seen.has(name),
+    entries: () => entries(),
+    fetch: (request) => app!.fetch(request),
+    renderPage: (path, ctx) => renderPageAt(path, ctx),
+  };
+
+  for (const plugin of options.plugins ?? []) {
+    if (!PLUGIN_NAME.test(plugin.name)) throw new Error(`Plugin name "${plugin.name}" is not valid.`);
+    if (seen.has(plugin.name)) throw new Error(`The plugin "${plugin.name}" is listed twice.`);
+    for (const required of plugin.requires ?? []) {
+      if (!seen.has(required)) throw new Error(`The plugin "${plugin.name}" needs "${required}" listed before it.`);
+    }
+    plugin.setup(api);
+    seen.add(plugin.name);
+  }
+
+  // Validates names and catches duplicate actions.
+  const registry = createRegistry(actions);
+  const compiled = new Map<Page, CompiledPath>(pages.map((p) => [p, compilePath(p.path)]));
+  const byPath = new Map<string, Page>();
+  for (const page of pages) {
+    const key = page.path.replace(/:[^/]+/g, ':');
+    if (byPath.has(key)) throw new Error(`Two pages claim the path "${page.path}".`);
+    byPath.set(key, page);
+    if (page.hasParams && page.index && !page.entries) {
+      console.warn(`[pexis] Page "${page.path}" has parameters but no entries(), so it is left out of the sitemap and the checks.`);
+    }
+  }
+  const orderedPages = [...pages].sort((a, b) => compiled.get(b)!.score - compiled.get(a)!.score);
+  pluginRoutes.sort((a, b) => b.compiled.score - a.compiled.score);
+  for (const action of registry.list()) {
+    if (action.risk !== 'read' && !action.permission && action.public !== true) {
+      console.warn(`[pexis] Action "${action.name}" changes data but has no permission check. Add one, or declare public: true if anyone may call it.`);
+    }
+  }
+
+  function matchPage(pathname: string): { page: Page; params: Record<string, string> } | null {
+    for (const page of orderedPages) {
+      const params = compiled.get(page)!.match(pathname);
+      if (params) return { page, params };
+    }
+    return null;
+  }
+
+  function matchRoute(method: string, pathname: string): RouteMatch {
+    if (pathname === TOOLS_PATH && method === 'GET') return { kind: 'builtin', name: 'tools' };
+    const actionMatch = ACTION_PATH.exec(pathname);
+    if (actionMatch) {
+      const action = registry.get(actionMatch[1]!);
+      return action ? { kind: 'action', action } : { kind: 'none' };
+    }
+    for (const route of pluginRoutes) {
+      if (route.method !== method) continue;
+      const params = route.compiled.match(pathname);
+      if (params) return { kind: 'route', method, path: route.compiled.path, params };
+    }
+    if (method === 'GET') {
+      const found = matchPage(pathname);
+      if (found) return { kind: 'page', page: found.page, params: found.params };
+    }
+    return { kind: 'none' };
+  }
+
+  async function entries(): Promise<string[]> {
+    const out: string[] = [];
+    for (const page of pages) {
+      if (!page.index) continue;
+      if (!page.hasParams) out.push(page.path);
+      else if (page.entries) for (const params of await page.entries()) out.push(compiled.get(page)!.fill(params));
+    }
+    return out;
+  }
+
+  // --- Documents ---------------------------------------------------------------
+
+  interface DocumentOptions {
+    head: HeadData;
+    body: Markup | null | undefined;
+    layout: Layout | null;
+    lang: string;
+    index: boolean;
+    status: number;
+  }
+
+  async function documentResponse(ctx: Context, doc: DocumentOptions): Promise<Response> {
+    const { head } = doc;
+    if (!head.title?.trim() || !head.description?.trim()) {
+      throw new Error(`The page at ${ctx.url.pathname} needs a non-empty head title and description.`);
+    }
+    const body = await renderToString(doc.body);
+    const inner = doc.layout ? await renderToString(doc.layout.render({ children: raw(body), ctx })) : body;
+    const canonical = head.canonical ?? new URL(ctx.url.pathname, config.origin).href;
+    const structured = head.structuredData === undefined ? [] : Array.isArray(head.structuredData) ? head.structuredData : [head.structuredData];
+    const contributed = await Promise.all(heads.map((fn) => renderToString(fn(ctx))));
+    const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
+
+    const headParts = [
+      '<meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      `<title>${escapeHtml(head.title)}</title>`,
+      `<meta name="description" content="${escapeHtml(head.description)}">`,
+      `<link rel="canonical" href="${escapeHtml(canonical)}">`,
+      doc.index ? '' : '<meta name="robots" content="noindex">',
+      ...structured.map((data) => `<script type="application/ld+json">${jsonLd(data)}</script>`),
+      await renderToString(head.extra),
+      ...contributed,
+    ].filter(Boolean);
+
+    const page = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${headParts.join('\n')}\n</head>\n<body>\n${inner}\n${ends.filter(Boolean).join('\n')}${ends.some(Boolean) ? '\n' : ''}</body>\n</html>\n`;
+    const headers = new Headers({ 'content-type': 'text/html; charset=utf-8' });
+    if (!doc.index) headers.set('x-robots-tag', 'noindex');
+    return new Response(page, { status: doc.status, headers });
+  }
+
+  function simplePage(ctx: Context, status: number, title: string, description: string, body: SafeHtml): Promise<Response> {
+    return documentResponse(ctx, { head: { title, description }, body, layout: appLayout, lang: config.lang, index: false, status });
+  }
+
+  function notFoundResponse(ctx: Context): Promise<Response> {
+    return simplePage(ctx, 404, 'Not found', 'This page does not exist.', html`<h1>Not found</h1><p>There is no page at this address. <a href="/">Go to the home page</a>.</p>`);
+  }
+
+  async function signalResponse(signal: Signal, ctx: Context): Promise<Response> {
+    if (signal.pexisSignal === 'not-found') return notFoundResponse(ctx);
+    return new Response(null, { status: signal.status, headers: { location: new URL(signal.location, ctx.url).href } });
+  }
+
+  async function pageResponse(page: Page, ctx: Context): Promise<Response> {
+    let data: unknown;
+    if (page.load) {
+      data = await page.load(ctx);
+      if (isSignal(data)) return signalResponse(data, ctx);
+    }
+    const head = typeof page.head === 'function' ? page.head(data, ctx) : page.head;
+    return documentResponse(ctx, {
+      head,
+      body: page.render({ data, ctx, params: ctx.params }),
+      layout: page.layout === undefined ? appLayout : page.layout,
+      lang: page.lang ?? config.lang,
+      index: page.index,
+      status: 200,
+    });
+  }
+
+  async function renderPageAt(path: string, ctx: Context): Promise<Response | null> {
+    const url = new URL(path, ctx.url);
+    const found = matchPage(url.pathname);
+    if (!found) return null;
+    const pageCtx: Context = { ...ctx, url, params: found.params, route: { kind: 'page', page: found.page, params: found.params } };
+    return runWithContext(pageCtx, () => pageResponse(found.page, pageCtx));
+  }
+
+  // --- Actions -----------------------------------------------------------------
+
+  function emit(event: ActionEvent): void {
+    for (const listener of listeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        // A broken listener must not break the action.
+        console.error('[pexis] onAction listener failed:', error);
+      }
+    }
+  }
+
+  async function runAction(action: Action, ctx: Context, input: Record<string, unknown>): Promise<Outcome> {
+    if (action.permission && !(await action.permission(ctx))) return { kind: 'forbidden' };
+    const checked = validate(action.input, input);
+    if (!checked.ok) return { kind: 'invalid', errors: checked.errors, values: input };
+    try {
+      return { kind: 'done', result: await action.run(checked.value, ctx) };
+    } catch (error) {
+      console.error(`[pexis] Action "${action.name}" failed:`, error);
+      return { kind: 'failed' };
+    }
+  }
+
+  function actionJson(outcome: Outcome): Response {
+    switch (outcome.kind) {
+      case 'done':
+        return json({ ok: true, message: outcome.result.message, data: outcome.result.data }, 200);
+      case 'invalid':
+        return json({ ok: false, message: 'Some values need fixing.', errors: outcome.errors }, 422);
+      case 'forbidden':
+        return json({ ok: false, message: 'You are not allowed to do this.' }, 403);
+      case 'failed':
+        return json({ ok: false, message: 'Something went wrong. Nothing was changed.' }, 500);
+    }
+  }
+
+  function actionHtml(action: Action, outcome: Outcome, ctx: Context): Promise<Response> {
+    const back = backLink(ctx);
+    const status = STATUS[outcome.kind];
+    switch (outcome.kind) {
+      case 'done':
+        return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="status">${outcome.result.message}</p><p><a href="${back}">Back</a></p>`);
+      case 'invalid':
+        return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="alert">Some values need fixing.</p>${renderForm(action, { values: outcome.values, errors: outcome.errors })}`);
+      case 'forbidden':
+        return simplePage(ctx, status, 'Not allowed', 'You are not allowed to do this.', html`<h1>Not allowed</h1><p>You are not allowed to do this.</p><p><a href="${back}">Back</a></p>`);
+      case 'failed':
+        return simplePage(ctx, status, 'Something went wrong', 'Nothing was changed.', html`<h1>Something went wrong</h1><p>Nothing was changed. Please try again.</p><p><a href="${back}">Back</a></p>`);
+    }
+  }
+
+  async function actionResponse(action: Action, ctx: Context): Promise<Response> {
+    const method = ctx.request.method === 'HEAD' ? 'GET' : ctx.request.method;
+    if (method !== action.method) {
+      return new Response('Method not allowed', { status: 405, headers: { allow: action.method } });
+    }
+    let input: Record<string, unknown>;
+    try {
+      input = await readInput(ctx.request, ctx.url);
+    } catch {
+      return json({ ok: false, message: 'The request body could not be read.' }, 400);
+    }
+    const started = performance.now();
+    const outcome = await runAction(action, ctx, input);
+    const viaJson = (ctx.request.headers.get('accept') ?? '').includes('application/json');
+    emit({
+      action: action.name,
+      at: new Date().toISOString(),
+      via: viaJson ? 'json' : 'form',
+      outcome: outcome.kind,
+      status: STATUS[outcome.kind],
+      durationMs: Math.round((performance.now() - started) * 10) / 10,
+      fields: Object.keys(input).filter((key) => key in action.input),
+      userAgent: ctx.request.headers.get('user-agent'),
+    });
+    return viaJson ? actionJson(outcome) : actionHtml(action, outcome, ctx);
+  }
+
+  // --- Dispatch ------------------------------------------------------------------
+
+  async function handle(ctx: Context): Promise<Response> {
+    const route = ctx.route;
+    switch (route.kind) {
+      case 'builtin':
+        return json({ tools: registry.describe() });
+      case 'action':
+        return actionResponse(route.action, ctx);
+      case 'route':
+        return pluginRoutes.find((r) => r.method === route.method && r.compiled.path === route.path)!.handler(ctx);
+      case 'page':
+        return pageResponse(route.page, ctx);
+      case 'none':
+        return ctx.url.pathname.startsWith('/actions/') ? json({ ok: false, message: 'No such action.' }, 404) : notFoundResponse(ctx);
+    }
+  }
+
+  const chain = [...pluginMiddleware, ...(options.middleware ?? [])];
+
+  async function fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const method = request.method === 'HEAD' ? 'GET' : request.method;
+    const route = matchRoute(method, url.pathname);
+    const ctx: Context = { request, url, params: 'params' in route ? route.params : {}, route, app: config };
+
+    let response = await runWithContext(ctx, async () => {
+      try {
+        if (!isSafeMethod(request.method)) {
+          const refused = crossSiteRefusal(request, url, trusted);
+          if (refused) return refused;
+        }
+        const dispatch = (i: number): Promise<Response> => (i < chain.length ? chain[i]!(ctx, () => dispatch(i + 1)) : handle(ctx));
+        return await dispatch(0);
+      } catch (error) {
+        console.error(`[pexis] ${request.method} ${url.pathname} failed:`, error);
+        const body = html`<h1>Something went wrong</h1><p>Please try again in a moment.</p>`;
+        const head = { title: 'Something went wrong', description: 'The server hit an error.' };
+        // Try the site layout first; if the layout is what failed, render without it.
+        for (const layout of [appLayout, null]) {
+          try {
+            return await documentResponse(ctx, { head, body, layout, lang: config.lang, index: false, status: 500 });
+          } catch {
+            // try the next option
+          }
+        }
+        return new Response('Something went wrong.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      }
+    });
+    if (request.method === 'HEAD') response = new Response(null, { status: response.status, headers: response.headers });
+    return response;
+  }
+
+  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries });
+  return app;
+}
+
+export function definePlugin(plugin: Plugin): Plugin {
+  if (!PLUGIN_NAME.test(plugin.name)) throw new Error(`Plugin name "${plugin.name}" is not valid.`);
+  return plugin;
+}

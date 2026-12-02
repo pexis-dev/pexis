@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jsonLd, robotsTxt, sitemapXml } from '../src/site-files.js';
+import { robotsTxt, sitemapXml } from '../src/files.js';
 
 describe('site files', () => {
   it('writes robots.txt with a Content-Signal line and the sitemap', () => {
@@ -20,11 +20,5 @@ describe('site files', () => {
 
   it('escapes sitemap URLs', () => {
     expect(sitemapXml(['https://example.com/?a=1&b=2'])).toContain('<loc>https://example.com/?a=1&amp;b=2</loc>');
-  });
-
-  it('keeps JSON-LD from closing its script block', () => {
-    const out = jsonLd({ '@type': 'Thing', name: '</script><script>alert(1)</script>' });
-    expect(out).not.toContain('</script>');
-    expect(JSON.parse(out).name).toBe('</script><script>alert(1)</script>');
   });
 });

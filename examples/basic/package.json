@@ -4,11 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.ts"
+    "start": "node dist/server.js"
   },
   "dependencies": {
     "@pexis/admin": "0.0.0",
-    "@pexis/server": "0.0.0",
-    "@pexis/client": "0.0.0"
+    "@pexis/client": "0.0.0",
+    "@pexis/core": "0.0.0",
+    "@pexis/markdown": "0.0.0",
+    "@pexis/node": "0.0.0",
+    "@pexis/site-files": "0.0.0"
   }
 }

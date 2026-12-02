@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { htmlToMarkdown, markdownPath, pagePathForMarkdown, parseHtml } from '../src/markdown.js';
+import { htmlToMarkdown, markdownPath, pagePathForMarkdown, parseHtml } from '../src/convert.js';
 
 const url = 'https://example.com/menu';
 const md = (body: string, head = '') => htmlToMarkdown(`<!doctype html><html><head>${head}</head><body>${body}</body></html>`, { url });

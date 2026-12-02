@@ -1,0 +1,507 @@
+# Pexis architecture
+
+Status: **approved design, not yet built**. The open decisions were settled on 1 December 2026 (see Decisions at the end). Nothing below the "Today" section is built yet.
+
+This document sets out how Pexis is put together: the packages, the public API, how a request flows through it, and how people extend it. It is the plan for making the framework solid before adding MCP, approvals or models.
+
+## Goals
+
+1. **One definition, every audience.** A page or action is declared once. People get accessible HTML, agents get tools, search engines get correct head tags and structured data, AI readers get Markdown.
+2. **Correct by construction.** The build checks should pass because the framework produced the right output, not because the author remembered every tag.
+3. **Small, stable, boring API.** One way to do each thing, close to HTML and plain functions, so people and coding agents both get it right first time.
+4. **Modular without fragmenting.** Every capability is its own package with one public plugin API, but most people install one package and get a working, version-matched set.
+5. **Web standards underneath.** The core uses only `Request`, `Response`, `URL`, `fetch` and streams, so it runs on Node, Bun and Cloudflare Workers.
+
+## Progress (1 December 2026)
+
+Built: `@pexis/core` (app, pages, layouts, routing, context, document shell, JSX runtime, CSRF, plugin API), `@pexis/markdown`, `@pexis/site-files`, `@pexis/node`, and the admin and dev toolbar as plugins (still in one package, `@pexis/admin`; `@pexis/devtools` is not split out yet).
+
+Differences from the design below, decided while building:
+
+- Plugins add context fields by extending `Context` directly (`declare module '@pexis/core' { interface Context { db: Database } }`), not a separate `Locals` type. One object, no spreading.
+- `getContext()` works without the adapter: the core finds `AsyncLocalStorage` through `process.getBuiltinModule`, so the checks command and tests get it too.
+- `api.hasPlugin(name)` was added to the plugin API, so plugins can adapt to each other without importing each other.
+
+Not built yet: component styles, the OpenAPI plugin, `api.field`, `api.rule`, `api.adminPanel`, the CLI, decorators, sessions, the data layer, and the Bun and Cloudflare adapters.
+
+## Packages
+
+| Package | Purpose | Depends on |
+|---|---|---|
+| `pexis` | What apps install. Re-exports the core and the default plugins, all at one version | Everything below that it bundles |
+| `@pexis/core` | App, pages, layouts, routing, actions, fields, context, middleware, plugin API, `html` template, JSX runtime, document shell, CSRF protection | Nothing |
+| `@pexis/spec` | The attribute spec and conformance tests | Nothing |
+| `@pexis/client` | Browser library for agent actions; usable on any site | Nothing |
+| `@pexis/checks` | Ruleset, page and site runners, rule API | `client` |
+| `@pexis/markdown` | Markdown views (plugin) | `core` |
+| `@pexis/site-files` | robots.txt, sitemap (plugin) | `core` |
+| `@pexis/sessions` | Signed cookie sessions, `ctx.session` and `ctx.user` (plugin) | `core` |
+| `@pexis/data` | In-process SQLite data layer (plugin) | `core` |
+| `@pexis/admin` | Admin pages and panel API (plugin) | `core`, `checks` |
+| `@pexis/devtools` | Development toolbar (plugin) | `core`, `checks`, `client` |
+| `@pexis/openapi` | OpenAPI 3.1 description of the actions (plugin) | `core` |
+| `@pexis/decorators` | Annotation-style classes that compile to pages and actions (opt-in) | `core` |
+| `@pexis/node`, `@pexis/bun`, `@pexis/cloudflare` | Hosting adapters | `core` |
+| `@pexis/cli` | `pexis new`, `dev`, `build`, `check` | `core`, `checks` |
+| Later: `@pexis/mcp`, `@pexis/approvals`, `@pexis/models` | Plugins | `core` |
+
+### Rules that keep it modular without fragmenting
+
+1. **The core has no dependencies** and uses only web-standard APIs.
+2. **Routing lives in the core.** React kept its router outside the core, so React never knew a site's pages; sitemaps and SEO had to come from meta-frameworks on top. Pexis's sitemap, checks, Markdown and agent tools all depend on knowing every page.
+3. **Plugins use only the public plugin API.** No plugin imports another plugin's internals, so any plugin can be replaced, by us or by anyone, through the same API our own plugins use.
+4. **One version, released together.** Every package carries the same version number and ships at the same time. There is never a compatibility table.
+5. **Every package is useful alone.** A WordPress site can use `@pexis/client` and `@pexis/checks` without the rest.
+6. **`pexis` is the curated default.** It bundles `core`, `markdown`, `site-files`, `openapi`, `sessions`, `devtools` and the Node adapter. `data` and the later plugins are opt-in.
+7. **The admin is always opt-in.** It exposes an interface to the site, so adding it must be a deliberate line in the app, with a password set on purpose. The `pexis` package never turns it on.
+
+Note: the unscoped npm name `pexis` is not reserved yet. Publishing a placeholder is a prerequisite for this layout.
+
+## The API
+
+Everything an app normally needs comes from `pexis`:
+
+```tsx
+import { createApp, definePage, defineAction, defineLayout, field, ActionForm } from 'pexis';
+```
+
+### App
+
+```tsx
+// app.tsx
+import { createApp } from 'pexis';
+import { markdown, siteFiles, devtools } from 'pexis/plugins';
+import { admin } from '@pexis/admin';
+
+export default createApp({
+  origin: 'https://aster.example',      // used for canonical URLs, sitemap, checks
+  lang: 'en',                           // default <html lang>
+  layout: SiteLayout,
+  pages: [home, menu, dish],
+  actions: [bookTable],
+  plugins: [
+    markdown(),
+    siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
+    admin({ password: process.env.PEXIS_ADMIN_PASSWORD }),
+    devtools(),                          // on unless NODE_ENV=production
+  ],
+  checks: { overrides: { 'seo/title-length': 'off' } },
+});
+```
+
+`createApp` returns an `App`:
+
+```ts
+interface App {
+  fetch(request: Request): Promise<Response>;   // the whole site, as one web-standard handler
+  readonly config: AppConfig;
+  readonly pages: readonly Page[];
+  readonly actions: readonly Action[];
+  entries(): Promise<string[]>;                  // every public URL, for the sitemap and checks
+}
+```
+
+Adapters take an `App`:
+
+```ts
+import { serve } from '@pexis/node';
+serve(app, { port: 3000 });
+
+// Cloudflare Workers
+export default { fetch: app.fetch };
+```
+
+### Pages
+
+A page is a path, its head data, optional data loading, and a render function.
+
+```tsx
+export const dish = definePage({
+  path: '/menu/:dish',                                  // URLPattern pathname syntax
+  async load({ params, db }) {
+    const item = await db.dishes.get(params.dish);
+    return item ?? notFound();
+  },
+  head: (item) => ({
+    title: `${item.name} at Aster`,                     // required
+    description: item.summary,                          // required
+    structuredData: { '@type': 'MenuItem', name: item.name, offers: { price: item.price } },
+  }),
+  render: ({ data: item }) => (
+    <>
+      <h1>{item.name}</h1>
+      <p>{item.summary}</p>
+    </>
+  ),
+  // For pages with parameters: every public URL, for the sitemap and the checks.
+  entries: async ({ db }) => (await db.dishes.all()).map((d) => ({ dish: d.slug })),
+});
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `path` | Yes | URLPattern pathname syntax: `/`, `/menu`, `/menu/:dish`, `/docs/*` |
+| `head` | Yes | Object or function of the loaded data. `title` and `description` are required by the type |
+| `render` | Yes | Returns markup for the page body, inside the layout |
+| `load` | No | Async data loading. Return `notFound()` or `redirect(url)` to stop |
+| `entries` | When `path` has parameters | Lists the parameter values of every public URL |
+| `layout` | No | Overrides the app layout; `null` for none |
+| `index` | No | Default `true`. `false` adds `noindex` and leaves the page out of the sitemap and checks |
+| `lang` | No | Overrides the app's `lang` |
+
+Head data the framework writes for every page: `<html lang>`, charset, viewport, `<title>`, meta description, canonical URL (from `origin` and the path, unless given), JSON-LD with the schema.org context added, robots meta when `index` is false, and any tags plugins contribute. Pages cannot forget these, so the matching checks pass by construction.
+
+**Routing works both ways: declared in code, or from files.**
+
+- **In code:** list pages in `createApp({ pages })`, as above. This is the base the runtime always uses.
+- **From files:** with the CLI, a `pages/` folder maps to paths by file name:
+
+  | File | Path |
+  |---|---|
+  | `pages/index.tsx` | `/` |
+  | `pages/menu.tsx` | `/menu` |
+  | `pages/menu/[dish].tsx` | `/menu/:dish` |
+  | `pages/docs/[...rest].tsx` | `/docs/*` |
+
+  Each file default-exports `definePage({...})` without a `path`; the path comes from the file name. The CLI writes the list to a generated `pages.gen.ts` that the app imports, so the runtime still sees one explicit list and nothing is hidden. Both styles can be mixed, and two pages claiming the same path is an error at startup.
+
+### Layouts and the document shell
+
+The core owns the outer document. A layout only renders what goes inside `<body>`:
+
+```tsx
+export const SiteLayout = defineLayout(({ children }) => (
+  <>
+    <header><a href="/">Aster</a></header>
+    <main>{children}</main>
+    <footer>© Aster</footer>
+  </>
+));
+```
+
+The core writes `<!doctype html>`, `<html lang>`, the whole `<head>`, the layout's output, then anything plugins add at the end of `<body>`. Plugins never rewrite HTML with regular expressions, as the Markdown link and dev toolbar do today; they contribute through hooks.
+
+### Actions and fields
+
+Unchanged from today:
+
+```ts
+export const bookTable = defineAction({
+  name: 'book_table',
+  title: 'Book a table',
+  description: 'Reserve a table. Returns a booking reference.',
+  risk: 'write',
+  confirm: true,
+  public: true,
+  input: {
+    name: field.text({ label: 'Your name', max: 80, autocomplete: 'name' }),
+    party_size: field.integer({ label: 'Number of guests', min: 1, max: 12 }),
+  },
+  async run(input, { db }) {
+    const ref = await db.bookings.insert(input);
+    return { message: `Booked. Your reference is ${ref}.`, data: { reference: ref } };
+  },
+});
+```
+
+Rendered in a page with a component:
+
+```tsx
+<ActionForm action={bookTable} />
+```
+
+Changes from today: `run` and `permission` receive the full request context, not just the request.
+
+### Machine-readable API descriptions
+
+Actions already carry typed input schemas, so the framework describes them in the formats other tools expect, from the same definitions:
+
+| URL | Format | For |
+|---|---|---|
+| `/pexis/actions.json` | Pexis tool descriptors (today) | Agents and the browser library |
+| `/pexis/openapi.json` | OpenAPI 3.1, one operation per action, JSON request and response bodies, errors as 403 and 422 responses | API clients, code generators, API gateways, agent frameworks that import OpenAPI |
+| `/pexis/mcp` (later) | MCP tools | MCP clients |
+
+The OpenAPI document comes from the `@pexis/openapi` plugin, which is in the default `pexis` bundle because it only describes actions that are already public at `/pexis/actions.json`. Each operation carries the action's risk and approval rule as `x-pexis-risk` and `x-pexis-confirm` extensions. Plugin routes can opt in with their own schema.
+
+### Request context
+
+Every page, action, middleware and plugin hook receives the same context:
+
+```ts
+interface Context {
+  request: Request;
+  url: URL;
+  params: Record<string, string>;
+  route: RouteMatch;          // what matched: a page, an action, a plugin route, or nothing
+  app: AppConfig;
+  locals: Locals;             // per-request values; plugins extend the type
+}
+
+// Plugins add typed fields by declaration merging:
+declare module '@pexis/core' {
+  interface Locals {
+    session: Session | null;  // from @pexis/sessions
+    user: User | null;
+    db: Database;             // from @pexis/data
+  }
+}
+```
+
+For convenience, page and action functions receive `locals` spread into the context, so `{ db, user }` destructures directly.
+
+**Components get the context implicitly.** Any component or helper can call `getContext()`, so `ctx` does not have to be passed down through every layer:
+
+```tsx
+import { getContext } from 'pexis';
+
+function SignedInAs() {
+  const { user } = getContext();
+  return user ? <p>Signed in as {user.name}</p> : null;
+}
+```
+
+How it works, documented where people will look for it:
+
+- `getContext()` is backed by `AsyncLocalStorage`, which tracks the current request across `await`. Node, Bun and Deno have it built in. Cloudflare Workers need the `nodejs_compat` compatibility flag, and `pexis build --target cloudflare` sets it.
+- The adapter provides the storage, so `@pexis/core` itself still imports nothing host-specific.
+- Calling `getContext()` outside a request (at module load, or in a timer started by a request) throws a clear error naming the function and the reason.
+- The explicit `ctx` argument stays available everywhere, for tests and for hosts without `AsyncLocalStorage`.
+- It is a plain function, not a hook: it can be called anywhere, in any order, conditionally. The name avoids the `use` prefix on purpose.
+- When the JavaScript `AsyncContext` proposal ships in engines, the adapters switch to it with no change to the API.
+
+### Decorators (annotation style)
+
+For people who prefer Java- or C#-style annotations, `@pexis/decorators` lets pages and actions be declared as decorated classes. It is a thin layer: every decorator compiles down to the same `definePage` and `defineAction` definitions, so the forms, tools, OpenAPI, Markdown, checks and admin behave identically whichever style a team uses.
+
+```tsx
+import { controller, page, action, text, integer, choice } from '@pexis/decorators';
+import type { Context } from 'pexis';
+
+class BookingInput {
+  @text({ label: 'Your name', max: 80, autocomplete: 'name' }) name!: string;
+  @text({ label: 'Email', format: 'email' }) email!: string;
+  @integer({ label: 'Number of guests', min: 1, max: 12 }) party_size!: number;
+  @choice({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] })
+  seating!: 'inside' | 'terrace';
+}
+
+@controller('/bookings')
+export class Bookings {
+  @page('/', { title: 'Book a table at Aster', description: 'Reserve a table at Aster.' })
+  index() {
+    return <ActionForm action={this.book} />;
+  }
+
+  @action({
+    name: 'book_table',
+    title: 'Book a table',
+    description: 'Reserve a table. Returns a booking reference.',
+    risk: 'write',
+    confirm: true,
+    public: true,
+    input: BookingInput,
+  })
+  async book(input: BookingInput, { db }: Context) {
+    const ref = await db.bookings.insert(input);
+    return { message: `Booked. Your reference is ${ref}.`, data: { reference: ref } };
+  }
+}
+
+export default createApp({ origin: 'https://aster.example', controllers: [Bookings] });
+```
+
+How it fits:
+
+- **Standard decorators only.** Pexis uses the JavaScript standard decorators that TypeScript supports natively, not the older `experimentalDecorators` mode that Angular and NestJS were built on. One consequence: standard decorators cannot annotate function parameters, so action input is a decorated class (`BookingInput` above) rather than annotated parameters.
+- **Input classes are the fields.** Each field decorator (`@text`, `@integer`, `@number`, `@date`, `@choice`, `@boolean`, and any custom field kind a plugin registers) takes exactly the same options as its `field.*` function. The validated input arrives typed as the class.
+- **Collected at startup.** Decorators record their definitions as class metadata; `createApp({ controllers })` reads it once and registers ordinary pages and actions. Mistakes such as a missing `description`, a duplicate action name or a field with no label fail at startup with the same messages as the function style.
+- **Compiled, not run raw.** As far as I know, JavaScript engines do not run decorators natively yet, so decorated files need the CLI's esbuild step. Node's built-in type stripping cannot run them. The decorator metadata symbol is polyfilled by the package where an engine lacks it.
+- **No dependency injection container.** Controllers are instantiated once by `createApp` with no constructor arguments; services come from the request context (`db`, `user`, `getContext()`). A DI container could be a plugin later if there is demand.
+
+**One canonical style in the docs.** Two syntaxes cuts against "one way to do each thing", so the function style stays canonical: the docs, examples and `pexis new` templates use it, and each docs page shows the decorator form as an alternative. Coding agents see one style unless a project already uses decorators. Mixing both in one app is allowed, since both produce the same definitions.
+
+### Middleware
+
+One shape, the "onion" model Hono and Koa use, on web-standard objects:
+
+```ts
+type Middleware = (ctx: Context, next: () => Promise<Response>) => Promise<Response>;
+
+const timing: Middleware = async (ctx, next) => {
+  const started = performance.now();
+  const response = await next();
+  response.headers.set('server-timing', `app;dur=${performance.now() - started}`);
+  return response;
+};
+```
+
+Middleware can answer early (authentication), run code before and after, and replace the response.
+
+### JSX and the `html` template
+
+JSX is the primary way to write markup, through Pexis's own server-only runtime. TypeScript projects use `.tsx` files; JavaScript projects use `.jsx` with the same runtime and lose only the type checks. The CLI compiles both.
+
+```json
+{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "@pexis/core" } }
+```
+
+- **Components are plain functions** of props that return markup. No hooks, no state, no virtual DOM, no client re-rendering.
+- **Escaped by default.** Text and attribute values are always escaped. Raw HTML needs an explicit, searchable `raw()` call.
+- **Typed markup.** Intrinsic elements are typed. `<img>` requires `alt`; `px-risk` accepts only `read`, `write` or `irreversible`; unknown attributes are errors.
+- **React habits fail loudly.** Event-handler props such as `onClick` are type errors whose message points to actions or a plain `<script>`.
+- **Async components are allowed,** so data can be loaded where it is used. The renderer awaits them in order.
+
+The `html` tagged template stays, for sites that want no build step. Both produce the same `Markup` type and mix freely.
+
+JSX needs a compile step: Node can run `.ts` files directly but does not transform JSX. The CLI handles this.
+
+### Plugins
+
+A plugin is a name and a setup function that receives the plugin API:
+
+```ts
+export function markdown(options: MarkdownOptions = {}): Plugin {
+  return definePlugin({
+    name: 'markdown',
+    setup(api) {
+      api.head((ctx) =>
+        ctx.route.kind === 'page'
+          ? <link rel="alternate" type="text/markdown" href={markdownPath(ctx.url.pathname)} />
+          : null,
+      );
+      api.use(async (ctx, next) => {
+        if (!wantsMarkdown(ctx)) return next();
+        const page = await next();
+        return toMarkdownResponse(page, ctx);
+      });
+      api.route('GET', '/*.md', async (ctx) =>
+        toMarkdownResponse(await api.renderPage(pagePathForMarkdown(ctx.url.pathname), ctx), ctx),
+      );
+    },
+  });
+}
+```
+
+The plugin API:
+
+| Method | Purpose | Example user |
+|---|---|---|
+| `api.route(method, path, handler)` | Add a route outside the page model | site-files (`/robots.txt`), admin |
+| `api.page(page)` | Add a page | A docs plugin |
+| `api.action(action)` | Add an action | A newsletter plugin |
+| `api.use(middleware)` | Add middleware | sessions, markdown |
+| `api.head(fn)` | Add tags to every page's `<head>` | markdown, devtools |
+| `api.bodyEnd(fn)` | Add markup at the end of `<body>` | devtools |
+| `api.field(kind)` | Register a new field kind | A phone-number or address plugin |
+| `api.rule(rule)` | Add a check rule | A plugin enforcing its own conventions |
+| `api.adminPanel(panel)` | Add a page to the admin | data (tables), approvals |
+| `api.onAction(listener)` | Listen to action events (no input values) | admin activity, analytics |
+| `api.renderPage(path, ctx)` | Render another page's HTML response | markdown |
+| `api.config`, `api.pages()`, `api.actions()` | Read the app | site-files (sitemap), checks |
+
+Plugins run `setup` once, in the order listed, when the app is created. Plugin names must be unique. A plugin that needs another declares it (`requires: ['sessions']`) and app creation fails with a clear message if it is missing.
+
+### Custom field kinds
+
+A field kind must map onto a standard HTML control and standard constraint attributes. Otherwise the form a person sees and the tool an agent reads could disagree, which breaks the actions spec.
+
+```ts
+interface FieldKind<Options, Value> {
+  kind: string;
+  schema(options: Options): JsonSchema;                 // what agents see
+  render(options: Options, props: ControlProps): Markup; // a standard input, select or textarea
+  parse(raw: unknown, options: Options): { value: Value } | { error: string };
+}
+```
+
+`@pexis/spec` exports `assertParity(kind, options)`, the same parity test the built-in kinds pass, for plugin authors to run in their own tests.
+
+## Request lifecycle
+
+1. The adapter turns the platform's request into a web-standard `Request` and calls `app.fetch`.
+2. The core matches the route: built-in (`/actions/:name`, `/pexis/actions.json`), then plugin routes, then pages. The match goes into `ctx.route`, so middleware knows what is being served.
+3. **CSRF protection** runs for every non-GET request (see Security).
+4. Middleware runs: plugins in the order listed, then the app's own.
+5. The matched handler runs. For a page: `load`, then `head`, then render inside the layout and the document shell, with plugin head and body contributions. For an action: permission check, validation, `run`, then an `onAction` event.
+6. The response goes back out through the middleware, then the adapter.
+
+### Rendering: whole pages first, streaming later
+
+Pages render completely before the first byte is sent.
+
+- **Why:** the status code, redirects and every head tag are known before sending, so `load` can return `notFound()` or `redirect()` and the canonical URL and structured data are always in the head. Errors become a proper error page rather than half a page. Middleware, Markdown views and the checks all see one finished document. Because data sits in the same process as the renderer, the wait is short.
+- **Not a dead end:** the renderer produces markup through an internal async writer, so streaming can be added later as an opt-in per page (`stream: true`) with no change to components or the page API. Long pages that wait on slow outside services are the case it would serve.
+
+## Security defaults
+
+- **Escaping:** every interpolated value is escaped in JSX and the `html` template. Model output can only be rendered as text or through registered components.
+- **CSRF:** non-GET requests are checked with Fetch Metadata. A request whose `Sec-Fetch-Site` header says it came from another site is refused, and when that header is missing the `Origin` header must match the app's origin. Requests from non-browser clients that send neither are allowed, because CSRF is a browser attack. This needs no tokens in forms, so forms stay plain HTML. To my knowledge it is the approach Go's standard library adopted in 2025; it should be checked against OWASP's current guidance before it ships.
+- **Authorization is declared:** every action that changes data needs `permission` or `public: true`. `createApp` warns at startup about any that have neither.
+- **No passwords or files to agents:** the actions spec already forbids them; the core refuses to register such actions.
+- **Logs never hold input values,** only field names.
+- **Admin:** read-only, script-free, password-protected, no-index. Write features such as approvals wait for their own design.
+
+## Data layer (outline)
+
+`@pexis/data` is an in-process SQLite store, so reads take microseconds and the data sits next to the renderer. It uses `node:sqlite` on Node, `bun:sqlite` on Bun, and Durable Objects' SQLite on Cloudflare. It provides typed tables, migrations, and `ctx.db`. Its search-by-meaning index for the later model layer lives in the same database. It gets its own design document before it is built.
+
+## CLI
+
+| Command | What it does |
+|---|---|
+| `pexis new` | Creates a starter app |
+| `pexis dev` | Compiles JSX, runs the app with reload, and turns on the dev toolbar |
+| `pexis build --target node` (or `bun`, `cloudflare`) | Bundles the app for a host |
+| `pexis check` | Runs the checks against the app; exits 1 on errors |
+
+The CLI compiles `.tsx` and `.jsx` with **esbuild**. Pexis renders on the server, so it needs a fast compiler and bundler, not a client-side development server with hot module replacement, which is most of what Vite adds. esbuild is one dependency and well established. A Vite plugin can come later for teams that already use Vite. Adding esbuild to `@pexis/cli` is a new dependency, approved with this document.
+
+`pexis dev` reloads by restarting the server process on file changes and refreshing the open page; with in-process state kept in SQLite, a restart loses nothing.
+
+## Versioning and stability
+
+- All packages share one version and release together.
+- `0.x` until the actions spec reaches draft 1.0. Breaking changes are allowed in minor versions until then, each with a migration note.
+- From 1.0: semantic versioning. Anything removed is deprecated with a runtime warning for at least one minor version first, and breaking changes ship with a codemod where possible.
+- APIs that are not yet stable are marked `@experimental` in their documentation and are excluded from those guarantees.
+
+## Migration from today's code
+
+| Today | Proposed |
+|---|---|
+| `createHandler({ registry, routes, layout, markdown, onAction, extensions })` | `createApp({ pages, actions, layout, plugins })` |
+| `routes: { 'GET /': fn }` | `definePage({ path: '/', head, render })` |
+| `createRegistry([...])` | `actions: [...]` in `createApp` |
+| `renderForm(action)` | `<ActionForm action={action} />` (the function stays for the template path) |
+| `markdown: true` and the HTML regex injection | `markdown()` plugin using `api.head` |
+| `robotsTxt()` and `sitemapXml()` routes written by hand | `siteFiles()` plugin, with the sitemap from `app.entries()` |
+| `createAdmin` passed as an extension and `onAction` | `admin()` plugin |
+| `withDevToolbar(handler)` with regex injection | `devtools()` plugin using `api.head` and `api.bodyEnd` |
+| `paths` listed for the checks | `app.entries()` |
+| `permission(ctx)` with only `request` | Full context: `{ request, url, params, user, db, ... }` |
+
+## Milestones
+
+1. **Core:** `createApp`, `definePage`, `defineLayout`, routing with parameters, context with `getContext()`, document shell, head generation, JSX runtime, CSRF protection. Port the demo.
+2. **Plugins:** the plugin API; move Markdown, site files, the admin and the dev toolbar onto it; field-kind and rule APIs; the OpenAPI plugin; checks read `app.entries()`.
+3. **CLI:** `pexis dev`, `build`, `check`, `new`, file-based routing, esbuild compilation of `.tsx` and `.jsx`, `@pexis/decorators`, and the Node, Bun and Cloudflare adapters.
+4. **Sessions and data:** `@pexis/sessions` and `@pexis/data`, with their own design notes first.
+5. Then MCP, approvals and models, each as a plugin.
+
+## Decisions
+
+Made 1 December 2026:
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Routing | Both: pages declared in code, and file-based routing through the CLI, which generates the same explicit list. Actions are also described as OpenAPI 3.1 |
+| 2 | Syntax and compiler | `.tsx` for TypeScript and `.jsx` for JavaScript, on Pexis's server-only JSX runtime, compiled by esbuild |
+| 3 | Rendering | Whole pages first; streaming later as a per-page opt-in, with no API change |
+| 4 | Context in components | Implicit through `getContext()` on `AsyncLocalStorage`, documented plainly with its host requirements; the explicit `ctx` argument stays |
+| 5 | Admin | Opt-in only, never part of the default bundle, because it exposes an interface to the site |
+| 6 | Annotation style | Supported through `@pexis/decorators` (standard decorators, decorated input classes) as a thin layer over the same definitions; the function style stays canonical in the docs |
+
+Still open:
+
+- **Package name:** the scoped `@pexis/*` names are reserved; the unscoped `pexis` is not yet.

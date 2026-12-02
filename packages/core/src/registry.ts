@@ -1,10 +1,10 @@
 import { toJsonSchema, type Fields, type Infer, type ObjectSchema } from './schema.js';
+import type { Context } from './types.js';
 
 export type Risk = 'read' | 'write' | 'irreversible';
 
-export interface ActionContext {
-  request: Request;
-}
+/** Actions receive the full request context, including fields plugins add. */
+export type ActionContext = Context;
 
 export interface ActionResult {
   /** Shown to a person and returned to an agent. */

@@ -1,10 +1,23 @@
-// Node adapter: turns a web-standard handler into a node:http server. Kept out
-// of the core so the core runs unchanged on Bun, Deno and Workers.
+// Node adapter: serves a Pexis app with node:http, and installs request context
+// storage (AsyncLocalStorage) so getContext() works. Kept out of the core so
+// the core runs unchanged on Bun, Deno and Workers.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Readable } from 'node:stream';
+import { setContextStorage, type Context } from '@pexis/core';
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
+
+const storage = new AsyncLocalStorage<Context>();
+
+/**
+ * Installs AsyncLocalStorage for getContext(). The core already detects it on
+ * Node 22.3 and later; this is for older runtimes and for explicit setups.
+ */
+export function installContextStorage(): void {
+  setContextStorage({ run: (ctx, fn) => storage.run(ctx, fn), get: () => storage.getStore() });
+}
 
 export interface ServeOptions {
   port?: number;
@@ -26,7 +39,9 @@ function toRequest(req: IncomingMessage, origin: string): Request {
   return new Request(new URL(req.url ?? '/', origin), init);
 }
 
-export function serve(handler: FetchHandler, options: ServeOptions = {}): Server {
+/** Serves an app (anything with a fetch method) or a plain fetch handler. */
+export function serve(app: FetchHandler | { fetch: FetchHandler }, options: ServeOptions = {}): Server {
+  const handler: FetchHandler = typeof app === 'function' ? app : (request) => app.fetch(request);
   const port = options.port ?? 3000;
   const hostname = options.hostname ?? 'localhost';
   // A fixed origin, not the Host header, so a forged Host cannot change URLs.

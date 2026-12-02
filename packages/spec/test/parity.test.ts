@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { formToTool } from '../../client/src/index.js';
-import { defineAction, describeAction, field, renderForm, type Fields } from '../../server/src/index.js';
+import { defineAction, describeAction, field, renderForm, type Fields } from '../../core/src/index.js';
 
 const cases: Record<string, Fields> = {
   'plain text with length limits': { name: field.text({ label: 'Name', min: 1, max: 80 }) },

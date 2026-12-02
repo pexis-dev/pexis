@@ -1,5 +1,5 @@
 import { formToTool } from '@pexis/client';
-import { accessibleName, clean, describeElement, isAbsoluteUrl } from './dom.js';
+import { accessibleName, clean, describeElement, isAbsoluteUrl, readableText } from './dom.js';
 import type { Issue, PageRule, Rule, SiteRule } from './types.js';
 
 const page = (rule: Omit<PageRule, 'scope'>): PageRule => ({ ...rule, scope: 'page' });
@@ -390,7 +390,7 @@ function contentWords(document: Document): Set<string> {
     el.remove();
   }
   return new Set(
-    (root.textContent ?? '')
+    readableText(root)
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
       .filter((w) => w.length >= 3),
@@ -419,6 +419,9 @@ const markdownParity = page({
   },
 });
 
+// Mount points that client-rendered frameworks fill in with JavaScript.
+const APP_ROOTS = '#root, #app, #__next, #__nuxt, #___gatsby, #svelte, [data-reactroot], [ng-version], [data-server-rendered]';
+
 const serverRenderedText = page({
   id: 'geo/server-rendered-text',
   category: 'geo',
@@ -426,12 +429,18 @@ const serverRenderedText = page({
   severity: 'warning',
   summary: 'The HTML contains the page text without running JavaScript.',
   check: ({ document }) => {
-    const body = document.body?.cloneNode(true) as HTMLElement | undefined;
-    if (!body) return [{ message: 'The page has no body.' }];
-    for (const el of Array.from(body.querySelectorAll('script, style, noscript, template'))) el.remove();
-    const length = clean(body.textContent).length;
-    return length < 200
-      ? [{ message: `The HTML holds only ${length} characters of text before JavaScript runs. Most AI crawlers do not run JavaScript, so render the content on the server.` }]
+    if (!document.body) return [{ message: 'The page has no body.' }];
+    const length = readableText(document.body).length;
+    const emptyRoot = Array.from(document.querySelectorAll(APP_ROOTS)).some((el) => readableText(el).length === 0);
+    const hasScripts = Array.from(document.querySelectorAll('script')).some((s) => {
+      const type = (s.getAttribute('type') ?? '').toLowerCase();
+      return type !== 'application/ld+json' && type !== 'importmap';
+    });
+    // Short pages are fine. Warn when the page looks like an empty shell that
+    // JavaScript fills in: an empty app root, or almost no text plus scripts.
+    const shell = (length < 200 && emptyRoot) || (length < 50 && hasScripts);
+    return shell
+      ? [{ message: `The HTML holds only ${length} characters of text before JavaScript runs${emptyRoot ? ', with an empty app root' : ''}. Most AI crawlers do not run JavaScript, so render the content on the server.` }]
       : [];
   },
 });

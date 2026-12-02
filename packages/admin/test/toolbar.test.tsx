@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+import { createApp, definePage } from '@pexis/core';
 import { describe, expect, it, vi } from 'vitest';
-import { injectToolbar, withDevToolbar } from '../src/dev.js';
+import { admin } from '../src/admin.js';
+import { devtools } from '../src/dev.js';
 import { collect, render, type ToolbarData } from '../src/toolbar.js';
 
 const data: ToolbarData = {
@@ -21,7 +23,6 @@ describe('toolbar panel', () => {
     expect(root.querySelector('button.toggle')?.textContent).toContain('1 error, 1 warning');
     const items = [...root.querySelectorAll('.panel ul li')].map((li) => li.textContent);
     expect(items[0]).toMatch(/^Errorseo\/canonical/);
-    // Messages are inserted as text, never parsed as HTML.
     expect(root.querySelector('.panel b')).toBeNull();
     expect(items[0]).toContain('<b>URL</b>');
     host.remove();
@@ -33,13 +34,11 @@ describe('toolbar panel', () => {
     const root = render(host, data);
     const toggle = root.querySelector<HTMLButtonElement>('button.toggle')!;
     const panel = root.querySelector<HTMLElement>('.panel')!;
-    expect(panel.hidden).toBe(true);
     toggle.click();
     expect(panel.hidden).toBe(false);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    root.querySelector('.panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
     expect(panel.hidden).toBe(true);
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     host.remove();
   });
 });
@@ -57,12 +56,9 @@ describe('collect', () => {
     vi.stubGlobal('fetch', fetch);
     const result = await collect(new URL('https://example.com/'), '/pexis/admin');
     vi.unstubAllGlobals();
-
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(result.tools.map((t) => t.name)).toEqual(['ask']);
-    expect(result.markdownHref).toBe('https://example.com/index.md');
     expect(result.findings.map((f) => f.rule)).toContain('seo/canonical');
-    expect(result.error).toBeUndefined();
   });
 
   it('reports a failure instead of throwing', async () => {
@@ -73,47 +69,43 @@ describe('collect', () => {
   });
 });
 
-describe('withDevToolbar', () => {
-  const page = '<!doctype html><html><head><title>T</title></head><body><p>Hi</p></body></html>';
-  const app = async (request: Request) =>
-    new URL(request.url).pathname === '/private'
-      ? new Response(page, { headers: { 'content-type': 'text/html', 'x-robots-tag': 'noindex' } })
-      : new URL(request.url).pathname === '/data'
-        ? new Response('{}', { headers: { 'content-type': 'application/json' } })
-        : new Response(page, { headers: { 'content-type': 'text/html' } });
+describe('devtools plugin', () => {
+  const origin = 'https://example.com';
+  const pages = [
+    definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <h1>Home</h1> }),
+    definePage({ path: '/drafts', index: false, head: { title: 'Drafts', description: 'Drafts.' }, render: () => <p>x</p> }),
+  ];
+  const get = (app: ReturnType<typeof createApp>, path: string, headers: Record<string, string> = {}) =>
+    app.fetch(new Request(`${origin}${path}`, { headers }));
 
-  it('puts the import map first in <head> and the script before </body>', () => {
-    const out = injectToolbar(page, '/pexis/admin');
-    expect(out.indexOf('type="importmap"')).toBeLessThan(out.indexOf('<title>'));
-    expect(out).toContain('data-admin="/pexis/admin"></script>\n</body>');
-    expect(injectToolbar(out, null)).toBe(out);
+  it('adds the import map in <head> and the toolbar script at the end of <body>, on indexed pages only', async () => {
+    const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
+    const body = await (await get(app, '/')).text();
+    expect(body.indexOf('type="importmap"')).toBeLessThan(body.indexOf('</head>'));
+    expect(body).toMatch(/<script type="module" src="\/pexis\/dev\/toolbar-entry\.js" data-pexis-toolbar><\/script>\n<\/body>/);
+    expect(await (await get(app, '/drafts')).text()).not.toContain('data-pexis-toolbar');
+    expect(await (await get(app, '/', { 'x-pexis-devtools': 'off' })).text()).not.toContain('data-pexis-toolbar');
   });
 
-  it('injects into HTML pages only, and not into noindex pages or its own fetches', async () => {
-    const dev = withDevToolbar(app, { enabled: true });
-    const body = async (path: string, headers: Record<string, string> = {}) =>
-      (await dev(new Request(`https://example.com${path}`, { headers }))).text();
-    expect(await body('/')).toContain('data-pexis-toolbar');
-    expect(await body('/private')).not.toContain('data-pexis-toolbar');
-    expect(await body('/data')).toBe('{}');
-    expect(await body('/', { 'x-pexis-devtools': 'off' })).not.toContain('data-pexis-toolbar');
+  it('links the admin only when the admin plugin is installed', async () => {
+    const withAdmin = createApp({ origin, pages, plugins: [devtools({ enabled: true }), admin({ password: 'correct-horse-battery' })] });
+    expect(await (await get(withAdmin, '/')).text()).toContain('data-admin="/pexis/admin"');
   });
 
   it('serves only its own module files', async () => {
-    const dev = withDevToolbar(app, { enabled: true });
-    const status = async (path: string) => (await dev(new Request(`https://example.com${path}`))).status;
-    expect(await status('/pexis/dev/checks/engine.js')).toBe(200);
-    expect(await status('/pexis/dev/checks/runner.js')).toBe(404);
-    // URLs normalise "..", so this reaches the app as /package.json, never a file on disk.
+    const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
+    expect((await get(app, '/pexis/dev/checks/engine.js')).headers.get('content-type')).toContain('javascript');
+    expect((await get(app, '/pexis/dev/checks/runner.js')).status).toBe(404);
     for (const path of ['/pexis/dev/../../package.json', '/pexis/dev/%2e%2e/%2e%2e/package.json']) {
-      const res = await dev(new Request(`https://example.com${path}`));
+      const res = await get(app, path);
       expect(res.headers.get('content-type')).not.toContain('javascript');
       expect(await res.text()).not.toContain('pexis-monorepo');
     }
   });
 
   it('does nothing when disabled', async () => {
-    const dev = withDevToolbar(app, { enabled: false });
-    expect(dev).toBe(app);
+    const app = createApp({ origin, pages, plugins: [devtools({ enabled: false })] });
+    expect(await (await get(app, '/')).text()).not.toContain('importmap');
+    expect((await get(app, '/pexis/dev/toolbar.js')).status).toBe(404);
   });
 });

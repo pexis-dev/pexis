@@ -1,0 +1,283 @@
+// The demo: a small restaurant site on Pexis. One action ("Book a table") is
+// defined once; people use the form and agents call the same form as a tool.
+// Pages declare their head data, so canonical URLs, descriptions and
+// structured data are always right. server.ts serves it, and `npm run check`
+// runs the build checks against it.
+
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { admin } from '@pexis/admin';
+import { devtools } from '@pexis/admin/dev';
+import {
+  ActionForm,
+  createApp,
+  defineAction,
+  defineLayout,
+  definePage,
+  definePlugin,
+  field,
+  getContext,
+  notFound,
+  raw,
+} from '@pexis/core';
+import { markdown } from '@pexis/markdown';
+import { siteFiles } from '@pexis/site-files';
+
+const origin = process.env.SITE_ORIGIN ?? 'http://localhost:3000';
+const today = new Date().toISOString().slice(0, 10);
+
+// --- Data (in memory until @pexis/data exists) ---------------------------------
+
+interface Dish {
+  slug: string;
+  name: string;
+  summary: string;
+  price: number;
+}
+
+const dishes: Dish[] = [
+  { slug: 'leek-soup', name: 'Leek and potato soup', summary: 'Slow-cooked leeks and potatoes, finished with brown butter and chives.', price: 7 },
+  { slug: 'roast-cod', name: 'Roast cod', summary: 'Line-caught cod with white beans, fennel and a lemon and herb dressing.', price: 19 },
+  { slug: 'plum-tart', name: 'Plum tart', summary: 'Almond tart with roasted plums and crème fraîche.', price: 8 },
+];
+
+const bookings: { reference: string; name: string; date: string; party_size: number }[] = [];
+
+// --- Actions -------------------------------------------------------------------
+
+const bookTable = defineAction({
+  name: 'book_table',
+  title: 'Book a table',
+  description:
+    'Reserve a table at Aster, a small restaurant. Needs a name, an email address, a date and the number of guests. Returns a booking reference.',
+  risk: 'write',
+  confirm: true,
+  // A restaurant's booking form is open to everyone on purpose.
+  public: true,
+  input: {
+    name: field.text({ label: 'Your name', min: 1, max: 80, autocomplete: 'name' }),
+    email: field.text({ label: 'Email', format: 'email', autocomplete: 'email', description: 'We send the confirmation here.' }),
+    date: field.date({ label: 'Date', min: today }),
+    party_size: field.integer({ label: 'Number of guests', min: 1, max: 12 }),
+    seating: field.choice({
+      label: 'Seating',
+      options: [
+        { value: 'inside', label: 'Inside' },
+        { value: 'terrace', label: 'Terrace' },
+      ],
+    }),
+    notes: field.text({ label: 'Notes', multiline: true, max: 500, optional: true, description: 'Allergies, access needs or a special occasion.' }),
+  },
+  run(input) {
+    const reference = `AST-${String(bookings.length + 1).padStart(4, '0')}`;
+    bookings.push({ reference, name: input.name, date: input.date, party_size: input.party_size });
+    return {
+      message: `Booked a table for ${input.party_size} on ${input.date} under ${input.name}. Your reference is ${reference}.`,
+      data: { reference },
+    };
+  },
+});
+
+// --- Layout and components ---------------------------------------------------------
+
+function NavLink({ href, children }: { href: string; children: string }) {
+  // getContext() gives any component the current request, without passing it down.
+  const { url } = getContext();
+  const current = url.pathname === href || (href !== '/' && url.pathname.startsWith(`${href}/`));
+  return (
+    <a href={href} aria-current={current ? 'page' : undefined}>
+      {children}
+    </a>
+  );
+}
+
+const SiteLayout = defineLayout(({ children }) => (
+  <>
+    <header>
+      <nav aria-label="Main">
+        <NavLink href="/">Aster</NavLink> <NavLink href="/menu">Menu</NavLink>
+      </nav>
+    </header>
+    <main>{children}</main>
+    <footer>
+      <p>Aster is a demo restaurant for the Pexis framework.</p>
+    </footer>
+  </>
+));
+
+const price = (n: number) => `£${n.toFixed(2)}`;
+
+// --- Pages ---------------------------------------------------------------------------
+
+const sampleInput = { name: 'Ada Lovelace', email: 'ada@example.com', date: today, party_size: 2, seating: 'terrace', notes: 'A quiet table, please.' };
+
+const home = definePage({
+  path: '/',
+  head: {
+    title: 'Book a table at Aster',
+    description: 'Reserve a table at Aster, a small neighbourhood restaurant. A Pexis demo.',
+    structuredData: {
+      '@type': 'Restaurant',
+      name: 'Aster',
+      url: `${origin}/`,
+      servesCuisine: 'Seasonal',
+      acceptsReservations: true,
+      hasMenu: `${origin}/menu`,
+      potentialAction: { '@type': 'ReserveAction', target: `${origin}/actions/book_table` },
+    },
+  },
+  render: () => (
+    <>
+      <h1>Aster</h1>
+      <p>A demo of Pexis: one action, defined once on the server, usable by a person and by an AI agent.</p>
+
+      <section aria-labelledby="book-heading">
+        <h2 id="book-heading">Book a table</h2>
+        <ActionForm action={bookTable} />
+      </section>
+
+      <section aria-labelledby="agent-heading">
+        <h2 id="agent-heading">Try it as an agent</h2>
+        <p>This button plays the part of an agent. It fills the same form above, asks for your approval, then submits.</p>
+        <button type="button" class="secondary" id="agent-demo">
+          Let an agent book a table
+        </button>
+        <p role="status" id="agent-result"></p>
+        <details>
+          <summary>What an agent sees on this page</summary>
+          <pre id="tools"></pre>
+        </details>
+      </section>
+
+      <script type="module">
+        {raw(`
+  import { exposeTools } from '/pexis/client.js';
+  const confirmWithUser = (tool, input) =>
+    window.confirm('An agent wants to: ' + tool.title + '\\n\\n' + JSON.stringify(input, null, 2) + '\\n\\nAllow it?');
+  const api = exposeTools({ confirm: confirmWithUser });
+  document.getElementById('tools').textContent = JSON.stringify(api.tools(), null, 2);
+  document.getElementById('agent-demo').addEventListener('click', async () => {
+    const result = await api.call('book_table', ${JSON.stringify(sampleInput).replaceAll('<', '\\u003c')});
+    document.getElementById('agent-result').textContent = result.ok
+      ? result.message
+      : result.message + (result.errors ? ' ' + Object.values(result.errors).join(' ') : '');
+  });
+`)}
+      </script>
+    </>
+  ),
+});
+
+const menu = definePage({
+  path: '/menu',
+  head: {
+    title: 'Menu at Aster',
+    description: 'This week’s menu at Aster: seasonal starters, mains and desserts.',
+    structuredData: {
+      '@type': 'Menu',
+      name: 'Aster menu',
+      hasMenuItem: dishes.map((d) => ({ '@type': 'MenuItem', name: d.name, url: `${origin}/menu/${d.slug}` })),
+    },
+  },
+  render: () => (
+    <>
+      <h1>Menu</h1>
+      <p>Everything is cooked to order from what is in season this week.</p>
+      <ul>
+        {dishes.map((d) => (
+          <li>
+            <a href={`/menu/${d.slug}`}>{d.name}</a>, {price(d.price)}
+          </li>
+        ))}
+      </ul>
+    </>
+  ),
+});
+
+const dish = definePage({
+  path: '/menu/:dish',
+  load: ({ params }) => dishes.find((d) => d.slug === params.dish) ?? notFound(),
+  head: (item) => ({
+    title: `${item.name} at Aster`,
+    description: item.summary,
+    structuredData: {
+      '@type': 'MenuItem',
+      name: item.name,
+      description: item.summary,
+      offers: { '@type': 'Offer', price: item.price.toFixed(2), priceCurrency: 'GBP' },
+    },
+  }),
+  render: ({ data: item }) => (
+    <>
+      <h1>{item.name}</h1>
+      <p>{item.summary}</p>
+      <p>
+        <strong>{price(item.price)}</strong>
+      </p>
+      <p>
+        <a href="/menu">Back to the menu</a>
+      </p>
+    </>
+  ),
+  entries: () => dishes.map((d) => ({ dish: d.slug })),
+});
+
+// --- Site styles and the agent demo script ---------------------------------------------
+// A small local plugin. Component-level styles are the next milestone.
+
+const css = `
+  body { font: 16px/1.5 system-ui, sans-serif; color: #1b3a5c; background: #f6f3ec; margin: 0; }
+  header, main, footer { max-width: 40rem; margin: 0 auto; padding: 0 1.25rem; }
+  header nav { display: flex; gap: 1rem; padding: 1rem 0; font-weight: 600; }
+  header a[aria-current="page"] { text-decoration-thickness: 3px; }
+  main { padding-bottom: 3rem; }
+  footer { color: #5b6472; font-size: .875rem; padding-bottom: 2rem; }
+  h1 { font-size: 1.75rem; margin: .5rem 0 .25rem; }
+  a { color: #1b3a5c; }
+  section { background: #fff; border: 1px solid #e4ded1; border-radius: 12px; padding: 1.25rem; margin-top: 1.5rem; }
+  .px-field { display: grid; gap: .25rem; margin-bottom: 1rem; }
+  .px-field-checkbox { display: flex; gap: .5rem; align-items: center; }
+  label { font-weight: 600; }
+  .px-hint, .px-optional { color: #5b6472; font-size: .875rem; margin: 0; }
+  .px-error { color: #a3261b; font-size: .875rem; margin: 0; }
+  input, select, textarea { font: inherit; padding: .5rem .625rem; border: 1px solid #b9b2a3; border-radius: 6px; }
+  button { font: inherit; font-weight: 600; padding: .625rem 1rem; border-radius: 6px; border: 0; background: #1b3a5c; color: #fff; cursor: pointer; }
+  button.secondary { background: #c4572e; }
+  :focus-visible { outline: 3px solid #c4572e; outline-offset: 2px; }
+  pre { background: #12283f; color: #f6f3ec; padding: 1rem; border-radius: 8px; overflow: auto; font-size: .8125rem; }
+  [role=status] { font-weight: 600; }
+`;
+
+const clientFile = fileURLToPath(import.meta.resolve('@pexis/client'));
+
+const demoAssets = definePlugin({
+  name: 'demo-assets',
+  setup(api) {
+    api.head(() => <style>{raw(css)}</style>);
+    api.route('GET', '/pexis/client.js', async () =>
+      new Response(await readFile(clientFile, 'utf8'), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
+    );
+  },
+});
+
+// --- The app ---------------------------------------------------------------------------
+
+// The admin password comes from the environment. Without one, a random
+// password is made for this run and printed by server.ts.
+export const adminPasswordFromEnv = process.env.PEXIS_ADMIN_PASSWORD !== undefined;
+export const adminPassword = process.env.PEXIS_ADMIN_PASSWORD ?? crypto.randomUUID();
+
+export default createApp({
+  origin,
+  lang: 'en',
+  layout: SiteLayout,
+  pages: [home, menu, dish],
+  actions: [bookTable],
+  plugins: [
+    demoAssets,
+    markdown(),
+    siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
+    admin({ password: adminPassword }),
+    devtools(),
+  ],
+});

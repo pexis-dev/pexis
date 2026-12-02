@@ -1,6 +1,6 @@
 // Generators for the site-level files that the build checks look for.
 
-import { escapeHtml } from './html.js';
+import { escapeHtml } from '@pexis/core';
 
 export interface ContentSignals {
   /** Building a search index and showing links and short excerpts. */
@@ -61,10 +61,4 @@ export function textResponse(body: string, contentType: string, init: ResponseIn
   const headers = new Headers(init.headers);
   headers.set('content-type', contentType);
   return new Response(body, { ...init, headers });
-}
-
-/** Serialises JSON-LD for a <script type="application/ld+json"> block, safely. */
-export function jsonLd(data: Record<string, unknown>): string {
-  // Escaping "<" stops a value such as "</script>" from ending the block early.
-  return JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c');
 }

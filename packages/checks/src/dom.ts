@@ -5,6 +5,31 @@ export function clean(text: string | null | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+const SKIP_TEXT = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+
+/**
+ * Visible text with element boundaries treated as word breaks. Minified HTML,
+ * such as JSX output, has no whitespace between tags, so textContent alone
+ * would join "<h1>Menu</h1><p>Every" into "MenuEvery".
+ */
+export function readableText(root: Node, skip: ReadonlySet<string> = SKIP_TEXT): string {
+  const parts: string[] = [];
+  const walk = (node: Node): void => {
+    if (node.nodeType === 3) {
+      parts.push(node.nodeValue ?? '');
+      return;
+    }
+    if (node.nodeType !== 1 && node.nodeType !== 9 && node.nodeType !== 11) return;
+    if (node.nodeType === 1 && skip.has((node as Element).tagName)) return;
+    for (const child of Array.from(node.childNodes)) {
+      walk(child);
+      parts.push(' ');
+    }
+  };
+  walk(root);
+  return clean(parts.join(''));
+}
+
 export function describeElement(el: Element): string {
   const tag = el.tagName.toLowerCase();
   if (el.id) return `${tag}#${el.id}`;

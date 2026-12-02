@@ -4,16 +4,21 @@
 
 import { checkSite, RULESET_VERSION, type Finding, type Overrides, type Report } from '@pexis/checks';
 import {
+  definePlugin,
+  describeAction,
   html,
   htmlResponse,
   raw,
   type Action,
   type ActionEvent,
-  type Extension,
   type Field,
+  type Plugin,
   type Registry,
   type SafeHtml,
-} from '@pexis/server';
+} from '@pexis/core';
+
+/** Answers requests the admin owns, or returns undefined to pass them on. */
+export type Extension = (request: Request) => Response | undefined | Promise<Response | undefined>;
 import { hasPassword, MIN_PASSWORD_LENGTH } from './auth.js';
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
@@ -23,7 +28,12 @@ export interface AdminOptions {
   /** Required. At least 12 characters. Any user name is accepted. */
   password: string;
   /** The site to run checks against. The handler is read lazily, so it may be defined after the admin. */
-  site?: { handler: () => FetchHandler; origin: string; paths: string[]; overrides?: Overrides };
+  site?: {
+    handler: () => FetchHandler;
+    origin: string;
+    paths: string[] | (() => Promise<string[]>);
+    overrides?: Overrides | undefined;
+  };
   /** Where the admin lives. Default /pexis/admin. */
   basePath?: string;
   /** How many action calls to keep in memory. Default 200. */
@@ -31,9 +41,9 @@ export interface AdminOptions {
 }
 
 export interface Admin {
-  /** Pass to createHandler({ extensions }). */
+  /** Answers requests under the admin's base path. */
   extension: Extension;
-  /** Pass to createHandler({ onAction }). */
+  /** Records an action call for the Activity page. */
   record: (event: ActionEvent) => void;
 }
 
@@ -154,7 +164,7 @@ async function checks(options: AdminOptions): Promise<SafeHtml> {
   const report: Report = await checkSite({
     handler: options.site.handler(),
     origin: options.site.origin,
-    paths: options.site.paths,
+    paths: typeof options.site.paths === 'function' ? await options.site.paths() : options.site.paths,
     ...(options.site.overrides ? { overrides: options.site.overrides } : {}),
   });
   const byPath = new Map<string, Finding[]>();
@@ -309,4 +319,48 @@ export function createAdmin(options: AdminOptions): Admin {
   };
 
   return { extension, record };
+}
+
+export interface AdminPluginOptions {
+  /** Required, at least 12 characters. Read it from the environment, never from source code. */
+  password: string | undefined;
+  /** Where the admin lives. Default /pexis/admin. */
+  basePath?: string;
+  /** How many action calls to keep in memory. Default 200. */
+  historySize?: number;
+}
+
+/**
+ * The admin as a plugin. Opt-in on purpose: it exposes an interface to the
+ * site, so it must be added deliberately, with a password set on purpose.
+ */
+export function admin(options: AdminPluginOptions): Plugin {
+  return definePlugin({
+    name: 'admin',
+    setup(api) {
+      if (!options.password) {
+        throw new Error('admin(): set a password, for example admin({ password: process.env.PEXIS_ADMIN_PASSWORD }), and make sure that variable is set.');
+      }
+      // Read actions lazily: plugins listed later may still add some.
+      const registry: Registry = {
+        get: (name) => api.actions().find((a) => a.name === name),
+        list: () => api.actions(),
+        describe: () => api.actions().map(describeAction),
+      };
+      const instance = createAdmin({
+        registry,
+        password: options.password,
+        site: {
+          handler: () => (request) => api.fetch(request),
+          origin: api.config.origin,
+          paths: () => api.entries(),
+          overrides: api.config.checks.overrides,
+        },
+        ...(options.basePath ? { basePath: options.basePath } : {}),
+        ...(options.historySize ? { historySize: options.historySize } : {}),
+      });
+      api.onAction(instance.record);
+      api.use(async (ctx, next) => (await instance.extension(ctx.request)) ?? next());
+    },
+  });
 }

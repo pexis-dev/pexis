@@ -11,8 +11,8 @@
     "typecheck": "tsc -b && tsc -p tsconfig.test.json",
     "pretest": "tsc -b",
     "test": "vitest run",
-    "check": "tsc -b && node packages/checks/dist/cli.js examples/basic/app.ts",
-    "demo": "tsc -b && node packages/checks/dist/cli.js examples/basic/app.ts && node examples/basic/server.ts"
+    "check": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js",
+    "demo": "tsc -b && node packages/checks/dist/cli.js examples/basic/dist/app.js && node examples/basic/dist/server.js"
   },
   "engines": {
     "node": ">=24"

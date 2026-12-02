@@ -1,0 +1,155 @@
+import type { Markup } from './html.js';
+import type { Action } from './registry.js';
+
+// --- Context -----------------------------------------------------------------
+
+export interface AppConfig {
+  /** Public origin, for example https://example.com. Used for canonical URLs, the sitemap and the checks. */
+  readonly origin: string;
+  /** Default language of pages, for <html lang>. */
+  readonly lang: string;
+  /** Severity overrides for the build checks. */
+  readonly checks: { readonly overrides?: Readonly<Record<string, 'error' | 'warning' | 'off'>> };
+}
+
+export type RouteMatch =
+  | { kind: 'page'; page: Page; params: Record<string, string> }
+  | { kind: 'action'; action: Action }
+  | { kind: 'route'; method: string; path: string; params: Record<string, string> }
+  | { kind: 'builtin'; name: 'tools' }
+  | { kind: 'none' };
+
+/**
+ * The request context every page, action, middleware and plugin hook receives.
+ * Plugins add their own fields by declaration merging:
+ *
+ *   declare module '@pexis/core' { interface Context { db: Database } }
+ */
+export interface Context {
+  readonly request: Request;
+  readonly url: URL;
+  params: Record<string, string>;
+  route: RouteMatch;
+  readonly app: AppConfig;
+}
+
+// --- Pages -------------------------------------------------------------------
+
+type Segment<S extends string> = S extends `:${infer Name}` ? Name : S extends '*' ? '*' : never;
+type Segments<P extends string> = P extends `${infer Head}/${infer Rest}` ? Segment<Head> | Segments<Rest> : Segment<P>;
+
+/** The route parameters of a path: "/menu/:dish" gives { dish: string }. */
+export type PathParams<P extends string> = { [K in Segments<P>]: string };
+
+export interface HeadData {
+  title: string;
+  description: string;
+  /** Absolute URL. Defaults to the app origin plus the request path. */
+  canonical?: string;
+  /** schema.org data; the "@context" is added for you. */
+  structuredData?: Record<string, unknown> | Record<string, unknown>[];
+  /** Extra markup for <head>. */
+  extra?: Markup;
+}
+
+export type PageContext<P extends string> = Context & { params: PathParams<P> };
+
+export interface NotFound {
+  readonly pexisSignal: 'not-found';
+}
+export interface Redirect {
+  readonly pexisSignal: 'redirect';
+  readonly location: string;
+  readonly status: 301 | 302 | 303 | 307 | 308;
+}
+export type Signal = NotFound | Redirect;
+
+export interface Layout {
+  readonly kind: 'layout';
+  render(props: { children: Markup; ctx: Context }): Markup | null | undefined;
+}
+
+export interface PageDefinition<P extends string, D> {
+  /** URLPattern pathname syntax: "/", "/menu", "/menu/:dish", "/docs/*". */
+  path: P;
+  /** Load data for the page. Return notFound() or redirect(url) to stop. */
+  load?: (ctx: PageContext<P>) => D | Signal | Promise<D | Signal>;
+  head: HeadData | ((data: D, ctx: PageContext<P>) => HeadData);
+  render: (props: { data: D; ctx: PageContext<P>; params: PathParams<P> }) => Markup | null | undefined;
+  /** For paths with parameters: the parameter values of every public URL, for the sitemap and the checks. */
+  entries?: () => PathParams<P>[] | Promise<PathParams<P>[]>;
+  /** Overrides the app layout; null for none. */
+  layout?: Layout | null;
+  /** Default true. False adds noindex and leaves the page out of the sitemap and checks. */
+  index?: boolean;
+  /** Overrides the app language. */
+  lang?: string;
+}
+
+export interface Page {
+  readonly kind: 'page';
+  readonly path: string;
+  readonly hasParams: boolean;
+  readonly index: boolean;
+  readonly lang: string | undefined;
+  readonly layout: Layout | null | undefined;
+  readonly entries: (() => Record<string, string>[] | Promise<Record<string, string>[]>) | undefined;
+  readonly load: ((ctx: Context) => unknown) | undefined;
+  readonly head: HeadData | ((data: unknown, ctx: Context) => HeadData);
+  readonly render: (props: { data: unknown; ctx: Context; params: Record<string, string> }) => Markup | null | undefined;
+}
+
+// --- Middleware and plugins --------------------------------------------------
+
+export type Middleware = (ctx: Context, next: () => Promise<Response>) => Promise<Response>;
+export type RouteHandler = (ctx: Context) => Response | Promise<Response>;
+export type HeadContribution = (ctx: Context) => Markup | null | undefined;
+
+export interface ActionEvent {
+  action: string;
+  /** ISO timestamp. */
+  at: string;
+  /** "json" for scripts and agents asking for JSON, "form" for a plain form submission. */
+  via: 'json' | 'form';
+  outcome: 'done' | 'invalid' | 'forbidden' | 'failed';
+  status: number;
+  durationMs: number;
+  /** Names of the input fields that were sent. Values are never recorded. */
+  fields: string[];
+  userAgent: string | null;
+}
+
+export interface PluginApi {
+  readonly config: AppConfig;
+  /** Add middleware. Plugin middleware runs before the app's, in plugin order. */
+  use(middleware: Middleware): void;
+  /** Add a route outside the page model, such as /robots.txt. */
+  route(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, handler: RouteHandler): void;
+  /** Add a page. */
+  page(page: Page): void;
+  /** Add an action. */
+  action(action: Action): void;
+  /** Add markup to every page's <head>. Return null to add nothing for this request. */
+  head(contribution: HeadContribution): void;
+  /** Add markup at the end of every page's <body>. */
+  bodyEnd(contribution: HeadContribution): void;
+  /** Listen to action calls. Events carry field names, never values. */
+  onAction(listener: (event: ActionEvent) => void): void;
+  pages(): readonly Page[];
+  actions(): readonly Action[];
+  /** Whether a plugin with this name is installed. Reliable at request time, when every plugin is set up. */
+  hasPlugin(name: string): boolean;
+  /** Every public page path, with route parameters filled in. */
+  entries(): Promise<string[]>;
+  /** The whole app as a request handler, for plugins that call the site itself. */
+  fetch(request: Request): Promise<Response>;
+  /** Render a page's HTML response directly, skipping middleware. Null if no page matches. */
+  renderPage(path: string, ctx: Context): Promise<Response | null>;
+}
+
+export interface Plugin {
+  readonly name: string;
+  /** Names of plugins that must come before this one. */
+  readonly requires?: readonly string[];
+  setup(api: PluginApi): void;
+}

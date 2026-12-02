@@ -1,0 +1,271 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createApp, definePlugin, jsonLd } from '../src/app.js';
+import { getContext } from '../src/context.js';
+import { raw } from '../src/html.js';
+import { defineLayout, definePage, notFound, redirect } from '../src/page.js';
+import { defineAction } from '../src/registry.js';
+import { field } from '../src/schema.js';
+import type { ActionEvent, Context } from '../src/types.js';
+
+const origin = 'https://example.com';
+const get = (app: { fetch(r: Request): Promise<Response> }, path: string, init: RequestInit = {}) =>
+  app.fetch(new Request(`${origin}${path}`, init));
+
+const home = definePage({
+  path: '/',
+  head: { title: 'Home', description: 'The home page.', structuredData: { '@type': 'Organization', name: 'Ex <script>' } },
+  render: () => <h1>Home</h1>,
+});
+
+const items: Record<string, string> = { soup: 'Soup', 'pie-day': 'Pie' };
+const item = definePage({
+  path: '/items/:id',
+  load: ({ params }) => (params.id === 'old' ? redirect('/items/soup', 301) : items[params.id] ?? notFound()),
+  head: (name) => ({ title: name, description: `About ${name}.` }),
+  render: ({ data, params }) => (
+    <p>
+      {data} ({params.id})
+    </p>
+  ),
+  entries: () => Object.keys(items).map((id) => ({ id })),
+});
+
+const docs = definePage({ path: '/docs/*', head: { title: 'Docs', description: 'Docs.' }, render: ({ params }) => <p>{params['*']}</p> });
+const secret = definePage({ path: '/drafts', index: false, head: { title: 'Drafts', description: 'Drafts.' }, render: () => <p>draft</p> });
+
+describe('pages and routing', () => {
+  const app = createApp({ origin, pages: [home, item, docs, secret] });
+
+  it('writes the whole document: lang, charset, viewport, title, description, canonical, JSON-LD', async () => {
+    const res = await get(app, '/');
+    const body = await res.text();
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(body).toMatch(/^<!doctype html>\n<html lang="en">/);
+    for (const tag of [
+      '<meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      '<title>Home</title>',
+      '<meta name="description" content="The home page.">',
+      '<link rel="canonical" href="https://example.com/">',
+      '<main><h1>Home</h1></main>',
+    ]) {
+      expect(body).toContain(tag);
+    }
+    expect(body).toContain('"@context":"https://schema.org","@type":"Organization","name":"Ex \\u003cscript>"');
+  });
+
+  it('matches parameters, loads data, and fills the canonical URL from the real path', async () => {
+    const body = await (await get(app, '/items/pie-day')).text();
+    expect(body).toContain('<p>Pie (pie-day)</p>');
+    expect(body).toContain('<link rel="canonical" href="https://example.com/items/pie-day">');
+  });
+
+  it('handles notFound(), redirect() and wildcards', async () => {
+    expect((await get(app, '/items/nope')).status).toBe(404);
+    const moved = await get(app, '/items/old');
+    expect(moved.status).toBe(301);
+    expect(moved.headers.get('location')).toBe('https://example.com/items/soup');
+    expect(await (await get(app, '/docs/a/b%20c')).text()).toContain('<p>a/b c</p>');
+  });
+
+  it('marks unindexed pages noindex and lists only indexed URLs in entries()', async () => {
+    const res = await get(app, '/drafts');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(await res.text()).toContain('<meta name="robots" content="noindex">');
+    expect(await app.entries()).toEqual(['/', '/items/soup', '/items/pie-day']);
+  });
+
+  it('answers HEAD without a body, and 404 for unknown paths', async () => {
+    const head = await get(app, '/', { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+    const missing = await get(app, '/nope');
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain('<meta name="robots" content="noindex">');
+  });
+
+  it('refuses invalid setups', () => {
+    expect(() => createApp({ origin: 'example.com' })).toThrow(/absolute/);
+    expect(() => definePage({ path: 'no-slash', head: { title: 't', description: 'd' }, render: () => null })).toThrow();
+    expect(() => definePage({ path: '/a/*/b', head: { title: 't', description: 'd' }, render: () => null })).toThrow(/last segment/);
+    expect(() => definePage({ path: '/', head: { title: '', description: 'd' }, render: () => null })).toThrow(/title/);
+    expect(() => createApp({ origin, pages: [home, definePage({ path: '/', head: { title: 't', description: 'd' }, render: () => null })] })).toThrow(/Two pages/);
+  });
+});
+
+describe('jsonLd', () => {
+  it('keeps structured data from closing its script block', () => {
+    const out = jsonLd({ '@type': 'Thing', name: '</script><script>alert(1)</script>' });
+    expect(out).not.toContain('</script>');
+    expect(JSON.parse(out).name).toBe('</script><script>alert(1)</script>');
+  });
+});
+
+describe('layouts and context', () => {
+  it('wraps pages in the layout, and getContext() works in any component', async () => {
+    const Crumb = () => <span>{getContext().url.pathname}</span>;
+    const layout = defineLayout(({ children }) => (
+      <>
+        <header>
+          <Crumb />
+        </header>
+        <main>{children}</main>
+      </>
+    ));
+    const app = createApp({ origin, layout, pages: [home] });
+    expect(await (await get(app, '/')).text()).toContain('<body>\n<header><span>/</span></header><main><h1>Home</h1></main>');
+  });
+
+  it('keeps each request’s context separate across concurrent async work', async () => {
+    const Slow = async () => {
+      await new Promise((r) => setTimeout(r, Math.random() * 10));
+      return <i>{getContext().params.id}</i>;
+    };
+    const page = definePage({ path: '/c/:id', head: { title: 'C', description: 'C.' }, render: () => <Slow /> });
+    const app = createApp({ origin, pages: [page] });
+    const bodies = await Promise.all(['1', '2', '3', '4', '5'].map(async (id) => [id, await (await get(app, `/c/${id}`)).text()] as const));
+    for (const [id, body] of bodies) expect(body).toContain(`<i>${id}</i>`);
+  });
+
+  it('explains getContext() outside a request', () => {
+    expect(() => getContext()).toThrow(/outside a request/);
+  });
+
+  it('falls back to a plain error page when the layout itself fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = defineLayout(() => {
+      throw new Error('layout bug');
+    });
+    const app = createApp({ origin, layout: broken, pages: [home] });
+    const res = await get(app, '/');
+    expect(res.status).toBe(500);
+    expect(await res.text()).toContain('<h1>Something went wrong</h1>');
+    error.mockRestore();
+  });
+});
+
+describe('actions', () => {
+  const events: ActionEvent[] = [];
+  const book = defineAction({
+    name: 'book',
+    title: 'Book',
+    description: 'Books a table.',
+    risk: 'write',
+    public: true,
+    input: { name: field.text({ label: 'Name' }) },
+    run: ({ name }, ctx) => ({ message: `Booked for ${name} at ${ctx.url.pathname}.` }),
+  });
+  const plugin = definePlugin({ name: 'listener', setup: (api) => api.onAction((e) => events.push(e)) });
+  const app = createApp({ origin, pages: [home], actions: [book], plugins: [plugin] });
+  const post = (body: Record<string, string>, headers: Record<string, string> = {}) =>
+    get(app, '/actions/book', { method: 'POST', body: new URLSearchParams(body), headers });
+
+  it('runs with the full context and answers JSON or an HTML page in the site shell', async () => {
+    const json = await post({ name: 'Ada' }, { accept: 'application/json' });
+    expect(await json.json()).toEqual({ ok: true, message: 'Booked for Ada at /actions/book.' });
+    const page = await post({ name: 'Ada' });
+    const body = await page.text();
+    expect(body).toContain('<p role="status">Booked for Ada at /actions/book.</p>');
+    expect(body).toContain('<meta name="robots" content="noindex">');
+  });
+
+  it('re-renders the form with errors, and reports events without values', async () => {
+    const res = await post({ name: '', csrf: 'x' });
+    expect(res.status).toBe(422);
+    expect(await res.text()).toContain('aria-invalid="true"');
+    const last = events.at(-1)!;
+    expect(last).toMatchObject({ action: 'book', outcome: 'invalid', via: 'form', fields: ['name'] });
+    expect(JSON.stringify(last)).not.toContain('csrf');
+  });
+
+  it('publishes tool descriptors', async () => {
+    expect((await (await get(app, '/pexis/actions.json')).json()).tools[0].name).toBe('book');
+  });
+
+  it('warns at startup about write actions nobody guarded', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const open = defineAction({ name: 'wipe', title: 'Wipe', description: 'Wipes.', risk: 'write', input: {}, run: () => ({ message: '' }) });
+    createApp({ origin, actions: [open] });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"wipe" changes data but has no permission check'));
+    warn.mockRestore();
+  });
+});
+
+describe('CSRF protection', () => {
+  const book = defineAction({ name: 'book', title: 'Book', description: 'Books.', risk: 'write', public: true, input: {}, run: () => ({ message: 'ok' }) });
+  const app = createApp({ origin, actions: [book], trustedOrigins: ['https://shop.example.com'] });
+  const post = (headers: Record<string, string>) => get(app, '/actions/book', { method: 'POST', body: new URLSearchParams(), headers: { accept: 'application/json', ...headers } });
+
+  it('refuses cross-site browser requests', async () => {
+    expect((await post({ 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' })).status).toBe(403);
+    expect((await post({ 'sec-fetch-site': 'same-site', origin: 'https://sub.example.com' })).status).toBe(403);
+    expect((await post({ origin: 'https://evil.example' })).status).toBe(403);
+  });
+
+  it('allows same-origin, trusted origins, and non-browser clients', async () => {
+    expect((await post({ 'sec-fetch-site': 'same-origin', origin })).status).toBe(200);
+    expect((await post({ origin })).status).toBe(200);
+    expect((await post({ 'sec-fetch-site': 'cross-site', origin: 'https://shop.example.com' })).status).toBe(200);
+    expect((await post({})).status).toBe(200);
+  });
+});
+
+describe('plugins and middleware', () => {
+  it('adds routes, head and body markup, and runs middleware in order around the request', async () => {
+    const order: string[] = [];
+    const first = definePlugin({
+      name: 'first',
+      setup(api) {
+        api.route('GET', '/hello.txt', () => new Response('hi'));
+        api.head((ctx) => (ctx.route.kind === 'page' ? <meta name="x-first" content="1" /> : null));
+        api.bodyEnd(() => raw('<!-- end -->'));
+        api.use(async (_ctx, next) => {
+          order.push('first:before');
+          const res = await next();
+          order.push('first:after');
+          return res;
+        });
+      },
+    });
+    const second = definePlugin({
+      name: 'second',
+      requires: ['first'],
+      setup(api) {
+        api.use(async (ctx: Context, next) => {
+          order.push(`second:${ctx.route.kind}`);
+          return next();
+        });
+      },
+    });
+    const app = createApp({
+      origin,
+      pages: [home],
+      plugins: [first, second],
+      middleware: [async (_ctx, next) => (order.push('app'), next())],
+    });
+    const body = await (await get(app, '/')).text();
+    expect(body).toContain('<meta name="x-first" content="1">\n</head>');
+    expect(body).toContain('<!-- end -->\n</body>');
+    expect(order).toEqual(['first:before', 'second:page', 'app', 'first:after']);
+    expect(await (await get(app, '/hello.txt')).text()).toBe('hi');
+  });
+
+  it('can answer early and render other pages', async () => {
+    const gate = definePlugin({
+      name: 'gate',
+      setup(api) {
+        api.use(async (ctx, next) => (ctx.url.pathname === '/copy' ? (await api.renderPage('/', ctx))! : next()));
+      },
+    });
+    const app = createApp({ origin, pages: [home], plugins: [gate] });
+    expect(await (await get(app, '/copy')).text()).toContain('<h1>Home</h1>');
+  });
+
+  it('checks plugin names and order', () => {
+    const a = definePlugin({ name: 'a', setup: () => {} });
+    const b = definePlugin({ name: 'b', requires: ['a'], setup: () => {} });
+    expect(() => createApp({ origin, plugins: [b, a] })).toThrow(/needs "a" listed before it/);
+    expect(() => createApp({ origin, plugins: [a, a] })).toThrow(/listed twice/);
+    expect(() => definePlugin({ name: 'Bad Name', setup: () => {} })).toThrow();
+  });
+});
