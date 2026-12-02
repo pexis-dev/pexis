@@ -9,7 +9,7 @@
 // Drivers adapt a SQLite engine: @pexis/data/node (node:sqlite), @pexis/data/bun
 // (bun:sqlite) and @pexis/data/d1 (Cloudflare D1).
 
-import { definePlugin, type Context, type Plugin } from '@pexis/core';
+import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import { splitStatements } from './split.js';
 import { sql, type Sql, type SqlValue } from './sql.js';
@@ -165,6 +165,47 @@ export function sessionStore(db: Database): SessionStore {
     async delete(key) {
       await init();
       await db.run(sql`DELETE FROM pexis_sessions WHERE key = ${key}`);
+    },
+  };
+}
+
+// --- Rate limits -------------------------------------------------------------------
+
+/**
+ * Keeps rate-limit counts in the database, so every server using the same
+ * database (a shared SQLite file, or Cloudflare D1) counts together:
+ * createApp({ security: { rateLimit: { store: rateLimitStore(db) } } }).
+ * Each hit is one atomic statement, so concurrent requests never lose a count.
+ */
+export function rateLimitStore(db: Database): RateLimitStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= db.migrate([
+      { id: 'pexis-rate-limits-001', sql: 'CREATE TABLE pexis_rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)' },
+    ]));
+  let lastSweep = 0;
+  return {
+    async hit(key, windowMs) {
+      await init();
+      const now = Date.now();
+      const row = await db.get<{ count: number; reset_at: number }>(
+        sql`INSERT INTO pexis_rate_limits (key, count, reset_at) VALUES (${key}, 1, ${now + windowMs})
+            ON CONFLICT (key) DO UPDATE SET
+              count = CASE WHEN reset_at <= ${now} THEN 1 ELSE count + 1 END,
+              reset_at = CASE WHEN reset_at <= ${now} THEN ${now + windowMs} ELSE reset_at END
+            RETURNING count, reset_at`,
+      );
+      // Clear out finished windows now and then, so the table stays small.
+      if (now - lastSweep > 60_000) {
+        lastSweep = now;
+        await db.run(sql`DELETE FROM pexis_rate_limits WHERE reset_at <= ${now}`);
+      }
+      return { count: Number(row!.count), resetAt: Number(row!.reset_at) };
+    },
+    async get(key) {
+      await init();
+      const row = await db.get<{ count: number; reset_at: number }>(sql`SELECT count, reset_at FROM pexis_rate_limits WHERE key = ${key} AND reset_at > ${Date.now()}`);
+      return row ? { count: Number(row.count), resetAt: Number(row.reset_at) } : null;
     },
   };
 }

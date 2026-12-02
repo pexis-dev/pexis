@@ -55,7 +55,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/ai-anthropic`, `packages/ai-openai`: model providers wrapping each vendor's official SDK
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
 - `packages/decorators`: annotation-style pages and actions (`@controller`, `@page`, `@action`, `@text` and the other field decorators)
-- `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`) and file-based routing
+- `packages/cli`: the `pexis` command (`new`, `dev`, `build`, `check`, `routes`, `translate`) and file-based routing
 - `examples/basic`: the restaurant demo; `examples/starter`: what `pexis new` creates, plus a blog post page
 - `examples`: runnable demos
 
@@ -223,7 +223,7 @@ PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5 npx pexis translate -
 
 Providers are separate packages so an app installs only the vendor it uses, and anyone can write one with `defineProvider()`. Two are written, each wrapping its vendor's official SDK: `@pexis/ai-anthropic` (Claude; reads `ANTHROPIC_API_KEY` or an `ant auth login` profile) and `@pexis/ai-openai` (OpenAI, and through `PEXIS_AI_BASE_URL` any server that speaks its chat format: Ollama, Groq, Mistral, OpenRouter, vLLM). A provider that is configured but not installed is an error that says what to install.
 
-Rate limiting, on by default: each client address can call actions 60 times a minute, then gets `429 Too Many Requests` with `Retry-After` (a page for people, JSON for agents). Change it with `security: { rateLimit: { actions: { limit, windowSeconds } } }`, share counts across servers with a `store`, or turn it off with `false`. IPv6 clients are counted by their /64, since one client can rotate addresses inside it. The admin locks an address out for 15 minutes after 10 wrong passwords, and refuses a locked-out address before looking at the password, so the reply never shows whether a guess was right.
+Rate limiting, on by default: each client address can call actions 60 times a minute, then gets `429 Too Many Requests` with `Retry-After` (a page for people, JSON for agents). Change it with `security: { rateLimit: { actions: { limit, windowSeconds } } }`, share counts across servers with `store: rateLimitStore(db)` from `@pexis/data` (any driver, including D1), or turn it off with `false`. IPv6 clients are counted by their /64, since one client can rotate addresses inside it. The admin locks an address out for 15 minutes after 10 wrong passwords, and refuses a locked-out address before looking at the password, so the reply never shows whether a guess was right.
 
 The client address comes from the adapter, never from a header the app reads: the socket on Node and Bun, `CF-Connecting-IP` on Cloudflare. Behind a load balancer, tell the adapter how many proxies append to `X-Forwarded-For` (`serve(app, { trustedProxies: 1 })`, or `PEXIS_TRUSTED_PROXIES=1` for `pexis build` output); only that many entries from the right are trusted, because anything further left can be forged.
 

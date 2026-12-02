@@ -5,7 +5,7 @@ import { createApp, defineAction, definePage, field } from '@pexis/core';
 import { sessions } from '@pexis/sessions';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admin } from '../../admin/src/admin.js';
-import { data, sessionStore, sql } from '../src/index.js';
+import { data, rateLimitStore, sessionStore, sql } from '../src/index.js';
 import { sqlite } from '../src/node.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-data-'));
@@ -153,6 +153,35 @@ describe('persistent sessions and the data plugin', () => {
     expect(await (await app.fetch(new Request('https://example.com/'))).text()).toContain('<ul><li>cod</li><li>soup</li></ul>');
     const panel = await (await app.fetch(new Request('https://example.com/pexis/admin/data', { headers: { authorization: `Basic ${btoa('a:correct-horse-battery')}` } }))).text();
     expect(panel).toContain('<code>dishes</code></td><td>2</td>');
+    db.close();
+  });
+});
+
+describe('shared rate-limit store', () => {
+  it('counts across servers sharing one database file', async () => {
+    const file = join(dir, 'limits.sqlite');
+    const ping = defineAction({ name: 'ping', title: 'Ping', description: 'Says pong.', risk: 'write', public: true, input: {}, run: () => ({ message: 'pong' }) });
+    const home = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p>Home</p> });
+    // Two servers, each with its own connection to the same file.
+    const servers = [sqlite({ file }), sqlite({ file })].map((db) => ({
+      db,
+      app: createApp({ origin: 'https://example.com', pages: [home], actions: [ping], security: { rateLimit: { actions: { limit: 3, windowSeconds: 60 }, store: rateLimitStore(db) } } }),
+    }));
+    const call = (i: number) =>
+      servers[i % 2]!.app.fetch(new Request('https://example.com/actions/ping', { method: 'POST', body: '', headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }), { clientAddress: '203.0.113.7' });
+    const statuses = [];
+    for (let i = 0; i < 4; i++) statuses.push((await call(i)).status);
+    expect(statuses).toEqual([200, 200, 200, 429]);
+    for (const s of servers) s.db.close();
+  });
+
+  it('never loses a count under concurrent hits', async () => {
+    const db = sqlite({ file: ':memory:' });
+    const store = rateLimitStore(db);
+    const results = await Promise.all(Array.from({ length: 50 }, () => store.hit('k', 60_000)));
+    expect(results.map((r) => r.count).sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect((await store.get('k'))?.count).toBe(50);
+    expect(await store.get('other')).toBeNull();
     db.close();
   });
 });

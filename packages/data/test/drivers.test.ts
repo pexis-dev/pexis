@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { d1, type D1DatabaseLike, type D1StatementLike } from '../src/d1.js';
-import { sql } from '../src/index.js';
+import { rateLimitStore, sql } from '../src/index.js';
 import { splitStatements } from '../src/split.js';
 
 // bun:sqlite does not exist on Node; stand in for it with node:sqlite, using
@@ -111,6 +111,12 @@ describe('Cloudflare D1 driver', () => {
     await db.batch([sql`INSERT INTO t VALUES (${'a'})`, sql`INSERT INTO t VALUES (${'b'})`]);
     expect(await db.all(sql`SELECT v FROM t ORDER BY v`)).toEqual([{ v: 'a' }, { v: 'b' }]);
     await expect(db.transaction(async () => 1)).rejects.toThrow(/db\.batch/);
+  });
+
+  it('keeps shared rate-limit counts', async () => {
+    const store = rateLimitStore(d1(fakeD1()));
+    await store.hit('k', 60_000);
+    expect((await store.hit('k', 60_000)).count).toBe(2);
   });
 
   it('accepts a function, for bindings only available during a request', async () => {

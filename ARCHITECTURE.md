@@ -38,7 +38,7 @@ Also built: `@pexis/ai`, the model factory: a `Model` interface (`generate` retu
 
 Also built: the provider packages `@pexis/ai-anthropic` and `@pexis/ai-openai`; rate limiting (`security.rateLimit`, `rateLimiter`, `memoryRateStore`, a `RateLimitStore` interface for shared counts) with `ctx.clientAddress` supplied by adapters through `app.fetch(request, { clientAddress })`, and an admin sign-in lockout; the Bun and D1 data drivers with `db.batch()`; `@pexis/devtools`, split out of `@pexis/admin`; and the `pexis` package.
 
-Not built yet: a shared rate-limit store (for example on D1 or Redis) for apps that run on several servers.
+Also built: `rateLimitStore(db)` in `@pexis/data`, so servers sharing a database count rate limits together.
 
 ## Packages
 
