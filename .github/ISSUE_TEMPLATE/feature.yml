@@ -1,0 +1,24 @@
+name: Feature proposal
+description: A problem Pexis should solve. Agree on it here before writing code.
+labels: [proposal]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and why it is hard today. Describe the problem before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you suggest
+      description: How it could work. Pexis keeps one way to do each thing, so say how this fits with what exists.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Fits the rules in AGENTS.md
+      options:
+        - label: Works without JavaScript, or explains why it cannot
+        - label: Adds no second way to do something Pexis already does
+        - label: Needs no new dependency, or names it and its size

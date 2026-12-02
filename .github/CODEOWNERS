@@ -1,0 +1,9 @@
+# Who reviews what. Security-sensitive areas are listed so they always get a
+# maintainer's review, even after more maintainers join.
+*                         @jmcguffee
+/packages/core/src/       @jmcguffee
+/packages/sessions/       @jmcguffee
+/packages/auth/           @jmcguffee
+/packages/approvals/      @jmcguffee
+/packages/mcp/            @jmcguffee
+/.github/                 @jmcguffee

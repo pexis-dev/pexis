@@ -98,6 +98,10 @@ Rules are graded by evidence. A check is an error only where a real standard or 
 
 Not checked yet: Core Web Vitals (needs a real browser run), colour contrast, and trust annotations.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as [SECURITY.md](SECURITY.md) describes.
+
 ## Open source and paid
 
 Proposed split, not yet decided:

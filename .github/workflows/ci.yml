@@ -1,0 +1,61 @@
+# Runs on every push to main and every pull request: the same checks a
+# contributor runs locally (AGENTS.md, "Commands"), plus the database driver
+# tests against real Postgres and MySQL, which are skipped without them.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The token can read the code and nothing else; pull requests from forks
+# never get secrets or write access.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pexis_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: pexis_test
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PEXIS_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/pexis_test
+      PEXIS_TEST_MYSQL_URL: mysql://root@127.0.0.1:3306/pexis_test
+    steps:
+      # Actions are pinned to commits, so a moved tag cannot change what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Page checks on the demo
+        run: npm run check
+      - run: npm audit --audit-level=high
