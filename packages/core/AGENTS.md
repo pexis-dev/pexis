@@ -273,7 +273,7 @@ On submit, a small script (sent only to pages with a region) sends the same form
 - The region must contain the form, and a region id must be unique on the page. Regions belong in a page's `render`, not in a layout.
 - The page renders again through the app's own `middleware`, as a visit to it would, so a page that middleware guards stays guarded. Plugin middleware is not run again: the session and the database are the ones the action used.
 - While a request is out the region has `aria-busy="true"`: style `[aria-busy="true"]` to show it is working. The message has the class `px-result`.
-- People-only actions (`agents: false`, staff actions included) refuse a target: they need a real page submission.
+- People-only actions (`agents: false`, staff actions included) refuse a target: they need a real page submission. After one works, the person is sent back to the page the form was on, which shows the message (and the result's link) once at the top, focused, with no script. The message travels in a short-lived cookie, never the URL. Without a page of the site to go back to, the full result page is shown, as for other actions.
 - The reply brings no styles of its own: use the same `css` classes as the page.
 
 ### Using another team's action: `ctx.call`

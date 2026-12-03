@@ -4,6 +4,7 @@ import { crossSiteRefusal, isSafeMethod } from './csrf.js';
 import { renderForm, TARGET_ID, type FormState } from './form.js';
 import { IN_PLACE, type InPlaceRender } from './components.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
+import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
 import { createRegistry, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
@@ -259,6 +260,64 @@ function backLink(ctx: Context): string {
   const referer = ctx.request.headers.get('referer');
   if (referer && URL.canParse(referer) && new URL(referer).origin === ctx.url.origin) return referer;
   return '/';
+}
+
+// After a people-only action, the person goes back to the page they were on
+// (Post/Redirect/Get) and sees the outcome there once. The message travels in
+// a short-lived HttpOnly cookie, never the URL, since it can hold personal
+// details. It is shown escaped, so even an edited cookie is only text.
+const NOTICE_MAX = 1000;
+
+function noticeCookieName(origin: string): string {
+  return origin.startsWith('https://') ? '__Host-pexis_notice' : 'pexis_notice';
+}
+
+function noticeCookie(origin: string, value: string, maxAge: number): string {
+  return [`${noticeCookieName(origin)}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`, origin.startsWith('https://') ? 'Secure' : ''].filter(Boolean).join('; ');
+}
+
+function readCookie(header: string | null, name: string): string | undefined {
+  for (const part of (header ?? '').split(';')) {
+    const at = part.indexOf('=');
+    if (at !== -1 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
+  }
+  return undefined;
+}
+
+/** The page a people-only form was sent from, when it is a page of this site. */
+function returnPage(ctx: Context): string | null {
+  const referer = ctx.request.headers.get('referer');
+  if (!referer || !URL.canParse(referer)) return null;
+  const url = new URL(referer);
+  if (url.origin !== ctx.url.origin || url.pathname.startsWith('/actions/') || url.pathname.startsWith('/pexis/')) return null;
+  return url.pathname + url.search;
+}
+
+interface Notice {
+  message: string;
+  link?: ResultLink;
+}
+
+function encodeNotice(notice: Notice): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(notice));
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function decodeNotice(value: string | undefined): Notice | null {
+  if (!value || value.length > NOTICE_MAX * 2 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  try {
+    const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/'));
+    const parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))) as Record<string, unknown>;
+    if (typeof parsed.message !== 'string' || !parsed.message) return null;
+    const link = parsed.link as Record<string, unknown> | undefined;
+    // A link is rendered only as a path on this site, whatever the cookie says.
+    const safe = link && typeof link.href === 'string' && typeof link.text === 'string' && link.href.startsWith('/') && !link.href.startsWith('//') && !link.href.includes('\\');
+    return { message: parsed.message.slice(0, NOTICE_MAX), ...(safe ? { link: { href: link.href as string, text: (link.text as string).slice(0, 200) } } : {}) };
+  } catch {
+    return null;
+  }
 }
 
 const defaultLayout: Layout = { kind: 'layout', render: ({ children }) => html`<main>${children}</main>` };
@@ -614,9 +673,21 @@ export function createApp(options: AppOptions): App {
       if (isSignal(data)) return signalResponse(data, ctx);
     }
     const head = typeof page.head === 'function' ? page.head(data, ctx) : page.head;
+    let body = page.render({ data, ctx, params: ctx.params });
+    // The outcome of a people-only action, shown once at the top of the page
+    // it was sent from. Focused on load, with no role: a screen reader reads a
+    // focused element in full (a focused role="status" is read by NVDA only
+    // as "status bar"), and the page works without script.
+    const notice = ctx.request.method === 'GET' ? decodeNotice(readCookie(ctx.request.headers.get('cookie'), noticeCookieName(config.origin))) : null;
+    if (notice) {
+      const link = notice.link ? html` <a href="${notice.link.href}">${notice.link.text}</a>` : '';
+      body = jsx(Fragment, { children: [html`<p class="px-notice" tabindex="-1" autofocus>${notice.message}${link}</p>`, body] });
+      ctx.response.headers.append('set-cookie', noticeCookie(config.origin, '', 0));
+      ctx.response.headers.set('cache-control', 'private, no-store');
+    }
     const doc: DocumentOptions = {
       head,
-      body: page.render({ data, ctx, params: ctx.params }),
+      body,
       layout: page.layout === undefined ? appLayout : page.layout,
       lang: page.lang ?? ctx.lang ?? config.lang,
       index: page.index,
@@ -913,7 +984,15 @@ export function createApp(options: AppOptions): App {
       fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
-    const response = viaJson ? actionJson(outcome, ctx) : target ? await actionFragment(action, outcome, ctx, target, input) : await actionHtml(action, outcome, ctx);
+    const back = !viaJson && action.agents === false && outcome.kind === 'done' ? returnPage(ctx) : null;
+    const notice = outcome.kind === 'done' ? encodeNotice({ message: outcome.result.message.slice(0, NOTICE_MAX), ...(outcome.result.link ? { link: outcome.result.link } : {}) }) : '';
+    const response = back && notice.length <= NOTICE_MAX * 2
+      ? new Response(null, { status: 303, headers: { location: back, 'set-cookie': noticeCookie(config.origin, notice, 60) } })
+      : viaJson
+        ? actionJson(outcome, ctx)
+        : target
+          ? await actionFragment(action, outcome, ctx, target, input)
+          : await actionHtml(action, outcome, ctx);
     // Results can hold personal data (a booking reference, a name): never cached.
     response.headers.set('cache-control', 'no-store');
     return response;
