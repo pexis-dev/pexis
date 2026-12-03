@@ -201,6 +201,19 @@ export default createApp({
 
 `css` styles are scoped to where they are used and only sent with pages that use them.
 
+### Tailwind, or any stylesheet
+
+`css` is one way to style, not the only one. Any CSS you build into a file in `public/` works, Tailwind included, and the Content Security Policy already allows stylesheets from your own site. Link it from every page with a three-line plugin:
+
+```tsx
+import { definePlugin, html } from '@pexis/core';
+
+// In plugins: [stylesheet('/app.css'), ...]
+const stylesheet = (href: string) => definePlugin({ name: 'stylesheet', setup: (api) => api.head(() => html`<link rel="stylesheet" href="${href}">`) });
+```
+
+With Tailwind, build `public/app.css` with its command, in a second terminal beside `pexis dev`, and use its classes in `class`: `npx @tailwindcss/cli -i styles/app.css -o public/app.css --watch`. Before deploying, build it once without `--watch`, so the file exists when `pexis build` copies `public/`. Inline `style="…"` attributes work too.
+
 ## Actions
 
 ```tsx

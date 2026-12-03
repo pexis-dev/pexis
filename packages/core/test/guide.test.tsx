@@ -228,6 +228,20 @@ describe('the guide in AGENTS.md', () => {
 });
 
 describe('the guide’s plugin sections', () => {
+  it('a stylesheet in public/ links from every page, under the Content Security Policy', async () => {
+    expect(guide).toContain("api.head(() => html`<link rel=\"stylesheet\" href=\"${href}\">`)");
+    const { definePlugin, html } = await import('@pexis/core');
+    const stylesheet = (href: string) => definePlugin({ name: 'stylesheet', setup: (api) => api.head(() => html`<link rel="stylesheet" href="${href}">`) });
+    const home = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p class="text-lg font-bold">Hi</p> });
+    const app = createApp({ origin: 'http://localhost:3000', pages: [home], plugins: [stylesheet('/app.css')] });
+    const res = await app.fetch(new Request('http://localhost:3000/'));
+    const page = await res.text();
+    expect(page).toContain('<link rel="stylesheet" href="/app.css">');
+    expect(page).toContain('<p class="text-lg font-bold">Hi</p>');
+    // The site's own stylesheets are allowed without any exception.
+    expect(res.headers.get('content-security-policy')).toMatch(/style-src 'self'/);
+  });
+
   it('updating part of the page runs as written', async () => {
     const { inPlace } = await import('../../client/src/plugin.js');
     expect(guide).toContain('<ActionForm action={bookTable} target="booking" />');
