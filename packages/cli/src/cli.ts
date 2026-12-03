@@ -24,6 +24,7 @@ import { layerFindings } from './layers.js';
 import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { translateFolder } from './translate.js';
+import { describeEnvFiles, ENV_FILES, readEnvFiles } from './env.js';
 
 const [command, ...rest] = process.argv.slice(2);
 const flag = (name: string): boolean => rest.includes(`--${name}`);
@@ -58,9 +59,13 @@ async function dev(): Promise<void> {
 
   const restart = (): void => {
     const start = (): void => {
+      // Read on every start, so an edited .env takes effect at the next restart.
+      const envFiles = readEnvFiles(join(appFile, '..'));
+      const note = describeEnvFiles(envFiles);
+      if (note) console.log(note);
       child = spawn(process.execPath, ['--enable-source-maps', join(outDir, 'server.js')], {
         stdio: 'inherit',
-        env: { ...process.env, PORT: port, NODE_ENV: process.env.NODE_ENV ?? 'development' },
+        env: { ...envFiles.vars, ...process.env, PORT: port, NODE_ENV: process.env.NODE_ENV ?? 'development' },
       });
     };
     if (child && child.exitCode === null) {
@@ -100,6 +105,16 @@ async function dev(): Promise<void> {
       watch(join(appDir, folder), { recursive: true }, regenerate);
     } catch {
       // No such folder yet.
+    }
+  }
+  for (const name of ENV_FILES) {
+    try {
+      watch(join(appDir, name), () => {
+        console.log(`${name} changed. Restarting the server...`);
+        restart();
+      });
+    } catch {
+      // No such file.
     }
   }
   const configFile = findConfig(appDir);
@@ -194,6 +209,9 @@ async function check(): Promise<void> {
   const appDir = join(appFile, '..');
   // The layout's import rules: warnings while the standard settles.
   const structure = layerFindings(metafile, root, appDir, (await loadConfig(appDir)).config);
+  // The app is checked as it runs in development, with its .env files.
+  const envFiles = readEnvFiles(appDir);
+  for (const [key, value] of Object.entries(envFiles.vars)) process.env[key] = value;
   const { default: app } = (await import(pathToFileURL(join(outDir, 'app.js')).href)) as { default: AppLike };
   if (!app || typeof app.fetch !== 'function') fail('The app file must default-export createApp({...}).');
   const overrides = app.config.checks?.overrides;

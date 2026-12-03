@@ -51,7 +51,7 @@ const files = (name: string): Record<string, string> => ({
   )}\n`,
   // pexis.gen.ts is rewritten by every pexis command, so it is never committed:
   // adding a page or an action changes only that page's or action's file.
-  '.gitignore': 'node_modules/\n.pexis/\npexis.gen.ts\n.env\n',
+  '.gitignore': 'node_modules/\n.pexis/\npexis.gen.ts\n.env\n.env.local\n',
   'app.tsx': `import { createApp, globalCss } from '@pexis/core';
 import { devtools } from '@pexis/devtools';
 import { markdown } from '@pexis/markdown';
