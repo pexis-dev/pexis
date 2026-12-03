@@ -8,7 +8,6 @@ import { admin } from '@pexis/admin';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { approvals } from '@pexis/approvals';
 import { agentTools, inPlace } from '@pexis/client/plugin';
-import { devtools } from '@pexis/devtools';
 import {
   ActionForm,
   Region,
@@ -453,6 +452,5 @@ export default createApp({
     models({ large: model, tokensPerDay: 200_000 }),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
     admin({ password: adminPassword }),
-    devtools(),
   ],
 });

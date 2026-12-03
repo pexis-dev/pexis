@@ -1,19 +1,27 @@
-// The development toolbar as a plugin. Serves the toolbar's modules and adds
-// it to indexed pages through head and body contributions, and reloads every
-// open page when the server restarts with new code. Node only (it reads built
-// files from disk). Off when NODE_ENV is "production".
+// The development toolbar, wrapped around an app by the development server.
+// `pexis dev` (and the demo's dev server) calls withDevtools(app), so an app
+// never imports this package: it is a dev dependency, and a production install
+// leaves it out. The wrapper serves the toolbar's modules, adds the toolbar to
+// indexed pages as they stream out, and reloads every open page when the
+// server restarts with new code. Node or Bun only (it reads built files from
+// disk). Does nothing when NODE_ENV is "production".
 
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { definePlugin, escapeHtml, raw, type Context, type Plugin } from '@pexis/core';
+import { escapeHtml } from '@pexis/core';
 import { RELOAD_PATH } from './reload.js';
 
 export interface DevtoolsOptions {
-  /** Default: on unless NODE_ENV is "production". */
-  enabled?: boolean;
-  /** Linked from the toolbar. Default: /pexis/admin when the admin plugin is installed. */
+  /** Linked from the toolbar. Default: /pexis/admin when the app answers there. */
   adminPath?: string | null;
+}
+
+/** What withDevtools needs from an app, and gives back: the shape serve() takes. */
+export interface DevtoolsApp {
+  fetch(request: Request, connection?: { clientAddress?: string }): Response | Promise<Response>;
+  config: { origin: string };
+  matches(request: Request): boolean;
 }
 
 const PREFIX = '/pexis/dev/';
@@ -42,55 +50,111 @@ export const IMPORT_MAP = JSON.stringify({
   },
 });
 
-export function devtools(options: DevtoolsOptions = {}): Plugin {
-  return definePlugin({
-    name: 'devtools',
-    setup(api) {
-      const enabled = options.enabled ?? process.env.NODE_ENV !== 'production';
-      if (!enabled) return;
-
-      for (const [path, file] of moduleFiles()) {
-        api.route('GET', path, async () =>
-          new Response(await readFile(file, 'utf8'), {
-            headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' },
-          }),
-        );
-      }
-
-      // Names this run of the server. Pages that saw another name reload.
-      const run = crypto.randomUUID();
-      api.route('GET', RELOAD_PATH, () => {
-        const encoder = new TextEncoder();
-        let ping: ReturnType<typeof setInterval> | undefined;
-        const body = new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(encoder.encode(`retry: 500\n\nevent: boot\ndata: ${run}\n\n`));
-            // A comment now and then keeps idle connections from being closed.
-            ping = setInterval(() => controller.enqueue(encoder.encode(': ping\n\n')), 15_000);
-          },
-          cancel() {
-            clearInterval(ping);
-          },
-        });
-        return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' } });
-      });
-
-      // The toolbar's own fetch of the page sends x-pexis-devtools: off, and
-      // pages kept out of the index (such as error pages) get no toolbar.
-      const show = (ctx: Context): boolean =>
-        ctx.route.kind === 'page' && ctx.route.page.index && ctx.request.headers.get('x-pexis-devtools') !== 'off';
-
-      // The import map must come before any module script, so it goes in <head>.
-      api.head((ctx) => (show(ctx) ? raw(`<script type="importmap" nonce="${escapeHtml(ctx.nonce)}">${IMPORT_MAP}</script>`) : null));
-      api.bodyEnd((ctx) => {
-        // Every page reloads on a restart, including ones without the toolbar.
-        const isPage = ctx.route.kind === 'page' && ctx.request.headers.get('x-pexis-devtools') !== 'off';
-        const reload = isPage ? `<script type="module" src="${PREFIX}reload-entry.js"></script>` : '';
-        if (!show(ctx)) return reload ? raw(reload) : null;
-        const adminPath = options.adminPath === undefined ? (api.hasPlugin('admin') ? '/pexis/admin' : null) : options.adminPath;
-        const admin = adminPath ? ` data-admin="${escapeHtml(adminPath)}"` : '';
-        return raw(`${reload}<script type="module" src="${PREFIX}toolbar-entry.js" data-pexis-toolbar${admin}></script>`);
-      });
+/** The stream of "this server run" events that tells open pages to reload. */
+function reloadStream(run: string): Response {
+  const encoder = new TextEncoder();
+  let ping: ReturnType<typeof setInterval> | undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(`retry: 500\n\nevent: boot\ndata: ${run}\n\n`));
+      // A comment now and then keeps idle connections from being closed.
+      ping = setInterval(() => controller.enqueue(encoder.encode(': ping\n\n')), 15_000);
     },
+    cancel() {
+      clearInterval(ping);
+    },
+  });
+  return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+/**
+ * Puts `head` just before </head> and `body` just before </body> of a streamed
+ * document, holding back only a few characters in case a tag is split between
+ * chunks. Without a </body>, the scripts go at the end.
+ */
+function insertInto(stream: ReadableStream<Uint8Array>, head: string, body: string): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const marks: [string, string][] = [['</head>', head], ['</body>', body]].filter(([, text]) => text) as [string, string][];
+  let pending = '';
+  const HOLD = 7; // the length of </head> and </body>
+  return stream.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        pending += decoder.decode(chunk, { stream: true });
+        while (marks.length > 0) {
+          const at = pending.toLowerCase().indexOf(marks[0]![0]);
+          if (at === -1) break;
+          controller.enqueue(encoder.encode(pending.slice(0, at) + marks[0]![1]));
+          pending = pending.slice(at);
+          marks.shift();
+        }
+        const keep = marks.length > 0 ? HOLD : 0;
+        if (pending.length > keep) {
+          controller.enqueue(encoder.encode(pending.slice(0, pending.length - keep)));
+          pending = pending.slice(pending.length - keep);
+        }
+      },
+      flush(controller) {
+        pending += decoder.decode();
+        controller.enqueue(encoder.encode(pending + marks.map(([, text]) => text).join('')));
+      },
+    }),
+  );
+}
+
+/**
+ * The app with the dev toolbar and reload on save. Development servers call
+ * this; apps do not. In production it returns the app unchanged.
+ */
+export function withDevtools<A extends DevtoolsApp>(app: A, options: DevtoolsOptions = {}): A {
+  if (process.env.NODE_ENV === 'production') return app;
+  const files = moduleFiles();
+  // Names this run of the server. Pages that saw another name reload.
+  const run = crypto.randomUUID();
+  const origin = new URL(app.config.origin).origin;
+  const adminPath = options.adminPath === undefined ? (app.matches(new Request(`${origin}/pexis/admin`)) ? '/pexis/admin' : null) : options.adminPath;
+  const ours = (pathname: string) => pathname === RELOAD_PATH || files.has(pathname);
+
+  async function fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === RELOAD_PATH) return reloadStream(run);
+    const file = request.method === 'GET' ? files.get(url.pathname) : undefined;
+    if (file) {
+      return new Response(await readFile(file, 'utf8'), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+    }
+    const response = await app.fetch(request, connection);
+    // Pages only: not actions, built-in routes, in-place fragments, or the
+    // toolbar's own fetch of the page (x-pexis-devtools: off).
+    const page =
+      request.method === 'GET' &&
+      response.body !== null &&
+      (response.headers.get('content-type') ?? '').startsWith('text/html') &&
+      !url.pathname.startsWith('/actions/') &&
+      !url.pathname.startsWith('/pexis/') &&
+      !request.headers.has('px-target') &&
+      request.headers.get('x-pexis-devtools') !== 'off';
+    if (!page) return response;
+    // Pages kept out of the index, such as error pages, reload but get no toolbar.
+    const indexed = !(response.headers.get('x-robots-tag') ?? '').includes('noindex');
+    // The page's own nonce, so the import map passes its Content Security Policy.
+    const nonce = /'nonce-([^']+)'/.exec(response.headers.get('content-security-policy') ?? '')?.[1];
+    const nonceAttr = nonce ? ` nonce="${escapeHtml(nonce)}"` : '';
+    const admin = adminPath ? ` data-admin="${escapeHtml(adminPath)}"` : '';
+    // The import map must come before any module script, so it goes in <head>.
+    const head = indexed ? `<script type="importmap"${nonceAttr}>${IMPORT_MAP}</script>\n` : '';
+    const body =
+      `<script type="module" src="${PREFIX}reload-entry.js"></script>` +
+      (indexed ? `<script type="module" src="${PREFIX}toolbar-entry.js" data-pexis-toolbar${admin}></script>` : '') +
+      '\n';
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    return new Response(insertInto(response.body!, head, body), { status: response.status, statusText: response.statusText, headers });
+  }
+
+  return Object.freeze({
+    ...app,
+    fetch,
+    matches: (request: Request) => ours(new URL(request.url).pathname) || app.matches(request),
   });
 }

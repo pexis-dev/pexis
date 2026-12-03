@@ -363,6 +363,7 @@ export function createApp(options: AppOptions): App {
   // Paths where a visit has an effect or is private, never prefetched.
   const prefetchExclusions = new Set(['/actions/', '/pexis/']);
   const pluginMiddleware: Middleware[] = [];
+  const answerers: ((url: URL, method: string) => boolean)[] = [];
   const heads: HeadContribution[] = [];
   const bodyEnds: HeadContribution[] = [];
   const listeners: ((event: ActionEvent) => void)[] = [];
@@ -395,7 +396,10 @@ export function createApp(options: AppOptions): App {
 
   const api: PluginApi = {
     config,
-    use: (mw) => void pluginMiddleware.push(mw),
+    use: (mw, useOptions) => {
+      pluginMiddleware.push(mw);
+      if (useOptions?.answers) answerers.push(useOptions.answers);
+    },
     maxBodyBytes,
     noPrefetch: (prefix) => {
       if (!/^\/[A-Za-z0-9._~/-]*\/$/.test(prefix)) throw new Error(`noPrefetch("${prefix}"): give a path prefix that starts and ends with /, such as "/auth/".`);
@@ -1251,6 +1255,8 @@ export function createApp(options: AppOptions): App {
     const { pathname } = applyRewrites(url);
     const route = matchRoute(method, pathname);
     if (route.kind !== 'none' || route.allow) return true;
+    // Middleware sees the request as sent, before rewrites.
+    if (answerers.some((answers) => answers(url, method))) return true;
     // "/menu/" is answered with a redirect to "/menu" when that is a page.
     return method === 'GET' && pathname.length > 1 && pathname.endsWith('/') && Boolean(matchPage(pathname.replace(/\/+$/, '')));
   }

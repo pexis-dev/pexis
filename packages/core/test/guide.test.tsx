@@ -12,7 +12,6 @@ import { data, sql } from '../../data/src/index.js';
 import { connect } from '../../data/src/connect.js';
 import { models, text } from '../../models/src/index.js';
 import { ActionForm, Region, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, invalid, notFound, Untrusted } from '@pexis/core';
-import { devtools } from '@pexis/devtools';
 import { markdown } from '@pexis/markdown';
 import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
@@ -122,7 +121,6 @@ describe('the guide in AGENTS.md', () => {
         markdown(),
         openapi(),
         siteFiles(),
-        devtools({ enabled: false }),
         data({ db, migrations: [{ id: '001-bookings', sql: 'CREATE TABLE bookings (id INTEGER PRIMARY KEY, name TEXT NOT NULL)' }] }),
         models({ large: scriptedModel(['Guests like it.']), tokensPerDay: 200_000 }),
       ],

@@ -2,7 +2,7 @@
 import { createApp, definePage } from '@pexis/core';
 import { describe, expect, it, vi } from 'vitest';
 import { admin } from '../../admin/src/admin.js';
-import { devtools } from '../src/index.js';
+import { withDevtools } from '../src/index.js';
 import { collect, render, type ToolbarData } from '../src/toolbar.js';
 
 const data: ToolbarData = {
@@ -79,31 +79,35 @@ describe('collect', () => {
   });
 });
 
-describe('devtools plugin', () => {
+describe('withDevtools', () => {
   const origin = 'https://example.com';
   const pages = [
     definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <h1>Home</h1> }),
     definePage({ path: '/drafts', index: false, head: { title: 'Drafts', description: 'Drafts.' }, render: () => <p>x</p> }),
   ];
-  const get = (app: ReturnType<typeof createApp>, path: string, headers: Record<string, string> = {}) =>
+  const get = (app: { fetch(request: Request): Response | Promise<Response> }, path: string, headers: Record<string, string> = {}) =>
     app.fetch(new Request(`${origin}${path}`, { headers }));
+  const dev = (plugins: Parameters<typeof createApp>[0]['plugins'] = []) => withDevtools(createApp({ origin, pages, plugins }));
 
-  it('adds the import map in <head> and the toolbar script at the end of <body>, on indexed pages only', async () => {
-    const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
-    const body = await (await get(app, '/')).text();
+  it('adds the import map in <head>, with the page nonce, and the toolbar script at the end of <body>, on indexed pages only', async () => {
+    const app = dev();
+    const res = await get(app, '/');
+    const nonce = /'nonce-([^']+)'/.exec(res.headers.get('content-security-policy')!)![1];
+    const body = await res.text();
+    expect(body).toContain(`<script type="importmap" nonce="${nonce}">`);
     expect(body.indexOf('type="importmap"')).toBeLessThan(body.indexOf('</head>'));
     expect(body).toMatch(/<script type="module" src="\/pexis\/dev\/toolbar-entry\.js" data-pexis-toolbar><\/script>\n<\/body>/);
     expect(await (await get(app, '/drafts')).text()).not.toContain('data-pexis-toolbar');
     expect(await (await get(app, '/', { 'x-pexis-devtools': 'off' })).text()).not.toContain('data-pexis-toolbar');
   });
 
-  it('links the admin only when the admin plugin is installed', async () => {
-    const withAdmin = createApp({ origin, pages, plugins: [devtools({ enabled: true }), admin({ password: 'correct-horse-battery' })] });
-    expect(await (await get(withAdmin, '/')).text()).toContain('data-admin="/pexis/admin"');
+  it('links the admin only when the app has one', async () => {
+    expect(await (await get(dev([admin({ password: 'correct-horse-battery' })]), '/')).text()).toContain('data-admin="/pexis/admin"');
+    expect(await (await get(dev(), '/')).text()).not.toContain('data-admin');
   });
 
   it('serves only its own module files', async () => {
-    const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
+    const app = dev();
     expect((await get(app, '/pexis/dev/checks/engine.js')).headers.get('content-type')).toContain('javascript');
     expect((await get(app, '/pexis/dev/checks/runner.js')).status).toBe(404);
     for (const path of ['/pexis/dev/../../package.json', '/pexis/dev/%2e%2e/%2e%2e/package.json']) {
@@ -111,20 +115,33 @@ describe('devtools plugin', () => {
       expect(res.headers.get('content-type')).not.toContain('javascript');
       expect(await res.text()).not.toContain('pexis-monorepo');
     }
+    expect(app.matches(new Request(`${origin}/pexis/dev/toolbar.js`))).toBe(true);
   });
 
-  it('adds the reload script to every page, with or without the toolbar', async () => {
-    const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
+  it('adds the reload script to every page, with or without the toolbar, and leaves fragments and actions alone', async () => {
+    const app = dev();
     const script = '<script type="module" src="/pexis/dev/reload-entry.js"></script>';
     expect(await (await get(app, '/')).text()).toContain(script);
     expect(await (await get(app, '/drafts')).text()).toContain(script);
     expect(await (await get(app, '/', { 'x-pexis-devtools': 'off' })).text()).not.toContain(script);
+    expect(await (await get(app, '/', { 'px-target': 'main' })).text()).not.toContain(script);
+  });
+
+  it('finds </body> when it is split between chunks', async () => {
+    const parts = ['<!doctype html><html><head><title>x</title></he', 'ad><body><p>Hi</p></bo', 'dy></html>'];
+    const stub = {
+      config: { origin },
+      matches: () => false,
+      fetch: () =>
+        new Response(new ReadableStream({ start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); } }), { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    };
+    const html = await (await get(withDevtools(stub), '/')).text();
+    expect(html).toMatch(/<\/title><script type="importmap">.*<\/script>\n<\/head><body><p>Hi<\/p><script type="module" src="\/pexis\/dev\/reload-entry\.js"><\/script><script type="module" src="\/pexis\/dev\/toolbar-entry\.js" data-pexis-toolbar><\/script>\n<\/body><\/html>$/);
   });
 
   it('streams the name of this server run, different for each run', async () => {
     const first = async () => {
-      const app = createApp({ origin, pages, plugins: [devtools({ enabled: true })] });
-      const res = await get(app, '/pexis/dev/reload');
+      const res = await get(dev(), '/pexis/dev/reload');
       expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
       expect(res.headers.get('cache-control')).toBe('no-store');
       const reader = res.body!.getReader();
@@ -137,11 +154,13 @@ describe('devtools plugin', () => {
     expect(a).not.toBe(b);
   });
 
-  it('does nothing when disabled', async () => {
-    const app = createApp({ origin, pages, plugins: [devtools({ enabled: false })] });
-    expect(await (await get(app, '/')).text()).not.toContain('importmap');
-    expect((await get(app, '/pexis/dev/toolbar.js')).status).toBe(404);
-    expect((await get(app, '/pexis/dev/reload')).status).toBe(404);
-    expect(await (await get(app, '/')).text()).not.toContain('reload-entry');
+  it('returns the app unchanged in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const app = createApp({ origin, pages });
+      expect(withDevtools(app)).toBe(app);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -19,6 +19,8 @@ Fixes found by real screen readers, the public demo and a security pass:
 - **Pexis inside an existing server:** `toNodeHandler(app)` from `@pexis/node` is Express or Connect middleware that answers Pexis's own routes and passes the rest on; `app.matches(request)` does the same for servers built on web-standard requests, such as Hono.
 - **Lists of choices:** `field.choices` is a group of checkboxes whose value is a list of the checked values (`[]` when none is). Form data with a repeated name gives every value for such a field, and the first value for any other. The spec now derives an array for a group of checkboxes and for `select multiple`, and the browser reader fills both.
 - **Agents find a site's actions without reading a page:** every page names `/pexis/actions.json` in a `Link: <…>; rel="service-desc"` header, and each tool there says its `url` and `method`. The spec covers this, and actions that are a single button (a form with no inputs).
+- **The dev toolbar is a dev dependency:** `pexis dev` wraps the app with `withDevtools(app)` from `@pexis/devtools`, so apps no longer import it and a production install leaves it out. New apps list it under `devDependencies`.
+- **`app.matches()` sees the admin and Markdown copies of pages:** plugin middleware that answers paths itself says which with `api.use(middleware, { answers })`, so mounting Pexis inside another server no longer passes `/pexis/admin` or `/page.md` on to the other app.
 - **Guide:** Tailwind or any stylesheet built into `public/`, and using any database library inside `load()` and `run()`.
 
 Upgrading:
@@ -26,6 +28,7 @@ Upgrading:
 - **Testing for the success message by role:** in-place success messages no longer have `role="status"`. Tests that looked one up with `getByRole('status')` should use `.px-result`. Full result pages (JavaScript off) still use `role="status"`.
 - **`html` templates:** a value in an event handler attribute, an unquoted attribute value, between attributes, or inside `<script>`, `<style>` or `srcdoc` now throws. Quote attribute values, and pass trusted markup with `raw()` or `html` where a value must sit between attributes.
 - **Irreversible actions:** their forms now have a confirmation step. Tests that clicked the action's button directly must open the step first, then click "Yes, …".
+- **The dev toolbar:** remove `devtools()` and its import from `app.tsx`, and move `@pexis/devtools` to `devDependencies`; `pexis dev` adds it. A server of your own wraps the app instead: `(await import('@pexis/devtools')).withDevtools(app)`, outside production only.
 - **People-only actions:** after success, a form post from a page of the site is answered with 303 back to that page instead of a result page.
 
 ## 0.1.2 (2026-12-03)

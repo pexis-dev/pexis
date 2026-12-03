@@ -83,6 +83,9 @@ export function markdown(): Plugin {
         headers.append('link', `<${markdownPath(url.pathname)}>; rel="alternate"; type="text/markdown"`);
         addVary(headers, 'Accept');
         return new Response(response.body, { status: response.status, headers });
+      }, {
+        // Mounted in another server, Pexis takes the .md copies of its pages.
+        answers: (url, method) => (method === 'GET' || method === 'HEAD') && pagePathForMarkdown(url.pathname) !== null,
       });
     },
   });

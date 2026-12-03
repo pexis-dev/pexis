@@ -12,7 +12,6 @@
     "@pexis/bun": "0.1.2",
     "@pexis/cloudflare": "0.1.2",
     "@pexis/core": "0.1.2",
-    "@pexis/devtools": "0.1.2",
     "@pexis/markdown": "0.1.2",
     "@pexis/node": "0.1.2",
     "@pexis/openapi": "0.1.2",
@@ -20,6 +19,7 @@
   },
   "devDependencies": {
     "@pexis/cli": "0.1.2",
+    "@pexis/devtools": "0.1.2",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   }

@@ -13,12 +13,14 @@
     "@pexis/client": "0.1.2",
     "@pexis/components": "0.1.2",
     "@pexis/core": "0.1.2",
-    "@pexis/devtools": "0.1.2",
     "@pexis/markdown": "0.1.2",
     "@pexis/mcp": "0.1.2",
     "@pexis/models": "0.1.2",
     "@pexis/node": "0.1.2",
     "@pexis/openapi": "0.1.2",
     "@pexis/site-files": "0.1.2"
+  },
+  "devDependencies": {
+    "@pexis/devtools": "0.1.2"
   }
 }

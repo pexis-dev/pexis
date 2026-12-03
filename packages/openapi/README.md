@@ -7,7 +7,7 @@ npm install @pexis/openapi
 ```
 
 ```ts
-import { openapi } from '@pexis/openapi'; // also in pexis/plugins
+import { openapi } from '@pexis/openapi';
 createApp({ plugins: [openapi({ title: 'Aster', version: '1.0.0' })] });
 ```
 
@@ -18,4 +18,4 @@ Generated from the same action definitions as the forms and agent tools, so the 
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 
-MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI.

@@ -108,7 +108,7 @@ Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever
 
 | Command | What it does |
 |---|---|
-| `npx pexis dev` | Runs the site at http://localhost:3000. Saving a file rebuilds, restarts and reloads open pages |
+| `npx pexis dev` | Runs the site at http://localhost:3000 with the dev toolbar (`@pexis/devtools`, a dev dependency). Saving a file rebuilds, restarts and reloads open pages |
 | `npx pexis check` | Builds, then runs every check on every page; exits 1 on errors |
 | `npx pexis check --browser` | Also loads each page in Chromium for Core Web Vitals and color contrast (warnings). Needs `npm install --save-dev playwright` and `npx playwright install chromium` |
 | `npx pexis build` | Production build in `.pexis/build` (`--target bun` or `--target cloudflare` for other hosts) |
@@ -158,7 +158,6 @@ export default definePage({
 ```tsx
 // app.tsx
 import { createApp, css, defineLayout, globalCss } from '@pexis/core';
-import { devtools } from '@pexis/devtools';
 import { markdown } from '@pexis/markdown';
 import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
@@ -196,7 +195,7 @@ export default createApp({
   styles: [base],
   pages,
   actions,
-  plugins: [markdown(), openapi(), siteFiles(), devtools()],
+  plugins: [markdown(), openapi(), siteFiles()],
 });
 ```
 
@@ -358,7 +357,6 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 | Markdown copies of pages for AI readers | `markdown()` | `@pexis/markdown` |
 | robots.txt and sitemap.xml | `siteFiles()` | `@pexis/site-files` |
 | An OpenAPI description of the actions | `openapi()` | `@pexis/openapi` |
-| The dev toolbar and reload on save | `devtools()` | `@pexis/devtools` |
 | Sessions and `ctx.user` | `sessions()` | `@pexis/sessions` |
 | Sign-in with Google, Microsoft, GitHub, Apple or any OpenID provider | `auth({ providers })`, after `sessions()` | `@pexis/auth` |
 | A database at `ctx.db` | `data({ db, migrations })` | `@pexis/data` |

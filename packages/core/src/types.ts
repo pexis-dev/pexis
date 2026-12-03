@@ -293,8 +293,14 @@ export interface AdminPanel {
 
 export interface PluginApi {
   readonly config: AppConfig;
-  /** Add middleware. Plugin middleware runs before the app's, in plugin order. */
-  use(middleware: Middleware): void;
+  /**
+   * Add middleware. Plugin middleware runs before the app's, in plugin order.
+   * Middleware that answers some paths itself, with no page or route behind
+   * them (an admin under /pexis/admin, Markdown copies at /page.md), says which
+   * with `answers`, so app.matches() hands those requests to the app when it
+   * is mounted inside another server.
+   */
+  use(middleware: Middleware, options?: { answers?: (url: URL, method: string) => boolean }): void;
   /** The app's request body limit, in bytes, for plugin routes that read a body. */
   readonly maxBodyBytes: number;
   /** Keeps browsers from prefetching paths under this prefix (with navigation.prefetch on), such as "/auth/", where a visit has an effect. */

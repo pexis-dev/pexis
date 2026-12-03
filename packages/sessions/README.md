@@ -7,7 +7,7 @@ npm install @pexis/sessions
 ```
 
 ```ts
-import { sessions } from '@pexis/sessions'; // also in pexis/plugins
+import { sessions } from '@pexis/sessions';
 createApp({ plugins: [sessions()] });
 
 // In load() or run():
@@ -24,4 +24,4 @@ Cookies are `HttpOnly`, `SameSite=Lax` and `__Host-` prefixed on https. The stor
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 
-MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.
+MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI.

@@ -473,7 +473,10 @@ export function admin(options: AdminPluginOptions): Plugin {
         ...(options.audit ? { audit: options.audit } : {}),
       });
       api.onAction(instance.record);
-      api.use(async (ctx, next) => (await instance.extension(ctx.request, ctx)) ?? next());
+      const base = trimSlashes(options.basePath ?? '/pexis/admin');
+      api.use(async (ctx, next) => (await instance.extension(ctx.request, ctx)) ?? next(), {
+        answers: (url) => url.pathname === base || url.pathname.startsWith(`${base}/`),
+      });
     },
   });
 }

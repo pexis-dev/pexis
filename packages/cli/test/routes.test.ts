@@ -189,6 +189,8 @@ describe('pexis new', () => {
     const ours = Object.entries({ ...pkg.dependencies, ...pkg.devDependencies }).filter(([name]) => name.startsWith('@pexis/'));
     expect(ours.map(([name]) => name).sort()).toEqual(['@pexis/cli', '@pexis/core', '@pexis/devtools', '@pexis/markdown', '@pexis/node', '@pexis/openapi', '@pexis/site-files']);
     for (const [, range] of ours) expect(range).toBe(`^${own}`);
+    // pexis dev adds the toolbar, so a production install leaves it out.
+    expect(Object.keys(pkg.devDependencies)).toContain('@pexis/devtools');
   });
 
   it('adds a bridge file only for assistants that do not read AGENTS.md themselves', () => {

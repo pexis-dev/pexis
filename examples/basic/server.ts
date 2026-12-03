@@ -7,7 +7,10 @@ import app, { adminPassword, adminPasswordFromEnv } from './app.js';
 const port = Number(process.env.PORT ?? 3000);
 // Behind a proxy, how many hops to trust for the client address (rate limits).
 const trustedProxies = Number(process.env.PEXIS_TRUSTED_PROXIES ?? 0);
-const server = serve(app, { port, trustedProxies });
+// The dev toolbar wraps the app outside production only, and is loaded only
+// then, so a production install can leave @pexis/devtools out.
+const served = process.env.NODE_ENV === 'production' ? app : (await import('@pexis/devtools')).withDevtools(app);
+const server = serve(served, { port, trustedProxies });
 // Said once the port is really open, so a taken port never looks like success.
 server.on('listening', () => {
   console.log(`Pexis demo running at http://localhost:${port}`);

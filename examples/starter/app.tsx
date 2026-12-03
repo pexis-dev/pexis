@@ -1,5 +1,4 @@
 import { createApp, globalCss } from '@pexis/core';
-import { devtools } from '@pexis/devtools';
 import { markdown } from '@pexis/markdown';
 import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
@@ -23,7 +22,5 @@ export default createApp({
     markdown(),
     openapi(),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
-    // The dev toolbar: on in pexis dev, off in production builds.
-    devtools(),
   ],
 });

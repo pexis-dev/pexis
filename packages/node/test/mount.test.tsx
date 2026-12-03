@@ -63,3 +63,18 @@ describe('toNodeHandler', () => {
     expect(res.status).toBe(405);
   });
 });
+
+describe('app.matches with plugins that answer paths themselves', () => {
+  it('takes the admin and the Markdown copies of pages, and nothing else', async () => {
+    const { admin } = await import('../../admin/src/admin.js');
+    const { markdown } = await import('../../markdown/src/index.js');
+    const app = createApp({ origin: 'http://localhost', pages: [page], actions: [book], plugins: [markdown(), admin({ password: 'correct-horse-battery' })] });
+    const at = (path: string, method = 'GET') => app.matches(new Request(`http://localhost${path}`, { method }));
+    expect(at('/pexis/admin')).toBe(true);
+    expect(at('/pexis/admin/checks')).toBe(true);
+    expect(at('/book.md')).toBe(true);
+    expect(at('/pexis/administrator')).toBe(false);
+    expect(at('/about')).toBe(false);
+    expect(at('/book.md', 'POST')).toBe(false);
+  });
+});

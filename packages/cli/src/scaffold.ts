@@ -23,8 +23,9 @@ const files = (name: string): Record<string, string> => ({
         prepare: 'pexis routes',
       },
       // The core, the Node server and the plugins app.tsx adds, each its own package.
-      dependencies: Object.fromEntries(['@pexis/core', '@pexis/devtools', '@pexis/markdown', '@pexis/node', '@pexis/openapi', '@pexis/site-files'].map((name) => [name, `^${cliVersion}`])),
-      devDependencies: { '@pexis/cli': `^${cliVersion}`, '@types/node': '^26.6.11', typescript: '^7.0.2' },
+      dependencies: Object.fromEntries(['@pexis/core', '@pexis/markdown', '@pexis/node', '@pexis/openapi', '@pexis/site-files'].map((name) => [name, `^${cliVersion}`])),
+      // The dev toolbar is added by pexis dev, so a production install leaves it out.
+      devDependencies: { '@pexis/cli': `^${cliVersion}`, '@pexis/devtools': `^${cliVersion}`, '@types/node': '^26.6.11', typescript: '^7.0.2' },
     },
     null,
     2,
@@ -53,7 +54,6 @@ const files = (name: string): Record<string, string> => ({
   // adding a page or an action changes only that page's or action's file.
   '.gitignore': 'node_modules/\n.pexis/\npexis.gen.ts\n.env\n.env.local\n',
   'app.tsx': `import { createApp, globalCss } from '@pexis/core';
-import { devtools } from '@pexis/devtools';
 import { markdown } from '@pexis/markdown';
 import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
@@ -77,8 +77,6 @@ export default createApp({
     markdown(),
     openapi(),
     siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } }),
-    // The dev toolbar: on in pexis dev, off in production builds.
-    devtools(),
   ],
 });
 `,
