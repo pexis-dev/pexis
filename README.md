@@ -104,10 +104,14 @@ Every export of the core is listed in the [API reference](packages/core/API.md),
 
 ## Versions and upgrades
 
-Every Pexis package shares one version and ships together, so there is never a table of which versions work together. Pexis is at 0.x, and the rules while it is are:
+Every Pexis package shares one version and ships together, so there is never a table of which versions work together.
 
-- **Patch releases (0.1.1 to 0.1.2)** fix bugs and add features. They do not break stable APIs. An API marked *experimental* in its doc comment and in the [API reference](packages/core/API.md) may change in any release.
-- **Minor releases (0.1 to 0.2)** may break stable APIs. Where possible, the old way keeps working for one minor release, with a warning saying what to change.
+**While Pexis is being built (0.1.x),** every release is a patch, and a patch may still change an API, stable or not, when the design needs it. Each such change is listed under "Upgrading" in the release's changelog with the exact change to make. Pin an exact version if you need nothing to move.
+
+**From 0.2,** once the API has settled, the rules are:
+
+- **Patch releases (0.2.0 to 0.2.1)** fix bugs and add features. They do not break stable APIs. An API marked *experimental* in its doc comment and in the [API reference](packages/core/API.md) may change in any release.
+- **Minor releases (0.2 to 0.3)** may break stable APIs. Where possible, the old way keeps working for one minor release, with a warning saying what to change.
 - **Every breaking change**, stable or experimental, is listed under "Upgrading" in that release's [changelog](CHANGELOG.md) entry, with the exact change to make.
 - **Security fixes** go into the latest release first, and the changelog says so plainly.
 

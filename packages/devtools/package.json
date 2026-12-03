@@ -1,6 +1,6 @@
 {
   "name": "@pexis/devtools",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "The Pexis development toolbar: page checks and agent actions on every page, in development only.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/devtools#readme",
@@ -30,8 +30,8 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/checks": "0.1.2",
-    "@pexis/client": "0.1.2",
-    "@pexis/core": "0.1.2"
+    "@pexis/checks": "0.1.3",
+    "@pexis/client": "0.1.3",
+    "@pexis/core": "0.1.3"
   }
 }

@@ -38,7 +38,7 @@ If a publish fails part way, fix the cause and publish the remaining packages wi
 
 The rules in the README's "Versions and upgrades" section are a promise to people building on Pexis:
 
-- A patch release never breaks a stable API. Anything that does waits for the next minor release.
+- During 0.1.x, while the API is being built, every release is a patch and may change an API, stable or not; each change has an "Upgrading" entry. From 0.2 on, a patch release never breaks a stable API, and anything that does waits for the next minor release (decided 3 December 2026).
 - A change to an experimental API may ship in a patch release, but its changelog entry has an "Upgrading" part saying exactly what to change.
 - Before releasing, read the Unreleased changelog section for anything that breaks a stable API or lacks upgrade steps.
 

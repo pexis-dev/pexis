@@ -1,6 +1,6 @@
 {
   "name": "@pexis/ai",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Pexis model providers: one interface for any model, chosen by configuration; each vendor's SDK is installed by the app only when configured. No configuration means no AI.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/ai#readme",

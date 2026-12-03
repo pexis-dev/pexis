@@ -4,7 +4,10 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
-Fixes found by real screen readers, the public demo and a security pass:
+## 0.1.3 (2026-12-03)
+
+Easier onboarding, the actions spec's open items, API reference data for the site, and fixes found by real screen readers, the public demo and a security pass. While Pexis is being built, every release is a 0.1.x patch, and a patch may change an API; each change is listed under "Upgrading" below (see the README, "Versions and upgrades").
+
 
 - **Screen readers:** in-place success messages no longer have `role="status"`. NVDA read a focused status only as "status bar", never its text; focus alone now carries the message, which NVDA and VoiceOver both read. New CI jobs drive the real VoiceOver (macOS) and NVDA (Windows) with Guidepup and check what a person hears (`npm run test:screen-readers`, PEX-74).
 - **`html` templates refuse values where escaping does not protect them,** as JSX does: event handler attributes, unquoted attribute values, between attributes, inside `<script>` and `<style>`, and `srcdoc`.
