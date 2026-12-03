@@ -35,7 +35,7 @@ try {
 
   run('npm', ['init', '-y', '--silent'], tools);
   run('npm', ['install', ...quiet, ...tarballs], tools, 'install the packed packages');
-  run('npx', ['pexis', 'new', site, '--agent', 'none'], tools, 'pexis new');
+  run('npx', ['pexis', 'new', site, '--agent', 'none', '--no-install'], tools, 'pexis new');
   // The new app's own dependencies point at the registry; the tarballs stand in until publishing.
   run('npm', ['install', ...quiet, ...tarballs], site, 'install the new app from the tarballs');
   run('npx', ['pexis', 'routes'], site);

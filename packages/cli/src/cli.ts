@@ -10,7 +10,7 @@
 //
 // Options: --app <file> picks the app file (default: app.tsx, app.ts, ...).
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -19,7 +19,7 @@ import { checkSite, formatReport } from '@pexis/checks';
 import { checkInBrowser, type BrowserPage } from '@pexis/checks/browser';
 import { createServer, type Server } from 'node:http';
 import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
-import { AGENT_TOOLS, scaffold, type AgentTool } from './scaffold.js';
+import { AGENT_TOOLS, packageManager, runScript, scaffold, type AgentTool } from './scaffold.js';
 import { layerFindings } from './layers.js';
 import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
@@ -242,8 +242,10 @@ async function check(): Promise<void> {
 
 const help = `Usage: pexis <command>
 
-  new <folder> [--agent claude|gemini|none]
-                      Create a starter app, with AGENTS.md for coding agents
+  new <folder> [--agent claude|gemini|none] [--no-install]
+                      Create a starter app, with AGENTS.md for coding agents,
+                      install it with the package manager you ran this from,
+                      and offer to start it
   dev [--port 3000]   Build, run, rebuild and restart on every change, and
                       reload open pages (with the dev toolbar plugin)
   build [--minify] [--target node|bun|cloudflare]
@@ -269,7 +271,32 @@ try {
       if (!target) fail('Usage: pexis new <folder>', 2);
       const dir = resolve(root, target);
       const written = scaffold(dir, { agent: await whichAgent() });
-      console.log(`Created ${written.length} files in ${target}:\n${written.map((f) => `  ${f}`).join('\n')}\n\nNext:\n  cd ${target}\n  npm install\n  npx pexis dev`);
+      console.log(`Created ${written.length} files in ${target}:\n${written.map((f) => `  ${f}`).join('\n')}`);
+      // One step from nothing to a running site: install with the package
+      // manager that ran this, then offer to start it. --no-install skips both.
+      const manager = packageManager(process.env.npm_config_user_agent);
+      if (flag('no-install')) {
+        console.log(`\nNext:\n  cd ${target}\n  ${manager} install\n  ${runScript(manager, 'dev')}`);
+        break;
+      }
+      console.log(`\nInstalling with ${manager}...`);
+      const install = spawnSync(manager, ['install'], { cwd: dir, stdio: 'inherit', shell: process.platform === 'win32' });
+      if (install.status !== 0) fail(`${manager} install failed. Fix the problem above, then:\n  cd ${target}\n  ${manager} install\n  ${runScript(manager, 'dev')}`);
+      let start = false;
+      if (process.stdin.isTTY) {
+        const rl = createInterface({ input: process.stdin, output: process.stdout });
+        try {
+          start = !/^n/i.test((await rl.question('\nStart the site now? [Y/n] ')).trim());
+        } finally {
+          rl.close();
+        }
+      }
+      if (!start) {
+        console.log(`\nReady. Start it with:\n  cd ${target}\n  ${runScript(manager, 'dev')}`);
+        break;
+      }
+      const dev = spawn(manager, manager === 'npm' ? ['run', 'dev'] : ['dev'], { cwd: dir, stdio: 'inherit', shell: process.platform === 'win32' });
+      await new Promise<void>((done) => dev.on('exit', () => done()));
       break;
     }
     case 'dev':

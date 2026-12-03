@@ -384,3 +384,17 @@ describe('typed links in pexis.gen.ts', () => {
     expect(to('/docs/*', { '*': 'guide/install me' })).toBe('/docs/guide/install%20me');
   });
 });
+
+describe('pexis new installs with the package manager that ran it', () => {
+  it('reads npm_config_user_agent, and npm when it cannot tell', async () => {
+    const { packageManager, runScript } = await import('../src/scaffold.js');
+    expect(packageManager('pnpm/9.12.0 npm/? node/v24.1.0 darwin arm64')).toBe('pnpm');
+    expect(packageManager('yarn/4.5.0 npm/? node/v24.1.0')).toBe('yarn');
+    expect(packageManager('bun/1.2.0 npm/? node/v24.0.0')).toBe('bun');
+    expect(packageManager('npm/11.6.0 node/v24.1.0')).toBe('npm');
+    expect(packageManager(undefined)).toBe('npm');
+    expect(packageManager('something-else/1.0')).toBe('npm');
+    expect(runScript('npm', 'dev')).toBe('npm run dev');
+    expect(runScript('pnpm', 'dev')).toBe('pnpm dev');
+  });
+});

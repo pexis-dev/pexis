@@ -235,3 +235,18 @@ export function scaffold(dir: string, options: { agent?: AgentTool | null } = {}
   }
   return written;
 }
+
+/**
+ * The package manager that ran this command, from npm_config_user_agent
+ * ("pnpm/9.1.0 npm/? node/v24..."), so a new app installs the way its author
+ * already works. npm when it cannot tell.
+ */
+export function packageManager(userAgent: string | undefined): 'npm' | 'pnpm' | 'yarn' | 'bun' {
+  const name = (userAgent ?? '').split('/')[0];
+  return name === 'pnpm' || name === 'yarn' || name === 'bun' ? name : 'npm';
+}
+
+/** The command that runs a package script with that package manager. */
+export function runScript(manager: 'npm' | 'pnpm' | 'yarn' | 'bun', script: string): string {
+  return manager === 'npm' ? `npm run ${script}` : `${manager} ${script}`;
+}

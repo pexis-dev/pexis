@@ -30,12 +30,13 @@ Pexis is for **sites that do things**: people, and AI agents acting for them, bo
 Needs Node 24 or later.
 
 ```bash
-npx @pexis/cli new my-site
+npx @pexis/cli new my-site   # creates the site, installs it, and offers to start it
 cd my-site
-npm install
 npx pexis dev     # http://localhost:3000; saving a file reloads the page
 npx pexis check   # search, AI-agent and accessibility checks on every page
 ```
+
+`pexis new` installs with the package manager you ran it from (npm, pnpm, Yarn or Bun); `--no-install` skips that.
 
 To work on Pexis itself, or to try the starter app that `pexis new` creates from this repository:
 
