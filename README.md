@@ -25,6 +25,27 @@ Pexis is for **sites that do things**: people, and AI agents acting for them, bo
 
 **Not a good fit:** apps where the browser holds the state. That means design tools and canvases, rich document editors, spreadsheets edited cell by cell, real-time collaboration, offline-first apps, and heavy maps or 3D. Pexis keeps state on the server and ships little JavaScript, which is the wrong trade for those. A Pexis site can link to such a tool, but it shouldn't be one.
 
+## Where Pexis sits
+
+For about a decade the usual shape has been a browser app talking to a separate backend API. That split was made for good reasons: several clients (web, mobile, partners) needed the same data, frontend and backend teams wanted to deploy on their own, and single-page apps needed JSON rather than HTML. It also had costs: validation and types written twice and drifting apart, two deployments, tokens and CORS between them, loading spinners, and server rendering added back on top so search engines could read the pages. That last cost is why the newer frameworks recombine the two: Next.js server actions, Remix, Rails with Hotwire, Laravel with Livewire, htmx.
+
+Pexis combines them too, but it does not give up the API. **It produces it.** Each action is defined once and comes out four ways:
+
+- the **form** people fill in, working with JavaScript off;
+- a **JSON endpoint**, `POST /actions/<name>`, for scripts, mobile apps and partners;
+- an **OpenAPI** description, with `openapi()`;
+- an **MCP tool**, with `mcp()`, for AI agents acting for a person.
+
+So many clients still share one API, which is what decoupling was for. What goes away is writing the frontend and the API separately and keeping them in step.
+
+**Three ways to use it:**
+
+1. **All in one.** Pages, actions, logic and data in one Pexis app. The right shape for most small and mid-size sites and products.
+2. **In front of services you already have.** Pexis is the web and agent layer, and a page's `load()` or an action's `run()` calls your existing API or services over HTTP, in any language. Pexis can also be mounted inside an existing Node server (`toNodeHandler()` from `@pexis/node`, or `app.matches()` for other servers).
+3. **API first.** Other clients, such as a mobile app or a separate browser app, call the JSON endpoints and read the OpenAPI description, with `security.cors` naming their origins. The HTML is one client among several.
+
+Full decoupling still wins for browser-heavy apps (see "Not a good fit" above) and for large organizations where separate teams own the frontend and many backend services. Shape 2 is usually the way in there.
+
 ## Quick start
 
 Needs Node 24 or later.
