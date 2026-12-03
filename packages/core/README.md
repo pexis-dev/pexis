@@ -6,7 +6,7 @@ The Pexis core: app, pages, layouts, routing, actions, fields, context, the JSX 
 npm install @pexis/core
 ```
 
-Most apps install `@pexis/kit`, which re-exports this. Use `@pexis/core` directly in plugins and libraries.
+Every app installs this, with `@pexis/node` (or another adapter) to serve it and one package per plugin. The guide, `AGENTS.md`, ships in this package.
 
 ```tsx
 import { ActionForm, createApp, defineAction, definePage, field } from '@pexis/core';
@@ -34,7 +34,7 @@ Uses only web-standard APIs (`Request`, `Response`, `fetch`, streams), so it run
 
 ## More
 
-- The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 
 MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

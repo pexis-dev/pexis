@@ -1,4 +1,4 @@
-import { ActionForm, definePage } from '@pexis/kit';
+import { ActionForm, definePage } from '@pexis/core';
 import sayHello from '../actions/say_hello.js';
 import { clock } from '../components/clock.js';
 

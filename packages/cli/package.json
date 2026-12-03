@@ -14,7 +14,7 @@
   },
   "type": "module",
   "bin": {
-    "pexis": "./dist/cli.js"
+    "pexis": "dist/cli.js"
   },
   "exports": {
     ".": {

@@ -1,4 +1,4 @@
-import { defineAction, field } from '@pexis/kit';
+import { defineAction, field } from '@pexis/core';
 import { greeting } from '../lib/greeting.js';
 
 // Each file in actions/ is one action, named like the file. It becomes the

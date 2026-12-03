@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+`@pexis/kit` is gone: a package that only re-exported others added no logic. Apps install `@pexis/core`, `@pexis/node` (or another adapter) and one package per plugin, all at the same version, and `pexis new` writes that list. Imports move from `@pexis/kit` to `@pexis/core`, from `@pexis/kit/plugins` to each plugin's package (`@pexis/markdown`, `@pexis/site-files`, `@pexis/openapi`, `@pexis/sessions`, `@pexis/devtools`) and from `@pexis/kit/node` to `@pexis/node`; `"jsxImportSource"` is `"@pexis/core"`. The guide, `AGENTS.md`, now ships in `@pexis/core`. `@pexis/kit@0.1.0` was withdrawn from npm.
+
 ## 0.1.0 (2026-12-02)
 
 Work toward 0.1 Foundation since the milestones below: the core review's fixes, ctx.response and error pages, static files from public/, time limits, fairer rate limiting, re-authentication, invalid(), agentTools(), pexis.config.ts, package READMEs and the API reference, browser tests on Chromium, Firefox and WebKit, the install test, the code of conduct and DCO sign-off.

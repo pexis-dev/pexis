@@ -1,5 +1,6 @@
-import { createApp, defineLayout, globalCss } from '@pexis/kit';
-import { markdown, siteFiles } from '@pexis/kit/plugins';
+import { createApp, defineLayout, globalCss } from '@pexis/core';
+import { markdown } from '@pexis/markdown';
+import { siteFiles } from '@pexis/site-files';
 import { live } from '@pexis/client/live';
 import { cloudflare } from '@pexis/cloudflare';
 import { data, type Database } from '@pexis/data';

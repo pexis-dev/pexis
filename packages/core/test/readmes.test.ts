@@ -16,7 +16,7 @@ describe('package READMEs', () => {
       const name = (JSON.parse(readFileSync(join(packagesDir, dir, 'package.json'), 'utf8')) as { name: string }).name;
       expect(text.startsWith(`# ${name}\n`), `${dir} README starts with its package name`).toBe(true);
       expect(text, dir).toContain('```');
-      expect(text, dir).toContain('packages/pexis/AGENTS.md');
+      expect(text, dir).toContain('packages/core/AGENTS.md');
     }
   });
 

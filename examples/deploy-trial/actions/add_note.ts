@@ -1,4 +1,4 @@
-import { defineAction, field, invalid } from '@pexis/kit';
+import { defineAction, field, invalid } from '@pexis/core';
 import { addNote } from '../lib/notes.js';
 
 // A write that persists, to show the database works on this host. Public

@@ -2,7 +2,7 @@
 
 An open-source web framework and markup convention that makes a site usable by people and by AI agents from one definition. Built by Intelligant AI.
 
-Status: 0.1.0, the first release (2 December 2026). Install it from npm as `@pexis/kit`; APIs marked experimental may still change.
+Status: 0.1.0, the first release (2 December 2026). Install it from npm with `npx @pexis/cli new my-site`; APIs marked experimental may still change.
 
 ## What it is
 
@@ -40,7 +40,7 @@ A page is a file in `pages/`, and an action, anything that changes data, is a fi
 
 ```tsx
 // actions/book_table.ts
-import { defineAction, field } from '@pexis/kit';
+import { defineAction, field } from '@pexis/core';
 
 export default defineAction({
   name: 'book_table',
@@ -59,7 +59,7 @@ export default defineAction({
 
 ```tsx
 // pages/index.tsx
-import { ActionForm, definePage } from '@pexis/kit';
+import { ActionForm, definePage } from '@pexis/core';
 import bookTable from '../actions/book_table.js';
 
 export default definePage({
@@ -77,11 +77,11 @@ That one action is the form people fill in (with no JavaScript needed), a tool A
 
 Every export of the core is listed in the [API reference](packages/core/API.md), with what is stable and what is experimental.
 
-**The guide** for building with Pexis, for people and coding agents alike, is [`packages/pexis/AGENTS.md`](packages/pexis/AGENTS.md) in this repository. It ships inside the `@pexis/kit` package, so in an app it is at `node_modules/@pexis/kit/AGENTS.md`, matching the installed version, and `pexis new` points each app's own `AGENTS.md` at it.
+**The guide** for building with Pexis, for people and coding agents alike, is [`packages/core/AGENTS.md`](packages/core/AGENTS.md) in this repository. It ships inside the `@pexis/core` package, so in an app it is at `node_modules/@pexis/core/AGENTS.md`, matching the installed version, and `pexis new` points each app's own `AGENTS.md` at it.
 
 ## What you get
 
-- **Pages and actions** defined once, as files ([`@pexis/kit`](packages/pexis/README.md), [`@pexis/core`](packages/core/README.md)); or as decorated classes ([`@pexis/decorators`](packages/decorators/README.md)).
+- **Pages and actions** defined once, as files ([`@pexis/core`](packages/core/README.md)); or as decorated classes ([`@pexis/decorators`](packages/decorators/README.md)).
 - **Secure by default:** escaping, a nonce-based Content Security Policy, CSRF protection with Fetch Metadata, body limits, rate limits, time limits, no `javascript:` URLs, same-site redirects.
 - **Found and understood:** head tags, structured data, a sitemap and robots.txt with AI-use preferences ([`@pexis/site-files`](packages/site-files/README.md)), Markdown copies ([`@pexis/markdown`](packages/markdown/README.md)), OpenAPI ([`@pexis/openapi`](packages/openapi/README.md)), and checks that fail the build when any would come out wrong ([`@pexis/checks`](packages/checks/README.md)).
 - **Agents, safely:** browser agents ([`@pexis/client`](packages/client/README.md)), MCP ([`@pexis/mcp`](packages/mcp/README.md)), and the person approving what an agent asks for ([`@pexis/approvals`](packages/approvals/README.md)). Content written by users is marked untrusted, so it cannot steer an agent.
@@ -132,7 +132,6 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 - `packages/i18n`: translations, with one URL per language, `hreflang`, `t()` with plurals, and locale-aware formatting
 - `packages/components`: common components on native HTML (dialog, popover menu, accordion, tabs, notice, image, button, card, theme), and more input kinds (time, date and time, color, slider, money amount, radio buttons), none of which ship JavaScript
 - `packages/ai`: one interface for any model provider, chosen by configuration (Anthropic, OpenAI and OpenAI-compatible servers built in, each SDK installed only when configured); no configuration means no AI
-- `packages/pexis`: the package apps install: the core and the default plugins at one version
 - `packages/openapi`: plugin publishing an OpenAPI 3.1 description of the actions
 - `packages/mcp`: plugin serving the actions as Model Context Protocol tools at `/pexis/mcp`
 - `packages/approvals`: plugin letting agents stage actions that need approval, for the person to approve on the site
@@ -201,7 +200,7 @@ Site: `pexis.intelligant.ai` for now.
 
 ## Open items
 
-- npm: the organization `pexis` exists (created 1 December 2026), so every `@pexis/*` name is ours. npm refused the unscoped `pexis` as too similar to existing names (2 December 2026), so apps install `@pexis/kit`.
+- npm: the organization `pexis` exists (created 1 December 2026), so every `@pexis/*` name is ours. npm refused the unscoped `pexis` as too similar to existing names (2 December 2026), so every package is scoped.
 - GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. The code is at github.com/pexis-dev/pexis.
 - Trademark: nothing is filed yet (2 December 2026); Pexis is a prototype with its logo. Only US records for the exact spelling were searched (none found, 1 December 2026). Filing can come later: the license (MIT, decided 2 December 2026) grants no rights to the name or logo, so a trademark needs no license change.
 - The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` and `pexis.io` were unregistered on 1 December 2026.

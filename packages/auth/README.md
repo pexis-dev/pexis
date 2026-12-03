@@ -8,7 +8,7 @@ npm install @pexis/auth
 
 ```tsx
 import { auth, google, requireUser, SignInLink } from '@pexis/auth';
-import { sessions } from '@pexis/kit/plugins';
+import { sessions } from '@pexis/sessions';
 
 createApp({
   plugins: [sessions(), auth({ providers: [google({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! })] })],
@@ -26,7 +26,7 @@ PKCE, single-use state bound to the browser, nonces, and verified ID tokens. Sec
 
 ## More
 
-- The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 
 MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

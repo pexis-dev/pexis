@@ -1,4 +1,4 @@
-import { definePage } from '@pexis/kit';
+import { definePage } from '@pexis/core';
 
 // Waits a second and a half, so a host that holds the response back until it
 // is complete shows up as a late first byte.

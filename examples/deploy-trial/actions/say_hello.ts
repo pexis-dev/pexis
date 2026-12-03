@@ -1,4 +1,4 @@
-import { defineAction, field } from '@pexis/kit';
+import { defineAction, field } from '@pexis/core';
 
 export default defineAction({
   name: 'say_hello',

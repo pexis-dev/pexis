@@ -5,7 +5,6 @@ import { basename, join } from 'node:path';
 
 // Every Pexis package ships at one version, so a new app asks for the version of the
 // command that created it. A number written here would go stale at the next release
-// (and 0.0.0 is the placeholder that reserved @pexis/kit on npm).
 // The path works from both src/ and dist/, one folder below package.json.
 const cliVersion: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -23,9 +22,8 @@ const files = (name: string): Record<string, string> => ({
         // Writes pexis.gen.ts after npm install, so editors see the page and action lists.
         prepare: 'pexis routes',
       },
-      dependencies: {
-        '@pexis/kit': `^${cliVersion}`,
-      },
+      // The core, the Node server and the plugins app.tsx adds, each its own package.
+      dependencies: Object.fromEntries(['@pexis/core', '@pexis/devtools', '@pexis/markdown', '@pexis/node', '@pexis/openapi', '@pexis/site-files'].map((name) => [name, `^${cliVersion}`])),
       devDependencies: { '@pexis/cli': `^${cliVersion}`, '@types/node': '^26.6.11', typescript: '^7.0.2' },
     },
     null,
@@ -39,7 +37,7 @@ const files = (name: string): Record<string, string> => ({
         moduleResolution: 'NodeNext',
         strict: true,
         jsx: 'react-jsx',
-        jsxImportSource: '@pexis/kit',
+        jsxImportSource: '@pexis/core',
         lib: ['ES2023', 'DOM'],
         types: ['node'],
         noEmit: true,
@@ -54,8 +52,11 @@ const files = (name: string): Record<string, string> => ({
   // pexis.gen.ts is rewritten by every pexis command, so it is never committed:
   // adding a page or an action changes only that page's or action's file.
   '.gitignore': 'node_modules/\n.pexis/\npexis.gen.ts\n.env\n',
-  'app.tsx': `import { createApp, globalCss } from '@pexis/kit';
-import { devtools, markdown, openapi, siteFiles } from '@pexis/kit/plugins';
+  'app.tsx': `import { createApp, globalCss } from '@pexis/core';
+import { devtools } from '@pexis/devtools';
+import { markdown } from '@pexis/markdown';
+import { openapi } from '@pexis/openapi';
+import { siteFiles } from '@pexis/site-files';
 // Every file in pages/ and actions/, found for you. Nothing to add here for a new one.
 import { actions, pages } from './pexis.gen.js';
 import { site } from './layouts/site.js';
@@ -81,7 +82,7 @@ export default createApp({
   ],
 });
 `,
-  'actions/say_hello.ts': `import { defineAction, field } from '@pexis/kit';
+  'actions/say_hello.ts': `import { defineAction, field } from '@pexis/core';
 import { greeting } from '../lib/greeting.js';
 
 // Each file in actions/ is one action, named like the file. It becomes the
@@ -101,7 +102,7 @@ export function greeting(name: string): string {
   return \`Hello, \${name.trim()}!\`;
 }
 `,
-  'components/callout.tsx': `import { css, type Child } from '@pexis/kit';
+  'components/callout.tsx': `import { css, type Child } from '@pexis/core';
 
 // A component: a plain function of props that returns markup. No hooks, no state.
 const box = css\`
@@ -120,7 +121,7 @@ export function Callout({ title, children }: { title: string; children?: Child }
   );
 }
 `,
-  'layouts/site.tsx': `import { css, defineLayout } from '@pexis/kit';
+  'layouts/site.tsx': `import { css, defineLayout } from '@pexis/core';
 
 // The page shell every page shares. Layouts use components and lib/, never pages or actions.
 const links = [{ href: '/', label: 'Home' }];
@@ -147,7 +148,7 @@ export const site = defineLayout(({ children, ctx }) => (
   </>
 ));
 `,
-  'pages/index.tsx': `import { ActionForm, css, definePage } from '@pexis/kit';
+  'pages/index.tsx': `import { ActionForm, css, definePage } from '@pexis/core';
 import sayHello from '../actions/say_hello.js';
 import { Callout } from '../components/callout.js';
 
@@ -188,7 +189,7 @@ export default definePage({
 const AGENTS = `# Agent instructions
 
 This is a website built with Pexis. Before writing code, read the guide for the installed version:
-node_modules/@pexis/kit/AGENTS.md. It explains pages, actions, plugins and the rules below.
+node_modules/@pexis/core/AGENTS.md. It explains pages, actions, plugins and the rules below.
 
 ## Commands
 

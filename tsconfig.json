@@ -21,7 +21,6 @@
     { "path": "packages/ai" },
     { "path": "packages/models" },
     { "path": "packages/devtools" },
-    { "path": "packages/pexis" },
     { "path": "packages/decorators" },
     { "path": "packages/admin" },
     { "path": "packages/cli" },

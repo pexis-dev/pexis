@@ -11,7 +11,7 @@ npm install @pexis/decorators
 ```tsx
 // controllers/bookings.tsx (found by the pexis command)
 import { Action, actionFor, Controller, Field, Page } from '@pexis/decorators';
-import { ActionForm } from '@pexis/kit';
+import { ActionForm } from '@pexis/core';
 
 class BookingInput {
   @Field.text({ label: 'Your name', max: 80 }) name!: string;
@@ -36,7 +36,7 @@ JavaScript's standard decorators, compiled by `pexis dev` and `pexis build`. The
 
 ## More
 
-- The guide for building with Pexis: [`AGENTS.md` in the `@pexis/kit` package](https://github.com/pexis-dev/pexis/blob/main/packages/pexis/AGENTS.md)
+- The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 
 MIT licensed. Part of [Pexis](https://github.com/pexis-dev/pexis/blob/main/README.md), by Intelligant AI. Not published to npm yet.

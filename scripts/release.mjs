@@ -76,8 +76,8 @@ function check({ publish }) {
   const versions = new Set(list.map((p) => p.json.version));
   if (versions.size !== 1) problems.push(`Packages have different versions: ${[...versions].join(', ')}. Run: node scripts/release.mjs version <x.y.z>`);
   const version = list[0]?.json.version;
-  // npm never reuses a version, and 0.0.0 of @pexis/kit is the placeholder that reserved the name.
-  if (publish && version === '0.0.0') problems.push('0.0.0 is taken on npm by the @pexis/kit placeholder. Set the first release with: node scripts/release.mjs version 0.1.0');
+  // 0.0.0 marks unreleased work; npm never reuses a version, and 0.0.0 was used to reserve names.
+  if (publish && version === '0.0.0') problems.push('0.0.0 is not a release. Set the version with: node scripts/release.mjs version <x.y.z>');
   for (const { dir, json } of list) {
     const where = `packages/${dir}`;
     for (const field of ['name', 'version', 'description', 'license', 'repository', 'files', 'engines', 'publishConfig']) {

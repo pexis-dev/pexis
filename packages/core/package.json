@@ -29,7 +29,8 @@
   },
   "files": [
     "dist",
-    "API.md"
+    "API.md",
+    "AGENTS.md"
   ],
   "engines": {
     "node": ">=24"

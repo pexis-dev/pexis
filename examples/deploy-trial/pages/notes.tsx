@@ -1,4 +1,4 @@
-import { ActionForm, definePage } from '@pexis/kit';
+import { ActionForm, definePage } from '@pexis/core';
 import addNote from '../actions/add_note.js';
 import { latestNotes, type Note } from '../lib/notes.js';
 

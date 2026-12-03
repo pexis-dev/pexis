@@ -1,6 +1,6 @@
 # Building a site with Pexis
 
-For coding agents and people building an app on Pexis. This file ships inside the `@pexis/kit` package, so it always matches the version installed: `node_modules/@pexis/kit/AGENTS.md`. Read it before writing code; it is short on purpose. If the app has a `pexis.config.ts`, read that first: it says where this app's pages and actions live.
+For coding agents and people building an app on Pexis. This file ships inside the `@pexis/core` package, so it always matches the version installed: `node_modules/@pexis/core/AGENTS.md`. An app installs `@pexis/core`, `@pexis/node` to serve it, and one package per plugin it uses, all at the same version. Read it before writing code; it is short on purpose. If the app has a `pexis.config.ts`, read that first: it says where this app's pages and actions live.
 
 Pexis is a server-rendered web framework. You define each page and each action once, and Pexis produces the HTML a person uses, the tool an AI agent calls, the head tags and structured data search engines read, and a Markdown copy for AI readers. Build checks fail when one of those would come out wrong.
 
@@ -118,7 +118,7 @@ Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever
 
 ```tsx
 // pages/menu/[dish].tsx
-import { definePage, notFound } from '@pexis/kit';
+import { definePage, notFound } from '@pexis/core';
 import { dishes } from '../../data.js';
 
 export default definePage({
@@ -156,8 +156,11 @@ export default definePage({
 
 ```tsx
 // app.tsx
-import { createApp, css, defineLayout, globalCss } from '@pexis/kit';
-import { devtools, markdown, openapi, siteFiles } from '@pexis/kit/plugins';
+import { createApp, css, defineLayout, globalCss } from '@pexis/core';
+import { devtools } from '@pexis/devtools';
+import { markdown } from '@pexis/markdown';
+import { openapi } from '@pexis/openapi';
+import { siteFiles } from '@pexis/site-files';
 // Every file in pages/ and actions/, found by the pexis command.
 import { actions, pages } from './pexis.gen.js';
 
@@ -202,7 +205,7 @@ export default createApp({
 
 ```tsx
 // actions/book_table.ts: the file is named after the action.
-import { defineAction, field, invalid } from '@pexis/kit';
+import { defineAction, field, invalid } from '@pexis/core';
 
 export default defineAction({
   name: 'book_table', // the tool name agents see: lowercase, digits, underscores
@@ -228,9 +231,9 @@ export default defineAction({
 });
 ```
 
-(`invalid` is imported from `@pexis/kit` too.) A refused call gets 422 with the errors; a person sees the form again with each message under its field. A JSON call with a field the action does not have is refused the same way, so a misspelled optional field is never silently dropped.
+(`invalid` is imported from `@pexis/core` too.) A refused call gets 422 with the errors; a person sees the form again with each message under its field. A JSON call with a field the action does not have is refused the same way, so a misspelled optional field is never silently dropped.
 
-After a person submits the form, they see a simple page with the action's `message` and a link back to the page the form was on, or, with a `target`, the message in place (see [Updating part of the page](#updating-part-of-the-page)).
+By default a submitted form loads a new page: a simple page with the action's `message` and a link back to the page the form was on. That is deliberate, so every form works without JavaScript. For the result to appear in place, without leaving the page, give the form a `target` and add `inPlace()` (see [Updating part of the page](#updating-part-of-the-page)); the `agents/in-place-script` check warns when a form has a `target` but the page has no script to use it.
 
 | Field | Options (all take `label`, `description` for people and agents, and `optional`) |
 |---|---|
@@ -270,7 +273,7 @@ When code needs what another action does, call the action rather than its files.
 
 ```tsx
 // modules/bookings/actions/book_dish.ts
-import { defineAction, field, invalid } from '@pexis/kit';
+import { defineAction, field, invalid } from '@pexis/core';
 import { checkDish } from '../../menu/index.js'; // the menu team exports its action
 
 export default defineAction({
@@ -299,7 +302,7 @@ Teams used to Angular, Java or C# can write pages and actions as classes with `@
 ```tsx
 // controllers/bookings.tsx
 import { Action, actionFor, Controller, Field, Page } from '@pexis/decorators';
-import { ActionForm } from '@pexis/kit';
+import { ActionForm } from '@pexis/core';
 
 class BookingInput {
   @Field.text({ label: 'Your name', max: 80 }) name!: string;
@@ -328,11 +331,11 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 
 | You need | Add | From |
 |---|---|---|
-| Markdown copies of pages for AI readers | `markdown()` | `@pexis/kit/plugins` |
-| robots.txt and sitemap.xml | `siteFiles()` | `@pexis/kit/plugins` |
-| An OpenAPI description of the actions | `openapi()` | `@pexis/kit/plugins` |
-| The dev toolbar and reload on save | `devtools()` | `@pexis/kit/plugins` |
-| Sessions and `ctx.user` | `sessions()` | `@pexis/kit/plugins` |
+| Markdown copies of pages for AI readers | `markdown()` | `@pexis/markdown` |
+| robots.txt and sitemap.xml | `siteFiles()` | `@pexis/site-files` |
+| An OpenAPI description of the actions | `openapi()` | `@pexis/openapi` |
+| The dev toolbar and reload on save | `devtools()` | `@pexis/devtools` |
+| Sessions and `ctx.user` | `sessions()` | `@pexis/sessions` |
 | Sign-in with Google, Microsoft, GitHub, Apple or any OpenID provider | `auth({ providers })`, after `sessions()` | `@pexis/auth` |
 | A database at `ctx.db` | `data({ db, migrations })` | `@pexis/data` |
 | Translations at `/fr/...` | `i18n({ locales, defaultLocale, messages })` | `@pexis/i18n` |
