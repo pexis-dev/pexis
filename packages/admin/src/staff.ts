@@ -15,10 +15,16 @@ import { signedInWithin, type User } from '@pexis/sessions';
 /** How long ago a staff member must have signed in to make an irreversible change. */
 export const RECENT_SIGN_IN_SECONDS = 300;
 
+/**
+ * How a staff change ended: "started" while it runs (or if the server stopped
+ * mid-change), "done", "invalid" when the action refused the input, or
+ * "failed" when it threw.
+ */
 export type AuditOutcome = 'started' | 'done' | 'invalid' | 'failed';
 
 /** One staff change: who did what to which record, and when. Never the values. */
 export interface AuditEntry {
+  /** The entry's id, given by the store. */
   id: string;
   /** Milliseconds since the epoch. */
   at: number;
@@ -44,8 +50,21 @@ export interface AuditStore {
   recent(limit: number): Promise<AuditEntry[]>;
 }
 
-/** Keeps the audit log in memory, for tests and trying the admin out. It is lost when the server stops. */
-export function memoryAuditStore(options: { maxEntries?: number } = {}): AuditStore {
+/**
+ * Keeps the audit log in memory, for tests and trying the admin out. It is lost when the server stops.
+ *
+ * @param options How many entries to keep.
+ */
+export function memoryAuditStore(
+  options: {
+    /**
+     * The most entries kept; the oldest are dropped first.
+     *
+     * @default 1000
+     */
+    maxEntries?: number;
+  } = {},
+): AuditStore {
   const max = options.maxEntries ?? 1000;
   const entries: AuditEntry[] = [];
   return {
@@ -112,7 +131,12 @@ export function installStaff(config: AppConfig, runtime: Runtime): void {
   runtimes.set(config, runtime);
 }
 
-/** True when the person making this request is signed in and on the admin's staff list. For showing staff forms on a page. */
+/**
+ * True when the person making this request is signed in and on the admin's staff list. For showing staff forms on a page.
+ * Hiding a form is not protection on its own: staffAction() checks again on the server.
+ *
+ * @param ctx The request's context.
+ */
 export function isStaff(ctx: Context): boolean {
   const runtime = runtimes.get(ctx.app);
   return runtime !== undefined && isStaffUser(ctx.user, runtime.staff);
@@ -133,11 +157,20 @@ function fromBrowserForm(request: Request): boolean {
 
 const staffActions = new WeakSet<object>();
 
-/** True for actions made with staffAction(). */
+/**
+ * True for actions made with staffAction().
+ *
+ * @param action The action to test.
+ * @category plugins
+ */
 export function isStaffAction(action: Action): boolean {
   return staffActions.has(action);
 }
 
+/**
+ * What staffAction() takes: an action definition, as for defineAction(),
+ * without `agents` and `public`, which staff actions set themselves.
+ */
 export interface StaffActionDefinition<F extends Fields> extends Omit<ActionDefinition<F>, 'agents' | 'public'> {
   /**
    * Names the record the change is to, for the audit log: an id such as
@@ -153,6 +186,27 @@ export interface StaffActionDefinition<F extends Fields> extends Omit<ActionDefi
  * member of the admin's staff list, irreversible ones only within five
  * minutes of signing in, and each call recorded in the admin's audit log. A
  * permission check of its own runs after these.
+ *
+ * The audit row is begun before the change runs, so nothing changes without a
+ * record of who tried it. It holds the field names sent, never their values.
+ * Needs admin({ staff, audit }) and sign-in with @pexis/auth.
+ *
+ * @param def The action, as for defineAction(), with an optional record() naming what it changes.
+ * @example
+ * ```ts
+ * export const hideReview = staffAction({
+ *   name: 'hide_review',
+ *   title: 'Hide review',
+ *   description: 'Hides a review from the site.',
+ *   risk: 'write',
+ *   input: { id: field.text({ label: 'Review' }) },
+ *   record: ({ id }) => `review:${id}`,
+ *   run: async ({ id }) => {
+ *     await reviews.hide(id);
+ *     return { message: 'Hidden.' };
+ *   },
+ * });
+ * ```
  */
 export function staffAction<F extends Fields>(def: StaffActionDefinition<F>): Action<F> {
   const { record, permission, run, ...rest } = def;

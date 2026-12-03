@@ -26,7 +26,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "api.json"
   ],
   "engines": {
     "node": ">=24"

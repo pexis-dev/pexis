@@ -1,0 +1,361 @@
+{
+  "format": 1,
+  "package": "@pexis/telemetry",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/telemetry",
+      "exports": [
+        {
+          "name": "otlpJson",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The OTLP/HTTP JSON body for spans, as a collector's /v1/traces endpoint accepts it.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "otlpJson(service: string, spans: SpanData[]): unknown",
+              "parameters": [
+                {
+                  "name": "service",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The service name, as in OTEL_SERVICE_NAME.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "spans",
+                  "type": "SpanData[]",
+                  "required": true,
+                  "default": null,
+                  "description": "The finished spans to send.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "unknown",
+                "description": "The body, to pass to JSON.stringify()."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "SpanData"
+          ]
+        },
+        {
+          "name": "parseTraceparent",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A parsed W3C traceparent header, or null when it is missing or invalid (all-zero ids are invalid).",
+          "description": "",
+          "signatures": [
+            {
+              "text": "parseTraceparent(header: string | null): {\n    traceId: string;\n    spanId: string;\n    sampled: boolean;\n} | null",
+              "parameters": [
+                {
+                  "name": "header",
+                  "type": "string | null",
+                  "required": true,
+                  "default": null,
+                  "description": "The header's value, or null when the request has none.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "{\n    traceId: string;\n    spanId: string;\n    sampled: boolean;\n} | null",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "sampler",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Whether a new trace is sampled, from OTEL_TRACES_SAMPLER and its argument.",
+          "description": "Supports always_on, always_off and traceidratio, each with a parentbased_\nform that follows the caller's decision. Default: parentbased_always_on.",
+          "signatures": [
+            {
+              "text": "sampler(env: Record<string, string | undefined>): (traceId: string, parentSampled: boolean | null) => boolean",
+              "parameters": [
+                {
+                  "name": "env",
+                  "type": "Record<string, string | undefined>",
+                  "required": true,
+                  "default": null,
+                  "description": "The environment variables to read.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "(traceId: string, parentSampled: boolean | null) => boolean",
+                "description": "A function of the trace id and the parent's decision (null with no parent) that says whether to record the trace."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "SpanData",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "One finished span: a request, an action called from another, a database query or a model call.",
+          "description": "What a custom `export` function receives.",
+          "members": [
+            {
+              "name": "traceId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The trace's id: 32 lowercase hex digits, shared by every span in the trace.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "spanId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "This span's id: 16 lowercase hex digits.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "parentSpanId",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The parent span's id, for a child span or a request that arrived with a traceparent header.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What the span is, such as \"GET /menu/:dish\", \"db SELECT\" or \"chat <model>\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "kind",
+              "type": "1 | 2 | 3",
+              "required": true,
+              "default": null,
+              "description": "OTLP span kind: 1 internal, 2 server, 3 client.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "startNs",
+              "type": "bigint",
+              "required": true,
+              "default": null,
+              "description": "When it started, in nanoseconds since 1 January 1970.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "endNs",
+              "type": "bigint",
+              "required": true,
+              "default": null,
+              "description": "When it ended, in nanoseconds since 1 January 1970.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "attributes",
+              "type": "Record<string, AttributeValue>",
+              "required": true,
+              "default": null,
+              "description": "Names, routes, statuses and token counts. Never values people typed, SQL or prompts.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "error",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether it failed: a 5xx response, a failed query or a failed call.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "telemetry",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Traces every request (with its route, action and status) and sends the spans to the OTLP endpoint in OTEL_EXPORTER_OTLP_ENDPOINT.",
+          "description": "Without one, does\nnothing.\n\nAlso reads OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS,\nOTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG. An\nincoming traceparent header links the request to its caller. A collector\nthat is down never affects the site: the batch is dropped and that is\nlogged once.",
+          "signatures": [
+            {
+              "text": "telemetry(options?: TelemetryOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "TelemetryOptions",
+                  "required": false,
+                  "default": "settings from process.env",
+                  "description": "Mostly for tests. Default: settings from process.env.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { createApp } from '@pexis/core';\nimport { telemetry } from '@pexis/telemetry';\n\nexport default createApp({\n  plugins: [telemetry()],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin",
+            "TelemetryOptions"
+          ]
+        },
+        {
+          "name": "TelemetryOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Options for telemetry().",
+          "description": "Most apps pass none and set the OTEL_* environment\nvariables instead.",
+          "members": [
+            {
+              "name": "env",
+              "type": "Record<string, string | undefined>",
+              "required": false,
+              "default": null,
+              "description": "The environment variables to read the OTEL_* settings from. Default: process.env.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "export",
+              "type": "(spans: SpanData[]) => Promise<void>",
+              "required": false,
+              "default": null,
+              "description": "Where spans go. Default: OTLP/HTTP JSON to the configured endpoint. For tests.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "batchSize",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Spans held before sending. Default 512.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "intervalMs",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Milliseconds between sends. Default 5000.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "SpanData"
+          ]
+        },
+        {
+          "name": "tracedDatabase",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The database, with each query traced as a child of the request: data({ db: tracedDatabase(db) }).",
+          "description": "Records the operation and the database\nsystem, never the SQL or its values.",
+          "signatures": [
+            {
+              "text": "tracedDatabase<D extends DatabaseLike>(db: D): D",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "D",
+                  "required": true,
+                  "default": null,
+                  "description": "The database to trace, from @pexis/data.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "D",
+                "description": "The same database, with all(), get(), run() and batch() traced."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "tracedUsage",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The model layer's usage store, with each model call also traced as a child of the request, with its token counts (OpenTelemetry's gen_ai attributes): models({ store: tracedUsage(usageStore(db)) }).",
+          "description": "Prompts and replies are never\nin a span.",
+          "signatures": [
+            {
+              "text": "tracedUsage<S extends UsageStoreLike>(store: S): S",
+              "parameters": [
+                {
+                  "name": "store",
+                  "type": "S",
+                  "required": true,
+                  "default": null,
+                  "description": "The usage store to wrap, such as usageStore(db) from @pexis/data.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "S",
+                "description": "The same store, with each recorded model call also traced."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

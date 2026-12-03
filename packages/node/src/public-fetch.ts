@@ -58,13 +58,27 @@ for (const [net, prefix] of [
   blocked6.addSubnet(net, prefix, 'ipv6');
 }
 
-/** Whether an IP address is on the public internet. */
+/**
+ * Whether an IP address is on the public internet: not private, loopback,
+ * link-local (cloud metadata), documentation, multicast or otherwise reserved.
+ * Anything that is not an IP address is not public.
+ *
+ * @experimental
+ * @category plugins
+ * @param address An IPv4 or IPv6 address, without brackets.
+ */
 export function isPublicAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 0) return false;
   return family === 4 ? !blocked4.check(address, 'ipv4') : !blocked6.check(address, 'ipv6');
 }
 
+/**
+ * Limits for publicFetch(): both are required, so no fetch runs without them.
+ *
+ * @experimental
+ * @category plugins
+ */
 export interface PublicFetchOptions {
   /** Stops the request, body included. */
   signal: AbortSignal;
@@ -72,9 +86,18 @@ export interface PublicFetchOptions {
   maxBytes: number;
 }
 
+/**
+ * A response from publicFetch(), with the whole body already read.
+ *
+ * @experimental
+ * @category plugins
+ */
 export interface PublicResponse {
+  /** The HTTP status code. A redirect is returned as is, never followed. */
   status: number;
+  /** The response headers. */
   headers: Headers;
+  /** The body's bytes, at most maxBytes of them. */
   body: Uint8Array;
 }
 
@@ -83,6 +106,27 @@ export interface PublicResponse {
  * than 443, names resolving to any non-public address, compressed bodies and
  * bodies over maxBytes. Never follows redirects (a 3xx is returned as is),
  * ignores proxy settings and sends no cookies.
+ *
+ * For URLs that other people choose, such as an OAuth client's metadata
+ * document: the connection goes to the address that was checked, so a name
+ * cannot resolve to a public address for the check and a private one for the
+ * request. Node and Bun only.
+ *
+ * @example
+ * ```ts
+ * import { publicFetch } from '@pexis/node/public-fetch';
+ *
+ * const response = await publicFetch(new URL('https://example.com/client.json'), {
+ *   signal: AbortSignal.timeout(5000),
+ *   maxBytes: 64 * 1024,
+ * });
+ * ```
+ *
+ * @experimental
+ * @category plugins
+ * @param url The https URL to GET.
+ * @param options The time limit, through signal, and the largest body accepted.
+ * @returns The status, headers and body. Throws when the URL is refused, the request fails or a limit is reached.
  */
 export async function publicFetch(url: URL, options: PublicFetchOptions): Promise<PublicResponse> {
   if (url.protocol !== 'https:') throw new Error('Only https URLs are fetched.');
@@ -102,7 +146,16 @@ export async function publicFetch(url: URL, options: PublicFetchOptions): Promis
   return fetchPinned(url, addresses[0]!, options);
 }
 
-/** The request itself, to an address already checked. Exported for tests. */
+/**
+ * The request itself, to an address already checked. Exported for tests: use
+ * publicFetch(), which checks the address first.
+ *
+ * @experimental
+ * @category plugins
+ * @param url The https URL to GET.
+ * @param target The checked address to connect to.
+ * @param options The limits, plus `ca` (a certificate authority to trust, for a test server) and `port`. Default port: 443.
+ */
 export function fetchPinned(url: URL, target: LookupAddress, options: PublicFetchOptions & { ca?: string; port?: number }): Promise<PublicResponse> {
   return new Promise((resolve, reject) => {
     const req = request(

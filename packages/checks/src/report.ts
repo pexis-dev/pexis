@@ -7,7 +7,15 @@ function line(f: Finding): string {
   return `  ${severity}  ${f.rule.padEnd(30)} ${f.message}${where}`;
 }
 
-/** Plain-text report, grouped by page, errors first. */
+/**
+ * Plain-text report, grouped by page, errors first.
+ *
+ * Pages with no findings are listed as "ok", and the last line counts the
+ * errors and warnings. This is what `pexis check` prints.
+ *
+ * @param report The result of `checkSite`.
+ * @returns The report as lines of text.
+ */
 export function formatReport(report: Report): string {
   const out: string[] = [`Pexis checks, ruleset ${report.ruleset}, ${report.origin}`, ''];
   const groups = new Map<string, Finding[]>();

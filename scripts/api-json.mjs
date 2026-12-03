@@ -20,8 +20,8 @@ import { dirname, join, resolve } from 'node:path';
 import { API } from 'typescript/unstable/sync';
 import { SyntaxKind } from 'typescript/unstable/ast';
 
-/** Packages whose every public export and member has a comment. Only these ship api.json. */
-export const DOCUMENTED = ['core', 'markdown', 'openapi', 'site-files', 'sessions', 'mcp', 'data', 'auth'];
+/** Packages whose every public export and member has a comment. Only these ship api.json. @pexis/spec has no code exports. */
+export const DOCUMENTED = ['admin', 'ai', 'approvals', 'auth', 'bun', 'checks', 'cli', 'client', 'cloudflare', 'components', 'core', 'data', 'decorators', 'devtools', 'i18n', 'markdown', 'mcp', 'models', 'node', 'openapi', 'sessions', 'site-files', 'telemetry'];
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -66,8 +66,11 @@ function docOf(text, node) {
   const lines = blocks.at(-1)[1].split('\n').map((line) => line.replace(/^\s*\* ?/, '').replace(/\s+$/, ''));
   const body = [];
   const tags = [];
+  let inFence = false;
   for (const line of lines) {
-    const tag = /^@(\w+)\s?(.*)$/.exec(line.trim());
+    // Inside a code block, a line such as "@Controller('/x')" is code, not a tag.
+    if (line.trim().startsWith('```')) inFence = !inFence;
+    const tag = inFence ? null : /^@(\w+)\s?(.*)$/.exec(line.trim());
     if (tag) tags.push({ name: tag[1], text: tag[2] });
     else if (tags.length > 0) tags.at(-1).text += `\n${line}`;
     else body.push(line);
@@ -190,6 +193,9 @@ function exportOf(name, allDecls, text) {
     case SyntaxKind.InterfaceDeclaration:
       out.kind = 'interface';
       out.members = decls.flatMap((d) => [...d.members].map((m) => memberOf(text, m)));
+      // What it extends, as written: its members are listed on that type's own page.
+      out.extends = decls.flatMap((d) => [...(d.heritageClauses ?? [])].flatMap((h) => [...h.types].map((t) => typeText(slice(text, t)))));
+      if (out.extends.length === 0) delete out.extends;
       break;
     case SyntaxKind.TypeAliasDeclaration:
       out.kind = 'type';
@@ -312,6 +318,7 @@ function referencesOf(exp, names) {
     for (const p of s.parameters) visit(p);
   }
   if (exp.type) texts.push(exp.type);
+  if (exp.extends) texts.push(...exp.extends);
   for (const m of exp.members ?? []) visit(m);
   const found = new Set();
   for (const text of texts) {

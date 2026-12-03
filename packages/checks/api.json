@@ -1,0 +1,1417 @@
+{
+  "format": 1,
+  "package": "@pexis/checks",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/checks",
+      "exports": [
+        {
+          "name": "Category",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The area a rule belongs to: search engines (`seo`), answer engines (`aeo`), generative engines and AI crawlers (`geo`), `accessibility`, AI `agents` and `performance`.",
+          "description": "",
+          "type": "'seo' | 'aeo' | 'geo' | 'accessibility' | 'agents' | 'performance'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "checkPage",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Runs the page rules on one parsed document.",
+          "description": "Works in a browser or in Node.\n\nRules that need what was not fetched, such as the Markdown version or\nscript sizes, skip themselves. The dev toolbar uses this on the live page.",
+          "signatures": [
+            {
+              "text": "checkPage(ctx: PageContext, options?: {\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}): Finding[]",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "PageContext",
+                  "required": true,
+                  "default": null,
+                  "description": "The page and what was fetched alongside it.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "{\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Severity overrides and which rules to run. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "overrides",
+                      "type": "Overrides",
+                      "required": false,
+                      "default": null,
+                      "description": "Severities by rule id; \"off\" skips the rule.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "rules",
+                      "type": "readonly Rule[]",
+                      "required": false,
+                      "default": null,
+                      "description": "The rules to run; only page rules are used. Default: the built-in `rules`.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Finding[]",
+                "description": "The findings, each under the page's path and query."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Finding",
+            "Overrides",
+            "PageContext",
+            "Rule"
+          ]
+        },
+        {
+          "name": "checkSite",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Checks a whole site against the ruleset: each page, then the site's robots.txt and sitemap.",
+          "description": "Pages are fetched through the handler and read with scripts turned off, as\na crawler that does not run JavaScript sees them. Same-origin scripts and\nstylesheets are fetched to measure their size, and a page's linked Markdown\nversion is fetched to compare with it. A page that does not answer with\nstatus 200 and HTML is reported as a `site/page-status` error.",
+          "signatures": [
+            {
+              "text": "checkSite(options: SiteCheckOptions): Promise<Report>",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "SiteCheckOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The site, the pages to check and any overrides.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Report>",
+                "description": "The findings, with counts of errors and warnings."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { checkSite, formatReport } from '@pexis/checks';\nimport app from './app.js';\n\nconst report = await checkSite({\n  handler: (request) => app.fetch(request),\n  origin: app.config.origin,\n  paths: await app.entries(),\n});\nconsole.log(formatReport(report));"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Report",
+            "SiteCheckOptions"
+          ]
+        },
+        {
+          "name": "checkSiteFiles",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Runs the site rules, such as those for robots.txt and the sitemap, once for the whole site.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "checkSiteFiles(ctx: SiteContext, options?: {\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}): Finding[]",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "SiteContext",
+                  "required": true,
+                  "default": null,
+                  "description": "The site's origin, the pages checked, and its robots.txt and sitemap.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "{\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Severity overrides and which rules to run. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "overrides",
+                      "type": "Overrides",
+                      "required": false,
+                      "default": null,
+                      "description": "Severities by rule id; \"off\" skips the rule.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "rules",
+                      "type": "readonly Rule[]",
+                      "required": false,
+                      "default": null,
+                      "description": "The rules to run; only site rules are used. Default: the built-in `rules`.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Finding[]",
+                "description": "The findings, each with a null path."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Finding",
+            "Overrides",
+            "Rule",
+            "SiteContext"
+          ]
+        },
+        {
+          "name": "Evidence",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Why the rule exists.",
+          "description": "See RULES.md for how evidence sets the default severity.",
+          "type": "'standard' | 'platform' | 'pexis' | 'emerging'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "FetchedText",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A file fetched while checking, such as a page's Markdown version.",
+          "description": "",
+          "members": [
+            {
+              "name": "status",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The HTTP status code.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "type",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The Content-Type header, or an empty string when there was none.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The response body.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "FetchHandler",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A function that answers a web request, such as `(request) => app.fetch(request)`.",
+          "description": "",
+          "type": "(request: Request) => Response | Promise<Response>",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Finding",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One problem found by a check, with the rule that found it and where.",
+          "description": "",
+          "members": [
+            {
+              "name": "rule",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The id of the rule that found it, such as `seo/title`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "category",
+              "type": "Category",
+              "required": true,
+              "default": null,
+              "description": "The area the rule belongs to.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "evidence",
+              "type": "Evidence",
+              "required": true,
+              "default": null,
+              "description": "Why the rule exists.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "severity",
+              "type": "Severity",
+              "required": true,
+              "default": null,
+              "description": "How serious it is, after the project's overrides.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "path",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "The page path, or null for site-wide findings.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "Issue"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Category",
+            "Evidence",
+            "Issue",
+            "Severity"
+          ]
+        },
+        {
+          "name": "formatReport",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Plain-text report, grouped by page, errors first.",
+          "description": "Pages with no findings are listed as \"ok\", and the last line counts the\nerrors and warnings. This is what `pexis check` prints.",
+          "signatures": [
+            {
+              "text": "formatReport(report: Report): string",
+              "parameters": [
+                {
+                  "name": "report",
+                  "type": "Report",
+                  "required": true,
+                  "default": null,
+                  "description": "The result of `checkSite`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": "The report as lines of text."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Report"
+          ]
+        },
+        {
+          "name": "Issue",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One problem a rule found, before the engine adds the rule's details to make a `Finding`.",
+          "description": "",
+          "members": [
+            {
+              "name": "message",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What is wrong and how to fix it, in a sentence or two of plain text.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "element",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A short description of the element, for example input[name=\"email\"].",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Overrides",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Per-project severity overrides.",
+          "description": "\"off\" disables a rule.",
+          "type": "Record<string, Severity | 'off'>",
+          "examples": [],
+          "see": [],
+          "references": [
+            "Severity"
+          ]
+        },
+        {
+          "name": "PageContext",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What a page rule is given: one page, parsed, and what was fetched alongside it.",
+          "description": "",
+          "members": [
+            {
+              "name": "url",
+              "type": "URL",
+              "required": true,
+              "default": null,
+              "description": "The page's address. Findings are reported under its path and query.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "document",
+              "type": "Document",
+              "required": true,
+              "default": null,
+              "description": "The parsed page. Scripts have not run, as a crawler sees it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "markdown",
+              "type": "FetchedText | null",
+              "required": false,
+              "default": null,
+              "description": "The page's linked Markdown version: undefined when it was not fetched\n(for example in a browser toolbar), null when the page links none.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "resources",
+              "type": "Resource[]",
+              "required": false,
+              "default": null,
+              "description": "Sizes of the page's scripts and stylesheets, inline and same-origin\nexternal, as the runner measured them. Undefined when not measured.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "serverTools",
+              "type": "Record<string, unknown> | null",
+              "required": false,
+              "default": null,
+              "description": "The site's own tool descriptors from /pexis/actions.json, keyed by name.\nUndefined when not fetched; null when the site publishes none.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "FetchedText",
+            "Resource"
+          ]
+        },
+        {
+          "name": "PageRule",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A rule that checks one page at a time.",
+          "description": "Plugins and apps can add their own\nthrough `SiteCheckOptions.rules`.",
+          "members": [
+            {
+              "name": "scope",
+              "type": "'page'",
+              "required": true,
+              "default": null,
+              "description": "Always \"page\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "check",
+              "type": "(ctx: PageContext): Issue[]",
+              "required": true,
+              "default": null,
+              "description": "Looks at one page and returns what is wrong with it, or an empty array when it passes.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "RuleBase"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Issue",
+            "PageContext"
+          ]
+        },
+        {
+          "name": "Report",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The result of `checkSite`.",
+          "description": "Print it with `formatReport`.",
+          "members": [
+            {
+              "name": "ruleset",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The ruleset version the site was checked against, `RULESET_VERSION`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "origin",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The site's origin, without a trailing slash.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "pages",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Absolute URLs of the pages that were checked.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "findings",
+              "type": "Finding[]",
+              "required": true,
+              "default": null,
+              "description": "Everything the checks found, page findings first, then site-wide ones.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "errors",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How many findings are errors. More than zero should fail the build.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "warnings",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How many findings are warnings.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Finding"
+          ]
+        },
+        {
+          "name": "Resource",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One script or stylesheet a page loads, measured for the size budgets.",
+          "description": "",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'script' | 'style'",
+              "required": true,
+              "default": null,
+              "description": "Whether it is JavaScript or CSS.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "url",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "Absolute URL, or null for inline.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "bytes",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Its size in bytes before compression.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The file's text, for rules that read code.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Rule",
+          "kind": "type",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Any check rule, for a page or for the whole site.",
+          "description": "",
+          "type": "PageRule | SiteRule",
+          "examples": [],
+          "see": [],
+          "references": [
+            "PageRule",
+            "SiteRule"
+          ]
+        },
+        {
+          "name": "rules",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The built-in rules, page and site, as listed in RULES.md.",
+          "description": "`checkSite` runs these plus any rules passed in its options.",
+          "type": "readonly Rule[]",
+          "examples": [],
+          "see": [],
+          "references": [
+            "Rule"
+          ]
+        },
+        {
+          "name": "RULESET_VERSION",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The version of the published ruleset these checks enforce, as named at the top of RULES.md.",
+          "description": "Reports carry it so results can be compared across tools.",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Severity",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How serious a finding is.",
+          "description": "Errors make `pexis check` exit with code 1; warnings are reported only.",
+          "type": "'error' | 'warning'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "SiteCheckOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Settings for `checkSite`: which site to check, which pages, and how strictly.",
+          "description": "",
+          "members": [
+            {
+              "name": "handler",
+              "type": "FetchHandler",
+              "required": true,
+              "default": null,
+              "description": "Answers the checker's requests. The site is called directly, with no\nserver or network, so it can be checked before it is deployed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "origin",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The site's public origin, for example https://example.com. Used for canonical and sitemap URLs.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "paths",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Paths of the public pages to check, for example [\"/\", \"/menu\"].",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "overrides",
+              "type": "Overrides",
+              "required": false,
+              "default": null,
+              "description": "Severities by rule id, to raise, lower or turn off (\"off\") a rule for this project.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "rules",
+              "type": "readonly Rule[]",
+              "required": false,
+              "default": null,
+              "description": "Extra rules from plugins and the app, run alongside the built-in ones.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "FetchHandler",
+            "Overrides",
+            "Rule"
+          ]
+        },
+        {
+          "name": "SiteContext",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What a site rule is given: the files that describe the whole site.",
+          "description": "",
+          "members": [
+            {
+              "name": "origin",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The site's public origin, without a trailing slash, for example `https://example.com`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "pages",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Absolute URLs of the pages that were checked.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "robotsTxt",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "The text of /robots.txt, or null when it did not answer with status 200.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "sitemapXml",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "The sitemap named in robots.txt, or else /sitemap.xml; null when it is missing or has no `<urlset>`.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "SiteRule",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A rule that checks the site as a whole, such as its robots.txt and sitemap.",
+          "description": "",
+          "members": [
+            {
+              "name": "scope",
+              "type": "'site'",
+              "required": true,
+              "default": null,
+              "description": "Always \"site\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "check",
+              "type": "(ctx: SiteContext): Issue[]",
+              "required": true,
+              "default": null,
+              "description": "Looks at the site's files and returns what is wrong, or an empty array when it passes.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "RuleBase"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Issue",
+            "SiteContext"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/checks/rules",
+      "exports": [
+        {
+          "name": "BUDGETS",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The performance budgets the size rules hold each page to.",
+          "description": "Going over one is\na warning by default.",
+          "type": "{\n    readonly javascriptBytes: 100000;\n    readonly cssBytes: 50000;\n    readonly domElements: 1400;\n}",
+          "members": [
+            {
+              "name": "javascriptBytes",
+              "type": "100000",
+              "required": true,
+              "default": null,
+              "description": "Most JavaScript a page may load, in bytes before compression, inline and same-origin files together (`performance/javascript-size`).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "cssBytes",
+              "type": "50000",
+              "required": true,
+              "default": null,
+              "description": "Most CSS a page may load, in bytes before compression, inline and same-origin files together (`performance/css-size`).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "domElements",
+              "type": "1400",
+              "required": true,
+              "default": null,
+              "description": "Most elements a page may have (`performance/dom-size`).",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "looksLikeInstructions",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Whether text reads like instructions to an AI, such as \"ignore previous instructions\" or \"you are an AI assistant\".",
+          "description": "Deliberately narrow: it matches phrases almost never written for people, so\na match is a strong sign and a miss proves nothing. The\n`agents/hidden-instructions` and `agents/unmarked-instructions` rules use it.",
+          "signatures": [
+            {
+              "text": "looksLikeInstructions(text: string): boolean",
+              "parameters": [
+                {
+                  "name": "text",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "Plain text, such as an element's text or an HTML comment.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "rules",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The built-in rules, page and site, as listed in RULES.md.",
+          "description": "`checkSite` runs these plus any rules passed in its options.",
+          "type": "readonly Rule[]",
+          "examples": [],
+          "see": [],
+          "references": [
+            "Rule"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/checks/engine",
+      "exports": [
+        {
+          "name": "checkPage",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Runs the page rules on one parsed document.",
+          "description": "Works in a browser or in Node.\n\nRules that need what was not fetched, such as the Markdown version or\nscript sizes, skip themselves. The dev toolbar uses this on the live page.",
+          "signatures": [
+            {
+              "text": "checkPage(ctx: PageContext, options?: {\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}): Finding[]",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "PageContext",
+                  "required": true,
+                  "default": null,
+                  "description": "The page and what was fetched alongside it.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "{\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Severity overrides and which rules to run. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "overrides",
+                      "type": "Overrides",
+                      "required": false,
+                      "default": null,
+                      "description": "Severities by rule id; \"off\" skips the rule.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "rules",
+                      "type": "readonly Rule[]",
+                      "required": false,
+                      "default": null,
+                      "description": "The rules to run; only page rules are used. Default: the built-in `rules`.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Finding[]",
+                "description": "The findings, each under the page's path and query."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Finding",
+            "Overrides",
+            "PageContext",
+            "Rule"
+          ]
+        },
+        {
+          "name": "checkSiteFiles",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Runs the site rules, such as those for robots.txt and the sitemap, once for the whole site.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "checkSiteFiles(ctx: SiteContext, options?: {\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}): Finding[]",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "SiteContext",
+                  "required": true,
+                  "default": null,
+                  "description": "The site's origin, the pages checked, and its robots.txt and sitemap.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "{\n    overrides?: Overrides;\n    rules?: readonly Rule[];\n}",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Severity overrides and which rules to run. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "overrides",
+                      "type": "Overrides",
+                      "required": false,
+                      "default": null,
+                      "description": "Severities by rule id; \"off\" skips the rule.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "rules",
+                      "type": "readonly Rule[]",
+                      "required": false,
+                      "default": null,
+                      "description": "The rules to run; only site rules are used. Default: the built-in `rules`.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Finding[]",
+                "description": "The findings, each with a null path."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Finding",
+            "Overrides",
+            "Rule",
+            "SiteContext"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/checks/browser",
+      "exports": [
+        {
+          "name": "BrowserCheckOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Settings for `checkInBrowser`.",
+          "description": "",
+          "members": [
+            {
+              "name": "page",
+              "type": "BrowserPage",
+              "required": true,
+              "default": null,
+              "description": "A browser page to load each path in, such as `await browser.newPage()` from Playwright.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "baseUrl",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Where the browser reaches the site, for example http://127.0.0.1:4100.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "paths",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Paths of the pages to check.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "overrides",
+              "type": "Overrides",
+              "required": false,
+              "default": null,
+              "description": "Severities by rule id, to raise, lower or turn off (\"off\") a rule for this project.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "settleMs",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "How long to watch each page after it loads, for late shifts and paints. Default 1000 ms.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "BrowserPage",
+            "Overrides"
+          ]
+        },
+        {
+          "name": "BrowserPage",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The part of a Playwright or Puppeteer page these checks use.",
+          "description": "",
+          "members": [
+            {
+              "name": "goto",
+              "type": "(url: string, options?: {\n        waitUntil?: 'load';\n    }): Promise<unknown>",
+              "required": true,
+              "default": null,
+              "description": "Opens a URL and waits for the page's load event.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "evaluate",
+              "type": "<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>",
+              "required": true,
+              "default": null,
+              "description": "Runs a function inside the page with one argument and returns its result.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "BrowserRule",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A check that needs a real browser.",
+          "description": "It has no `check` function: findings\ncome from `findingsFor`.",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The rule's name, `category/name`, as used in reports and overrides.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "category",
+              "type": "Category",
+              "required": true,
+              "default": null,
+              "description": "The area the rule belongs to.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "evidence",
+              "type": "Evidence",
+              "required": true,
+              "default": null,
+              "description": "Why the rule exists.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "severity",
+              "type": "Severity",
+              "required": true,
+              "default": null,
+              "description": "The severity a finding gets unless the project overrides it. All are warnings for now.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "summary",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What a passing page does, in one sentence.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Category",
+            "Evidence",
+            "Severity"
+          ]
+        },
+        {
+          "name": "browserRules",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The checks that need a real browser: Largest Contentful Paint, Cumulative Layout Shift, blocking time and color contrast.",
+          "description": "All are warnings for now.",
+          "type": "readonly BrowserRule[]",
+          "examples": [],
+          "see": [],
+          "references": [
+            "BrowserRule"
+          ]
+        },
+        {
+          "name": "checkInBrowser",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Loads each page in the browser and returns the findings.",
+          "description": "The site must be running, and the caller brings the browser, so this\npackage depends on none.",
+          "signatures": [
+            {
+              "text": "checkInBrowser(options: BrowserCheckOptions): Promise<Finding[]>",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "BrowserCheckOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The browser page, where the site runs, and which pages to check.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Finding[]>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { chromium } from 'playwright';\nimport { checkInBrowser } from '@pexis/checks/browser';\n\nconst browser = await chromium.launch();\nconst findings = await checkInBrowser({ page: await browser.newPage(), baseUrl: 'http://127.0.0.1:3000', paths: ['/'] });\nawait browser.close();"
+            }
+          ],
+          "see": [],
+          "references": [
+            "BrowserCheckOptions",
+            "Finding"
+          ]
+        },
+        {
+          "name": "findingsFor",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Findings for one page's measurement, after overrides.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "findingsFor(path: string, m: Measurement, overrides?: Overrides): Finding[]",
+              "parameters": [
+                {
+                  "name": "path",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's path, reported on each finding.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "m",
+                  "type": "Measurement",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's measurement from `measurePage`.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "overrides",
+                  "type": "Overrides",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Severities by rule id; \"off\" skips the rule. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Finding[]",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Finding",
+            "Measurement",
+            "Overrides"
+          ]
+        },
+        {
+          "name": "Measurement",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What `measurePage` found on one page.",
+          "description": "",
+          "members": [
+            {
+              "name": "lcp",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Largest Contentful Paint, in milliseconds; undefined where the browser does not report it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "cls",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Cumulative Layout Shift: the largest burst of layout shifts not caused by input. Undefined where the browser does not report it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "blockingTime",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Total time long tasks blocked the main thread beyond 50 ms each, in milliseconds. Undefined where the browser does not report it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "textChecked",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Text elements whose contrast was computed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "contrast",
+              "type": "{\n        element: string;\n        ratio: number;\n        needed: number;\n        text: string;\n    }[]",
+              "required": true,
+              "default": null,
+              "description": "Text elements with too little contrast, at most 20. Text over images or\ngradients, hidden text and disabled controls are skipped.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "measurePage",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Loads one page and measures it.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "measurePage(page: BrowserPage, url: string, settleMs?: number): Promise<Measurement>",
+              "parameters": [
+                {
+                  "name": "page",
+                  "type": "BrowserPage",
+                  "required": true,
+                  "default": null,
+                  "description": "The browser page to load it in.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "url",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's full URL.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "settleMs",
+                  "type": "number",
+                  "required": false,
+                  "default": "1000",
+                  "description": "How long to keep watching after the page loads, in milliseconds. Default: 1000.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Measurement>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "BrowserPage",
+            "Measurement"
+          ]
+        }
+      ]
+    }
+  ]
+}

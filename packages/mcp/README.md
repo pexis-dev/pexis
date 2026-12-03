@@ -22,6 +22,7 @@ A site split into separately deployed areas by URL (each its own app, one domain
 
 ## More
 
+- The API reference, every export with its options, defaults and examples: https://pexis.intelligant.ai/docs/packages/mcp
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 

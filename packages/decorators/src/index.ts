@@ -95,15 +95,41 @@ function fieldDecorator(make: () => FieldDefinition): FieldDecorator {
  * others. A namespace rather than @Text, @Number and @Date, which would hide
  * JavaScript's own Number, Boolean and Date in the files that import them.
  *
- *   @Field.text({ label: 'Your name' }) name!: string;
- *   @Field.custom(inputs.time, { label: 'Time' }) time!: string;
+ * Put them on the public instance fields of an action's input class, and pass
+ * the class as the action's `input`. Each takes the same options as the
+ * matching `field.*` function, without `kind`.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @example
+ * ```ts
+ * class BookingInput {
+ *   @Field.text({ label: 'Your name', max: 80 })
+ *   name!: string;
+ *
+ *   @Field.integer({ label: 'Guests', min: 1, max: 12 })
+ *   guests!: number;
+ * }
+ * ```
+ * @example A custom field kind
+ * ```ts
+ * class ArrivalInput {
+ *   @Field.custom(inputs.time, { label: 'Arrival time' })
+ *   time!: string;
+ * }
+ * ```
  */
 export const Field = {
+  /** A line of text, as `field.text()`. */
   text: (options: Omit<TextField, 'kind'>): FieldDecorator => fieldDecorator(() => field.text(options)),
+  /** A whole number, as `field.integer()`. */
   integer: (options: Omit<IntegerField, 'kind'>): FieldDecorator => fieldDecorator(() => field.integer(options)),
+  /** A number that may have decimals, as `field.number()`. */
   number: (options: Omit<NumberField, 'kind'>): FieldDecorator => fieldDecorator(() => field.number(options)),
+  /** A date, as `field.date()`. */
   date: (options: Omit<DateField, 'kind'>): FieldDecorator => fieldDecorator(() => field.date(options)),
+  /** One value from a list of options, as `field.choice()`. */
   choice: (options: Omit<ChoiceField, 'kind'>): FieldDecorator => fieldDecorator(() => field.choice(options)),
+  /** A yes or no checkbox, as `field.boolean()`. */
   boolean: (options: Omit<BooleanField, 'kind'>): FieldDecorator => fieldDecorator(() => field.boolean(options)),
   /** A custom field kind, such as one from @pexis/components' inputs. */
   custom: <O extends FieldBase>(make: (options: O) => CustomField<O, unknown>, options: O): FieldDecorator => fieldDecorator(() => make(options)),
@@ -111,11 +137,27 @@ export const Field = {
 
 // --- Pages and actions --------------------------------------------------------------
 
+/**
+ * What @Page takes besides its path: the same options as definePage(), except
+ * the path and render, which come from the decorator and the method.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export interface PageOptions {
+  /** The page's title and description, fixed or built from the loaded data. */
   head: HeadData | ((data: any, ctx: Context) => HeadData);
+  /** Loads data for the page, passed to the method as `data`. Return notFound() or redirect(url) to stop. */
   load?: (ctx: Context) => unknown;
+  /** For paths with parameters: the parameter values of every public URL, for the sitemap and the checks. */
   entries?: () => Record<string, string>[] | Promise<Record<string, string>[]>;
+  /**
+   * Whether search engines may list the page. False adds noindex and leaves
+   * the page out of the sitemap and checks.
+   *
+   * @default true
+   */
   index?: boolean;
+  /** The page's language, such as `fr`. Overrides the app language. */
   lang?: string;
 }
 
@@ -124,7 +166,21 @@ type RenderMethod = (props: { data: any; ctx: Context; params: Record<string, st
 /**
  * Marks a method as a page. The method renders the page body.
  *
+ * The method receives `{ data, ctx, params }`, like a definePage() render.
+ * Throws on a static or private method.
+ *
  * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param path The page's path, after the controller's base path: "/", "/:id".
+ * @param options The page's head, and how it loads its data.
+ * @example
+ * ```tsx
+ * class Menu {
+ *   @Page('/menu', { head: { title: 'Menu', description: 'What we serve.' } })
+ *   show() {
+ *     return <h1>Menu</h1>;
+ *   }
+ * }
+ * ```
  */
 export function Page(path: string, options: PageOptions) {
   return (_method: RenderMethod, context: ClassMethodDecoratorContext): void => {
@@ -133,16 +189,40 @@ export function Page(path: string, options: PageOptions) {
   };
 }
 
+/**
+ * What @Action takes: the same options as defineAction(), except that the
+ * input is a decorated class and the method itself runs the action.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ */
 export interface ActionOptions {
+  /** Tool name: lowercase letters, digits and underscores, starting with a letter. */
   name: string;
+  /** Short name for people, used as the form's accessible name and button text. */
   title: string;
+  /** What the action does and what it returns, written for a model to read. */
   description: string;
+  /** How much the action changes: `read`, `write` or `irreversible`. Sets the form's method and whether people and agents must confirm. */
   risk: Risk;
-  /** A class whose fields are decorated with @Field.text(), @Field.integer() and the others. */
+  /** A class whose fields are decorated with @Field.text(), @Field.integer() and the others. Leave it out for an action that takes no input. */
   input?: abstract new () => unknown;
+  /** Require the user's approval before an agent submits. Always true for irreversible actions. */
   confirm?: boolean;
+  /**
+   * Declares that anyone may call this action, such as a public booking or
+   * contact form. Use this or `permission`, not both.
+   */
   public?: boolean;
+  /**
+   * Offer this action to AI agents. Default true. False keeps it out of the
+   * tool lists and refuses agent-style (JSON) calls; protect sensitive
+   * actions on the server as well.
+   */
   agents?: boolean;
+  /**
+   * Who may run the action, checked on the server before every call. Return
+   * false to refuse with 403. An action needs this or `public: true`.
+   */
   permission?: (ctx: Context) => boolean | Promise<boolean>;
 }
 
@@ -151,7 +231,21 @@ type RunMethod = (input: any, ctx: Context) => ActionResult | Invalid | Promise<
 /**
  * Marks a method as an action. The method runs it, with the validated input.
  *
+ * The method receives the input (an object with the input class's fields) and
+ * the context, and returns a result as an action's run() does. Throws on a
+ * static or private method.
+ *
  * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param options The action's name, title, description, risk, input class and permission.
+ * @example
+ * ```ts
+ * class Contact {
+ *   @Action({ name: 'send_message', title: 'Send', description: 'Sends a message to the restaurant.', risk: 'write', public: true, input: MessageInput })
+ *   send(input: MessageInput) {
+ *     return { message: 'Sent.' };
+ *   }
+ * }
+ * ```
  */
 export function Action(options: ActionOptions) {
   return (_method: RunMethod, context: ClassMethodDecoratorContext): void => {
@@ -163,7 +257,20 @@ export function Action(options: ActionOptions) {
 /**
  * Marks a class whose methods are pages and actions, with a path prefix for its @Page paths.
  *
+ * Pexis creates one instance of the class, with no constructor arguments.
+ *
  * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param basePath A path such as `/bookings`, put before every @Page path of the class. A trailing slash is dropped. Default: `''`, no prefix.
+ * @example
+ * ```tsx
+ * @Controller('/bookings')
+ * export default class Bookings {
+ *   @Page('/', { head: { title: 'Bookings', description: 'Your bookings.' } })
+ *   list() {
+ *     return <h1>Bookings</h1>;
+ *   }
+ * }
+ * ```
  */
 export function Controller(basePath = '') {
   if (basePath && !/^\/[A-Za-z0-9._~/-]*$/.test(basePath)) throw new Error(`@Controller("${basePath}"): use a path such as /bookings.`);
@@ -176,7 +283,18 @@ function metadataOf(target: object): Metadata | undefined {
   return (target as Record<symbol, Metadata | undefined>)[METADATA];
 }
 
-/** The fields of a decorated input class, as an action input. */
+/**
+ * The fields of a decorated input class, as an action input.
+ *
+ * Throws when the class has no decorated fields.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param inputClass A class whose fields carry @Field decorators.
+ * @example
+ * ```ts
+ * const input = inputFields(BookingInput); // { name: field.text(...), ... }
+ * ```
+ */
 export function inputFields(inputClass: abstract new () => unknown): Record<string, FieldDefinition> {
   const meta = metadataOf(inputClass);
   const found = meta?.[FIELDS] as Record<string, FieldDefinition> | undefined;
@@ -193,8 +311,17 @@ function joinPath(base: string, path: string): string {
 const actionsByMethod = new WeakMap<Function, BuiltAction>();
 
 /**
- * The registered action for a decorated method, to render its form:
+ * The registered action for a decorated method, to render its form.
+ *
+ * Throws when the method is not an @Action of a class that controllers() or
+ * the `controllers/` folder has loaded.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param method The decorated method, such as `this.book`.
+ * @example
+ * ```tsx
  * <ActionForm action={actionFor(this.book)} />
+ * ```
  */
 export function actionFor(method: Function): BuiltAction {
   const found = actionsByMethod.get(method);
@@ -202,7 +329,19 @@ export function actionFor(method: Function): BuiltAction {
   return found;
 }
 
-/** Turns decorated classes into pages and actions. */
+/**
+ * Turns decorated classes into pages and actions.
+ *
+ * For tools and tests; apps use controllers() or the `controllers/` folder.
+ * Throws when a class has no @Page or @Action methods.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param classes The @Controller classes.
+ * @example
+ * ```ts
+ * const { pages, actions } = fromControllers(Bookings);
+ * ```
+ */
 export function fromControllers(...classes: (new () => object)[]): { pages: BuiltPage[]; actions: BuiltAction[] } {
   const pages: BuiltPage[] = [];
   const actions: BuiltAction[] = [];
@@ -244,7 +383,19 @@ export function fromControllers(...classes: (new () => object)[]): { pages: Buil
   return { pages, actions };
 }
 
-/** A plugin that adds the pages and actions of decorated controller classes. */
+/**
+ * A plugin that adds the pages and actions of decorated controller classes.
+ *
+ * The pexis command finds classes in an app's `controllers/` folder without it; use it for
+ * classes kept elsewhere.
+ *
+ * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param classes The @Controller classes.
+ * @example
+ * ```ts
+ * createApp({ plugins: [controllers(Bookings, Menu)] });
+ * ```
+ */
 export function controllers(...classes: (new () => object)[]): Plugin {
   const { pages, actions } = fromControllers(...classes);
   return definePlugin({

@@ -3,22 +3,48 @@
 // them by filling and submitting the same form a person would use.
 // No runtime dependencies.
 
+/**
+ * How much an action changes: `read` changes nothing, `write` changes data,
+ * `irreversible` cannot be undone and always needs the user's approval.
+ */
 export type Risk = 'read' | 'write' | 'irreversible';
 
+/** An action on the page described as a tool an agent can call, read from its form. */
 export interface ToolDescriptor {
+  /** The action's name, from the form's px-action: lowercase letters, digits and underscores. */
   name: string;
+  /** A short name for people: the form's aria-label, else its submit button's text, else the name. */
   title: string;
+  /** What the action does, from the form's px-description, written for a model to read. */
   description: string;
+  /** How much the action changes, from px-risk; without it, `read` for a GET form and `write` otherwise. */
   risk: Risk;
+  /** Whether the user must approve a call first: the form has px-confirm, or the risk is `irreversible`. */
   confirm: boolean;
+  /** The action's input as JSON Schema: one property per input an agent fills, in document order. Buttons and hidden inputs are left out. */
   inputSchema: {
+    /** Always `object`. */
     type: 'object';
+    /** Each input by its control's name: its type, title (the label), description and limits. */
     properties: Record<string, Record<string, unknown>>;
+    /** The names of the required inputs, in document order. */
     required: string[];
+    /** Always false: a call may send only the inputs listed. */
     additionalProperties: false;
   };
 }
 
+/**
+ * What callTool() returns. On success, `ok` is true with the server's status,
+ * message and optional data. Otherwise `ok` is false with a `reason`:
+ *
+ * - `not_found`: no action with that name on the page.
+ * - `invalid`: the values failed the form's checks or the server's; `errors` has a message per input name.
+ * - `needs_confirmation`: the action needs approval and no `confirm` function was given.
+ * - `declined`: the user did not approve.
+ * - `rejected`: the server refused the call, with its status.
+ * - `network`: the request could not be sent.
+ */
 export type CallResult =
   | { ok: true; status: number; message: string; data?: unknown }
   | {
@@ -29,12 +55,27 @@ export type CallResult =
       errors?: Record<string, string>;
     };
 
+/**
+ * Asks the user whether an agent may call a tool with this input. Return or
+ * resolve true only when the user approved. confirmDialog() is the built-in one.
+ */
 export type ConfirmFn = (tool: ToolDescriptor, input: Record<string, unknown>) => boolean | Promise<boolean>;
 
+/** Options for callTool(). */
 export interface CallOptions {
+  /**
+   * Where to look for the action's form, such as one part of the page.
+   *
+   * @default document
+   */
   root?: ParentNode;
   /** Asks the user to approve. Required for actions that need confirmation. */
   confirm?: ConfirmFn;
+  /**
+   * The function that sends the request, for tests or a wrapped fetch.
+   *
+   * @default globalThis.fetch
+   */
   fetch?: typeof fetch;
 }
 
@@ -200,6 +241,15 @@ function titleOf(form: HTMLFormElement, name: string): string {
 /**
  * Derives the tool descriptor for one form, following "Deriving a tool" in the
  * spec. Throws if the form is not a valid Pexis action.
+ *
+ * It also throws on a form with a password or file input, which agents must
+ * not fill.
+ *
+ * @param form A <form> with px-action and px-description.
+ * @example
+ * ```ts
+ * const tool = formToTool(document.querySelector('form[px-action]')!);
+ * ```
  */
 export function formToTool(form: HTMLFormElement): ToolDescriptor {
   const name = pxAttr(form, 'action') ?? '';
@@ -265,7 +315,15 @@ export function formToTool(form: HTMLFormElement): ToolDescriptor {
 
 const UNTRUSTED = '[px-trust="untrusted"], [data-px-trust="untrusted"]';
 
-/** True when the element sits inside content from users or third parties. */
+/**
+ * True when the element sits inside content from users or third parties.
+ *
+ * That is, inside an element with px-trust="untrusted" (or
+ * data-px-trust="untrusted"), as <Untrusted> renders. Action forms there
+ * never become tools.
+ *
+ * @param el The element to check.
+ */
 export function isInUntrusted(el: Element): boolean {
   return el.closest(UNTRUSTED) !== null;
 }
@@ -284,7 +342,18 @@ function actionForms(root: ParentNode): HTMLFormElement[] {
   });
 }
 
-/** Every valid action in root. Invalid ones are skipped with a console warning. */
+/**
+ * Every valid action in root. Invalid ones are skipped with a console warning.
+ *
+ * Forms inside untrusted content, forms marked for people only, and a second
+ * form with a name already seen are skipped too.
+ *
+ * @param root Where to look. Default: `document`.
+ * @example
+ * ```ts
+ * for (const tool of readTools()) console.log(tool.name, tool.risk);
+ * ```
+ */
 export function readTools(root: ParentNode = document): ToolDescriptor[] {
   const tools: ToolDescriptor[] = [];
   const seen = new Set<string>();
@@ -349,6 +418,19 @@ function checkValidity(form: HTMLFormElement, tool: ToolDescriptor): Record<stri
  * Calls an action the way the spec describes: fill the visible form, check its
  * constraints, get the user's approval if required, then submit and return the
  * server's JSON reply. Dispatches a "pexis:result" event on the form.
+ *
+ * The form is reset first, so only the values given are sent. A call that
+ * fails returns a result saying why; it throws only when the form itself is
+ * not a valid action.
+ *
+ * @param name The action's name.
+ * @param input The values, by input name. A list input takes an array; a checkbox takes true or false.
+ * @param options Where to look, how to ask for approval, and the fetch to use. Default: `{}`.
+ * @example
+ * ```ts
+ * const result = await callTool('book_table', { name: 'Ada', guests: 2 }, { confirm: confirmDialog });
+ * if (!result.ok) console.log(result.reason, result.message);
+ * ```
  */
 export async function callTool(
   name: string,
@@ -440,7 +522,14 @@ const DIALOG_CSS = `
   .px-confirm button:focus-visible { outline: 3px solid #c4572e; outline-offset: 2px; }
 `;
 
-/** The page's CSP nonce, read from an element that carries one. */
+/**
+ * The page's CSP nonce, read from an element that carries one.
+ *
+ * A script that adds a <style> or <script> to a page with a Content Security
+ * Policy sets this nonce on it.
+ *
+ * @param doc The document to read. Default: `document`.
+ */
 export function pageNonce(doc: Document = document): string | undefined {
   const el = doc.querySelector<HTMLElement>('script[nonce], style[nonce]');
   // Browsers hide the nonce attribute after load but keep the property.
@@ -459,6 +548,16 @@ function display(value: unknown): string {
  * Asks the user to approve an agent's action in an accessible modal dialog,
  * showing exactly the values that will be submitted. Cancel has focus first,
  * and Escape cancels. Resolves true only on an explicit "Allow".
+ *
+ * An irreversible action's dialog says it cannot be undone. The dialog's
+ * styles carry the page's nonce, so they work under a Content Security Policy.
+ *
+ * @param tool The tool the agent wants to call: its title names the dialog.
+ * @param input The values the call will submit, shown by their labels.
+ * @example
+ * ```ts
+ * exposeTools({ confirm: confirmDialog });
+ * ```
  */
 export function confirmDialog(tool: ToolDescriptor, input: Record<string, unknown>): Promise<boolean> {
   const doc = document;
@@ -518,14 +617,21 @@ export function confirmDialog(tool: ToolDescriptor, input: Record<string, unknow
   });
 }
 
+/** What exposeTools() returns and sets as window.pexis: the page's actions, for in-page agents. */
 export interface PexisApi {
+  /** The page's actions as tools, read again on every call, so they match the page as it is now. */
   tools(): ToolDescriptor[];
+  /** Calls an action by name, as callTool() does, asking for approval in the page when the action needs it. */
   call(name: string, input: Record<string, unknown>, options?: CallOptions): Promise<CallResult>;
 }
 
 interface ModelContextLike {
   registerTool(tool: Record<string, unknown>): unknown;
 }
+
+// One API per root, so a page that calls exposeTools() twice (a plugin and a
+// page script) does not register every tool with WebMCP twice.
+const exposed = new WeakMap<ParentNode, PexisApi>();
 
 /**
  * Exposes the page's actions: as window.pexis for scripts and agents that run
@@ -534,13 +640,34 @@ interface ModelContextLike {
  * The WebMCP API is a Chromium origin trial and its shape is still changing;
  * the registration below follows the draft as of late 2026 and is unverified.
  *
+ * A second call for the same root returns the first API, unless it passes
+ * its own `confirm`. The agentTools() plugin from @pexis/client/plugin calls
+ * this on every page for you.
+ *
  * @experimental The WebMCP part follows a draft browser API and will change with it.
+ * @param options Where the actions are, and how to ask for approval. Default: `{}`.
+ * @example
+ * ```ts
+ * import { exposeTools } from '@pexis/client';
+ * exposeTools();
+ * ```
  */
-// One API per root, so a page that calls exposeTools() twice (a plugin and a
-// page script) does not register every tool with WebMCP twice.
-const exposed = new WeakMap<ParentNode, PexisApi>();
-
-export function exposeTools(options: { root?: ParentNode; confirm?: ConfirmFn } = {}): PexisApi {
+export function exposeTools(
+  options: {
+    /**
+     * Where the actions are.
+     *
+     * @default document
+     */
+    root?: ParentNode;
+    /**
+     * Asks the user to approve calls that need it.
+     *
+     * @default confirmDialog
+     */
+    confirm?: ConfirmFn;
+  } = {},
+): PexisApi {
   const root = options.root ?? document;
   const existing = exposed.get(root);
   if (existing && !options.confirm) return existing;

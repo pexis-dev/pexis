@@ -31,31 +31,62 @@ import { installStaff, isStaffAction, parseStaff, RECENT_SIGN_IN_SECONDS, type A
 // Ten wrong passwords from one address lock it out for fifteen minutes.
 const SIGN_IN_LIMIT = { limit: 10, windowSeconds: 15 * 60 };
 
+/**
+ * A function that answers a request, such as an app's fetch handler. The
+ * admin's checks send requests to the site through it.
+ *
+ * @category plugins
+ */
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
 
+/**
+ * Options for createAdmin(), the admin without the plugin. Apps use admin()
+ * and its AdminPluginOptions instead.
+ *
+ * @category plugins
+ */
 export interface AdminOptions {
+  /** The actions the Actions page lists and the overview counts. */
   registry: Registry;
   /** Required. At least 12 characters. Any user name is accepted. */
   password: string;
   /** The site to run checks against. The handler is read lazily, so it may be defined after the admin. */
   site?: {
+    /** Returns the site's fetch handler. Called each time the checks run. */
     handler: () => FetchHandler;
+    /** The site's public origin, such as https://example.com, for the checked URLs. */
     origin: string;
+    /** The paths to check, or a function that finds them each time the checks run. */
     paths: string[] | (() => Promise<string[]>);
+    /** The app's changes to check severities, as in its checks configuration. */
     overrides?: Overrides | undefined;
     /** Extra check rules from plugins and the app. */
     rules?: () => readonly CheckRuleLike[];
   };
   /** Extra admin pages from plugins. */
   panels?: () => readonly AdminPanel[];
-  /** Where the admin lives. Default /pexis/admin. */
+  /**
+   * Where the admin lives.
+   *
+   * @default '/pexis/admin'
+   */
   basePath?: string;
-  /** How many action calls to keep in memory. Default 200. */
+  /**
+   * How many action calls to keep in memory for the Activity page.
+   *
+   * @default 200
+   */
   historySize?: number;
-  /** The staff audit log, shown on the Audit log page. */
+  /** The staff audit log, shown on the Audit log page. Without it there is no such page. */
   audit?: AuditStore;
 }
 
+/**
+ * The admin built by createAdmin(): a request handler and a way to record
+ * action calls.
+ *
+ * @category plugins
+ */
 export interface Admin {
   /** Answers requests under the admin's base path. */
   extension: Extension;
@@ -339,6 +370,18 @@ function trimSlashes(text: string): string {
   return text.slice(0, end);
 }
 
+/**
+ * Builds the admin without the plugin, for hosts that wire it up themselves.
+ * Apps use admin() instead.
+ *
+ * The admin's pages are read-only and run no scripts. Every request needs
+ * the password through HTTP Basic sign-in (any user name); ten wrong
+ * passwords from one address lock it out for fifteen minutes.
+ *
+ * @param options The registry, password and the site to check.
+ * @returns The admin's request handler and recorder. Throws when the password is shorter than MIN_PASSWORD_LENGTH.
+ * @category plugins
+ */
 export function createAdmin(options: AdminOptions): Admin {
   if (typeof options.password !== 'string' || options.password.length < MIN_PASSWORD_LENGTH) {
     throw new Error(`The admin password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
@@ -408,12 +451,21 @@ export function createAdmin(options: AdminOptions): Admin {
   return { extension, record };
 }
 
+/** Options for admin(), the admin plugin. */
 export interface AdminPluginOptions {
   /** Required, at least 12 characters. Read it from the environment, never from source code. */
   password: string | undefined;
-  /** Where the admin lives. Default /pexis/admin. */
+  /**
+   * Where the admin lives.
+   *
+   * @default '/pexis/admin'
+   */
   basePath?: string;
-  /** How many action calls to keep in memory. Default 200. */
+  /**
+   * How many action calls to keep in memory for the Activity page.
+   *
+   * @default 200
+   */
   historySize?: number;
   /**
    * Who may make changes through staff actions: user ids (ctx.user.id, such as
@@ -423,13 +475,35 @@ export interface AdminPluginOptions {
    * or unset: nobody.
    */
   staff?: string | undefined;
-  /** Where staff changes are recorded: auditStore(db) from @pexis/data. Required with staff. */
+  /**
+   * Where staff changes are recorded: auditStore(db) from @pexis/data, or
+   * memoryAuditStore() while trying it out. Required with staff. Staff sign
+   * in with @pexis/auth, so sessions() and auth() must come before admin().
+   */
   audit?: AuditStore;
 }
 
 /**
- * The admin as a plugin. Opt-in on purpose: it exposes an interface to the
+ * The admin as a plugin: read-only pages about the site, behind a password. Opt-in on purpose: it exposes an interface to the
  * site, so it must be added deliberately, with a password set on purpose.
+ *
+ * It adds read-only pages at /pexis/admin: an overview, the checks, the
+ * actions, recent action calls and, with `audit`, the staff audit log. The
+ * pages run no scripts and need the password (HTTP Basic, any user name).
+ * Serve it over HTTPS outside local development, since Basic sign-in sends
+ * the password with every request.
+ *
+ * With `staff` and `audit`, the people listed may use staffAction()s on the
+ * site's own pages, and each change is recorded.
+ *
+ * @param options The password, and optionally staff and the audit store.
+ * @returns The plugin. It throws at setup when the password is missing or too short.
+ * @example
+ * ```ts
+ * const app = createApp({
+ *   plugins: [admin({ password: process.env.PEXIS_ADMIN_PASSWORD })],
+ * });
+ * ```
  */
 export function admin(options: AdminPluginOptions): Plugin {
   return definePlugin({

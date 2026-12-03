@@ -33,44 +33,93 @@ import {
   type PluginApi,
 } from '@pexis/core';
 
+/**
+ * Where agents post `{ action, input }` to ask for approval. Each request's
+ * page, for the person, is under it.
+ *
+ * @experimental
+ */
 export const APPROVALS_PATH = '/pexis/approvals';
-/** The person's page of what their apps did, and where its forms post. */
+/**
+ * The person's page of what their apps did, and where its forms post.
+ *
+ * @experimental
+ */
 export const ACTIVITY_PATH = `${APPROVALS_PATH}/activity`;
+/**
+ * Where the activity page's undo buttons post. People only, from a browser.
+ *
+ * @experimental
+ */
 export const UNDO_PATH = `${APPROVALS_PATH}/undo`;
 
+/**
+ * Where an approval request stands: "pending" until the person decides,
+ * "running" while the approved action runs, then "done" or "failed";
+ * "declined" if the person said no, "expired" if nobody decided in time.
+ *
+ * @experimental
+ */
 export type ApprovalStatus = 'pending' | 'running' | 'done' | 'failed' | 'declined' | 'expired';
 
+/**
+ * One approval request, as an ApprovalStore keeps it.
+ *
+ * @experimental
+ */
 export interface StoredApproval {
   /** SHA-256 of the link's secret, in hex. The secret itself is never stored. */
   key: string;
+  /** The name of the action to run once approved. */
   action: string;
   /** The values to approve. Cleared once the request is decided or expires. */
   input: Record<string, unknown>;
   /** The signed-in user who asked, if any. Only they may approve. */
   userId: string | null;
+  /** Where the request stands. A pending request past expiresAt counts as expired. */
   status: ApprovalStatus;
   /** Milliseconds since the epoch. */
   createdAt: number;
+  /** When the person's time to decide ends, in milliseconds since the epoch. */
   expiresAt: number;
+  /** When the person approved or declined, in milliseconds since the epoch, or null before then. */
   decidedAt: number | null;
   /** The action's reply, or why it did not go through, shown to the person. */
   message: string | null;
 }
 
+/**
+ * A change to a stored approval request, for ApprovalStore.update().
+ *
+ * @experimental
+ */
 export interface ApprovalChange {
+  /** The new status. */
   status: ApprovalStatus;
+  /** The new message to show the person, or null to clear it. Left as it was when not given. */
   message?: string | null;
+  /** When the person decided, in milliseconds since the epoch. Left as it was when not given. */
   decidedAt?: number;
   /** Forget the values, once they are no longer needed. */
   clearInput?: boolean;
 }
 
-/** A summary for the admin: no secret, no values, no message. */
+/**
+ * A summary for the admin: no secret, no values, no message.
+ *
+ * @experimental
+ */
 export type ApprovalSummary = Pick<StoredApproval, 'action' | 'status' | 'createdAt' | 'expiresAt' | 'decidedAt'>;
 
-/** Where approval requests live. Use approvalStore(db) from @pexis/data when several servers share the work. */
+/**
+ * Where approval requests live. Use approvalStore(db) from @pexis/data when several servers share the work.
+ *
+ * @experimental
+ */
 export interface ApprovalStore {
+  /** Saves a new request. */
   create(approval: StoredApproval): Promise<void>;
+  /** Finds a request by its key, the SHA-256 of the link's secret. */
   get(key: string): Promise<StoredApproval | undefined>;
   /**
    * Applies the change only if the status is still `from` and, when `from` is
@@ -82,14 +131,30 @@ export interface ApprovalStore {
   recent(limit: number): Promise<ApprovalSummary[]>;
 }
 
-/** How long a decided request is kept for the admin's log. */
+/**
+ * How long a request is kept for the admin's log, in milliseconds: 30 days from when it was made.
+ *
+ * @experimental
+ */
 export const APPROVAL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Keeps requests in this process's memory: fine for one server, lost on
  * restart. At most maxEntries are kept; the oldest go first.
+ *
+ * @param options How many requests to keep.
+ * @experimental
  */
-export function memoryApprovalStore(options: { maxEntries?: number } = {}): ApprovalStore {
+export function memoryApprovalStore(
+  options: {
+    /**
+     * The most requests kept; the oldest are dropped first.
+     *
+     * @default 10000
+     */
+    maxEntries?: number;
+  } = {},
+): ApprovalStore {
   const maxEntries = options.maxEntries ?? 10_000;
   const entries = new Map<string, StoredApproval>();
   const sweep = (now: number) => {
@@ -138,12 +203,32 @@ import { installUndo, memoryUndoStore, type UndoStore } from './undo.js';
 
 export { inputHashOf, memoryUndoStore, STUCK_MS, type StoredWrite, type UndoChange, type UndoStatus, type UndoStore } from './undo.js';
 
+/**
+ * Options for approvals().
+ *
+ * @experimental
+ */
 export interface ApprovalsOptions {
-  /** Default: memory, for one server. */
+  /**
+   * Where approval requests are kept. Use approvalStore(db) from @pexis/data
+   * when several servers share the work.
+   *
+   * @default memoryApprovalStore()
+   */
   store?: ApprovalStore;
-  /** Where writes agents made are kept for the person to undo. Default: memory, for one server. Experimental. */
+  /**
+   * Where writes agents made are kept for the person to undo. Use
+   * undoStore(db) from @pexis/data when several servers share the work.
+   *
+   * @default memoryUndoStore()
+   */
   undoStore?: UndoStore;
-  /** How long the person has to decide. Default 60, at most 7 days. */
+  /**
+   * How long the person has to decide, in minutes. More than 0 and at most
+   * 7 days (10080).
+   *
+   * @default 60
+   */
   expiresInMinutes?: number;
 }
 
@@ -202,7 +287,26 @@ interface ActionReply {
 /**
  * Lets agents stage actions that need approval, for a person to approve on the site.
  *
+ * An agent outside the person's browser (an MCP client, a script) posts
+ * `{ action, input }` to /pexis/approvals and gets back a link. The person
+ * opens it, sees the action and the exact values, and approves or declines.
+ * Nothing runs before that. On approval the action is called through its own
+ * endpoint, as the person, so its permission check and validation apply as
+ * for a form. Only actions that need approval (`confirm`, or irreversible
+ * ones) can be staged. When the agent asked as a signed-in user, only that
+ * person can approve.
+ *
+ * It also adds the page at /pexis/approvals/activity where people see what
+ * their apps changed and can reverse writes that declare an `undo`.
+ *
+ * @param options Where requests are kept, and how long the person has to decide. Default: memory, 60 minutes.
  * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @example
+ * ```ts
+ * const app = createApp({
+ *   plugins: [approvals({ store: approvalStore(db), undoStore: undoStore(db) })],
+ * });
+ * ```
  */
 export function approvals(options: ApprovalsOptions = {}): Plugin {
   const store = options.store ?? memoryApprovalStore();

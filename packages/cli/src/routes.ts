@@ -16,6 +16,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { PexisConfig } from './config.js';
 
+/**
+ * A page file and the route it serves.
+ *
+ * @category plugins
+ */
 export interface PageFile {
   /** Path from the project root, with forward slashes. */
   file: string;
@@ -44,6 +49,16 @@ function segmentFor(name: string, file: string, isLast: boolean): string | null 
   return name;
 }
 
+/**
+ * The route for a page file: "menu/[dish].tsx" is "/menu/:dish", "index.tsx"
+ * is "/", and "docs/[...rest].tsx" is "/docs/*". Throws when a part of the
+ * name is not a valid path segment.
+ *
+ * @category plugins
+ * @param relativeToPages The file's path inside the pages folder, with forward slashes.
+ * @param displayName How the file is named in error messages. Default: relativeToPages.
+ * @returns The route, in Pexis path syntax.
+ */
 export function pathForFile(relativeToPages: string, displayName = relativeToPages): string {
   const parts = relativeToPages.replace(EXTENSIONS, '').split('/');
   const segments = parts.map((part, i) => segmentFor(part, displayName, i === parts.length - 1)).filter((s): s is string => s !== null);
@@ -73,6 +88,16 @@ export function checkedFolder(folder: string, what: string): string {
   return clean;
 }
 
+/**
+ * Every page file in a pages folder and its route. Files and folders starting
+ * with "_" or "." are left out, as are tests and .d.ts files. Throws when two
+ * files map to the same route.
+ *
+ * @category plugins
+ * @param root The project root; returned paths are relative to it.
+ * @param pagesDir The pages folder, relative to root. A missing folder has no pages. Default: "pages".
+ * @param base Path prefix for every route, such as "/marketing". Default: none.
+ */
 export function scanPages(root: string, pagesDir = 'pages', base = ''): PageFile[] {
   const dir = join(root, pagesDir);
   const files: string[] = [];
@@ -109,7 +134,13 @@ function filesIn(root: string, folder: string): string[] {
   return files.map((full) => relative(root, full).split(sep).join('/'));
 }
 
+/**
+ * An action file and the action it holds.
+ *
+ * @category plugins
+ */
 export interface ActionFile {
+  /** Path from the project root, with forward slashes. */
   file: string;
   /** The action's name, which is the file's name. */
   name: string;
@@ -120,6 +151,11 @@ const ACTION_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 /**
  * Files in an actions folder, one action each, named after the action:
  * actions/book_table.ts holds book_table. Subfolders are for grouping only.
+ * Throws when a file name is not a valid action name, or two files share one.
+ *
+ * @category plugins
+ * @param root The project root; returned paths are relative to it.
+ * @param actionsDir The actions folder, relative to root. A missing folder has no actions. Default: "actions".
  */
 export function scanActions(root: string, actionsDir = 'actions'): ActionFile[] {
   const seen = new Map<string, string>();
@@ -162,7 +198,15 @@ function compilePattern(pattern: string): { dir: string; matches: (path: string)
   return { dir, matches: (path) => regex.test(path) };
 }
 
-/** Files that default-export one @Controller class (from @pexis/decorators), from folders or patterns. */
+/**
+ * Files that default-export one @Controller class (from @pexis/decorators),
+ * from folders or patterns. Each pattern starts with a folder; `*` matches
+ * within a name and `**` across folders.
+ *
+ * @category plugins
+ * @param root The project root; returned paths are relative to it, with forward slashes, sorted.
+ * @param patterns Folders or patterns, relative to root. Default: ["controllers"].
+ */
 export function scanControllers(root: string, patterns: readonly string[] = ['controllers']): string[] {
   const found = new Set<string>();
   for (const pattern of patterns) {
@@ -179,19 +223,22 @@ export interface MigrationFile {
   sql: string;
 }
 
+/**
+ * Everything an app's sources hold, as discover() finds it.
+ *
+ * @category plugins
+ */
 export interface Discovered {
+  /** Page files and their routes. */
   pages: PageFile[];
+  /** Action files and their names. */
   actions: ActionFile[];
+  /** Files that default-export a @Controller class, relative to the app. */
   controllers: string[];
   /** The app's migrations/ folder in name order, then modules' folders in module order. */
   migrations: MigrationFile[];
 }
 
-/**
- * Everything the configured sources hold. Pages from different sources may
- * not share a path, and actions may not share a name; a file claimed by two
- * sources is an error too, so every file has exactly one set of rules.
- */
 /** The *.sql files in a folder, in name order, as migrations with prefixed ids. */
 function sqlMigrations(root: string, dir: string, prefix: string): MigrationFile[] {
   let sqlFiles: string[] = [];
@@ -207,6 +254,15 @@ function sqlMigrations(root: string, dir: string, prefix: string): MigrationFile
   });
 }
 
+/**
+ * Everything the configured sources hold. Pages from different sources may
+ * not share a path, and actions may not share a name; a file claimed by two
+ * sources is an error too, so every file has exactly one set of rules.
+ *
+ * @category plugins
+ * @param root The app's folder; folders in the config are relative to it.
+ * @param config The app's config, from loadConfig().
+ */
 export function discover(root: string, config: PexisConfig): Discovered {
   const found: Discovered = { pages: [], actions: [], controllers: [], migrations: [] };
   const owner = new Map<string, string>();
@@ -264,7 +320,13 @@ export function discover(root: string, config: PexisConfig): Discovered {
   return found;
 }
 
-/** pexis.gen.ts: the app's pages and actions as ordinary, explicit lists. */
+/**
+ * The text of pexis.gen.ts: the app's pages and actions as ordinary, explicit
+ * lists, its migrations, and a typed to() for links to its pages.
+ *
+ * @category plugins
+ * @param found What discover() found. Migrations are optional.
+ */
 export function generateModule(found: Omit<Discovered, 'migrations'> & { migrations?: MigrationFile[] }, ): string {
   const js = (file: string) => `'./${file.replace(EXTENSIONS, '.js')}'`;
   const lines = [

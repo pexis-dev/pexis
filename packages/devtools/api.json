@@ -1,0 +1,144 @@
+{
+  "format": 1,
+  "package": "@pexis/devtools",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/devtools",
+      "exports": [
+        {
+          "name": "DevtoolsApp",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "What withDevtools needs from an app, and gives back: the shape serve() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "fetch",
+              "type": "(request: Request, connection?: {\n        clientAddress?: string;\n    }): Response | Promise<Response>",
+              "required": true,
+              "default": null,
+              "description": "Answers a request, with the client's address from the adapter.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "config",
+              "type": "{\n        origin: string;\n    }",
+              "required": true,
+              "default": null,
+              "description": "The app's settings; only the origin is read.",
+              "stability": "stable",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "origin",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's public origin, such as `http://localhost:3000`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
+            },
+            {
+              "name": "matches",
+              "type": "(request: Request): boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether the app answers this request's path, so a server can pass other paths on.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "DevtoolsOptions",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Settings for `withDevtools`.",
+          "description": "",
+          "members": [
+            {
+              "name": "adminPath",
+              "type": "string | null",
+              "required": false,
+              "default": null,
+              "description": "Linked from the toolbar. Default: /pexis/admin when the app answers there.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "IMPORT_MAP",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The import map, as JSON text, that the toolbar adds to each indexed page so the toolbar's modules can import `@pexis/client` and `@pexis/checks/engine` from the development server.",
+          "description": "",
+          "type": "string",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "withDevtools",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The app with the dev toolbar and reload on save.",
+          "description": "Development servers call\nthis; apps do not. In production it returns the app unchanged.\n\nEvery open page reloads when the server restarts with new code. Pages that\nare indexed also get the toolbar, which runs the checks in the browser;\npages marked noindex, such as error pages, only reload. Node or Bun only.",
+          "signatures": [
+            {
+              "text": "withDevtools<A extends DevtoolsApp>(app: A, options?: DevtoolsOptions): A",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "A",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from `createApp()`.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "DevtoolsOptions",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Where the toolbar links to the admin. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "A",
+                "description": "A copy of the app that also serves the toolbar's files and the reload stream."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { serve } from '@pexis/node';\nimport { withDevtools } from '@pexis/devtools';\nimport app from './app.js';\n\nserve(withDevtools(app), { port: 3000 });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "DevtoolsApp",
+            "DevtoolsOptions"
+          ]
+        }
+      ]
+    }
+  ]
+}

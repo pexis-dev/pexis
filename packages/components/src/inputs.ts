@@ -55,8 +55,11 @@ export const color = defineFieldKind<FieldBase, string>({
   describe: () => 'color, #rrggbb',
 });
 
+/** The options of inputs.range(): the field's label and the like, and its limits. */
 export interface RangeOptions extends FieldBase {
+  /** The lowest value, a whole number below max. Shown at the slider's start. */
   min: number;
+  /** The highest value, a whole number above min. Shown at the slider's end. */
   max: number;
 }
 
@@ -80,10 +83,17 @@ export const range = defineFieldKind<RangeOptions, number>({
   describe: (f) => `whole number, ${f.min} to ${f.max}, on a slider`,
 });
 
+/** The options of inputs.amount(): the field's label and the like, its currency and its limits. */
 export interface AmountOptions extends FieldBase {
   /** ISO 4217 code, such as "USD" or "EUR". Shown beside the input. */
   currency: string;
+  /**
+   * The smallest amount allowed, in the currency's main unit.
+   *
+   * @default 0
+   */
   min?: number;
+  /** The largest amount allowed, in the currency's main unit. No limit when left out. */
   max?: number;
 }
 
@@ -116,7 +126,9 @@ export const amount = defineFieldKind<AmountOptions, number>({
   describe: (f) => `amount in ${f.currency}`,
 });
 
+/** The options of inputs.radio(): the field's label and the like, and its choices. */
 export interface RadioOptions<V extends string = string> extends FieldBase {
+  /** The choices, in order: the value sent for each and the label people see. */
   options: readonly { value: V; label: string }[];
 }
 

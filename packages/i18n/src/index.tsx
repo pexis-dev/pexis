@@ -15,9 +15,11 @@ import { flatten, OPTION, PLURAL, type Messages } from './messages.js';
 
 export type { Messages } from './messages.js';
 
+/** Options for i18n(): the languages and their messages. */
 export interface I18nOptions {
   /** BCP 47 language tags, such as ["en", "fr", "pt-BR"]. */
   locales: string[];
+  /** The language whose pages have no prefix in the URL, and the fallback for missing messages. One of locales. */
   defaultLocale: string;
   /** Messages per language. Nested objects become dotted keys: { menu: { title } } is "menu.title". */
   messages: Record<string, Messages>;
@@ -40,13 +42,27 @@ function state(ctx: Context = getContext()): State {
   return s;
 }
 
-/** The current request's language. */
+/**
+ * The current request's language.
+ *
+ * @param ctx The request's context. Default: the current request's.
+ * @returns A BCP 47 tag, such as "fr".
+ */
 export function locale(ctx: Context = getContext()): string {
   return ctx.lang ?? state(ctx).defaultLocale;
 }
 
 
-/** Fills {name} placeholders and {count, plural, one {# dish} other {# dishes}} forms. */
+/**
+ * Fills {name} placeholders and {count, plural, one {# dish} other {# dishes}} forms.
+ * Plurals follow the language's own rules, and `=0` style options match an
+ * exact number first. A placeholder with no value is left as written.
+ *
+ * @param template The message template.
+ * @param params Values for the placeholders. Default: none.
+ * @param lang The language for plural rules and number formatting. Default: 'en'.
+ * @returns Plain text, not markup: JSX escapes it.
+ */
 export function format(template: string, params: Record<string, unknown> = {}, lang = 'en'): string {
   const withPlurals = template.replace(PLURAL, (whole, name: string, body: string) => {
     const n = Number(params[name]);
@@ -62,6 +78,14 @@ export function format(template: string, params: Record<string, unknown> = {}, l
 /**
  * The message for a key in the current language, falling back to the default
  * language, then to the key itself. Returns plain text, which JSX escapes.
+ * A missing message is reported once in the server log.
+ *
+ * @param key The message's dotted key, such as "menu.title".
+ * @param params Values for its placeholders and plurals, such as `{ count: 3 }`.
+ * @example
+ * ```tsx
+ * <p>{t('cart.items', { count: 3 })}</p>
+ * ```
  */
 export function t(key: string, params?: Record<string, unknown>): string {
   const s = state();
@@ -81,12 +105,35 @@ export function t(key: string, params?: Record<string, unknown>): string {
   return format(template, params, lang);
 }
 
+/**
+ * A number formatted for the current request's language, with its digit grouping and decimal sign: 1234.5 is "1,234.5" in English.
+ *
+ * @param n The number.
+ * @param options Intl.NumberFormat options, such as `{ maximumFractionDigits: 0 }`.
+ */
 export const formatNumber = (n: number, options?: Intl.NumberFormatOptions): string => new Intl.NumberFormat(locale(), options).format(n);
+/**
+ * An amount of money formatted for the current request's language.
+ *
+ * @param n The amount, in the currency's main unit (12.5 for twelve and a half euros).
+ * @param currency An ISO 4217 currency code, such as "EUR".
+ */
 export const formatCurrency = (n: number, currency: string): string => new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(n);
+/**
+ * A date formatted for the current request's language.
+ *
+ * @param d A Date, a date string, or milliseconds since the epoch.
+ * @param options Intl.DateTimeFormat options. Default: `{ dateStyle: 'long' }`.
+ */
 export const formatDate = (d: Date | string | number, options: Intl.DateTimeFormatOptions = { dateStyle: 'long' }): string =>
   new Intl.DateTimeFormat(locale(), options).format(new Date(d));
 
-/** The path without its language prefix: /fr/menu gives /menu. */
+/**
+ * The path without its language prefix: /fr/menu gives /menu.
+ *
+ * @param pathname The URL path, usually the request's.
+ * @param ctx The request's context. Default: the current request's.
+ */
 export function basePath(pathname: string, ctx: Context = getContext()): string {
   const s = state(ctx);
   const lang = locale(ctx);
@@ -97,7 +144,14 @@ export function basePath(pathname: string, ctx: Context = getContext()): string 
   return lower.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : pathname;
 }
 
-/** The URL path of a page in a language: localePath('/menu', 'fr') is /fr/menu. */
+/**
+ * The URL path of a page in a language: localePath('/menu', 'fr') is /fr/menu.
+ * The default language's paths have no prefix.
+ *
+ * @param path The page's path without a language prefix.
+ * @param lang The language, one of the app's locales.
+ * @param ctx The request's context. Default: the current request's.
+ */
 export function localePath(path: string, lang: string, ctx: Context = getContext()): string {
   const s = state(ctx);
   if (lang === s.defaultLocale) return path;
@@ -113,8 +167,22 @@ function nameOf(lang: string): string {
   }
 }
 
-/** Links to the current page in every language, each named in its own language. */
-export function LanguageLinks({ label = 'Language' }: { label?: string }): Markup {
+/**
+ * Links to the current page in every language, each named in its own language.
+ * The current language's link is marked with aria-current.
+ *
+ * @param props The navigation's label.
+ */
+export function LanguageLinks({
+  label = 'Language',
+}: {
+  /**
+   * The accessible name of the `<nav>` around the links. Translate it with t() on a multilingual site.
+   *
+   * @default 'Language'
+   */
+  label?: string;
+}): Markup {
   const ctx = getContext();
   const s = state(ctx);
   const current = locale(ctx);
@@ -134,6 +202,27 @@ export function LanguageLinks({ label = 'Language' }: { label?: string }): Marku
   );
 }
 
+/**
+ * Translations as a plugin: one URL per language, with hreflang links.
+ *
+ * The default language's pages have no prefix (/menu), the others do
+ * (/fr/menu). Visitors choose with <LanguageLinks />; there is no redirect
+ * based on the browser's language, which would hide pages from search
+ * engines. Each request's `<html lang>` is set, every indexed page links its
+ * other languages (and x-default), and the sitemap lists every language's
+ * URLs. Throws when a tag is not valid BCP 47 or defaultLocale is not one of
+ * the locales.
+ *
+ * @param options The languages, the default one and the messages.
+ * @example
+ * ```ts
+ * i18n({
+ *   locales: ['en', 'fr'],
+ *   defaultLocale: 'en',
+ *   messages: { en: { menu: { title: 'Menu' } }, fr: { menu: { title: 'Carte' } } },
+ * });
+ * ```
+ */
 export function i18n(options: I18nOptions): Plugin {
   let canonical: string[];
   try {

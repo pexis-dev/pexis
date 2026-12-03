@@ -14,6 +14,7 @@
 // Model output is untrusted: callers validate it before using it, and every
 // call reports its token use.
 
+/** One call to a model: the instructions, the material and a length limit. */
 export interface ModelRequest {
   /** Standing instructions: the task and its rules. Never put user content here. */
   system: string;
@@ -23,35 +24,52 @@ export interface ModelRequest {
   maxTokens: number;
 }
 
+/** Tokens used by one or more model calls. Every model call reports this. */
 export interface Usage {
+  /** Tokens read: the system text and the prompt. */
   inputTokens: number;
+  /** Tokens written in the reply. */
   outputTokens: number;
 }
 
+/** What a model answered, with the tokens it used. */
 export interface ModelResult {
   /** The reply as plain text. Untrusted: validate before use. */
   text: string;
+  /** The tokens this call used, for reporting. Some OpenAI-compatible servers leave usage out, and then it is zero. */
   usage: Usage;
   /** The reply was cut off at maxTokens or declined, so it may be incomplete. */
   incomplete: boolean;
 }
 
+/**
+ * A configured model, from loadModel() or createModel(). Its replies are
+ * untrusted: validate them before use.
+ */
 export interface Model {
   /** The provider's name, such as "anthropic". */
   readonly provider: string;
   /** The model's id, such as "claude-opus-5-5". */
   readonly model: string;
+  /** Sends one request and returns the reply, its token use and whether it was cut off. */
   generate(request: ModelRequest): Promise<ModelResult>;
 }
 
-/** Turns texts into vectors for search by meaning. Experimental. */
+/**
+ * Turns texts into vectors for search by meaning.
+ *
+ * @experimental
+ */
 export interface Embedder {
+  /** The provider's name, such as "openai". */
   readonly provider: string;
+  /** The embedding model's id, as the provider names it. */
   readonly model: string;
   /** One vector per text, in order, and the tokens used. */
   embed(texts: readonly string[]): Promise<{ vectors: number[][]; usage: Usage }>;
 }
 
+/** Which model to use: a provider name, a model id and optional provider settings. */
 export interface ModelConfig {
   /** Which provider to use, by its name. */
   provider: string;
@@ -64,14 +82,32 @@ export interface ModelConfig {
   options?: Record<string, string>;
 }
 
+/**
+ * A model provider: a name and a way to build a Model for one model id.
+ * Declare one with defineProvider().
+ *
+ * @category plugins
+ */
 export interface Provider {
+  /** The name configuration uses to pick it, such as "anthropic": lowercase letters, digits and hyphens. */
   readonly name: string;
+  /** Builds a Model for one model id, with the settings from ModelConfig.options. */
   create(model: string, options: Record<string, string>): Model;
-  /** Builds an embedding model, for providers that have them. Experimental. */
+  /**
+   * Builds an embedding model, for providers that have them.
+   *
+   * @experimental
+   */
   createEmbedder?(model: string, options: Record<string, string>): Embedder;
 }
 
-/** Declares a provider. Its create() builds a Model for one model id. */
+/**
+ * Declares a provider. Its create() builds a Model for one model id.
+ *
+ * @param provider The provider. Its name must be lowercase letters, digits and hyphens, or this throws.
+ * @returns The same provider, checked.
+ * @category plugins
+ */
 export function defineProvider(provider: Provider): Provider {
   if (!/^[a-z][a-z0-9-]*$/.test(provider.name)) throw new Error(`defineProvider: "${provider.name}" must be lowercase letters, digits and hyphens.`);
   return provider;
@@ -83,6 +119,16 @@ const SECRET_KEY = /key|token|secret|password/i;
  * Builds the configured model from the given providers, or returns null when
  * no model is configured. Fails loudly when a model is configured but its
  * provider is not available, so a typo never silently turns AI off.
+ *
+ * Unlike loadModel(), it never imports a built-in provider: pass every
+ * provider it may use. It throws when an option's name looks like a secret
+ * (key, token, secret, password); API keys belong in the provider's own
+ * environment variable.
+ *
+ * @param config The model to build, or null or undefined for none.
+ * @param providers The providers to choose from, by name.
+ * @returns The model, or null when config is null or undefined.
+ * @category plugins
  */
 export function createModel(config: ModelConfig | null | undefined, providers: readonly Provider[]): Model | null {
   if (!config) return null;
@@ -109,9 +155,17 @@ function checkedProvider(config: ModelConfig, providers: readonly Provider[]): P
 
 /**
  * Builds the configured embedding model, loading only that provider's SDK.
- * Null when nothing is configured. Experimental.
+ * Null when nothing is configured. Throws when the provider has no embedding
+ * models (Anthropic has none; use openai or an OpenAI-compatible server).
  *
- *   const embedder = await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'));
+ * @param config The embedding model to build, usually from configFromEnv(env, 'PEXIS_AI_EMBED').
+ * @param providers Custom providers, used before the built-in ones. Default: none.
+ * @returns The embedder, or null when config is null or undefined.
+ * @experimental
+ * @example
+ * ```ts
+ * const embedder = await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'));
+ * ```
  */
 export async function loadEmbedder(config: ModelConfig | null | undefined, providers: readonly Provider[] = []): Promise<Embedder | null> {
   if (!config) return null;
@@ -144,9 +198,23 @@ async function builtIn(name: string): Promise<Provider | null> {
 /**
  * Builds the configured model, loading only that provider's SDK. Null when
  * nothing is configured. Custom providers passed in are used before the
- * built-in ones.
+ * built-in ones. The built-in providers are "anthropic" and "openai"; the app
+ * installs the SDK of the one it uses (`@anthropic-ai/sdk` or `openai`).
  *
- *   const model = await loadModel(configFromEnv(process.env));
+ * Model output is untrusted, and every call reports its token use. A feature
+ * that uses a model must also work when this returns null.
+ *
+ * @param config The model to build, usually from configFromEnv(process.env).
+ * @param providers Custom providers, used before the built-in ones. Default: none.
+ * @returns The model, or null when config is null or undefined.
+ * @example
+ * ```ts
+ * const model = await loadModel(configFromEnv(process.env));
+ * if (model) {
+ *   const result = await model.generate({ system: 'Summarize the text in one sentence.', prompt: text, maxTokens: 200 });
+ *   console.log(result.text, result.usage);
+ * }
+ * ```
  */
 export async function loadModel(config: ModelConfig | null | undefined, providers: readonly Provider[] = []): Promise<Model | null> {
   if (!config) return null;
@@ -165,6 +233,19 @@ export async function loadModel(config: ModelConfig | null | undefined, provider
  * OpenAI-compatible servers. Returns null when PEXIS_AI_PROVIDER is unset.
  * With the prefix "PEXIS_AI_EMBED", reads the embedding model's
  * PEXIS_AI_EMBED_PROVIDER, PEXIS_AI_EMBED_MODEL and PEXIS_AI_EMBED_BASE_URL.
+ * Throws when the provider is set but the model is not.
+ *
+ * API keys are not read here: each provider's SDK reads its own, such as
+ * ANTHROPIC_API_KEY or OPENAI_API_KEY.
+ *
+ * @param env The environment variables, usually process.env.
+ * @param prefix Which set of variables to read. Default: 'PEXIS_AI'.
+ * @returns The configuration, or null when no provider is set.
+ * @example
+ * ```ts
+ * // PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5
+ * const config = configFromEnv(process.env);
+ * ```
  */
 export function configFromEnv(env: Record<string, string | undefined>, prefix: 'PEXIS_AI' | 'PEXIS_AI_EMBED' = 'PEXIS_AI'): ModelConfig | null {
   const provider = env[`${prefix}_PROVIDER`]?.trim();
@@ -175,17 +256,28 @@ export function configFromEnv(env: Record<string, string | undefined>, prefix: '
   return { provider, model, ...(baseUrl ? { options: { baseUrl } } : {}) };
 }
 
-/** Adds up token use across calls, for reporting. */
+/**
+ * Adds up token use across calls, for reporting.
+ *
+ * @param total The use so far.
+ * @param more The use to add.
+ * @returns A new total; neither argument is changed.
+ */
 export function addUsage(total: Usage, more: Usage): Usage {
   return { inputTokens: total.inputTokens + more.inputTokens, outputTokens: total.outputTokens + more.outputTokens };
 }
 
+/** Zero token use: the starting total for addUsage(). */
 export const noUsage: Usage = { inputTokens: 0, outputTokens: 0 };
 
 /**
  * An embedder with no model, for tests and for trying search by meaning
  * offline: words hashed into a fixed number of dimensions, so texts sharing
- * words are close. Not a real embedding model. Experimental.
+ * words are close. Not a real embedding model. Its usage estimates input
+ * tokens as one per four characters. `calls` records the texts of each call.
+ *
+ * @param dimensions The length of each vector. Default: 256.
+ * @experimental
  */
 export function hashedEmbedder(dimensions = 256): Embedder & { calls: string[][] } {
   const calls: string[][] = [];
@@ -212,7 +304,11 @@ export function hashedEmbedder(dimensions = 256): Embedder & { calls: string[][]
 
 /**
  * A model that returns fixed replies, for tests and for trying a feature
- * without calling a real model. Each call takes the next reply.
+ * without calling a real model. Each call takes the next reply, and throws
+ * when none is left. `requests` records every request it received. Its usage
+ * estimates tokens as one per four characters.
+ *
+ * @param replies The replies in order: a text, or a function that builds one from the request.
  */
 export function scriptedModel(replies: readonly (string | ((request: ModelRequest) => string))[]): Model & { requests: ModelRequest[] } {
   const requests: ModelRequest[] = [];

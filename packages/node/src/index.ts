@@ -10,6 +10,11 @@ import { publicFiles } from './static.js';
 
 export { publicFiles, type PublicFiles } from './static.js';
 
+/**
+ * A function that answers a web-standard Request, as an app's fetch method
+ * does. The connection carries the client's address, which the adapter reads
+ * from the socket.
+ */
 export type FetchHandler = (request: Request, connection?: Connection) => Response | Promise<Response>;
 
 const storage = new AsyncLocalStorage<Context>();
@@ -17,13 +22,28 @@ const storage = new AsyncLocalStorage<Context>();
 /**
  * Installs AsyncLocalStorage for getContext(). The core already detects it on
  * Node 22.3 and later; this is for older runtimes and for explicit setups.
+ *
+ * @category plugins
  */
 export function installContextStorage(): void {
   setContextStorage({ run: (ctx, fn) => storage.run(ctx, fn), get: () => storage.getStore() });
 }
 
+/** Options for serve(): where to listen, and what to trust. */
 export interface ServeOptions {
+  /**
+   * The port to listen on.
+   *
+   * @default 3000
+   */
   port?: number;
+  /**
+   * The host name or address to listen on. "localhost" accepts connections
+   * from this machine only; use "0.0.0.0" to accept them from others, such as
+   * inside a container.
+   *
+   * @default "localhost"
+   */
   hostname?: string;
   /**
    * Host names this server answers to. Requests for any other Host are
@@ -49,7 +69,12 @@ export interface ServeOptions {
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 
-/** The host name from a Host header, without the port, lowercased; null if the header is malformed. */
+/**
+ * The host name from a Host header, without the port, lowercased; null if the
+ * header is malformed.
+ *
+ * @category plugins
+ */
 export const hostName = hostFromHeader;
 
 function toRequest(req: IncomingMessage, base: string): Request {
@@ -144,7 +169,26 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
   return { baseOf, respond, refuse, files };
 }
 
-/** Serves an app (anything with a fetch method) or a plain fetch handler. */
+/**
+ * Serves an app (anything with a fetch method) or a plain fetch handler with
+ * node:http.
+ *
+ * Requests for a host name the server does not answer to are refused with
+ * 403, and files in publicDir are answered before the app. Errors are logged
+ * and answered with 500.
+ *
+ * @example
+ * ```ts
+ * import { serve } from '@pexis/node';
+ * import app from './app.js';
+ *
+ * serve(app, { port: 3000 });
+ * ```
+ *
+ * @param app The app from createApp(), or a fetch handler.
+ * @param options Where to listen, and what to trust. Default: port 3000 on localhost.
+ * @returns The Node server, already listening. Listen for its "error" event to catch a port that is taken.
+ */
 export function serve(app: Servable, options: ServeOptions = {}): Server {
   const port = options.port ?? 3000;
   const hostname = options.hostname ?? 'localhost';
@@ -158,19 +202,39 @@ export function serve(app: Servable, options: ServeOptions = {}): Server {
   return server;
 }
 
+/**
+ * Options for toNodeHandler(): those of serve() other than where to listen,
+ * since the existing server already listens.
+ */
 export interface NodeHandlerOptions extends Omit<ServeOptions, 'port' | 'hostname'> {}
 
 /**
  * Mounts a Pexis app inside an existing Node server, as middleware for
- * Express, Connect, Fastify (through @fastify/middie) or a plain http server:
- *
- *   expressApp.use(toNodeHandler(app));
+ * Express, Connect, Fastify (through @fastify/middie) or a plain http server.
  *
  * Pexis answers the requests it has a route for (its pages, /actions/... and
  * /pexis/..., and files in publicDir) and passes every other request to next(),
  * so the existing site keeps working around it. Without next, it answers
  * everything. Mount it before any body parser, so Pexis reads the request
  * body itself, with its own limits.
+ *
+ * A request for a host name the app does not answer to goes to next(), or is
+ * refused with 403 without it.
+ *
+ * @example In an Express app
+ * ```ts
+ * import express from 'express';
+ * import { toNodeHandler } from '@pexis/node';
+ * import app from './app.js';
+ *
+ * const site = express();
+ * site.use(toNodeHandler(app));
+ * site.listen(3000);
+ * ```
+ *
+ * @param app The app from createApp(), or a fetch handler.
+ * @param options What to trust, and where public files are. Default: none.
+ * @returns Node middleware: `(req, res, next?)`.
  */
 export function toNodeHandler(app: Servable, options: NodeHandlerOptions = {}): (req: IncomingMessage, res: ServerResponse, next?: (error?: unknown) => void) => void {
   const node = nodeResponder(app, options);

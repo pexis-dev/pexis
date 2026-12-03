@@ -8,6 +8,16 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { defineProvider, type Model } from './index.js';
 
+/**
+ * Anthropic models (Claude), through the official `@anthropic-ai/sdk`, which the app installs.
+ *
+ * loadModel() uses it when PEXIS_AI_PROVIDER is "anthropic"; import it
+ * yourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.
+ * The `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.
+ * A reply that stopped for any reason other than finishing is marked incomplete.
+ *
+ * @category plugins
+ */
 export const provider = defineProvider({
   name: 'anthropic',
   create(model, options): Model {

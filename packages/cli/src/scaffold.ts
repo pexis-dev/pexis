@@ -218,7 +218,28 @@ export const AGENT_TOOLS = {
 
 export type AgentTool = keyof typeof AGENT_TOOLS;
 
-export function scaffold(dir: string, options: { agent?: AgentTool | null } = {}): string[] {
+/**
+ * Writes a starter app into a new or empty folder: app.tsx, a page, a layout,
+ * a component, an action, lib/, package.json, tsconfig.json, .gitignore and
+ * an AGENTS.md for coding assistants. What `pexis new` runs. Throws when the
+ * folder is not empty.
+ *
+ * @category plugins
+ * @param dir The folder to write into. Its name, made lowercase with hyphens, is the package name.
+ * @param options Which coding assistant's file to add. Default: none.
+ * @returns The files written, relative to dir.
+ */
+export function scaffold(
+  dir: string,
+  options: {
+    /**
+     * A coding assistant that needs its own file to read AGENTS.md: "claude"
+     * adds CLAUDE.md, "gemini" adds .gemini/settings.json. Null or left out
+     * adds neither.
+     */
+    agent?: AgentTool | null;
+  } = {},
+): string[] {
   if (existsSync(dir) && readdirSync(dir).length > 0) {
     throw new Error(`${dir} is not empty. Choose a new folder.`);
   }

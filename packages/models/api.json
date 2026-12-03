@@ -1,0 +1,836 @@
+{
+  "format": 1,
+  "package": "@pexis/models",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/models",
+      "exports": [
+        {
+          "name": "Ai",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "ctx.ai, added by models(): answers from rules first and models last.",
+          "description": "",
+          "members": [
+            {
+              "name": "answer",
+              "type": "<T>(question: Question<T>): Promise<Answer<T>>",
+              "required": true,
+              "default": null,
+              "description": "Answers a question from the cheapest source that can: the rule, a kept or\nrecently cached reply, the small model, the large model, then the\nfallback. A model is skipped once the daily token budget is spent, and a\nfailed or rejected call moves on to the next source, so this does not\nthrow because of a model. Every call is recorded with its token use.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "available",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether any model is configured. Answers work either way.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Answer",
+            "Question"
+          ]
+        },
+        {
+          "name": "Answer",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What ctx.ai.answer() returns: the value, where it came from and the tokens it used.",
+          "description": "",
+          "members": [
+            {
+              "name": "value",
+              "type": "T",
+              "required": true,
+              "default": null,
+              "description": "The answer: from the rule, from a model reply that passed `parse`, or from the fallback.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "source",
+              "type": "AnswerSource",
+              "required": true,
+              "default": null,
+              "description": "Where the value came from.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "\"provider/model\" for model and cached answers.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "usage",
+              "type": "Usage",
+              "required": true,
+              "default": null,
+              "description": "Tokens this answer used, across every model tried.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AnswerSource",
+            "Usage"
+          ]
+        },
+        {
+          "name": "AnswerRecord",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where one answer came from.",
+          "description": "",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'answer'",
+              "required": true,
+              "default": null,
+              "description": "Marks an answer, as opposed to a model call.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "at",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Milliseconds since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "task",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The question's task.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "source",
+              "type": "AnswerSource",
+              "required": true,
+              "default": null,
+              "description": "Where the answer came from.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AnswerSource"
+          ]
+        },
+        {
+          "name": "AnswerSource",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where an answer came from: the question's rule, a cached or kept model reply, a model call, or the fallback.",
+          "description": "",
+          "type": "'rule' | 'cache' | 'model' | 'fallback'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "AnswerStore",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where kept answers live, by a hash of the question.",
+          "description": "Use answerStore(db) from @pexis/data to share them between servers.",
+          "members": [
+            {
+              "name": "get",
+              "type": "(key: string): Promise<KeptAnswer | undefined>",
+              "required": true,
+              "default": null,
+              "description": "The kept answer for a question's hash, if any.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "set",
+              "type": "(key: string, answer: KeptAnswer): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Keeps an answer under a question's hash, replacing any before it.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "KeptAnswer"
+          ]
+        },
+        {
+          "name": "buildRequest",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Puts untrusted content between tags with a random name the content cannot know, so it cannot close the tag and pose as instructions.",
+          "description": "ctx.ai.answer() calls it; use it to see exactly what a model is sent.",
+          "signatures": [
+            {
+              "text": "buildRequest(question: ModelQuestion<unknown>, boundary?: string): ModelRequest",
+              "parameters": [
+                {
+                  "name": "question",
+                  "type": "ModelQuestion<unknown>",
+                  "required": true,
+                  "default": null,
+                  "description": "What to ask.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "boundary",
+                  "type": "string",
+                  "required": false,
+                  "default": "16 random hex characters",
+                  "description": "The random part of the tag name. Default: 16 random hex characters.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ModelRequest",
+                "description": "The request to send to the model, with maxTokens defaulting to 400."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ModelQuestion",
+            "ModelRequest"
+          ]
+        },
+        {
+          "name": "CallRecord",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "One model call.",
+          "description": "Prompts and replies are never recorded.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'call'",
+              "required": true,
+              "default": null,
+              "description": "Marks a model call, as opposed to an answer.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "at",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Milliseconds since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "task",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The question's task.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "provider",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The provider's name, such as \"anthropic\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The model's id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "outcome",
+              "type": "'accepted' | 'rejected' | 'incomplete' | 'failed'",
+              "required": true,
+              "default": null,
+              "description": "\"accepted\" when parse took the reply, \"rejected\" when it did not,\n\"incomplete\" when the reply was cut off or declined, \"failed\" when the\ncall threw.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "inputTokens",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Tokens read by the call.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "outputTokens",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Tokens written by the call.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "durationMs",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How long the call took, in milliseconds.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "choice",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A parse function for a reply that must be one of the given words, such as a category.",
+          "description": "Case, surrounding quotes and a final period are ignored.",
+          "signatures": [
+            {
+              "text": "choice<const V extends string>(values: readonly V[]): (reply: string) => V | undefined",
+              "parameters": [
+                {
+                  "name": "values",
+                  "type": "readonly V[]",
+                  "required": true,
+                  "default": null,
+                  "description": "The words accepted.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "(reply: string) => V | undefined",
+                "description": "A function that returns the matching word as given in values, or undefined to reject the reply."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "parse: choice(['positive', 'neutral', 'negative'])"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "dayOf",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The UTC day of a time, as \"YYYY-MM-DD\": the key daily token totals are kept under.",
+          "description": "",
+          "type": "(ms: number) => string",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "KeptAnswer",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A kept model reply.",
+          "description": "The text is untrusted and is parsed again whenever it is used.",
+          "members": [
+            {
+              "name": "text",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The model's reply as written. Untrusted.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "\"provider/model\" that wrote it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "at",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When it was generated, ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "memoryAnswerStore",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Kept answers in this process's memory, the most recent maxEntries.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "memoryAnswerStore(options?: {\n    maxEntries?: number;\n}): AnswerStore",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    maxEntries?: number;\n}",
+                  "required": false,
+                  "default": null,
+                  "description": "How many answers to keep.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "maxEntries",
+                      "type": "number",
+                      "required": false,
+                      "default": "1000",
+                      "description": "The most answers kept; the least recently used are dropped first.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "AnswerStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AnswerStore"
+          ]
+        },
+        {
+          "name": "memoryUsageStore",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Keeps usage in this process's memory: the last maxRecords records, and daily totals.",
+          "description": "Totals are kept for the last 31 days.",
+          "signatures": [
+            {
+              "text": "memoryUsageStore(options?: {\n    maxRecords?: number;\n}): UsageStore",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    maxRecords?: number;\n}",
+                  "required": false,
+                  "default": null,
+                  "description": "How many records to keep.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "maxRecords",
+                      "type": "number",
+                      "required": false,
+                      "default": "5000",
+                      "description": "The most records kept; the oldest are dropped first.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "UsageStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "UsageStore"
+          ]
+        },
+        {
+          "name": "ModelQuestion",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What to ask a model, and how to check its reply.",
+          "description": "Part of a Question.",
+          "members": [
+            {
+              "name": "system",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The task and its rules, written by you. Never user content.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "prompt",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What to do, written by you.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "untrusted",
+              "type": "readonly string[]",
+              "required": false,
+              "default": null,
+              "description": "Content written by users or third parties, such as reviews. Sent as marked-off data the model must not follow.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "maxTokens",
+              "type": "number",
+              "required": false,
+              "default": "400",
+              "description": "Upper limit on the reply, in tokens. A reply cut off at this limit counts as no answer.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "parse",
+              "type": "(text: string): T | undefined",
+              "required": true,
+              "default": null,
+              "description": "Turns the reply into a value, or undefined to reject it. The reply is untrusted: check it.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "models",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Adds ctx.ai: answers from rules first, models last, with a fallback always.",
+          "description": "Model replies are untrusted: each goes through the question's parse\nfunction, and user content is sent as marked-off data the model is told\nnever to follow. Every model call is recorded with its token use, never its\nprompt or reply. The admin shows spend by task and model, and in\ndevelopment each page reports its own in a Server-Timing header. With no\nmodel configured, every answer comes from rules and fallbacks.",
+          "signatures": [
+            {
+              "text": "models(options?: ModelsOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "ModelsOptions",
+                  "required": false,
+                  "default": "no models",
+                  "description": "The models, the daily token budget and the stores. Default: no models.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const model = await loadModel(configFromEnv(process.env));\ncreateApp({ plugins: [models({ large: model, tokensPerDay: 200_000 })] });\n\nconst summary = await ctx.ai.answer({\n  task: 'review-summary',\n  rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),\n  ask: { system: 'Summarize reviews in one sentence.', prompt: 'Summarize these.', untrusted: reviews.map((r) => r.text), parse: text({ max: 240 }) },\n  fallback: () => `${reviews.length} reviews.`,\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ModelsOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "ModelsOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Options for models(): which models to use, the daily token budget, and where usage and kept answers are stored.",
+          "description": "",
+          "members": [
+            {
+              "name": "small",
+              "type": "Model | null",
+              "required": false,
+              "default": null,
+              "description": "Tried first: cheaper and faster.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "large",
+              "type": "Model | null",
+              "required": false,
+              "default": null,
+              "description": "Used when there is no small model or its reply was not usable.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "tokensPerDay",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Most tokens (in and out) all model calls may use per UTC day. Past it, answers come from rules and fallbacks. No limit when unset.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "store",
+              "type": "UsageStore",
+              "required": false,
+              "default": "memoryUsageStore()",
+              "description": "Where token use is recorded. Use usageStore(db) from @pexis/data so\nseveral servers share one budget.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "answers",
+              "type": "AnswerStore",
+              "required": false,
+              "default": "memoryAnswerStore()",
+              "description": "Where answers asked with keep: true are kept. Use answerStore(db) from",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AnswerStore",
+            "Model",
+            "UsageStore"
+          ]
+        },
+        {
+          "name": "Question",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A question for ctx.ai.answer(): a rule, what to ask a model, and a fallback.",
+          "description": "",
+          "members": [
+            {
+              "name": "task",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Names the feature in the spend report, such as \"review-summary\": lowercase letters, digits and hyphens, at most 64.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "rule",
+              "type": "() => T | undefined | Promise<T | undefined>",
+              "required": false,
+              "default": null,
+              "description": "Answers from data or code. Return undefined to go on to a model.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "ask",
+              "type": "ModelQuestion<T>",
+              "required": false,
+              "default": null,
+              "description": "What to ask a model when the rule has no answer.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "fallback",
+              "type": "() => T | Promise<T>",
+              "required": true,
+              "default": null,
+              "description": "The answer when nothing else gives one. Required, so the feature works without AI.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "keep",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Keep the model's answer until the question changes: the same task,\ninstructions, prompt and untrusted content are answered from storage, with\nno model call, across restarts and servers (with answerStore(db) from",
+              "stability": "experimental",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ModelQuestion"
+          ]
+        },
+        {
+          "name": "text",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A parse function for a plain-text reply: trimmed, at most `max` characters, no control or reordering characters.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "text(options: {\n    max: number;\n    min?: number;\n}): (reply: string) => string | undefined",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    max: number;\n    min?: number;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The shortest and longest reply accepted.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "max",
+                      "type": "number",
+                      "required": true,
+                      "default": null,
+                      "description": "The most characters accepted, after trimming.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "min",
+                      "type": "number",
+                      "required": false,
+                      "default": "1",
+                      "description": "The fewest characters accepted, after trimming.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "(reply: string) => string | undefined",
+                "description": "A function that returns the trimmed reply, or undefined to reject it."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "ask: { system: 'Summarize reviews in one sentence.', prompt: 'Summarize these.', parse: text({ max: 240 }) }"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "UsageRecord",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A usage record: a model call or an answer.",
+          "description": "",
+          "type": "CallRecord | AnswerRecord",
+          "examples": [],
+          "see": [],
+          "references": [
+            "AnswerRecord",
+            "CallRecord"
+          ]
+        },
+        {
+          "name": "UsageStore",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where usage is kept.",
+          "description": "Use usageStore(db) from @pexis/data so several servers share one budget.",
+          "members": [
+            {
+              "name": "record",
+              "type": "(entry: UsageRecord): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Keeps the record, and adds a call's tokens to its UTC day's total.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "tokensOn",
+              "type": "(day: string): Promise<number>",
+              "required": true,
+              "default": null,
+              "description": "Tokens used on a UTC day, \"YYYY-MM-DD\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "recent",
+              "type": "(limit: number): Promise<UsageRecord[]>",
+              "required": true,
+              "default": null,
+              "description": "Newest first.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "UsageRecord"
+          ]
+        }
+      ]
+    }
+  ]
+}

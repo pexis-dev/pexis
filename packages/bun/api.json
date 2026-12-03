@@ -1,0 +1,214 @@
+{
+  "format": 1,
+  "package": "@pexis/bun",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/bun",
+      "exports": [
+        {
+          "name": "FetchHandler",
+          "kind": "type",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A function that answers a web request, such as an app's `fetch`.",
+          "description": "The optional `connection` carries the client's address, which the adapter\nfills in so the app never reads it from headers.",
+          "type": "(request: Request, connection?: Connection) => Response | Promise<Response>",
+          "examples": [],
+          "see": [],
+          "references": [
+            "Connection"
+          ]
+        },
+        {
+          "name": "guarded",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Wraps an app's fetch with Host checking.",
+          "description": "Exported for tests and custom servers.\n\nRequests for other hosts get a 403. When `publicDir` is set, files from that\nfolder are answered after the host check and before the app.",
+          "signatures": [
+            {
+              "text": "guarded(app: FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}, options?: ServeOptions): FetchHandler",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from `createApp()`, or a bare fetch handler.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "ServeOptions",
+                  "required": false,
+                  "default": "{}",
+                  "description": "The same settings `serve` takes; only `hostname`, `allowedHosts` and `publicDir` matter here. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "FetchHandler",
+                "description": "A fetch handler that checks the host first."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "FetchHandler",
+            "ServeOptions"
+          ]
+        },
+        {
+          "name": "hostAllowed",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Whether a request's Host header names one of the allowed host names.",
+          "description": "The port is ignored. A request with no Host header, or one that cannot be\nread, is not allowed.",
+          "signatures": [
+            {
+              "text": "hostAllowed(request: Request, allowed: ReadonlySet<string>): boolean",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "Request",
+                  "required": true,
+                  "default": null,
+                  "description": "The incoming request.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "allowed",
+                  "type": "ReadonlySet<string>",
+                  "required": true,
+                  "default": null,
+                  "description": "Lowercase host names, without ports.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": "True when the request's host is in `allowed`."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "serve",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Starts a Bun web server for an app, with Host checking, the client's address and public files, as `@pexis/node` does on Node.",
+          "description": "Throws when not run under Bun.",
+          "signatures": [
+            {
+              "text": "serve(app: FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}, options?: ServeOptions): BunServer",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from `createApp()`, or a bare fetch handler.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "ServeOptions",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Where to listen and which requests to accept. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "BunServer",
+                "description": "Bun's server, with its `port` and a `stop()` method."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { serve } from '@pexis/bun';\nimport app from './app.js';\n\nserve(app, { port: 3000 });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "FetchHandler",
+            "ServeOptions"
+          ]
+        },
+        {
+          "name": "ServeOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Settings for `serve`: where to listen and which requests to accept.",
+          "description": "",
+          "members": [
+            {
+              "name": "port",
+              "type": "number",
+              "required": false,
+              "default": "3000",
+              "description": "The port to listen on.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "hostname",
+              "type": "string",
+              "required": false,
+              "default": "'localhost'",
+              "description": "The address to listen on. Use `0.0.0.0` to accept connections from other\nmachines. It is also added to the host names this server answers to.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "allowedHosts",
+              "type": "string[]",
+              "required": false,
+              "default": null,
+              "description": "Host names this server answers to. Default: the app origin's host and localhost addresses. Stops DNS rebinding.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "trustedProxies",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "How many proxies in front of this server append to X-Forwarded-For. Default 0. See @pexis/node.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "publicDir",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A folder of files served as they are, before the app (public/). pexis build sets it. See @pexis/node.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

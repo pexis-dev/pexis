@@ -19,21 +19,42 @@ import { definePlugin, peekContext, type ActionEvent, type Context, type Plugin,
 
 type AttributeValue = string | number | boolean;
 
+/**
+ * One finished span: a request, an action called from another, a database
+ * query or a model call. What a custom `export` function receives.
+ *
+ * @experimental
+ * @category plugins
+ */
 export interface SpanData {
+  /** The trace's id: 32 lowercase hex digits, shared by every span in the trace. */
   traceId: string;
+  /** This span's id: 16 lowercase hex digits. */
   spanId: string;
+  /** The parent span's id, for a child span or a request that arrived with a traceparent header. */
   parentSpanId?: string;
+  /** What the span is, such as "GET /menu/:dish", "db SELECT" or "chat <model>". */
   name: string;
   /** OTLP span kind: 1 internal, 2 server, 3 client. */
   kind: 1 | 2 | 3;
+  /** When it started, in nanoseconds since 1 January 1970. */
   startNs: bigint;
+  /** When it ended, in nanoseconds since 1 January 1970. */
   endNs: bigint;
+  /** Names, routes, statuses and token counts. Never values people typed, SQL or prompts. */
   attributes: Record<string, AttributeValue>;
+  /** Whether it failed: a 5xx response, a failed query or a failed call. */
   error: boolean;
 }
 
+/**
+ * Options for telemetry(). Most apps pass none and set the OTEL_* environment
+ * variables instead.
+ *
+ * @experimental
+ */
 export interface TelemetryOptions {
-  /** Default: process.env. */
+  /** The environment variables to read the OTEL_* settings from. Default: process.env. */
   env?: Record<string, string | undefined>;
   /** Where spans go. Default: OTLP/HTTP JSON to the configured endpoint. For tests. */
   export?: (spans: SpanData[]) => Promise<void>;
@@ -47,14 +68,30 @@ const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(
 const nowNs = (): bigint => BigInt(Math.round((performance.timeOrigin + performance.now()) * 1000)) * 1000n;
 const TRACEPARENT = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
 
-/** A parsed traceparent header, or null when it is missing or invalid (all-zero ids are invalid). */
+/**
+ * A parsed W3C traceparent header, or null when it is missing or invalid
+ * (all-zero ids are invalid).
+ *
+ * @experimental
+ * @category plugins
+ * @param header The header's value, or null when the request has none.
+ */
 export function parseTraceparent(header: string | null): { traceId: string; spanId: string; sampled: boolean } | null {
   const m = header ? TRACEPARENT.exec(header.trim().toLowerCase()) : null;
   if (!m || /^0+$/.test(m[1]!) || /^0+$/.test(m[2]!)) return null;
   return { traceId: m[1]!, spanId: m[2]!, sampled: (parseInt(m[3]!, 16) & 1) === 1 };
 }
 
-/** Whether a new trace is sampled, from OTEL_TRACES_SAMPLER and its argument. */
+/**
+ * Whether a new trace is sampled, from OTEL_TRACES_SAMPLER and its argument.
+ * Supports always_on, always_off and traceidratio, each with a parentbased_
+ * form that follows the caller's decision. Default: parentbased_always_on.
+ *
+ * @experimental
+ * @category plugins
+ * @param env The environment variables to read.
+ * @returns A function of the trace id and the parent's decision (null with no parent) that says whether to record the trace.
+ */
 export function sampler(env: Record<string, string | undefined>): (traceId: string, parentSampled: boolean | null) => boolean {
   const name = (env.OTEL_TRACES_SAMPLER ?? 'parentbased_always_on').trim();
   const ratio = Math.min(1, Math.max(0, Number(env.OTEL_TRACES_SAMPLER_ARG ?? '1') || 0));
@@ -65,7 +102,16 @@ export function sampler(env: Record<string, string | undefined>): (traceId: stri
   return (traceId, parentSampled) => (parentBased && parentSampled !== null ? parentSampled : root(traceId));
 }
 
-/** OTLP/HTTP JSON body for spans. */
+/**
+ * The OTLP/HTTP JSON body for spans, as a collector's /v1/traces endpoint
+ * accepts it.
+ *
+ * @experimental
+ * @category plugins
+ * @param service The service name, as in OTEL_SERVICE_NAME.
+ * @param spans The finished spans to send.
+ * @returns The body, to pass to JSON.stringify().
+ */
 export function otlpJson(service: string, spans: SpanData[]): unknown {
   const attr = (key: string, value: AttributeValue) => ({
     key,
@@ -127,7 +173,26 @@ const holder = globalThis as { [KEY]?: Tracer };
 /**
  * Traces every request (with its route, action and status) and sends the
  * spans to the OTLP endpoint in OTEL_EXPORTER_OTLP_ENDPOINT. Without one, does
- * nothing. Experimental.
+ * nothing.
+ *
+ * Also reads OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS,
+ * OTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG. An
+ * incoming traceparent header links the request to its caller. A collector
+ * that is down never affects the site: the batch is dropped and that is
+ * logged once.
+ *
+ * @example
+ * ```ts
+ * import { createApp } from '@pexis/core';
+ * import { telemetry } from '@pexis/telemetry';
+ *
+ * export default createApp({
+ *   plugins: [telemetry()],
+ * });
+ * ```
+ *
+ * @experimental
+ * @param options Mostly for tests. Default: settings from process.env.
  */
 export function telemetry(options: TelemetryOptions = {}): Plugin {
   const env = options.env ?? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
@@ -263,7 +328,11 @@ function operationOf(query: unknown): string {
 /**
  * The database, with each query traced as a child of the request:
  * data({ db: tracedDatabase(db) }). Records the operation and the database
- * system, never the SQL or its values. Experimental.
+ * system, never the SQL or its values.
+ *
+ * @experimental
+ * @param db The database to trace, from @pexis/data.
+ * @returns The same database, with all(), get(), run() and batch() traced.
  */
 export function tracedDatabase<D extends DatabaseLike>(db: D): D {
   const traced = (name: 'all' | 'get' | 'run' | 'batch') =>
@@ -298,7 +367,11 @@ interface UsageStoreLike {
  * The model layer's usage store, with each model call also traced as a child
  * of the request, with its token counts (OpenTelemetry's gen_ai attributes):
  * models({ store: tracedUsage(usageStore(db)) }). Prompts and replies are never
- * in a span. Experimental.
+ * in a span.
+ *
+ * @experimental
+ * @param store The usage store to wrap, such as usageStore(db) from @pexis/data.
+ * @returns The same store, with each recorded model call also traced.
  */
 export function tracedUsage<S extends UsageStoreLike>(store: S): S {
   return new Proxy(store, {

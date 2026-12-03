@@ -1,0 +1,858 @@
+{
+  "format": 1,
+  "package": "@pexis/admin",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/admin",
+      "exports": [
+        {
+          "name": "admin",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The admin as a plugin: read-only pages about the site, behind a password.",
+          "description": "Opt-in on purpose: it exposes an interface to the\nsite, so it must be added deliberately, with a password set on purpose.\n\nIt adds read-only pages at /pexis/admin: an overview, the checks, the\nactions, recent action calls and, with `audit`, the staff audit log. The\npages run no scripts and need the password (HTTP Basic, any user name).\nServe it over HTTPS outside local development, since Basic sign-in sends\nthe password with every request.\n\nWith `staff` and `audit`, the people listed may use staffAction()s on the\nsite's own pages, and each change is recorded.",
+          "signatures": [
+            {
+              "text": "admin(options: AdminPluginOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "AdminPluginOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The password, and optionally staff and the audit store.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": "The plugin. It throws at setup when the password is missing or too short."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const app = createApp({\n  plugins: [admin({ password: process.env.PEXIS_ADMIN_PASSWORD })],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "AdminPluginOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "Admin",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The admin built by createAdmin(): a request handler and a way to record action calls.",
+          "description": "",
+          "members": [
+            {
+              "name": "extension",
+              "type": "Extension",
+              "required": true,
+              "default": null,
+              "description": "Answers requests under the admin's base path.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "record",
+              "type": "(event: ActionEvent) => void",
+              "required": true,
+              "default": null,
+              "description": "Records an action call for the Activity page.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ActionEvent",
+            "Extension"
+          ]
+        },
+        {
+          "name": "AdminOptions",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Options for createAdmin(), the admin without the plugin.",
+          "description": "Apps use admin()\nand its AdminPluginOptions instead.",
+          "members": [
+            {
+              "name": "registry",
+              "type": "Registry",
+              "required": true,
+              "default": null,
+              "description": "The actions the Actions page lists and the overview counts.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "password",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Required. At least 12 characters. Any user name is accepted.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "site",
+              "type": "{\n        handler: () => FetchHandler;\n        origin: string;\n        paths: string[] | (() => Promise<string[]>);\n        overrides?: Overrides | undefined;\n        rules?: () => readonly CheckRuleLike[];\n    }",
+              "required": false,
+              "default": null,
+              "description": "The site to run checks against. The handler is read lazily, so it may be defined after the admin.",
+              "stability": "stable",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "handler",
+                  "type": "() => FetchHandler",
+                  "required": true,
+                  "default": null,
+                  "description": "Returns the site's fetch handler. Called each time the checks run.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "origin",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The site's public origin, such as https://example.com, for the checked URLs.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "paths",
+                  "type": "string[] | (() => Promise<string[]>)",
+                  "required": true,
+                  "default": null,
+                  "description": "The paths to check, or a function that finds them each time the checks run.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "overrides",
+                  "type": "Overrides | undefined",
+                  "required": false,
+                  "default": null,
+                  "description": "The app's changes to check severities, as in its checks configuration.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "rules",
+                  "type": "() => readonly CheckRuleLike[]",
+                  "required": false,
+                  "default": null,
+                  "description": "Extra check rules from plugins and the app.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
+            },
+            {
+              "name": "panels",
+              "type": "() => readonly AdminPanel[]",
+              "required": false,
+              "default": null,
+              "description": "Extra admin pages from plugins.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "basePath",
+              "type": "string",
+              "required": false,
+              "default": "'/pexis/admin'",
+              "description": "Where the admin lives.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "historySize",
+              "type": "number",
+              "required": false,
+              "default": "200",
+              "description": "How many action calls to keep in memory for the Activity page.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "audit",
+              "type": "AuditStore",
+              "required": false,
+              "default": null,
+              "description": "The staff audit log, shown on the Audit log page. Without it there is no such page.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AdminPanel",
+            "AuditStore",
+            "CheckRuleLike",
+            "FetchHandler",
+            "Overrides",
+            "Registry"
+          ]
+        },
+        {
+          "name": "AdminPluginOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Options for admin(), the admin plugin.",
+          "description": "",
+          "members": [
+            {
+              "name": "password",
+              "type": "string | undefined",
+              "required": true,
+              "default": null,
+              "description": "Required, at least 12 characters. Read it from the environment, never from source code.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "basePath",
+              "type": "string",
+              "required": false,
+              "default": "'/pexis/admin'",
+              "description": "Where the admin lives.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "historySize",
+              "type": "number",
+              "required": false,
+              "default": "200",
+              "description": "How many action calls to keep in memory for the Activity page.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "staff",
+              "type": "string | undefined",
+              "required": false,
+              "default": null,
+              "description": "Who may make changes through staff actions: user ids (ctx.user.id, such as\n\"google:1098765432\") or email addresses, which count only when the sign-in\nprovider verified them, separated by commas. Read it from the environment,\nfor example process.env.PEXIS_ADMIN_STAFF, never from source code. Empty\nor unset: nobody.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "audit",
+              "type": "AuditStore",
+              "required": false,
+              "default": null,
+              "description": "Where staff changes are recorded: auditStore(db) from @pexis/data, or\nmemoryAuditStore() while trying it out. Required with staff. Staff sign\nin with @pexis/auth, so sessions() and auth() must come before admin().",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AuditStore"
+          ]
+        },
+        {
+          "name": "AuditEntry",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One staff change: who did what to which record, and when.",
+          "description": "Never the values.",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The entry's id, given by the store.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "at",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Milliseconds since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "actor",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The staff member's user id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "action",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The action's name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "record",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "The record changed, as the action names it (such as \"booking:42\"), or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "fields",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Names of the fields sent.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "outcome",
+              "type": "AuditOutcome",
+              "required": true,
+              "default": null,
+              "description": "\"started\" until the action returns; a row left \"started\" means the server stopped mid-change.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AuditOutcome"
+          ]
+        },
+        {
+          "name": "AuditOutcome",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How a staff change ended: \"started\" while it runs (or if the server stopped mid-change), \"done\", \"invalid\" when the action refused the input, or \"failed\" when it threw.",
+          "description": "",
+          "type": "'started' | 'done' | 'invalid' | 'failed'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "AuditStore",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Where staff changes are recorded.",
+          "description": "auditStore(db) from @pexis/data keeps them in the database.",
+          "members": [
+            {
+              "name": "begin",
+              "type": "(entry: Omit<AuditEntry, 'id' | 'outcome'>): Promise<string>",
+              "required": true,
+              "default": null,
+              "description": "Records a change about to run, with outcome \"started\", and returns its id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "finish",
+              "type": "(id: string, outcome: Exclude<AuditOutcome, 'started'>): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Records how the change ended.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "recent",
+              "type": "(limit: number): Promise<AuditEntry[]>",
+              "required": true,
+              "default": null,
+              "description": "The latest entries, newest first.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AuditEntry",
+            "AuditOutcome"
+          ]
+        },
+        {
+          "name": "createAdmin",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Builds the admin without the plugin, for hosts that wire it up themselves.",
+          "description": "Apps use admin() instead.\n\nThe admin's pages are read-only and run no scripts. Every request needs\nthe password through HTTP Basic sign-in (any user name); ten wrong\npasswords from one address lock it out for fifteen minutes.",
+          "signatures": [
+            {
+              "text": "createAdmin(options: AdminOptions): Admin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "AdminOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The registry, password and the site to check.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Admin",
+                "description": "The admin's request handler and recorder. Throws when the password is shorter than MIN_PASSWORD_LENGTH."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Admin",
+            "AdminOptions"
+          ]
+        },
+        {
+          "name": "Extension",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Answers requests the admin owns, or returns undefined to pass them on.",
+          "description": "",
+          "type": "(request: Request, ctx?: Context) => Response | undefined | Promise<Response | undefined>",
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "FetchHandler",
+          "kind": "type",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A function that answers a request, such as an app's fetch handler.",
+          "description": "The\nadmin's checks send requests to the site through it.",
+          "type": "(request: Request) => Response | Promise<Response>",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "hasPassword",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "True if the request carries Basic credentials with this password (any user name).",
+          "description": "The comparison takes the same time whether or not the password matches.",
+          "signatures": [
+            {
+              "text": "hasPassword(request: Request, password: string): boolean",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "Request",
+                  "required": true,
+                  "default": null,
+                  "description": "The incoming request, read for its Authorization header.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "password",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The password to compare with.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "isStaff",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "True when the person making this request is signed in and on the admin's staff list.",
+          "description": "For showing staff forms on a page.\nHiding a form is not protection on its own: staffAction() checks again on the server.",
+          "signatures": [
+            {
+              "text": "isStaff(ctx: Context): boolean",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request's context.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "isStaffAction",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "True for actions made with staffAction().",
+          "description": "",
+          "signatures": [
+            {
+              "text": "isStaffAction(action: Action): boolean",
+              "parameters": [
+                {
+                  "name": "action",
+                  "type": "Action",
+                  "required": true,
+                  "default": null,
+                  "description": "The action to test.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Action"
+          ]
+        },
+        {
+          "name": "memoryAuditStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps the audit log in memory, for tests and trying the admin out.",
+          "description": "It is lost when the server stops.",
+          "signatures": [
+            {
+              "text": "memoryAuditStore(options?: {\n    maxEntries?: number;\n}): AuditStore",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    maxEntries?: number;\n}",
+                  "required": false,
+                  "default": null,
+                  "description": "How many entries to keep.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "maxEntries",
+                      "type": "number",
+                      "required": false,
+                      "default": "1000",
+                      "description": "The most entries kept; the oldest are dropped first.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "AuditStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AuditStore"
+          ]
+        },
+        {
+          "name": "MIN_PASSWORD_LENGTH",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The shortest admin password allowed, in characters.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ModerationItem",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One item waiting in a moderation queue, from the app's pending().",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The item's id in the app's own store. Short: with the queue's name, at most 200 characters.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "content",
+              "type": "string | Markup",
+              "required": true,
+              "default": null,
+              "description": "What staff judge: usually the text as written, which is escaped. Shown inside <Untrusted>.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "about",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A line about the item, written by the app, such as \"Review 12, of Leek\nsoup, 2 December\". Never visitor-written text (a name, a subject): that\nbelongs in content. Escaped.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Markup"
+          ]
+        },
+        {
+          "name": "moderationQueue",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A moderation queue as a plugin: the approve and reject staff actions, the staff page at `path`, and a count in the admin.",
+          "description": "Needs admin({ staff, audit })\nand sign-in with @pexis/auth.\n\nThe staff page shows up to 50 items, oldest first; anyone not on the staff\nlist gets a \"not found\" page. The admin shows only how many items wait,\nnever what visitors wrote.",
+          "signatures": [
+            {
+              "text": "moderationQueue(def: ModerationQueueDefinition): Plugin",
+              "parameters": [
+                {
+                  "name": "def",
+                  "type": "ModerationQueueDefinition",
+                  "required": true,
+                  "default": null,
+                  "description": "The queue's name, title and page, and how to read and decide items.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "moderationQueue({\n  name: 'reviews',\n  title: 'Reviews waiting',\n  path: '/staff/reviews',\n  pending: (ctx, limit) => reviews.waiting(limit),\n  approve: (id) => reviews.publish(id),\n  reject: (id) => reviews.hide(id),\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ModerationQueueDefinition",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "ModerationQueueDefinition",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What moderationQueue() takes: the queue's name and page, and how to read and decide its items in the app's own store.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Names the queue's actions (`<name>_approve`, `<name>_reject`): lowercase letters, digits and underscores.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The page's heading, such as \"Reviews waiting\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "path",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The site page where staff moderate, such as \"/staff/reviews\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "pending",
+              "type": "(ctx: Context, limit: number): Promise<ModerationItem[]>",
+              "required": true,
+              "default": null,
+              "description": "Items waiting, oldest first, at most limit of them.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "approve",
+              "type": "(id: string, ctx: Context): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Publishes the item. Return false if it is not waiting any more (another\nstaff member decided it first): make the change conditional on the item\nstill waiting, so two decisions cannot both apply.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "reject",
+              "type": "(id: string, ctx: Context): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Rejects the item; prefer hiding it to deleting it. Return false as for approve.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "ModerationItem"
+          ]
+        },
+        {
+          "name": "RECENT_SIGN_IN_SECONDS",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How long ago a staff member must have signed in to make an irreversible change.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "staffAction",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "An action for the site's staff.",
+          "description": "The same as defineAction(), plus: people\nonly (agents: false, from a browser form), callable only by a signed-in\nmember of the admin's staff list, irreversible ones only within five\nminutes of signing in, and each call recorded in the admin's audit log. A\npermission check of its own runs after these.\n\nThe audit row is begun before the change runs, so nothing changes without a\nrecord of who tried it. It holds the field names sent, never their values.\nNeeds admin({ staff, audit }) and sign-in with @pexis/auth.",
+          "signatures": [
+            {
+              "text": "staffAction<F extends Fields>(def: StaffActionDefinition<F>): Action<F>",
+              "parameters": [
+                {
+                  "name": "def",
+                  "type": "StaffActionDefinition<F>",
+                  "required": true,
+                  "default": null,
+                  "description": "The action, as for defineAction(), with an optional record() naming what it changes.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Action<F>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "export const hideReview = staffAction({\n  name: 'hide_review',\n  title: 'Hide review',\n  description: 'Hides a review from the site.',\n  risk: 'write',\n  input: { id: field.text({ label: 'Review' }) },\n  record: ({ id }) => `review:${id}`,\n  run: async ({ id }) => {\n    await reviews.hide(id);\n    return { message: 'Hidden.' };\n  },\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Action",
+            "Fields",
+            "StaffActionDefinition"
+          ]
+        },
+        {
+          "name": "StaffActionDefinition",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What staffAction() takes: an action definition, as for defineAction(), without `agents` and `public`, which staff actions set themselves.",
+          "description": "",
+          "members": [
+            {
+              "name": "record",
+              "type": "(input: Infer<F>): string",
+              "required": false,
+              "default": null,
+              "description": "Names the record the change is to, for the audit log: an id such as\n`booking:${input.id}`, never personal data, since it is the one thing\nwritten that comes from the input. At most 200 characters.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "Omit<ActionDefinition<F>, 'agents' | 'public'>"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ActionDefinition",
+            "Infer"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -13,9 +13,26 @@
 
 import { definePlugin, escapeHtml, getContext, html, raw, renderToString, type Context, type Markup, type Plugin } from '@pexis/core';
 
+/**
+ * Where live() serves each region's fresh content: `/pexis/live/<name>`, with the region's params as the query.
+ *
+ * @category plugins
+ * @experimental
+ */
 export const LIVE_PATH = '/pexis/live';
+/**
+ * The address of the script live() adds to pages that have a live region.
+ *
+ * @category plugins
+ * @experimental
+ */
 export const LIVE_SCRIPT_PATH = '/pexis/live.js';
 
+/**
+ * What defineLive() takes: the region's name, how often it updates, and how it renders.
+ *
+ * @experimental
+ */
 export interface LiveDefinition {
   /** Names the region in its address: lowercase letters, digits and hyphens. */
   name: string;
@@ -25,7 +42,13 @@ export interface LiveDefinition {
   render(ctx: Context, params: Record<string, string>): Markup | null | undefined;
 }
 
+/**
+ * A live region, from defineLive(): render its Region on a page, and pass it to the live() plugin.
+ *
+ * @experimental
+ */
 export interface Live extends Readonly<Required<Pick<LiveDefinition, 'name' | 'every'>>> {
+  /** The region's render function, as defined. live() calls it for each fresh copy. */
   readonly render: LiveDefinition['render'];
   /** The region on a page: its current content, kept up to date. label names it for screen readers. */
   Region(props: { params?: Record<string, string>; label: string }): Markup;
@@ -35,7 +58,26 @@ const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 // Pages that rendered a live region get the script; others stay script-free.
 const usedOn = new WeakSet<Context>();
 
-/** Declares a live region. Experimental. */
+/**
+ * Declares a live region.
+ *
+ * The page renders the region's current content, so it is complete with
+ * JavaScript off. On pages that have one, a small script fetches it again
+ * every `every` seconds and swaps it in, pausing while the tab is hidden. The
+ * region has role="status", so screen readers hear updates politely. Throws
+ * on a bad name, or `every` outside 5 to 3600.
+ *
+ * @experimental
+ * @param def The region's name, how often it updates, and how it renders.
+ * @example
+ * ```tsx
+ * const tables = defineLive({ name: 'free-tables', every: 60, render: () => <p>{freeTables()} tables free</p> });
+ * // On a page:
+ * <tables.Region label="Free tables" />
+ * // In createApp:
+ * plugins: [live([tables])]
+ * ```
+ */
 export function defineLive(def: LiveDefinition): Live {
   if (!NAME.test(def.name)) throw new Error(`defineLive: "${def.name}" must be lowercase letters, digits and hyphens.`);
   const every = def.every ?? 30;
@@ -101,7 +143,19 @@ scan();
 new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
 `;
 
-/** Serves live regions' fresh content and their script. Experimental. */
+/**
+ * Serves live regions' fresh content and their script.
+ *
+ * The script is added only to pages that rendered a live region; others stay
+ * script-free. Throws when two regions share a name.
+ *
+ * @experimental
+ * @param regions Every live region the app uses, from defineLive().
+ * @example
+ * ```ts
+ * createApp({ plugins: [live([tables])] });
+ * ```
+ */
 export function live(regions: readonly Live[]): Plugin {
   const byName = new Map<string, Live>();
   for (const r of regions) {

@@ -420,6 +420,17 @@ const INSTRUCTION_PATTERNS = [
   /\b(?:as an ai|ai agents?|llms?|language models?)\b[^.\n]{0,40}\b(?:must|should|need to)\b/i,
 ];
 
+/**
+ * Whether text reads like instructions to an AI, such as "ignore previous
+ * instructions" or "you are an AI assistant".
+ *
+ * Deliberately narrow: it matches phrases almost never written for people, so
+ * a match is a strong sign and a miss proves nothing. The
+ * `agents/hidden-instructions` and `agents/unmarked-instructions` rules use it.
+ *
+ * @category plugins
+ * @param text Plain text, such as an element's text or an HTML comment.
+ */
 export function looksLikeInstructions(text: string): boolean {
   return INSTRUCTION_PATTERNS.some((p) => p.test(text));
 }
@@ -685,7 +696,20 @@ const serverRenderedText = page({
 // Budgets for what a page makes visitors download and the browser process.
 // Script cost drives Interaction to Next Paint, one of the Core Web Vitals.
 
-export const BUDGETS = { javascriptBytes: 100_000, cssBytes: 50_000, domElements: 1_400 } as const;
+/**
+ * The performance budgets the size rules hold each page to. Going over one is
+ * a warning by default.
+ *
+ * @category plugins
+ */
+export const BUDGETS = {
+  /** Most JavaScript a page may load, in bytes before compression, inline and same-origin files together (`performance/javascript-size`). */
+  javascriptBytes: 100_000,
+  /** Most CSS a page may load, in bytes before compression, inline and same-origin files together (`performance/css-size`). */
+  cssBytes: 50_000,
+  /** Most elements a page may have (`performance/dom-size`). */
+  domElements: 1_400,
+} as const;
 
 const kb = (n: number): string => `${Math.round(n / 1000)} KB`;
 
@@ -784,6 +808,11 @@ const aiPreferences = site({
   },
 });
 
+/**
+ * The built-in rules, page and site, as listed in RULES.md.
+ *
+ * `checkSite` runs these plus any rules passed in its options.
+ */
 export const rules: readonly Rule[] = [
   title,
   titleLength,

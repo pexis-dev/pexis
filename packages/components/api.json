@@ -1,0 +1,992 @@
+{
+  "format": 1,
+  "package": "@pexis/components",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/components",
+      "exports": [
+        {
+          "name": "Accordion",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Questions and answers, or any sections where one is open at a time.",
+          "description": "Search engines and agents read every panel.\nBuilt on <details> elements, so it needs no JavaScript.",
+          "signatures": [
+            {
+              "text": "Accordion({ items, exclusive, }: {\n    items: {\n        title: string;\n        content: Child;\n        open?: boolean;\n    }[];\n    exclusive?: boolean;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    items: {\n        title: string;\n        content: Child;\n        open?: boolean;\n    }[];\n    exclusive?: boolean;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The sections, and whether only one opens at a time.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "items",
+                      "type": "{\n        title: string;\n        content: Child;\n        open?: boolean;\n    }[]",
+                      "required": true,
+                      "default": null,
+                      "description": "The sections, in order: each one's title, its content, and `open: true` to show it open at first.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "exclusive",
+                      "type": "boolean",
+                      "required": false,
+                      "default": "true",
+                      "description": "Whether opening one section closes the others. False lets several be open at once.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Accordion items={[\n  { title: 'Do you take bookings?', content: <p>Yes, online or by phone.</p> },\n  { title: 'Is there parking?', content: <p>On the street after 6pm.</p> },\n]} />"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "Button",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A button, or a link styled as one when it has `href`.",
+          "description": "It opens dialogs and\npopovers through `command` and `popovertarget`, with no JavaScript.",
+          "signatures": [
+            {
+              "text": "Button({ children, variant, type, href, class: extra, ...rest }: ButtonProps): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "ButtonProps",
+                  "required": true,
+                  "default": null,
+                  "description": "The button's text, variant, type and attributes.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Button type=\"submit\">Save</Button>\n<Button href=\"/menu\" variant=\"secondary\">See the menu</Button>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ButtonProps",
+            "Markup"
+          ]
+        },
+        {
+          "name": "ButtonProps",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The props of <Button>.",
+          "description": "",
+          "members": [
+            {
+              "name": "children",
+              "type": "Child",
+              "required": false,
+              "default": null,
+              "description": "The button's text, which is also its accessible name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "variant",
+              "type": "'primary' | 'secondary' | 'danger'",
+              "required": false,
+              "default": "'primary'",
+              "description": "How it looks: `primary` filled with the accent color, `secondary` outlined,\n`danger` filled with the danger color.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "type",
+              "type": "'button' | 'submit' | 'reset'",
+              "required": false,
+              "default": "'button'",
+              "description": "The button's type. `button` does nothing in a form unless it has a\ncommand; use `submit` for a form's send button.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "href",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Renders a link styled as a button. Only `variant`, `class` and `aria-label` apply to the link.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Turns the button off: it cannot be clicked or focused.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "class",
+              "type": "ClassValue",
+              "required": false,
+              "default": null,
+              "description": "Extra classes: a string, a css`` sheet, or a list of them.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "commandfor",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Invoker commands: open or close a dialog or popover with no JavaScript. The id of the element `command` acts on.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "command",
+              "type": "'show-modal' | 'close' | 'request-close' | 'show-popover' | 'hide-popover' | 'toggle-popover'",
+              "required": false,
+              "default": null,
+              "description": "What the button does to the element named by `commandfor`, such as `show-modal` for a <dialog>.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "popovertarget",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The id of a popover the button opens and closes, with no JavaScript.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "aria-label",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An accessible name, for a button whose text alone does not say what it does, such as an icon.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Child"
+          ]
+        },
+        {
+          "name": "Card",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A bordered box for a group of content.",
+          "description": "With a title, the title is an <h2>\nthat also names the box for screen readers.",
+          "signatures": [
+            {
+              "text": "Card({ title, children, as, }: {\n    title?: string;\n    children?: Child;\n    as?: 'section' | 'article' | 'div';\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    title?: string;\n    children?: Child;\n    as?: 'section' | 'article' | 'div';\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The title, the element to render and the content.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "title",
+                      "type": "string",
+                      "required": false,
+                      "default": null,
+                      "description": "The card's heading, rendered as an <h2>. Leave it out for a card without one.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "children",
+                      "type": "Child",
+                      "required": false,
+                      "default": null,
+                      "description": "The card's content.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "as",
+                      "type": "'section' | 'article' | 'div'",
+                      "required": false,
+                      "default": "'section'",
+                      "description": "The element to render: `article` for content that stands on its own, such\nas a post in a list, `div` for no landmark.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Card title=\"Opening hours\">\n  <p>Tuesday to Sunday, noon to 10pm.</p>\n</Card>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "Dialog",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A modal dialog that opens and closes with invoker commands: no JavaScript.",
+          "description": "Focus moves into it, Escape closes it, and the rest of the page is inert\nwhile it is open, all handled by the browser. A click outside it closes it too.",
+          "signatures": [
+            {
+              "text": "Dialog({ title, trigger, children, closeLabel, actions }: DialogProps): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "DialogProps",
+                  "required": true,
+                  "default": null,
+                  "description": "The heading, the opening button's text, the content and the buttons.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Dialog title=\"Cancel booking\" trigger=\"Cancel booking\">\n  <ActionForm action={cancelBooking} />\n</Dialog>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "DialogProps",
+            "Markup"
+          ]
+        },
+        {
+          "name": "DialogProps",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The props of <Dialog>.",
+          "description": "",
+          "members": [
+            {
+              "name": "title",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The dialog's heading, also its accessible name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "trigger",
+              "type": "Child",
+              "required": true,
+              "default": null,
+              "description": "Text of the button that opens it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "children",
+              "type": "Child",
+              "required": false,
+              "default": null,
+              "description": "The dialog's content, below its heading.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "closeLabel",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Text of the close button. Default \"Close\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "actions",
+              "type": "Child",
+              "required": false,
+              "default": null,
+              "description": "Extra buttons, such as a form's submit button, placed before Close.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Child"
+          ]
+        },
+        {
+          "name": "Image",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "An image that never shifts the layout, lazy-loads below the fold, and always has alt text.",
+          "description": "Throws when width or height is not a positive number.",
+          "signatures": [
+            {
+              "text": "Image({ priority, ...props }: ImageProps): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "ImageProps",
+                  "required": true,
+                  "default": null,
+                  "description": "The image's address, alt text, size and loading.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Image src=\"/dining-room.jpg\" alt=\"The dining room at night\" width={1200} height={800} priority />"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ImageProps",
+            "Markup"
+          ]
+        },
+        {
+          "name": "ImageProps",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The props of <Image>.",
+          "description": "",
+          "members": [
+            {
+              "name": "src",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The image's address.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "alt",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Required. Describe the image, or \"\" if it is purely decorative.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Required, to reserve space and avoid layout shift.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Required, with width: the image's height in pixels. It scales with the width, keeping its proportions.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "priority",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Load straight away, for the main image at the top of a page. Default false (lazy).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "srcset",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Other sizes of the image for the browser to choose from, as in HTML's srcset: `menu-800.jpg 800w, menu-1600.jpg 1600w`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "sizes",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "How wide the image shows at each screen width, as in HTML's sizes, so the browser picks from srcset: `(max-width: 40rem) 100vw, 40rem`.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "inputs",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "More kinds of form input, for an action's input beside the built-in `field.*` kinds: `time`, `dateTime`, `color`, `range`, `amount` and `radio`.",
+          "description": "Each renders a standard HTML control whose attributes state the\nsame rules agents are told, and the server checks them.",
+          "type": "typeof import('./inputs')",
+          "members": [
+            {
+              "name": "time",
+              "type": "<const P extends FieldBase>(options: P) => P & import(\"@pexis/core\").CustomField<FieldBase, string>",
+              "required": true,
+              "default": null,
+              "description": "A time of day, HH:MM, 24-hour.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "dateTime",
+              "type": "<const P extends FieldBase>(options: P) => P & import(\"@pexis/core\").CustomField<FieldBase, string>",
+              "required": true,
+              "default": null,
+              "description": "A local date and time, YYYY-MM-DDTHH:MM, with no time zone.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "color",
+              "type": "<const P extends FieldBase>(options: P) => P & import(\"@pexis/core\").CustomField<FieldBase, string>",
+              "required": true,
+              "default": null,
+              "description": "A color, as #rrggbb.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "RangeOptions",
+              "type": "interface",
+              "required": true,
+              "default": null,
+              "description": "The options of inputs.range(): the field's label and the like, and its limits.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "range",
+              "type": "<const P extends RangeOptions>(options: P) => P & import(\"@pexis/core\").CustomField<RangeOptions, number>",
+              "required": true,
+              "default": null,
+              "description": "A whole number picked on a slider, with its limits shown beside it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "AmountOptions",
+              "type": "interface",
+              "required": true,
+              "default": null,
+              "description": "The options of inputs.amount(): the field's label and the like, its currency and its limits.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "amount",
+              "type": "<const P extends AmountOptions>(options: P) => P & import(\"@pexis/core\").CustomField<AmountOptions, number>",
+              "required": true,
+              "default": null,
+              "description": "An amount of money, in the currency's main unit (dollars, not cents), with at most two decimal places.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "RadioOptions",
+              "type": "interface",
+              "required": true,
+              "default": null,
+              "description": "The options of inputs.radio(): the field's label and the like, and its choices.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "radio",
+              "type": "<const P extends RadioOptions<string>>(options: P) => P & import(\"@pexis/core\").CustomField<RadioOptions<string>, string>",
+              "required": true,
+              "default": null,
+              "description": "One choice from a few options, all visible at once.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [
+            {
+              "code": "input: { arrival: inputs.time({ label: 'Arrival time' }) }"
+            }
+          ],
+          "see": [],
+          "references": [
+            "FieldBase"
+          ]
+        },
+        {
+          "name": "Menu",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A menu of links inside a popover.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "Menu({ trigger, items, label, }: {\n    trigger: Child;\n    items: {\n        href: string;\n        label: string;\n    }[];\n    label: string;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    trigger: Child;\n    items: {\n        href: string;\n        label: string;\n    }[];\n    label: string;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The button's text, the links and a name for screen readers.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "trigger",
+                      "type": "Child",
+                      "required": true,
+                      "default": null,
+                      "description": "Text of the button that opens the menu.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "items",
+                      "type": "{\n        href: string;\n        label: string;\n    }[]",
+                      "required": true,
+                      "default": null,
+                      "description": "The links, in order: each one's address and text.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "required": true,
+                      "default": null,
+                      "description": "A name for the menu, read by screen readers.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Menu trigger=\"Account\" label=\"Account\" items={[\n  { href: '/bookings', label: 'My bookings' },\n  { href: '/sign-out', label: 'Sign out' },\n]} />"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "Notice",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A message for the reader.",
+          "description": "Errors interrupt screen readers; other tones wait politely.",
+          "signatures": [
+            {
+              "text": "Notice({ tone, children, }: {\n    tone?: 'info' | 'success' | 'error';\n    children?: Child;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    tone?: 'info' | 'success' | 'error';\n    children?: Child;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The tone and the message.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "tone",
+                      "type": "'info' | 'success' | 'error'",
+                      "required": false,
+                      "default": "'info'",
+                      "description": "What kind of message it is. `error` has role=\"alert\", so screen readers\nread it at once; the others have role=\"status\".",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "children",
+                      "type": "Child",
+                      "required": false,
+                      "default": null,
+                      "description": "The message.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Notice tone=\"success\"><p>Your table is booked.</p></Notice>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "Popover",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A light-dismiss popover opened by a button: menus, extra details.",
+          "description": "No JavaScript.\nEscape or a click outside closes it.",
+          "signatures": [
+            {
+              "text": "Popover({ trigger, children, label, }: {\n    trigger: Child;\n    children?: Child;\n    label?: string;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    trigger: Child;\n    children?: Child;\n    label?: string;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The button's text, the content and a name for screen readers.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "trigger",
+                      "type": "Child",
+                      "required": true,
+                      "default": null,
+                      "description": "Text of the button that opens it.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "children",
+                      "type": "Child",
+                      "required": false,
+                      "default": null,
+                      "description": "What the popover shows.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "required": false,
+                      "default": null,
+                      "description": "A name for the popover, read by screen readers.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Popover trigger=\"Allergens\" label=\"Allergens\">\n  <p>Contains nuts and dairy.</p>\n</Popover>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "Tabs",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Tabs as links to real URLs: each tab can be shared, bookmarked, indexed and opened in a new tab, and needs no JavaScript.",
+          "description": "The current tab is marked from\nthe request URL, with `aria-current=\"page\"`.",
+          "signatures": [
+            {
+              "text": "Tabs({ tabs, label, }: {\n    tabs: {\n        href: string;\n        label: string;\n    }[];\n    label: string;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    tabs: {\n        href: string;\n        label: string;\n    }[];\n    label: string;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The tabs and a name for the navigation landmark.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "tabs",
+                      "type": "{\n        href: string;\n        label: string;\n    }[]",
+                      "required": true,
+                      "default": null,
+                      "description": "The tabs, in order: each one's address and text. The tab whose address matches the current page is marked current.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "required": true,
+                      "default": null,
+                      "description": "A name for the tabs' <nav> landmark, read by screen readers.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Tabs label=\"Menu sections\" tabs={[\n  { href: '/menu/lunch', label: 'Lunch' },\n  { href: '/menu/dinner', label: 'Dinner' },\n]} />"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Markup"
+          ]
+        },
+        {
+          "name": "theme",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sets the theme's custom properties on `:root`, as a global style for `createApp({ styles })`.",
+          "description": "Values you leave out keep their defaults.\n\nEach value must be a simple CSS value (letters, digits, spaces, `#`, `(`,\n`)`, `.`, `,`, `%` and `-`); anything else throws, so a theme can never\ninject other CSS.",
+          "signatures": [
+            {
+              "text": "theme(overrides?: Theme): GlobalStyle",
+              "parameters": [
+                {
+                  "name": "overrides",
+                  "type": "Theme",
+                  "required": false,
+                  "default": null,
+                  "description": "The values to change. Default: `{}`, the default theme.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "GlobalStyle",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ styles: [theme({ accent: '#7a2e8c', radius: '6px' })] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "GlobalStyle",
+            "Theme"
+          ]
+        },
+        {
+          "name": "Theme",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The theme's colors, corner radius and font, each a plain CSS value.",
+          "description": "Every\ncomponent reads them as `--px-*` custom properties; set them with theme().",
+          "members": [
+            {
+              "name": "text",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Text color.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "background",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Page background.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "surface",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Surfaces such as cards and dialogs.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "accent",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Primary actions and links.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "onAccent",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Text on the accent color.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "border",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Borders and dividers, such as card edges and the line under tabs.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "muted",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Quieter text, such as tabs that are not the current one.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "danger",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Danger buttons and the edge of error notices.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "success",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The edge of success notices.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "radius",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Corner radius of buttons, cards, dialogs and popovers, such as `10px`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "font",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The font stack, such as `system-ui, sans-serif`.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

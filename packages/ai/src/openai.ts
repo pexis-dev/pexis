@@ -9,6 +9,17 @@
 import OpenAI from 'openai';
 import { defineProvider, type Embedder, type Model } from './index.js';
 
+/**
+ * OpenAI models, through the official `openai` SDK, which the app installs, and any server that speaks the same chat format, such as Ollama.
+ *
+ * loadModel() uses it when PEXIS_AI_PROVIDER is "openai"; import it yourself
+ * only to pass it to createModel(). The SDK reads OPENAI_API_KEY. The
+ * `baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also
+ * has embedding models, for loadEmbedder() (experimental). Servers that
+ * report no usage are counted as zero tokens.
+ *
+ * @category plugins
+ */
 export const provider = defineProvider({
   name: 'openai',
   createEmbedder(model, options): Embedder {

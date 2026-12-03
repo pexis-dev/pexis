@@ -49,6 +49,12 @@ const REFUSED = new Set(['.html', '.htm', '.xhtml']);
 // browsers may keep it for a year; anything else is checked again after an hour.
 const HASHED = /\.[0-9a-f]{8,}\./i;
 
+/**
+ * A handler for a folder of public files, as publicFiles() returns it: call
+ * it with a request before the app.
+ *
+ * @category plugins
+ */
 export interface PublicFiles {
   /** The folder's real path. */
   readonly dir: string;
@@ -56,7 +62,20 @@ export interface PublicFiles {
   (request: Request): Promise<Response | null>;
 }
 
-/** Serves files from a folder. Nothing is read until a request comes. */
+/**
+ * Serves files from a folder, such as public/, as they are. Nothing is read
+ * until a request comes.
+ *
+ * Only GET and HEAD requests for files inside the folder are answered. Paths
+ * with "..", dotfiles and dotfolders (.env, .git), and HTML files are never
+ * served; a page belongs in pages/. Files with a content hash in their name
+ * (app.3f9a2c1b.css) are cached for a year, others for an hour.
+ *
+ * serve() and toNodeHandler() call this for you when given publicDir.
+ *
+ * @category plugins
+ * @param dir The folder to serve. A missing folder serves nothing.
+ */
 export function publicFiles(dir: string): PublicFiles {
   let root: Promise<string | null> | undefined;
   const realRoot = () => (root ??= realpath(dir).catch(() => null));

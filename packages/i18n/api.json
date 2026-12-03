@@ -1,0 +1,735 @@
+{
+  "format": 1,
+  "package": "@pexis/i18n",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/i18n",
+      "exports": [
+        {
+          "name": "basePath",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The path without its language prefix: /fr/menu gives /menu.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "basePath(pathname: string, ctx?: Context): string",
+              "parameters": [
+                {
+                  "name": "pathname",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The URL path, usually the request's.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": false,
+                  "default": "the current request's",
+                  "description": "The request's context. Default: the current request's.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "format",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Fills {name} placeholders and {count, plural, one {# dish} other {# dishes}} forms.",
+          "description": "Plurals follow the language's own rules, and `=0` style options match an\nexact number first. A placeholder with no value is left as written.",
+          "signatures": [
+            {
+              "text": "format(template: string, params?: Record<string, unknown>, lang?: string): string",
+              "parameters": [
+                {
+                  "name": "template",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The message template.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "params",
+                  "type": "Record<string, unknown>",
+                  "required": false,
+                  "default": "none",
+                  "description": "Values for the placeholders. Default: none.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "lang",
+                  "type": "string",
+                  "required": false,
+                  "default": "'en'",
+                  "description": "The language for plural rules and number formatting. Default: 'en'.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": "Plain text, not markup: JSX escapes it."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "formatCurrency",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "An amount of money formatted for the current request's language.",
+          "description": "",
+          "type": "(n: number, currency: string) => string",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "formatDate",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A date formatted for the current request's language.",
+          "description": "",
+          "type": "(d: Date | string | number, options?: Intl.DateTimeFormatOptions) => string",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "formatNumber",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A number formatted for the current request's language, with its digit grouping and decimal sign: 1234.5 is \"1,234.5\" in English.",
+          "description": "",
+          "type": "(n: number, options?: Intl.NumberFormatOptions) => string",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "i18n",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Translations as a plugin: one URL per language, with hreflang links.",
+          "description": "The default language's pages have no prefix (/menu), the others do\n(/fr/menu). Visitors choose with <LanguageLinks />; there is no redirect\nbased on the browser's language, which would hide pages from search\nengines. Each request's `<html lang>` is set, every indexed page links its\nother languages (and x-default), and the sitemap lists every language's\nURLs. Throws when a tag is not valid BCP 47 or defaultLocale is not one of\nthe locales.",
+          "signatures": [
+            {
+              "text": "i18n(options: I18nOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "I18nOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The languages, the default one and the messages.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "i18n({\n  locales: ['en', 'fr'],\n  defaultLocale: 'en',\n  messages: { en: { menu: { title: 'Menu' } }, fr: { menu: { title: 'Carte' } } },\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "I18nOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "I18nOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Options for i18n(): the languages and their messages.",
+          "description": "",
+          "members": [
+            {
+              "name": "locales",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "BCP 47 language tags, such as [\"en\", \"fr\", \"pt-BR\"].",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "defaultLocale",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The language whose pages have no prefix in the URL, and the fallback for missing messages. One of locales.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "messages",
+              "type": "Record<string, Messages>",
+              "required": true,
+              "default": null,
+              "description": "Messages per language. Nested objects become dotted keys: { menu: { title } } is \"menu.title\".",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Messages"
+          ]
+        },
+        {
+          "name": "LanguageLinks",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Links to the current page in every language, each named in its own language.",
+          "description": "The current language's link is marked with aria-current.",
+          "signatures": [
+            {
+              "text": "LanguageLinks({ label, }: {\n    label?: string;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    label?: string;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The navigation's label.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "required": false,
+                      "default": "'Language'",
+                      "description": "The accessible name of the `<nav>` around the links. Translate it with t() on a multilingual site.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Markup"
+          ]
+        },
+        {
+          "name": "locale",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The current request's language.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "locale(ctx?: Context): string",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": false,
+                  "default": "the current request's",
+                  "description": "The request's context. Default: the current request's.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": "A BCP 47 tag, such as \"fr\"."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "localePath",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The URL path of a page in a language: localePath('/menu', 'fr') is /fr/menu.",
+          "description": "The default language's paths have no prefix.",
+          "signatures": [
+            {
+              "text": "localePath(path: string, lang: string, ctx?: Context): string",
+              "parameters": [
+                {
+                  "name": "path",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's path without a language prefix.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "lang",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The language, one of the app's locales.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": false,
+                  "default": "the current request's",
+                  "description": "The request's context. Default: the current request's.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "Messages",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A message catalog for one language: keys to message templates, nested in groups if you like.",
+          "description": "`{ menu: { title: 'Menu' } }` is the key \"menu.title\".",
+          "type": "{\n    [key: string]: string | Messages;\n}",
+          "members": [
+            {
+              "name": "[key: string]",
+              "type": "string | Messages",
+              "required": true,
+              "default": null,
+              "description": "A message template, or a group of messages whose keys are joined with a dot.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "t",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The message for a key in the current language, falling back to the default language, then to the key itself.",
+          "description": "Returns plain text, which JSX escapes.\nA missing message is reported once in the server log.",
+          "signatures": [
+            {
+              "text": "t(key: string, params?: Record<string, unknown>): string",
+              "parameters": [
+                {
+                  "name": "key",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The message's dotted key, such as \"menu.title\".",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "params",
+                  "type": "Record<string, unknown>",
+                  "required": false,
+                  "default": null,
+                  "description": "Values for its placeholders and plurals, such as `{ count: 3 }`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<p>{t('cart.items', { count: 3 })}</p>"
+            }
+          ],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/i18n/translate",
+      "exports": [
+        {
+          "name": "flatten",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Nested messages as dotted keys: { menu: { title } } becomes \"menu.title\".",
+          "description": "",
+          "signatures": [
+            {
+              "text": "flatten(messages: Messages, prefix?: string, out?: Map<string, string>): Map<string, string>",
+              "parameters": [
+                {
+                  "name": "messages",
+                  "type": "Messages",
+                  "required": true,
+                  "default": null,
+                  "description": "The catalog to flatten.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "prefix",
+                  "type": "string",
+                  "required": false,
+                  "default": "''",
+                  "description": "A key prefix for every entry, without the trailing dot. Default: ''.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "out",
+                  "type": "Map<string, string>",
+                  "required": false,
+                  "default": "a new map",
+                  "description": "The map to add entries to. Default: a new map.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Map<string, string>",
+                "description": "The map of dotted keys to message templates."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Messages"
+          ]
+        },
+        {
+          "name": "Messages",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A message catalog for one language: keys to message templates, nested in groups if you like.",
+          "description": "`{ menu: { title: 'Menu' } }` is the key \"menu.title\".",
+          "type": "{\n    [key: string]: string | Messages;\n}",
+          "members": [
+            {
+              "name": "[key: string]",
+              "type": "string | Messages",
+              "required": true,
+              "default": null,
+              "description": "A message template, or a group of messages whose keys are joined with a dot.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "nest",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The reverse of flatten: dotted keys back into a nested catalog.",
+          "description": "Throws when a key uses a reserved name (`__proto__`, `constructor`,\n`prototype`) or sits under a key that is already a message.",
+          "signatures": [
+            {
+              "text": "nest(entries: Iterable<[string, string]>): Messages",
+              "parameters": [
+                {
+                  "name": "entries",
+                  "type": "Iterable<[string, string]>",
+                  "required": true,
+                  "default": null,
+                  "description": "Pairs of a dotted key and its message template.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Messages",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Messages"
+          ]
+        },
+        {
+          "name": "signature",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The parts of a message a translation must keep, or an error if it is malformed.",
+          "description": "A translation is accepted only when its signature matches the source's.",
+          "signatures": [
+            {
+              "text": "signature(message: string): Signature | {\n    error: string;\n}",
+              "parameters": [
+                {
+                  "name": "message",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A message template.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Signature | {\n    error: string;\n}",
+                "description": "Its sorted placeholder and plural variable names, or `{ error }` when a brace is not part of either."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "translateMissing",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Fills the messages a language is missing, with a model, into a separate catalog for a person to review.",
+          "description": "Nothing is merged automatically.\n\nOnly keys missing from `existing` are considered. A message with no words\n(such as \"{count}\") is copied without a model call. With no model, nothing\nis translated and the missing keys are listed. Model output is untrusted:\na translation that changes the placeholders or plurals, is far longer than\nthe source, or has control characters is rejected and reported. Token use\nis reported in `usage`.",
+          "signatures": [
+            {
+              "text": "translateMissing(options: TranslateOptions): Promise<TranslateResult>",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "TranslateOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The model, the languages and the catalogs.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<TranslateResult>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const model = await loadModel(configFromEnv(process.env));\nconst result = await translateMissing({ model, from: 'en', to: 'fr', source: en, existing: fr });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "TranslateOptions",
+            "TranslateResult"
+          ]
+        },
+        {
+          "name": "TranslateOptions",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Options for translateMissing().",
+          "description": "",
+          "members": [
+            {
+              "name": "model",
+              "type": "Model | null",
+              "required": true,
+              "default": null,
+              "description": "The configured model, or null for no AI.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "from",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The source language, as a BCP 47 tag.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "to",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The language to translate into, as a BCP 47 tag.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "source",
+              "type": "Messages",
+              "required": true,
+              "default": null,
+              "description": "The complete catalog in the source language.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "existing",
+              "type": "Messages",
+              "required": false,
+              "default": null,
+              "description": "What the target language already has. Never changed or re-sent.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "batchSize",
+              "type": "number",
+              "required": false,
+              "default": "40",
+              "description": "Keys per model call.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Messages",
+            "Model"
+          ]
+        },
+        {
+          "name": "TranslateResult",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "What translateMissing() did: the new translations to review, what is still missing and why, and the tokens used.",
+          "description": "",
+          "members": [
+            {
+              "name": "messages",
+              "type": "Messages",
+              "required": true,
+              "default": null,
+              "description": "New translations only, nested like the source, ready to review.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "added",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How many keys were translated or copied.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "missing",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Keys still missing, because no model is configured or a translation was rejected.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "rejected",
+              "type": "{\n        key: string;\n        reason: string;\n    }[]",
+              "required": true,
+              "default": null,
+              "description": "Why each rejected translation was refused.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "usage",
+              "type": "Usage",
+              "required": true,
+              "default": null,
+              "description": "Tokens used across every model call, for reporting. Zero without a model.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "calls",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How many model calls were made.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Messages",
+            "Usage"
+          ]
+        }
+      ]
+    }
+  ]
+}

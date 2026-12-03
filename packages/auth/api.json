@@ -582,6 +582,9 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "Credentials"
+          ],
           "examples": [],
           "see": [],
           "references": []

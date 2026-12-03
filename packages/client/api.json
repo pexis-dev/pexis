@@ -1,0 +1,810 @@
+{
+  "format": 1,
+  "package": "@pexis/client",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/client",
+      "exports": [
+        {
+          "name": "CallOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Options for callTool().",
+          "description": "",
+          "members": [
+            {
+              "name": "root",
+              "type": "ParentNode",
+              "required": false,
+              "default": "document",
+              "description": "Where to look for the action's form, such as one part of the page.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "confirm",
+              "type": "ConfirmFn",
+              "required": false,
+              "default": null,
+              "description": "Asks the user to approve. Required for actions that need confirmation.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "fetch",
+              "type": "typeof fetch",
+              "required": false,
+              "default": "globalThis.fetch",
+              "description": "The function that sends the request, for tests or a wrapped fetch.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ConfirmFn"
+          ]
+        },
+        {
+          "name": "CallResult",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What callTool() returns.",
+          "description": "On success, `ok` is true with the server's status,\nmessage and optional data. Otherwise `ok` is false with a `reason`:\n\n- `not_found`: no action with that name on the page.\n- `invalid`: the values failed the form's checks or the server's; `errors` has a message per input name.\n- `needs_confirmation`: the action needs approval and no `confirm` function was given.\n- `declined`: the user did not approve.\n- `rejected`: the server refused the call, with its status.\n- `network`: the request could not be sent.",
+          "type": "{\n    ok: true;\n    status: number;\n    message: string;\n    data?: unknown;\n} | {\n    ok: false;\n    reason: 'not_found' | 'invalid' | 'needs_confirmation' | 'declined' | 'rejected' | 'network';\n    status?: number;\n    message: string;\n    errors?: Record<string, string>;\n}",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "callTool",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Calls an action the way the spec describes: fill the visible form, check its constraints, get the user's approval if required, then submit and return the server's JSON reply.",
+          "description": "Dispatches a \"pexis:result\" event on the form.\n\nThe form is reset first, so only the values given are sent. A call that\nfails returns a result saying why; it throws only when the form itself is\nnot a valid action.",
+          "signatures": [
+            {
+              "text": "callTool(name: string, input: Record<string, unknown>, options?: CallOptions): Promise<CallResult>",
+              "parameters": [
+                {
+                  "name": "name",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The action's name.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "input",
+                  "type": "Record<string, unknown>",
+                  "required": true,
+                  "default": null,
+                  "description": "The values, by input name. A list input takes an array; a checkbox takes true or false.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "CallOptions",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Where to look, how to ask for approval, and the fetch to use. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<CallResult>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const result = await callTool('book_table', { name: 'Ada', guests: 2 }, { confirm: confirmDialog });\nif (!result.ok) console.log(result.reason, result.message);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "CallOptions",
+            "CallResult"
+          ]
+        },
+        {
+          "name": "confirmDialog",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Asks the user to approve an agent's action in an accessible modal dialog, showing exactly the values that will be submitted.",
+          "description": "Cancel has focus first,\nand Escape cancels. Resolves true only on an explicit \"Allow\".\n\nAn irreversible action's dialog says it cannot be undone. The dialog's\nstyles carry the page's nonce, so they work under a Content Security Policy.",
+          "signatures": [
+            {
+              "text": "confirmDialog(tool: ToolDescriptor, input: Record<string, unknown>): Promise<boolean>",
+              "parameters": [
+                {
+                  "name": "tool",
+                  "type": "ToolDescriptor",
+                  "required": true,
+                  "default": null,
+                  "description": "The tool the agent wants to call: its title names the dialog.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "input",
+                  "type": "Record<string, unknown>",
+                  "required": true,
+                  "default": null,
+                  "description": "The values the call will submit, shown by their labels.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<boolean>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "exposeTools({ confirm: confirmDialog });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ToolDescriptor"
+          ]
+        },
+        {
+          "name": "ConfirmFn",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Asks the user whether an agent may call a tool with this input.",
+          "description": "Return or\nresolve true only when the user approved. confirmDialog() is the built-in one.",
+          "type": "(tool: ToolDescriptor, input: Record<string, unknown>) => boolean | Promise<boolean>",
+          "examples": [],
+          "see": [],
+          "references": [
+            "ToolDescriptor"
+          ]
+        },
+        {
+          "name": "exposeTools",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Exposes the page's actions: as window.pexis for scripts and agents that run page JavaScript, and through WebMCP where the browser provides it.",
+          "description": "The WebMCP API is a Chromium origin trial and its shape is still changing;\nthe registration below follows the draft as of late 2026 and is unverified.\n\nA second call for the same root returns the first API, unless it passes\nits own `confirm`. The agentTools() plugin from @pexis/client/plugin calls\nthis on every page for you.",
+          "signatures": [
+            {
+              "text": "exposeTools(options?: {\n    root?: ParentNode;\n    confirm?: ConfirmFn;\n}): PexisApi",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    root?: ParentNode;\n    confirm?: ConfirmFn;\n}",
+                  "required": false,
+                  "default": "{}",
+                  "description": "Where the actions are, and how to ask for approval. Default: `{}`.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "root",
+                      "type": "ParentNode",
+                      "required": false,
+                      "default": "document",
+                      "description": "Where the actions are.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "confirm",
+                      "type": "ConfirmFn",
+                      "required": false,
+                      "default": "confirmDialog",
+                      "description": "Asks the user to approve calls that need it.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "PexisApi",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { exposeTools } from '@pexis/client';\nexposeTools();"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ConfirmFn",
+            "PexisApi"
+          ]
+        },
+        {
+          "name": "formToTool",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Derives the tool descriptor for one form, following \"Deriving a tool\" in the spec.",
+          "description": "Throws if the form is not a valid Pexis action.\n\nIt also throws on a form with a password or file input, which agents must\nnot fill.",
+          "signatures": [
+            {
+              "text": "formToTool(form: HTMLFormElement): ToolDescriptor",
+              "parameters": [
+                {
+                  "name": "form",
+                  "type": "HTMLFormElement",
+                  "required": true,
+                  "default": null,
+                  "description": "A <form> with px-action and px-description.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ToolDescriptor",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const tool = formToTool(document.querySelector('form[px-action]')!);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ToolDescriptor"
+          ]
+        },
+        {
+          "name": "isInUntrusted",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "True when the element sits inside content from users or third parties.",
+          "description": "That is, inside an element with px-trust=\"untrusted\" (or\ndata-px-trust=\"untrusted\"), as <Untrusted> renders. Action forms there\nnever become tools.",
+          "signatures": [
+            {
+              "text": "isInUntrusted(el: Element): boolean",
+              "parameters": [
+                {
+                  "name": "el",
+                  "type": "Element",
+                  "required": true,
+                  "default": null,
+                  "description": "The element to check.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "pageNonce",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The page's CSP nonce, read from an element that carries one.",
+          "description": "A script that adds a <style> or <script> to a page with a Content Security\nPolicy sets this nonce on it.",
+          "signatures": [
+            {
+              "text": "pageNonce(doc?: Document): string | undefined",
+              "parameters": [
+                {
+                  "name": "doc",
+                  "type": "Document",
+                  "required": false,
+                  "default": "document",
+                  "description": "The document to read. Default: `document`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string | undefined",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "PexisApi",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What exposeTools() returns and sets as window.pexis: the page's actions, for in-page agents.",
+          "description": "",
+          "members": [
+            {
+              "name": "tools",
+              "type": "(): ToolDescriptor[]",
+              "required": true,
+              "default": null,
+              "description": "The page's actions as tools, read again on every call, so they match the page as it is now.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "call",
+              "type": "(name: string, input: Record<string, unknown>, options?: CallOptions): Promise<CallResult>",
+              "required": true,
+              "default": null,
+              "description": "Calls an action by name, as callTool() does, asking for approval in the page when the action needs it.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "CallOptions",
+            "CallResult",
+            "ToolDescriptor"
+          ]
+        },
+        {
+          "name": "readTools",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Every valid action in root.",
+          "description": "Invalid ones are skipped with a console warning.\n\nForms inside untrusted content, forms marked for people only, and a second\nform with a name already seen are skipped too.",
+          "signatures": [
+            {
+              "text": "readTools(root?: ParentNode): ToolDescriptor[]",
+              "parameters": [
+                {
+                  "name": "root",
+                  "type": "ParentNode",
+                  "required": false,
+                  "default": "document",
+                  "description": "Where to look. Default: `document`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ToolDescriptor[]",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "for (const tool of readTools()) console.log(tool.name, tool.risk);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ToolDescriptor"
+          ]
+        },
+        {
+          "name": "Risk",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How much an action changes: `read` changes nothing, `write` changes data, `irreversible` cannot be undone and always needs the user's approval.",
+          "description": "",
+          "type": "'read' | 'write' | 'irreversible'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ToolDescriptor",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "An action on the page described as a tool an agent can call, read from its form.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The action's name, from the form's px-action: lowercase letters, digits and underscores.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A short name for people: the form's aria-label, else its submit button's text, else the name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What the action does, from the form's px-description, written for a model to read.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "risk",
+              "type": "Risk",
+              "required": true,
+              "default": null,
+              "description": "How much the action changes, from px-risk; without it, `read` for a GET form and `write` otherwise.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "confirm",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether the user must approve a call first: the form has px-confirm, or the risk is `irreversible`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "inputSchema",
+              "type": "{\n        type: 'object';\n        properties: Record<string, Record<string, unknown>>;\n        required: string[];\n        additionalProperties: false;\n    }",
+              "required": true,
+              "default": null,
+              "description": "The action's input as JSON Schema: one property per input an agent fills, in document order. Buttons and hidden inputs are left out.",
+              "stability": "stable",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "type",
+                  "type": "'object'",
+                  "required": true,
+                  "default": null,
+                  "description": "Always `object`.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "properties",
+                  "type": "Record<string, Record<string, unknown>>",
+                  "required": true,
+                  "default": null,
+                  "description": "Each input by its control's name: its type, title (the label), description and limits.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "required",
+                  "type": "string[]",
+                  "required": true,
+                  "default": null,
+                  "description": "The names of the required inputs, in document order.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "additionalProperties",
+                  "type": "false",
+                  "required": true,
+                  "default": null,
+                  "description": "Always false: a call may send only the inputs listed.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Risk"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/client/plugin",
+      "exports": [
+        {
+          "name": "agentTools",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Loads @pexis/client on every page, for in-page agents.",
+          "description": "Each page gets one module script, from the site itself, that calls\nexposeTools(): the page's actions become window.pexis and, where the\nbrowser supports it, WebMCP tools, with approval in an in-page dialog.\nOff unless you add it, because it puts JavaScript on every page.",
+          "signatures": [
+            {
+              "text": "agentTools(): Plugin",
+              "parameters": [],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { agentTools } from '@pexis/client/plugin';\ncreateApp({ plugins: [agentTools()] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin"
+          ]
+        },
+        {
+          "name": "CLIENT_PATH",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The address agentTools() serves the browser library from.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ENTRY_PATH",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The address of the small script agentTools() adds to every page, which calls exposeTools().",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "IN_PLACE_PATH",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The address of the script inPlace() adds to pages with in-place forms.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "inPlace",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Updates in place: on pages with an <ActionForm target>, loads a small script that sends those forms with fetch and swaps the server's HTML fragment into their region.",
+          "description": "Pages without one stay script-free.",
+          "signatures": [
+            {
+              "text": "inPlace(): Plugin",
+              "parameters": [],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { inPlace } from '@pexis/client/plugin';\ncreateApp({ plugins: [inPlace()] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/client/live",
+      "exports": [
+        {
+          "name": "defineLive",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Declares a live region.",
+          "description": "The page renders the region's current content, so it is complete with\nJavaScript off. On pages that have one, a small script fetches it again\nevery `every` seconds and swaps it in, pausing while the tab is hidden. The\nregion has role=\"status\", so screen readers hear updates politely. Throws\non a bad name, or `every` outside 5 to 3600.",
+          "signatures": [
+            {
+              "text": "defineLive(def: LiveDefinition): Live",
+              "parameters": [
+                {
+                  "name": "def",
+                  "type": "LiveDefinition",
+                  "required": true,
+                  "default": null,
+                  "description": "The region's name, how often it updates, and how it renders.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Live",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const tables = defineLive({ name: 'free-tables', every: 60, render: () => <p>{freeTables()} tables free</p> });\n// On a page:\n<tables.Region label=\"Free tables\" />\n// In createApp:\nplugins: [live([tables])]"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Live",
+            "LiveDefinition"
+          ]
+        },
+        {
+          "name": "live",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Serves live regions' fresh content and their script.",
+          "description": "The script is added only to pages that rendered a live region; others stay\nscript-free. Throws when two regions share a name.",
+          "signatures": [
+            {
+              "text": "live(regions: readonly Live[]): Plugin",
+              "parameters": [
+                {
+                  "name": "regions",
+                  "type": "readonly Live[]",
+                  "required": true,
+                  "default": null,
+                  "description": "Every live region the app uses, from defineLive().",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ plugins: [live([tables])] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Live",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "Live",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A live region, from defineLive(): render its Region on a page, and pass it to the live() plugin.",
+          "description": "",
+          "members": [
+            {
+              "name": "render",
+              "type": "LiveDefinition['render']",
+              "required": true,
+              "default": null,
+              "description": "The region's render function, as defined. live() calls it for each fresh copy.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "Region",
+              "type": "(props: {\n        params?: Record<string, string>;\n        label: string;\n    }): Markup",
+              "required": true,
+              "default": null,
+              "description": "The region on a page: its current content, kept up to date. label names it for screen readers.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "Readonly<Required<Pick<LiveDefinition, 'name' | 'every'>>>"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "LiveDefinition",
+            "Markup"
+          ]
+        },
+        {
+          "name": "LIVE_PATH",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where live() serves each region's fresh content: `/pexis/live/<name>`, with the region's params as the query.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "LIVE_SCRIPT_PATH",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The address of the script live() adds to pages that have a live region.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "LiveDefinition",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What defineLive() takes: the region's name, how often it updates, and how it renders.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Names the region in its address: lowercase letters, digits and hyphens.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "every",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Seconds between updates. Default 30, at least 5.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "render",
+              "type": "(ctx: Context, params: Record<string, string>): Markup | null | undefined",
+              "required": true,
+              "default": null,
+              "description": "The region's content now. params are the region's, from the page; treat them as visitor input.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "Markup"
+          ]
+        }
+      ]
+    }
+  ]
+}

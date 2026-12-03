@@ -13,6 +13,10 @@ type ClassValue = string | StyleSheet | false | null | undefined | readonly Clas
 
 // --- Theme ----------------------------------------------------------------------------
 
+/**
+ * The theme's colors, corner radius and font, each a plain CSS value. Every
+ * component reads them as `--px-*` custom properties; set them with theme().
+ */
 export interface Theme {
   /** Text color. */
   text?: string;
@@ -24,11 +28,17 @@ export interface Theme {
   accent?: string;
   /** Text on the accent color. */
   onAccent?: string;
+  /** Borders and dividers, such as card edges and the line under tabs. */
   border?: string;
+  /** Quieter text, such as tabs that are not the current one. */
   muted?: string;
+  /** Danger buttons and the edge of error notices. */
   danger?: string;
+  /** The edge of success notices. */
   success?: string;
+  /** Corner radius of buttons, cards, dialogs and popovers, such as `10px`. */
   radius?: string;
+  /** The font stack, such as `system-ui, sans-serif`. */
   font?: string;
 }
 
@@ -48,7 +58,20 @@ const defaults: Required<Theme> = {
 
 const TOKEN = /^[#\w\s().,%-]+$/;
 
-/** Sets the theme's custom properties. Pass to createApp({ styles: [theme({ accent: '#7a2e8c' })] }). */
+/**
+ * Sets the theme's custom properties on `:root`, as a global style for
+ * `createApp({ styles })`. Values you leave out keep their defaults.
+ *
+ * Each value must be a simple CSS value (letters, digits, spaces, `#`, `(`,
+ * `)`, `.`, `,`, `%` and `-`); anything else throws, so a theme can never
+ * inject other CSS.
+ *
+ * @param overrides The values to change. Default: `{}`, the default theme.
+ * @example
+ * ```ts
+ * createApp({ styles: [theme({ accent: '#7a2e8c', radius: '6px' })] });
+ * ```
+ */
 export function theme(overrides: Theme = {}): GlobalStyle {
   const values = { ...defaults, ...overrides };
   const names: string[] = [];
@@ -92,21 +115,51 @@ const buttonStyle = css`
   &:disabled { opacity: 0.5; cursor: not-allowed; }
 `;
 
+/** The props of <Button>. */
 export interface ButtonProps {
+  /** The button's text, which is also its accessible name. */
   children?: Child;
+  /**
+   * How it looks: `primary` filled with the accent color, `secondary` outlined,
+   * `danger` filled with the danger color.
+   *
+   * @default 'primary'
+   */
   variant?: 'primary' | 'secondary' | 'danger';
+  /**
+   * The button's type. `button` does nothing in a form unless it has a
+   * command; use `submit` for a form's send button.
+   *
+   * @default 'button'
+   */
   type?: 'button' | 'submit' | 'reset';
-  /** Renders a link styled as a button. */
+  /** Renders a link styled as a button. Only `variant`, `class` and `aria-label` apply to the link. */
   href?: string;
+  /** Turns the button off: it cannot be clicked or focused. */
   disabled?: boolean;
+  /** Extra classes: a string, a css`` sheet, or a list of them. */
   class?: ClassValue;
-  /** Invoker commands: open or close a dialog or popover with no JavaScript. */
+  /** Invoker commands: open or close a dialog or popover with no JavaScript. The id of the element `command` acts on. */
   commandfor?: string;
+  /** What the button does to the element named by `commandfor`, such as `show-modal` for a <dialog>. */
   command?: 'show-modal' | 'close' | 'request-close' | 'show-popover' | 'hide-popover' | 'toggle-popover';
+  /** The id of a popover the button opens and closes, with no JavaScript. */
   popovertarget?: string;
+  /** An accessible name, for a button whose text alone does not say what it does, such as an icon. */
   'aria-label'?: string;
 }
 
+/**
+ * A button, or a link styled as one when it has `href`. It opens dialogs and
+ * popovers through `command` and `popovertarget`, with no JavaScript.
+ *
+ * @param props The button's text, variant, type and attributes.
+ * @example
+ * ```tsx
+ * <Button type="submit">Save</Button>
+ * <Button href="/menu" variant="secondary">See the menu</Button>
+ * ```
+ */
 export function Button({ children, variant = 'primary', type = 'button', href, class: extra, ...rest }: ButtonProps): Markup {
   if (href) {
     return (
@@ -133,7 +186,35 @@ const cardStyle = css`
   > :last-child { margin-bottom: 0; }
 `;
 
-export function Card({ title, children, as = 'section' }: { title?: string; children?: Child; as?: 'section' | 'article' | 'div' }): Markup {
+/**
+ * A bordered box for a group of content. With a title, the title is an <h2>
+ * that also names the box for screen readers.
+ *
+ * @param props The title, the element to render and the content.
+ * @example
+ * ```tsx
+ * <Card title="Opening hours">
+ *   <p>Tuesday to Sunday, noon to 10pm.</p>
+ * </Card>
+ * ```
+ */
+export function Card({
+  title,
+  children,
+  as = 'section',
+}: {
+  /** The card's heading, rendered as an <h2>. Leave it out for a card without one. */
+  title?: string;
+  /** The card's content. */
+  children?: Child;
+  /**
+   * The element to render: `article` for content that stands on its own, such
+   * as a post in a list, `div` for no landmark.
+   *
+   * @default 'section'
+   */
+  as?: 'section' | 'article' | 'div';
+}): Markup {
   const headingId = title ? uid('card') : undefined;
   const Tag = as;
   return (
@@ -158,11 +239,13 @@ const dialogStyle = css`
   .px-dialog-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; }
 `;
 
+/** The props of <Dialog>. */
 export interface DialogProps {
   /** The dialog's heading, also its accessible name. */
   title: string;
   /** Text of the button that opens it. */
   trigger: Child;
+  /** The dialog's content, below its heading. */
   children?: Child;
   /** Text of the close button. Default "Close". */
   closeLabel?: string;
@@ -173,7 +256,15 @@ export interface DialogProps {
 /**
  * A modal dialog that opens and closes with invoker commands: no JavaScript.
  * Focus moves into it, Escape closes it, and the rest of the page is inert
- * while it is open, all handled by the browser.
+ * while it is open, all handled by the browser. A click outside it closes it too.
+ *
+ * @param props The heading, the opening button's text, the content and the buttons.
+ * @example
+ * ```tsx
+ * <Dialog title="Cancel booking" trigger="Cancel booking">
+ *   <ActionForm action={cancelBooking} />
+ * </Dialog>
+ * ```
  */
 export function Dialog({ title, trigger, children, closeLabel = 'Close', actions }: DialogProps): Markup {
   const id = uid('dialog');
@@ -211,8 +302,30 @@ const popoverStyle = css`
   li a:hover, li a:focus-visible { background: var(--px-border, #d6d3cc); }
 `;
 
-/** A light-dismiss popover opened by a button: menus, extra details. No JavaScript. */
-export function Popover({ trigger, children, label }: { trigger: Child; children?: Child; label?: string }): Markup {
+/**
+ * A light-dismiss popover opened by a button: menus, extra details. No JavaScript.
+ * Escape or a click outside closes it.
+ *
+ * @param props The button's text, the content and a name for screen readers.
+ * @example
+ * ```tsx
+ * <Popover trigger="Allergens" label="Allergens">
+ *   <p>Contains nuts and dairy.</p>
+ * </Popover>
+ * ```
+ */
+export function Popover({
+  trigger,
+  children,
+  label,
+}: {
+  /** Text of the button that opens it. */
+  trigger: Child;
+  /** What the popover shows. */
+  children?: Child;
+  /** A name for the popover, read by screen readers. */
+  label?: string;
+}): Markup {
   const id = uid('popover');
   return (
     <>
@@ -226,8 +339,30 @@ export function Popover({ trigger, children, label }: { trigger: Child; children
   );
 }
 
-/** A menu of links inside a popover. */
-export function Menu({ trigger, items, label }: { trigger: Child; items: { href: string; label: string }[]; label: string }): Markup {
+/**
+ * A menu of links inside a popover.
+ *
+ * @param props The button's text, the links and a name for screen readers.
+ * @example
+ * ```tsx
+ * <Menu trigger="Account" label="Account" items={[
+ *   { href: '/bookings', label: 'My bookings' },
+ *   { href: '/sign-out', label: 'Sign out' },
+ * ]} />
+ * ```
+ */
+export function Menu({
+  trigger,
+  items,
+  label,
+}: {
+  /** Text of the button that opens the menu. */
+  trigger: Child;
+  /** The links, in order: each one's address and text. */
+  items: { href: string; label: string }[];
+  /** A name for the menu, read by screen readers. */
+  label: string;
+}): Markup {
   return (
     <Popover trigger={trigger} label={label}>
       <ul>
@@ -250,8 +385,32 @@ const accordionStyle = css`
   details > :not(summary) { margin: 0.5rem 0 0; }
 `;
 
-/** Questions and answers, or any sections where one is open at a time. Search engines and agents read every panel. */
-export function Accordion({ items, exclusive = true }: { items: { title: string; content: Child; open?: boolean }[]; exclusive?: boolean }): Markup {
+/**
+ * Questions and answers, or any sections where one is open at a time. Search engines and agents read every panel.
+ * Built on <details> elements, so it needs no JavaScript.
+ *
+ * @param props The sections, and whether only one opens at a time.
+ * @example
+ * ```tsx
+ * <Accordion items={[
+ *   { title: 'Do you take bookings?', content: <p>Yes, online or by phone.</p> },
+ *   { title: 'Is there parking?', content: <p>On the street after 6pm.</p> },
+ * ]} />
+ * ```
+ */
+export function Accordion({
+  items,
+  exclusive = true,
+}: {
+  /** The sections, in order: each one's title, its content, and `open: true` to show it open at first. */
+  items: { title: string; content: Child; open?: boolean }[];
+  /**
+   * Whether opening one section closes the others. False lets several be open at once.
+   *
+   * @default true
+   */
+  exclusive?: boolean;
+}): Markup {
   const group = exclusive ? uid('accordion') : undefined;
   return (
     <div class={accordionStyle}>
@@ -277,9 +436,26 @@ const tabsStyle = css`
 /**
  * Tabs as links to real URLs: each tab can be shared, bookmarked, indexed and
  * opened in a new tab, and needs no JavaScript. The current tab is marked from
- * the request URL.
+ * the request URL, with `aria-current="page"`.
+ *
+ * @param props The tabs and a name for the navigation landmark.
+ * @example
+ * ```tsx
+ * <Tabs label="Menu sections" tabs={[
+ *   { href: '/menu/lunch', label: 'Lunch' },
+ *   { href: '/menu/dinner', label: 'Dinner' },
+ * ]} />
+ * ```
  */
-export function Tabs({ tabs, label }: { tabs: { href: string; label: string }[]; label: string }): Markup {
+export function Tabs({
+  tabs,
+  label,
+}: {
+  /** The tabs, in order: each one's address and text. The tab whose address matches the current page is marked current. */
+  tabs: { href: string; label: string }[];
+  /** A name for the tabs' <nav> landmark, read by screen readers. */
+  label: string;
+}): Markup {
   const { url } = getContext();
   return (
     <nav aria-label={label} class={tabsStyle}>
@@ -310,8 +486,29 @@ const noticeStyle = css`
   > :last-child { margin-bottom: 0; }
 `;
 
-/** A message for the reader. Errors interrupt screen readers; other tones wait politely. */
-export function Notice({ tone = 'info', children }: { tone?: 'info' | 'success' | 'error'; children?: Child }): Markup {
+/**
+ * A message for the reader. Errors interrupt screen readers; other tones wait politely.
+ *
+ * @param props The tone and the message.
+ * @example
+ * ```tsx
+ * <Notice tone="success"><p>Your table is booked.</p></Notice>
+ * ```
+ */
+export function Notice({
+  tone = 'info',
+  children,
+}: {
+  /**
+   * What kind of message it is. `error` has role="alert", so screen readers
+   * read it at once; the others have role="status".
+   *
+   * @default 'info'
+   */
+  tone?: 'info' | 'success' | 'error';
+  /** The message. */
+  children?: Child;
+}): Markup {
   return (
     <div class={noticeStyle} data-tone={tone} role={tone === 'error' ? 'alert' : 'status'}>
       {children}
@@ -326,20 +523,34 @@ const imageStyle = css`
   height: auto;
 `;
 
+/** The props of <Image>. */
 export interface ImageProps {
+  /** The image's address. */
   src: string;
   /** Required. Describe the image, or "" if it is purely decorative. */
   alt: string;
   /** Required, to reserve space and avoid layout shift. */
   width: number;
+  /** Required, with width: the image's height in pixels. It scales with the width, keeping its proportions. */
   height: number;
   /** Load straight away, for the main image at the top of a page. Default false (lazy). */
   priority?: boolean;
+  /** Other sizes of the image for the browser to choose from, as in HTML's srcset: `menu-800.jpg 800w, menu-1600.jpg 1600w`. */
   srcset?: string;
+  /** How wide the image shows at each screen width, as in HTML's sizes, so the browser picks from srcset: `(max-width: 40rem) 100vw, 40rem`. */
   sizes?: string;
 }
 
-/** An image that never shifts the layout, lazy-loads below the fold, and always has alt text. */
+/**
+ * An image that never shifts the layout, lazy-loads below the fold, and always has alt text.
+ * Throws when width or height is not a positive number.
+ *
+ * @param props The image's address, alt text, size and loading.
+ * @example
+ * ```tsx
+ * <Image src="/dining-room.jpg" alt="The dining room at night" width={1200} height={800} priority />
+ * ```
+ */
 export function Image({ priority = false, ...props }: ImageProps): Markup {
   if (!Number.isFinite(props.width) || !Number.isFinite(props.height) || props.width <= 0 || props.height <= 0) {
     throw new Error(`<Image src="${props.src}">: width and height must be positive numbers, to reserve its space.`);
@@ -362,4 +573,15 @@ export function Image({ priority = false, ...props }: ImageProps): Markup {
 
 // --- More input kinds -------------------------------------------------------------------
 
+/**
+ * More kinds of form input, for an action's input beside the built-in
+ * `field.*` kinds: `time`, `dateTime`, `color`, `range`, `amount` and
+ * `radio`. Each renders a standard HTML control whose attributes state the
+ * same rules agents are told, and the server checks them.
+ *
+ * @example
+ * ```ts
+ * input: { arrival: inputs.time({ label: 'Arrival time' }) }
+ * ```
+ */
 export * as inputs from './inputs.js';

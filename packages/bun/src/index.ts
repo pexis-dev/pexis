@@ -7,10 +7,30 @@ import { forwardedClient, hostFromHeader, type Connection } from '@pexis/core';
 // Bun runs node:fs, so the Node adapter's file serving works here unchanged.
 import { publicFiles } from '@pexis/node/static';
 
+/**
+ * A function that answers a web request, such as an app's `fetch`.
+ *
+ * The optional `connection` carries the client's address, which the adapter
+ * fills in so the app never reads it from headers.
+ *
+ * @category plugins
+ */
 export type FetchHandler = (request: Request, connection?: Connection) => Response | Promise<Response>;
 
+/** Settings for `serve`: where to listen and which requests to accept. */
 export interface ServeOptions {
+  /**
+   * The port to listen on.
+   *
+   * @default 3000
+   */
   port?: number;
+  /**
+   * The address to listen on. Use `0.0.0.0` to accept connections from other
+   * machines. It is also added to the host names this server answers to.
+   *
+   * @default 'localhost'
+   */
   hostname?: string;
   /** Host names this server answers to. Default: the app origin's host and localhost addresses. Stops DNS rebinding. */
   allowedHosts?: string[];
@@ -32,12 +52,33 @@ interface BunGlobal {
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 
+/**
+ * Whether a request's Host header names one of the allowed host names.
+ *
+ * The port is ignored. A request with no Host header, or one that cannot be
+ * read, is not allowed.
+ *
+ * @category plugins
+ * @param request The incoming request.
+ * @param allowed Lowercase host names, without ports.
+ * @returns True when the request's host is in `allowed`.
+ */
 export function hostAllowed(request: Request, allowed: ReadonlySet<string>): boolean {
   const host = hostFromHeader(request.headers.get('host') ?? undefined);
   return host !== null && allowed.has(host);
 }
 
-/** Wraps an app's fetch with Host checking. Exported for tests and custom servers. */
+/**
+ * Wraps an app's fetch with Host checking. Exported for tests and custom servers.
+ *
+ * Requests for other hosts get a 403. When `publicDir` is set, files from that
+ * folder are answered after the host check and before the app.
+ *
+ * @category plugins
+ * @param app The app from `createApp()`, or a bare fetch handler.
+ * @param options The same settings `serve` takes; only `hostname`, `allowedHosts` and `publicDir` matter here. Default: `{}`.
+ * @returns A fetch handler that checks the host first.
+ */
 export function guarded(app: FetchHandler | { fetch: FetchHandler; config?: { origin: string } }, options: ServeOptions = {}): FetchHandler {
   const handler: FetchHandler = typeof app === 'function' ? app : (request, connection) => app.fetch(request, connection);
   const appHost = typeof app === 'function' ? undefined : app.config?.origin ? new URL(app.config.origin).hostname : undefined;
@@ -56,6 +97,23 @@ export function guarded(app: FetchHandler | { fetch: FetchHandler; config?: { or
   };
 }
 
+/**
+ * Starts a Bun web server for an app, with Host checking, the client's address
+ * and public files, as `@pexis/node` does on Node.
+ *
+ * Throws when not run under Bun.
+ *
+ * @param app The app from `createApp()`, or a bare fetch handler.
+ * @param options Where to listen and which requests to accept. Default: `{}`.
+ * @returns Bun's server, with its `port` and a `stop()` method.
+ * @example
+ * ```ts
+ * import { serve } from '@pexis/bun';
+ * import app from './app.js';
+ *
+ * serve(app, { port: 3000 });
+ * ```
+ */
 export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { origin: string } }, options: ServeOptions = {}): BunServer {
   const bun = (globalThis as { Bun?: BunGlobal }).Bun;
   if (!bun) throw new Error('@pexis/bun: run this with Bun. On Node, use @pexis/node.');

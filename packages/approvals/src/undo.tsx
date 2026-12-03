@@ -14,42 +14,78 @@
 
 import { BodyError, definePage, readBodyText, Untrusted, type AgentWrite, type Context, type PluginApi } from '@pexis/core';
 
+/**
+ * Where an agent's write stands: "pending" while it can be undone, "running"
+ * while its undo runs, "undone", "failed" when the undo was refused, or
+ * "not-undoable" when no undo could be built for it.
+ *
+ * @experimental
+ */
 export type UndoStatus = 'pending' | 'running' | 'undone' | 'failed' | 'not-undoable';
 
-/** A write an agent made for a person, kept until it expires. */
+/**
+ * A write an agent made for a person, kept until it expires.
+ *
+ * @experimental
+ */
 export interface StoredWrite {
   /** Random id, used in the person's form. Not a secret: the owner is checked. */
   id: string;
+  /** The person the agent acted for. Only they see the write and can undo it. */
   userId: string;
+  /** The agent's client id, by which the activity page groups writes. */
   clientId: string;
+  /** The name of the action the agent called. */
   action: string;
+  /** That action's title, shown to the person. */
   actionTitle: string;
+  /** The name of the action that reverses it. */
   undoAction: string;
+  /** That action's title, used as the undo button's label. */
   undoTitle: string;
   /** The undo action's input. Deleted once undone or failed. Null when not undoable. */
   undoInput: Record<string, unknown> | null;
   /** SHA-256 of the canonical undo input, to match an undo that ran another way. */
   inputHash: string | null;
+  /** When the agent made the write, in milliseconds since the epoch. */
   at: number;
+  /** When it can no longer be undone and is dropped, in milliseconds since the epoch. */
   expiresAt: number;
+  /** Where the write stands. */
   status: UndoStatus;
   /** The write's own result message. Untrusted text. */
   message: string;
   /** What happened when the person tried to undo it. */
   outcome: string | null;
+  /** When the person pressed undo, in milliseconds since the epoch, or null before then. */
   decidedAt: number | null;
 }
 
+/**
+ * A change to a stored write, for UndoStore.update().
+ *
+ * @experimental
+ */
 export interface UndoChange {
+  /** The new status. */
   status: UndoStatus;
+  /** What to tell the person about their undo, or null to clear it. Left as it was when not given. */
   outcome?: string | null;
+  /** When the person pressed undo, in milliseconds since the epoch. Left as it was when not given. */
   decidedAt?: number;
+  /** Forget the undo input, once it is no longer needed. */
   clearInput?: boolean;
 }
 
-/** Where agent writes are kept. Use undoStore(db) from @pexis/data with several servers. Experimental. */
+/**
+ * Where agent writes are kept. Use undoStore(db) from @pexis/data with several servers.
+ *
+ * @experimental
+ */
 export interface UndoStore {
+  /** Saves a new write. */
   create(write: StoredWrite): Promise<void>;
+  /** Finds a write by its id. */
   get(id: string): Promise<StoredWrite | undefined>;
   /** A person's writes that have not expired, newest first. */
   mine(userId: string, now: number, limit: number): Promise<StoredWrite[]>;
@@ -65,10 +101,30 @@ export interface UndoStore {
   forget(userId: string): Promise<void>;
 }
 
+/**
+ * How long an undo may stay "running" before it counts as stuck and can be
+ * tried again, in milliseconds: five minutes.
+ *
+ * @experimental
+ */
 export const STUCK_MS = 5 * 60_000;
 
-/** Keeps agent writes in memory, the most recent maxEntries. For one server. */
-export function memoryUndoStore(options: { maxEntries?: number } = {}): UndoStore {
+/**
+ * Keeps agent writes in memory, the most recent maxEntries. For one server.
+ *
+ * @param options How many writes to keep.
+ * @experimental
+ */
+export function memoryUndoStore(
+  options: {
+    /**
+     * The most unexpired writes kept; the oldest are dropped first.
+     *
+     * @default 10000
+     */
+    maxEntries?: number;
+  } = {},
+): UndoStore {
   const maxEntries = options.maxEntries ?? 10_000;
   const writes = new Map<string, StoredWrite>();
   const copy = (w: StoredWrite): StoredWrite => ({ ...w, undoInput: w.undoInput ? { ...w.undoInput } : null });
@@ -133,6 +189,15 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/**
+ * The SHA-256 of an undo input, in hex, with keys sorted so the same values
+ * always give the same hash. Stores use it to match an undo that ran another
+ * way to the write it reverses.
+ *
+ * @param input The undo action's input.
+ * @experimental
+ * @category plugins
+ */
 export async function inputHashOf(input: Record<string, unknown>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(input))));
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');

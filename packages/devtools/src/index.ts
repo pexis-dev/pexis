@@ -12,15 +12,30 @@ import { fileURLToPath } from 'node:url';
 import { escapeHtml } from '@pexis/core';
 import { RELOAD_PATH } from './reload.js';
 
+/**
+ * Settings for `withDevtools`.
+ *
+ * @category plugins
+ */
 export interface DevtoolsOptions {
   /** Linked from the toolbar. Default: /pexis/admin when the app answers there. */
   adminPath?: string | null;
 }
 
-/** What withDevtools needs from an app, and gives back: the shape serve() takes. */
+/**
+ * What withDevtools needs from an app, and gives back: the shape serve() takes.
+ *
+ * @category plugins
+ */
 export interface DevtoolsApp {
+  /** Answers a request, with the client's address from the adapter. */
   fetch(request: Request, connection?: { clientAddress?: string }): Response | Promise<Response>;
-  config: { origin: string };
+  /** The app's settings; only the origin is read. */
+  config: {
+    /** The app's public origin, such as `http://localhost:3000`. */
+    origin: string;
+  };
+  /** Whether the app answers this request's path, so a server can pass other paths on. */
   matches(request: Request): boolean;
 }
 
@@ -43,6 +58,13 @@ function moduleFiles(): Map<string, string> {
   ]);
 }
 
+/**
+ * The import map, as JSON text, that the toolbar adds to each indexed page so
+ * the toolbar's modules can import `@pexis/client` and `@pexis/checks/engine`
+ * from the development server.
+ *
+ * @category plugins
+ */
 export const IMPORT_MAP = JSON.stringify({
   imports: {
     '@pexis/client': `${PREFIX}client.js`,
@@ -106,6 +128,23 @@ function insertInto(stream: ReadableStream<Uint8Array>, head: string, body: stri
 /**
  * The app with the dev toolbar and reload on save. Development servers call
  * this; apps do not. In production it returns the app unchanged.
+ *
+ * Every open page reloads when the server restarts with new code. Pages that
+ * are indexed also get the toolbar, which runs the checks in the browser;
+ * pages marked noindex, such as error pages, only reload. Node or Bun only.
+ *
+ * @category plugins
+ * @param app The app from `createApp()`.
+ * @param options Where the toolbar links to the admin. Default: `{}`.
+ * @returns A copy of the app that also serves the toolbar's files and the reload stream.
+ * @example
+ * ```ts
+ * import { serve } from '@pexis/node';
+ * import { withDevtools } from '@pexis/devtools';
+ * import app from './app.js';
+ *
+ * serve(withDevtools(app), { port: 3000 });
+ * ```
  */
 export function withDevtools<A extends DevtoolsApp>(app: A, options: DevtoolsOptions = {}): A {
   if (process.env.NODE_ENV === 'production') return app;

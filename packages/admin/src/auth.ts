@@ -10,7 +10,14 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** True if the request carries Basic credentials with this password (any user name). */
+/**
+ * True if the request carries Basic credentials with this password (any user name).
+ * The comparison takes the same time whether or not the password matches.
+ *
+ * @param request The incoming request, read for its Authorization header.
+ * @param password The password to compare with.
+ * @category plugins
+ */
 export function hasPassword(request: Request, password: string): boolean {
   const match = /^Basic\s+([A-Za-z0-9+/]+=*)$/i.exec(request.headers.get('authorization') ?? '');
   if (!match) return false;
@@ -26,4 +33,5 @@ export function hasPassword(request: Request, password: string): boolean {
   return colon !== -1 && constantTimeEqual(decoded.slice(colon + 1), password);
 }
 
+/** The shortest admin password allowed, in characters. */
 export const MIN_PASSWORD_LENGTH = 12;

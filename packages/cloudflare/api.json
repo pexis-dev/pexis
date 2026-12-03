@@ -1,0 +1,134 @@
+{
+  "format": 1,
+  "package": "@pexis/cloudflare",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/cloudflare",
+      "exports": [
+        {
+          "name": "cloudflare",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Exposes the Worker's bindings as ctx.cloudflare.",
+          "description": "Add it to the app's plugins.",
+          "signatures": [
+            {
+              "text": "cloudflare(): Plugin",
+              "parameters": [],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Plugin"
+          ]
+        },
+        {
+          "name": "CloudflareBindings",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What a page, action or plugin sees as `ctx.cloudflare` on Cloudflare Workers.",
+          "description": "Present only when the `cloudflare` plugin is added and the app runs\nthrough `worker`.",
+          "members": [
+            {
+              "name": "env",
+              "type": "Env",
+              "required": true,
+              "default": null,
+              "description": "The Worker's bindings, as set up in the Wrangler configuration: KV\nnamespaces, D1 databases, secrets and other variables, by name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "waitUntil",
+              "type": "(promise: Promise<unknown>): void",
+              "required": true,
+              "default": null,
+              "description": "Keeps work going after the response is sent, such as logging.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ExecutionContextLike",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The parts of a Worker's execution context (the third argument to its `fetch`) that this adapter uses.",
+          "description": "",
+          "members": [
+            {
+              "name": "waitUntil",
+              "type": "(promise: Promise<unknown>): void",
+              "required": true,
+              "default": null,
+              "description": "Keeps the Worker running until the promise settles, after the response is sent.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "passThroughOnException",
+              "type": "(): void",
+              "required": false,
+              "default": null,
+              "description": "Sends the request on to the origin server if the Worker throws. Not used by Pexis.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "worker",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Turns an app into a Worker's default export.",
+          "description": "Each request's bindings are kept for the `cloudflare` plugin, and the\nclient's address is taken from the CF-Connecting-IP header, which\nCloudflare sets at its edge. Needs the `nodejs_compat` compatibility flag.",
+          "signatures": [
+            {
+              "text": "worker<Env = Record<string, unknown>>(app: AppLike): {\n    fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response>;\n}",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "AppLike",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from `createApp()`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "{\n    fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response>;\n}",
+                "description": "An object with the `fetch(request, env, ctx)` method Workers call."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { worker } from '@pexis/cloudflare';\nimport app from './app.js';\n\nexport default worker(app);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ExecutionContextLike"
+          ]
+        }
+      ]
+    }
+  ]
+}

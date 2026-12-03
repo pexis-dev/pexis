@@ -11,12 +11,30 @@
 
 import { definePlugin, type Context, type Plugin } from '@pexis/core';
 
+/**
+ * The parts of a Worker's execution context (the third argument to its
+ * `fetch`) that this adapter uses.
+ *
+ * @category plugins
+ */
 export interface ExecutionContextLike {
+  /** Keeps the Worker running until the promise settles, after the response is sent. */
   waitUntil(promise: Promise<unknown>): void;
+  /** Sends the request on to the origin server if the Worker throws. Not used by Pexis. */
   passThroughOnException?(): void;
 }
 
+/**
+ * What a page, action or plugin sees as `ctx.cloudflare` on Cloudflare Workers.
+ *
+ * Present only when the `cloudflare` plugin is added and the app runs
+ * through `worker`.
+ */
 export interface CloudflareBindings<Env = Record<string, unknown>> {
+  /**
+   * The Worker's bindings, as set up in the Wrangler configuration: KV
+   * namespaces, D1 databases, secrets and other variables, by name.
+   */
   env: Env;
   /** Keeps work going after the response is sent, such as logging. */
   waitUntil(promise: Promise<unknown>): void;
@@ -34,7 +52,23 @@ const bindings = new WeakMap<Request, CloudflareBindings>();
 
 type AppLike = { fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response> };
 
-/** The Worker's default export. */
+/**
+ * Turns an app into a Worker's default export.
+ *
+ * Each request's bindings are kept for the `cloudflare` plugin, and the
+ * client's address is taken from the CF-Connecting-IP header, which
+ * Cloudflare sets at its edge. Needs the `nodejs_compat` compatibility flag.
+ *
+ * @param app The app from `createApp()`.
+ * @returns An object with the `fetch(request, env, ctx)` method Workers call.
+ * @example
+ * ```ts
+ * import { worker } from '@pexis/cloudflare';
+ * import app from './app.js';
+ *
+ * export default worker(app);
+ * ```
+ */
 export function worker<Env = Record<string, unknown>>(app: AppLike): { fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> } {
   return {
     fetch(request, env, ctx) {

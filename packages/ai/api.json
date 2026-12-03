@@ -1,0 +1,669 @@
+{
+  "format": 1,
+  "package": "@pexis/ai",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/ai",
+      "exports": [
+        {
+          "name": "addUsage",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Adds up token use across calls, for reporting.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "addUsage(total: Usage, more: Usage): Usage",
+              "parameters": [
+                {
+                  "name": "total",
+                  "type": "Usage",
+                  "required": true,
+                  "default": null,
+                  "description": "The use so far.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "more",
+                  "type": "Usage",
+                  "required": true,
+                  "default": null,
+                  "description": "The use to add.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Usage",
+                "description": "A new total; neither argument is changed."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Usage"
+          ]
+        },
+        {
+          "name": "configFromEnv",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Reads the model configuration from environment variables: PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, plus PEXIS_AI_BASE_URL for OpenAI-compatible servers.",
+          "description": "Returns null when PEXIS_AI_PROVIDER is unset.\nWith the prefix \"PEXIS_AI_EMBED\", reads the embedding model's\nPEXIS_AI_EMBED_PROVIDER, PEXIS_AI_EMBED_MODEL and PEXIS_AI_EMBED_BASE_URL.\nThrows when the provider is set but the model is not.\n\nAPI keys are not read here: each provider's SDK reads its own, such as\nANTHROPIC_API_KEY or OPENAI_API_KEY.",
+          "signatures": [
+            {
+              "text": "configFromEnv(env: Record<string, string | undefined>, prefix?: 'PEXIS_AI' | 'PEXIS_AI_EMBED'): ModelConfig | null",
+              "parameters": [
+                {
+                  "name": "env",
+                  "type": "Record<string, string | undefined>",
+                  "required": true,
+                  "default": null,
+                  "description": "The environment variables, usually process.env.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "prefix",
+                  "type": "'PEXIS_AI' | 'PEXIS_AI_EMBED'",
+                  "required": false,
+                  "default": "'PEXIS_AI'",
+                  "description": "Which set of variables to read. Default: 'PEXIS_AI'.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ModelConfig | null",
+                "description": "The configuration, or null when no provider is set."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "// PEXIS_AI_PROVIDER=anthropic PEXIS_AI_MODEL=claude-opus-5-5\nconst config = configFromEnv(process.env);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ModelConfig"
+          ]
+        },
+        {
+          "name": "createModel",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Builds the configured model from the given providers, or returns null when no model is configured.",
+          "description": "Fails loudly when a model is configured but its\nprovider is not available, so a typo never silently turns AI off.\n\nUnlike loadModel(), it never imports a built-in provider: pass every\nprovider it may use. It throws when an option's name looks like a secret\n(key, token, secret, password); API keys belong in the provider's own\nenvironment variable.",
+          "signatures": [
+            {
+              "text": "createModel(config: ModelConfig | null | undefined, providers: readonly Provider[]): Model | null",
+              "parameters": [
+                {
+                  "name": "config",
+                  "type": "ModelConfig | null | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The model to build, or null or undefined for none.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "providers",
+                  "type": "readonly Provider[]",
+                  "required": true,
+                  "default": null,
+                  "description": "The providers to choose from, by name.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Model | null",
+                "description": "The model, or null when config is null or undefined."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Model",
+            "ModelConfig",
+            "Provider"
+          ]
+        },
+        {
+          "name": "defineProvider",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Declares a provider.",
+          "description": "Its create() builds a Model for one model id.",
+          "signatures": [
+            {
+              "text": "defineProvider(provider: Provider): Provider",
+              "parameters": [
+                {
+                  "name": "provider",
+                  "type": "Provider",
+                  "required": true,
+                  "default": null,
+                  "description": "The provider. Its name must be lowercase letters, digits and hyphens, or this throws.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Provider",
+                "description": "The same provider, checked."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Provider"
+          ]
+        },
+        {
+          "name": "Embedder",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Turns texts into vectors for search by meaning.",
+          "description": "",
+          "members": [
+            {
+              "name": "provider",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The provider's name, such as \"openai\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The embedding model's id, as the provider names it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "embed",
+              "type": "(texts: readonly string[]): Promise<{\n        vectors: number[][];\n        usage: Usage;\n    }>",
+              "required": true,
+              "default": null,
+              "description": "One vector per text, in order, and the tokens used.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Usage"
+          ]
+        },
+        {
+          "name": "hashedEmbedder",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "An embedder with no model, for tests and for trying search by meaning offline: words hashed into a fixed number of dimensions, so texts sharing words are close.",
+          "description": "Not a real embedding model. Its usage estimates input\ntokens as one per four characters. `calls` records the texts of each call.",
+          "signatures": [
+            {
+              "text": "hashedEmbedder(dimensions?: number): Embedder & {\n    calls: string[][];\n}",
+              "parameters": [
+                {
+                  "name": "dimensions",
+                  "type": "number",
+                  "required": false,
+                  "default": "256",
+                  "description": "The length of each vector. Default: 256.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Embedder & {\n    calls: string[][];\n}",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Embedder"
+          ]
+        },
+        {
+          "name": "loadEmbedder",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Builds the configured embedding model, loading only that provider's SDK.",
+          "description": "Null when nothing is configured. Throws when the provider has no embedding\nmodels (Anthropic has none; use openai or an OpenAI-compatible server).",
+          "signatures": [
+            {
+              "text": "loadEmbedder(config: ModelConfig | null | undefined, providers?: readonly Provider[]): Promise<Embedder | null>",
+              "parameters": [
+                {
+                  "name": "config",
+                  "type": "ModelConfig | null | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The embedding model to build, usually from configFromEnv(env, 'PEXIS_AI_EMBED').",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "providers",
+                  "type": "readonly Provider[]",
+                  "required": false,
+                  "default": "none",
+                  "description": "Custom providers, used before the built-in ones. Default: none.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Embedder | null>",
+                "description": "The embedder, or null when config is null or undefined."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const embedder = await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'));"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Embedder",
+            "ModelConfig",
+            "Provider"
+          ]
+        },
+        {
+          "name": "loadModel",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Builds the configured model, loading only that provider's SDK.",
+          "description": "Null when\nnothing is configured. Custom providers passed in are used before the\nbuilt-in ones. The built-in providers are \"anthropic\" and \"openai\"; the app\ninstalls the SDK of the one it uses (`@anthropic-ai/sdk` or `openai`).\n\nModel output is untrusted, and every call reports its token use. A feature\nthat uses a model must also work when this returns null.",
+          "signatures": [
+            {
+              "text": "loadModel(config: ModelConfig | null | undefined, providers?: readonly Provider[]): Promise<Model | null>",
+              "parameters": [
+                {
+                  "name": "config",
+                  "type": "ModelConfig | null | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The model to build, usually from configFromEnv(process.env).",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "providers",
+                  "type": "readonly Provider[]",
+                  "required": false,
+                  "default": "none",
+                  "description": "Custom providers, used before the built-in ones. Default: none.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Model | null>",
+                "description": "The model, or null when config is null or undefined."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const model = await loadModel(configFromEnv(process.env));\nif (model) {\n  const result = await model.generate({ system: 'Summarize the text in one sentence.', prompt: text, maxTokens: 200 });\n  console.log(result.text, result.usage);\n}"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Model",
+            "ModelConfig",
+            "Provider"
+          ]
+        },
+        {
+          "name": "Model",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A configured model, from loadModel() or createModel().",
+          "description": "Its replies are\nuntrusted: validate them before use.",
+          "members": [
+            {
+              "name": "provider",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The provider's name, such as \"anthropic\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The model's id, such as \"claude-opus-5-5\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "generate",
+              "type": "(request: ModelRequest): Promise<ModelResult>",
+              "required": true,
+              "default": null,
+              "description": "Sends one request and returns the reply, its token use and whether it was cut off.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ModelRequest",
+            "ModelResult"
+          ]
+        },
+        {
+          "name": "ModelConfig",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Which model to use: a provider name, a model id and optional provider settings.",
+          "description": "",
+          "members": [
+            {
+              "name": "provider",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Which provider to use, by its name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The model id, as the provider names it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "options",
+              "type": "Record<string, string>",
+              "required": false,
+              "default": null,
+              "description": "Provider settings, such as an OpenAI-compatible server's base URL. Never\nAPI keys: providers read those from their own environment variables.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ModelRequest",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One call to a model: the instructions, the material and a length limit.",
+          "description": "",
+          "members": [
+            {
+              "name": "system",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Standing instructions: the task and its rules. Never put user content here.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "prompt",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The material to work on.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "maxTokens",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Upper limit on the reply's length, in tokens.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ModelResult",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What a model answered, with the tokens it used.",
+          "description": "",
+          "members": [
+            {
+              "name": "text",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The reply as plain text. Untrusted: validate before use.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "usage",
+              "type": "Usage",
+              "required": true,
+              "default": null,
+              "description": "The tokens this call used, for reporting. Some OpenAI-compatible servers leave usage out, and then it is zero.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "incomplete",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "The reply was cut off at maxTokens or declined, so it may be incomplete.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Usage"
+          ]
+        },
+        {
+          "name": "noUsage",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Zero token use: the starting total for addUsage().",
+          "description": "",
+          "type": "Usage",
+          "examples": [],
+          "see": [],
+          "references": [
+            "Usage"
+          ]
+        },
+        {
+          "name": "Provider",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A model provider: a name and a way to build a Model for one model id.",
+          "description": "Declare one with defineProvider().",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The name configuration uses to pick it, such as \"anthropic\": lowercase letters, digits and hyphens.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "create",
+              "type": "(model: string, options: Record<string, string>): Model",
+              "required": true,
+              "default": null,
+              "description": "Builds a Model for one model id, with the settings from ModelConfig.options.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "createEmbedder",
+              "type": "(model: string, options: Record<string, string>): Embedder",
+              "required": false,
+              "default": null,
+              "description": "Builds an embedding model, for providers that have them.",
+              "stability": "experimental",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Embedder",
+            "Model"
+          ]
+        },
+        {
+          "name": "scriptedModel",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A model that returns fixed replies, for tests and for trying a feature without calling a real model.",
+          "description": "Each call takes the next reply, and throws\nwhen none is left. `requests` records every request it received. Its usage\nestimates tokens as one per four characters.",
+          "signatures": [
+            {
+              "text": "scriptedModel(replies: readonly (string | ((request: ModelRequest) => string))[]): Model & {\n    requests: ModelRequest[];\n}",
+              "parameters": [
+                {
+                  "name": "replies",
+                  "type": "readonly (string | ((request: ModelRequest) => string))[]",
+                  "required": true,
+                  "default": null,
+                  "description": "The replies in order: a text, or a function that builds one from the request.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Model & {\n    requests: ModelRequest[];\n}",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Model",
+            "ModelRequest"
+          ]
+        },
+        {
+          "name": "Usage",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Tokens used by one or more model calls.",
+          "description": "Every model call reports this.",
+          "members": [
+            {
+              "name": "inputTokens",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Tokens read: the system text and the prompt.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "outputTokens",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Tokens written in the reply.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/ai/anthropic",
+      "exports": [
+        {
+          "name": "provider",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Anthropic models (Claude), through the official `@anthropic-ai/sdk`, which the app installs.",
+          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"anthropic\"; import it\nyourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.\nThe `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.\nA reply that stopped for any reason other than finishing is marked incomplete.",
+          "type": "import(\"./index.js\").Provider",
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/ai/openai",
+      "exports": [
+        {
+          "name": "provider",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "OpenAI models, through the official `openai` SDK, which the app installs, and any server that speaks the same chat format, such as Ollama.",
+          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"openai\"; import it yourself\nonly to pass it to createModel(). The SDK reads OPENAI_API_KEY. The\n`baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also\nhas embedding models, for loadEmbedder() (experimental). Servers that\nreport no usage are counted as zero tokens.",
+          "type": "import(\"./index.js\").Provider",
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

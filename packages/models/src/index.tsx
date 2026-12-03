@@ -22,8 +22,19 @@
 import { addUsage, noUsage, type Model, type ModelRequest, type Usage } from '@pexis/ai';
 import { definePlugin, type Plugin, type PluginApi } from '@pexis/core';
 
+/**
+ * Where an answer came from: the question's rule, a cached or kept model
+ * reply, a model call, or the fallback.
+ *
+ * @experimental
+ */
 export type AnswerSource = 'rule' | 'cache' | 'model' | 'fallback';
 
+/**
+ * What to ask a model, and how to check its reply. Part of a Question.
+ *
+ * @experimental
+ */
 export interface ModelQuestion<T> {
   /** The task and its rules, written by you. Never user content. */
   system: string;
@@ -31,14 +42,23 @@ export interface ModelQuestion<T> {
   prompt: string;
   /** Content written by users or third parties, such as reviews. Sent as marked-off data the model must not follow. */
   untrusted?: readonly string[];
-  /** Upper limit on the reply. Default 400 tokens. */
+  /**
+   * Upper limit on the reply, in tokens. A reply cut off at this limit counts as no answer.
+   *
+   * @default 400
+   */
   maxTokens?: number;
   /** Turns the reply into a value, or undefined to reject it. The reply is untrusted: check it. */
   parse(text: string): T | undefined;
 }
 
+/**
+ * A question for ctx.ai.answer(): a rule, what to ask a model, and a fallback.
+ *
+ * @experimental
+ */
 export interface Question<T> {
-  /** Names the feature in the spend report, such as "review-summary". */
+  /** Names the feature in the spend report, such as "review-summary": lowercase letters, digits and hyphens, at most 64. */
   task: string;
   /** Answers from data or code. Return undefined to go on to a model. */
   rule?: () => T | undefined | Promise<T | undefined>;
@@ -51,13 +71,23 @@ export interface Question<T> {
    * instructions, prompt and untrusted content are answered from storage, with
    * no model call, across restarts and servers (with answerStore(db) from
    * @pexis/data). For content that rarely changes, such as a summary of a page.
-   * Switching models does not regenerate kept answers. Experimental.
+   * Switching models does not regenerate kept answers. A kept reply is
+   * checked by `parse` again every time it is used.
+   *
+   * @experimental
    */
   keep?: boolean;
 }
 
+/**
+ * What ctx.ai.answer() returns: the value, where it came from and the tokens it used.
+ *
+ * @experimental
+ */
 export interface Answer<T> {
+  /** The answer: from the rule, from a model reply that passed `parse`, or from the fallback. */
   value: T;
+  /** Where the value came from. */
   source: AnswerSource;
   /** "provider/model" for model and cached answers. */
   model?: string;
@@ -65,7 +95,19 @@ export interface Answer<T> {
   usage: Usage;
 }
 
+/**
+ * ctx.ai, added by models(): answers from rules first and models last.
+ *
+ * @experimental
+ */
 export interface Ai {
+  /**
+   * Answers a question from the cheapest source that can: the rule, a kept or
+   * recently cached reply, the small model, the large model, then the
+   * fallback. A model is skipped once the daily token budget is spent, and a
+   * failed or rejected call moves on to the next source, so this does not
+   * throw because of a model. Every call is recorded with its token use.
+   */
   answer<T>(question: Question<T>): Promise<Answer<T>>;
   /** Whether any model is configured. Answers work either way. */
   readonly available: boolean;
@@ -80,31 +122,64 @@ declare module '@pexis/core' {
 
 // --- Usage records -----------------------------------------------------------------
 
-/** One model call. Prompts and replies are never recorded. */
+/**
+ * One model call. Prompts and replies are never recorded.
+ *
+ * @experimental
+ */
 export interface CallRecord {
+  /** Marks a model call, as opposed to an answer. */
   kind: 'call';
   /** Milliseconds since the epoch. */
   at: number;
+  /** The question's task. */
   task: string;
+  /** The provider's name, such as "anthropic". */
   provider: string;
+  /** The model's id. */
   model: string;
+  /**
+   * "accepted" when parse took the reply, "rejected" when it did not,
+   * "incomplete" when the reply was cut off or declined, "failed" when the
+   * call threw.
+   */
   outcome: 'accepted' | 'rejected' | 'incomplete' | 'failed';
+  /** Tokens read by the call. */
   inputTokens: number;
+  /** Tokens written by the call. */
   outputTokens: number;
+  /** How long the call took, in milliseconds. */
   durationMs: number;
 }
 
-/** Where one answer came from. */
+/**
+ * Where one answer came from.
+ *
+ * @experimental
+ */
 export interface AnswerRecord {
+  /** Marks an answer, as opposed to a model call. */
   kind: 'answer';
+  /** Milliseconds since the epoch. */
   at: number;
+  /** The question's task. */
   task: string;
+  /** Where the answer came from. */
   source: AnswerSource;
 }
 
+/**
+ * A usage record: a model call or an answer.
+ *
+ * @experimental
+ */
 export type UsageRecord = CallRecord | AnswerRecord;
 
-/** Where usage is kept. Use usageStore(db) from @pexis/data so several servers share one budget. */
+/**
+ * Where usage is kept. Use usageStore(db) from @pexis/data so several servers share one budget.
+ *
+ * @experimental
+ */
 export interface UsageStore {
   /** Keeps the record, and adds a call's tokens to its UTC day's total. */
   record(entry: UsageRecord): Promise<void>;
@@ -114,8 +189,13 @@ export interface UsageStore {
   recent(limit: number): Promise<UsageRecord[]>;
 }
 
-/** A kept model reply. The text is untrusted and is parsed again whenever it is used. */
+/**
+ * A kept model reply. The text is untrusted and is parsed again whenever it is used.
+ *
+ * @experimental
+ */
 export interface KeptAnswer {
+  /** The model's reply as written. Untrusted. */
   text: string;
   /** "provider/model" that wrote it. */
   model: string;
@@ -123,14 +203,34 @@ export interface KeptAnswer {
   at: number;
 }
 
-/** Where kept answers live, by a hash of the question. Use answerStore(db) from @pexis/data to share them between servers. Experimental. */
+/**
+ * Where kept answers live, by a hash of the question. Use answerStore(db) from @pexis/data to share them between servers.
+ *
+ * @experimental
+ */
 export interface AnswerStore {
+  /** The kept answer for a question's hash, if any. */
   get(key: string): Promise<KeptAnswer | undefined>;
+  /** Keeps an answer under a question's hash, replacing any before it. */
   set(key: string, answer: KeptAnswer): Promise<void>;
 }
 
-/** Kept answers in this process's memory, the most recent maxEntries. */
-export function memoryAnswerStore(options: { maxEntries?: number } = {}): AnswerStore {
+/**
+ * Kept answers in this process's memory, the most recent maxEntries.
+ *
+ * @param options How many answers to keep.
+ * @experimental
+ */
+export function memoryAnswerStore(
+  options: {
+    /**
+     * The most answers kept; the least recently used are dropped first.
+     *
+     * @default 1000
+     */
+    maxEntries?: number;
+  } = {},
+): AnswerStore {
   const maxEntries = options.maxEntries ?? 1_000;
   const entries = new Map<string, KeptAnswer>();
   return {
@@ -154,10 +254,32 @@ export function memoryAnswerStore(options: { maxEntries?: number } = {}): Answer
 /** Kept replies longer than this are not stored. */
 const MAX_KEPT_CHARS = 16_384;
 
+/**
+ * The UTC day of a time, as "YYYY-MM-DD": the key daily token totals are kept under.
+ *
+ * @param ms Milliseconds since the epoch.
+ * @experimental
+ * @category plugins
+ */
 export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-/** Keeps usage in this process's memory: the last maxRecords records, and daily totals. */
-export function memoryUsageStore(options: { maxRecords?: number } = {}): UsageStore {
+/**
+ * Keeps usage in this process's memory: the last maxRecords records, and daily totals.
+ * Totals are kept for the last 31 days.
+ *
+ * @param options How many records to keep.
+ * @experimental
+ */
+export function memoryUsageStore(
+  options: {
+    /**
+     * The most records kept; the oldest are dropped first.
+     *
+     * @default 5000
+     */
+    maxRecords?: number;
+  } = {},
+): UsageStore {
   const maxRecords = options.maxRecords ?? 5_000;
   const records: UsageRecord[] = [];
   const days = new Map<string, number>();
@@ -187,8 +309,29 @@ export function memoryUsageStore(options: { maxRecords?: number } = {}): UsageSt
 // reorder text on screen, which can make a reply read differently than it is.
 const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F‎‏‪-‮⁦-⁩]/;
 
-/** A parse function for a plain-text reply: trimmed, at most `max` characters, no control or reordering characters. */
-export function text(options: { max: number; min?: number }): (reply: string) => string | undefined {
+/**
+ * A parse function for a plain-text reply: trimmed, at most `max` characters, no control or reordering characters.
+ *
+ * @param options The shortest and longest reply accepted.
+ * @returns A function that returns the trimmed reply, or undefined to reject it.
+ * @experimental
+ * @example
+ * ```ts
+ * ask: { system: 'Summarize reviews in one sentence.', prompt: 'Summarize these.', parse: text({ max: 240 }) }
+ * ```
+ */
+export function text(
+  options: {
+    /** The most characters accepted, after trimming. */
+    max: number;
+    /**
+     * The fewest characters accepted, after trimming.
+     *
+     * @default 1
+     */
+    min?: number;
+  },
+): (reply: string) => string | undefined {
   return (reply) => {
     const value = reply.trim();
     if (value.length < (options.min ?? 1) || value.length > options.max || HIDDEN.test(value)) return undefined;
@@ -196,7 +339,18 @@ export function text(options: { max: number; min?: number }): (reply: string) =>
   };
 }
 
-/** A parse function for a reply that must be one of the given words, such as a category. */
+/**
+ * A parse function for a reply that must be one of the given words, such as a category.
+ * Case, surrounding quotes and a final period are ignored.
+ *
+ * @param values The words accepted.
+ * @returns A function that returns the matching word as given in values, or undefined to reject the reply.
+ * @experimental
+ * @example
+ * ```ts
+ * parse: choice(['positive', 'neutral', 'negative'])
+ * ```
+ */
 export function choice<const V extends string>(values: readonly V[]): (reply: string) => V | undefined {
   return (reply) => {
     const value = reply.trim().replace(/^["'`]|["'`.]$/g, '').toLowerCase();
@@ -209,6 +363,13 @@ export function choice<const V extends string>(values: readonly V[]): (reply: st
 /**
  * Puts untrusted content between tags with a random name the content cannot
  * know, so it cannot close the tag and pose as instructions.
+ * ctx.ai.answer() calls it; use it to see exactly what a model is sent.
+ *
+ * @param question What to ask.
+ * @param boundary The random part of the tag name. Default: 16 random hex characters.
+ * @returns The request to send to the model, with maxTokens defaulting to 400.
+ * @experimental
+ * @category plugins
  */
 export function buildRequest(question: ModelQuestion<unknown>, boundary = randomHex(8)): ModelRequest {
   const tag = `untrusted-${boundary}`;
@@ -230,16 +391,32 @@ async function sha256(value: string): Promise<string> {
 
 // --- The plugin ----------------------------------------------------------------------
 
+/**
+ * Options for models(): which models to use, the daily token budget, and
+ * where usage and kept answers are stored.
+ *
+ * @experimental
+ */
 export interface ModelsOptions {
   /** Tried first: cheaper and faster. */
   small?: Model | null;
   /** Used when there is no small model or its reply was not usable. */
   large?: Model | null;
-  /** Most tokens (in and out) all model calls may use per UTC day. Past it, answers come from rules and fallbacks. */
+  /** Most tokens (in and out) all model calls may use per UTC day. Past it, answers come from rules and fallbacks. No limit when unset. */
   tokensPerDay?: number;
-  /** Default: memory, for one server. */
+  /**
+   * Where token use is recorded. Use usageStore(db) from @pexis/data so
+   * several servers share one budget.
+   *
+   * @default memoryUsageStore()
+   */
   store?: UsageStore;
-  /** Where answers asked with keep: true are kept. Default: memory, for one server. */
+  /**
+   * Where answers asked with keep: true are kept. Use answerStore(db) from
+   * @pexis/data to share them between servers.
+   *
+   * @default memoryAnswerStore()
+   */
   answers?: AnswerStore;
 }
 
@@ -257,7 +434,27 @@ interface RequestTally {
 /**
  * Adds ctx.ai: answers from rules first, models last, with a fallback always.
  *
+ * Model replies are untrusted: each goes through the question's parse
+ * function, and user content is sent as marked-off data the model is told
+ * never to follow. Every model call is recorded with its token use, never its
+ * prompt or reply. The admin shows spend by task and model, and in
+ * development each page reports its own in a Server-Timing header. With no
+ * model configured, every answer comes from rules and fallbacks.
+ *
+ * @param options The models, the daily token budget and the stores. Default: no models.
  * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @example
+ * ```ts
+ * const model = await loadModel(configFromEnv(process.env));
+ * createApp({ plugins: [models({ large: model, tokensPerDay: 200_000 })] });
+ *
+ * const summary = await ctx.ai.answer({
+ *   task: 'review-summary',
+ *   rule: () => (reviews.length === 0 ? 'No reviews yet.' : undefined),
+ *   ask: { system: 'Summarize reviews in one sentence.', prompt: 'Summarize these.', untrusted: reviews.map((r) => r.text), parse: text({ max: 240 }) },
+ *   fallback: () => `${reviews.length} reviews.`,
+ * });
+ * ```
  */
 export function models(options: ModelsOptions = {}): Plugin {
   const store = options.store ?? memoryUsageStore();

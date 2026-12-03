@@ -14,12 +14,32 @@
 import { join, relative, sep } from 'node:path';
 import type { PexisConfig } from './config.js';
 
+/**
+ * A layer of an app's layout, named after its folder. Each may import only
+ * some of the others: actions and lib/ never import markup, for example.
+ *
+ * @category plugins
+ */
 export type Layer = 'pages' | 'actions' | 'components' | 'layouts' | 'lib';
 
+/**
+ * An import that breaks the layout's rules, reported by pexis check as a
+ * warning.
+ *
+ * @category plugins
+ */
 export interface LayerFinding {
+  /**
+   * "structure/layers" for an import across layers the wrong way;
+   * "structure/modules" for one module reaching into another's files instead
+   * of its index.ts.
+   */
   rule: 'structure/layers' | 'structure/modules';
+  /** The importing file, relative to the app. */
   from: string;
+  /** The imported file, relative to the app. */
   to: string;
+  /** Why the import is a problem, and what to do instead. */
   message: string;
 }
 
@@ -51,7 +71,16 @@ export function moduleOf(file: string, config: PexisConfig): string | null {
   return null;
 }
 
-/** The layer a file belongs to, from its path relative to the app folder. Inside a module, the same folders count. */
+/**
+ * The layer a file belongs to, from its path relative to the app folder.
+ * Folders a config names for pages and actions count as pages and actions.
+ * Inside a module, the same folders count.
+ *
+ * @category plugins
+ * @param file The file's path, relative to the app folder.
+ * @param config The app's config, from loadConfig().
+ * @returns The layer, or null for a file outside every layer.
+ */
 export function layerOf(file: string, config: PexisConfig): Layer | null {
   let path = file.split(sep).join('/');
   const inModule = moduleOf(path, config);
@@ -77,6 +106,14 @@ interface Metafile {
 /**
  * Imports that cross the layers the wrong way. Paths in the metafile are
  * relative to `root` (esbuild's working folder); layers are relative to the app.
+ * The generated pexis.gen.ts and files in node_modules are skipped.
+ *
+ * @category plugins
+ * @param metafile esbuild's metafile from bundling the app.
+ * @param root esbuild's working folder, which the metafile's paths are relative to.
+ * @param appDir The folder holding the app file.
+ * @param config The app's config, from loadConfig().
+ * @returns The findings, sorted by importing file, then imported file.
  */
 export function layerFindings(metafile: Metafile, root: string, appDir: string, config: PexisConfig): LayerFinding[] {
   const fromApp = (path: string) => relative(appDir, join(root, path)).split(sep).join('/');

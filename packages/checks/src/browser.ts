@@ -10,20 +10,43 @@
 
 import type { Category, Evidence, Finding, Overrides, Severity } from './types.js';
 
-/** The part of a Playwright or Puppeteer page these checks use. */
+/**
+ * The part of a Playwright or Puppeteer page these checks use.
+ *
+ * @experimental
+ */
 export interface BrowserPage {
+  /** Opens a URL and waits for the page's load event. */
   goto(url: string, options?: { waitUntil?: 'load' }): Promise<unknown>;
+  /** Runs a function inside the page with one argument and returns its result. */
   evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
 }
 
+/**
+ * A check that needs a real browser. It has no `check` function: findings
+ * come from `findingsFor`.
+ *
+ * @experimental
+ */
 export interface BrowserRule {
+  /** The rule's name, `category/name`, as used in reports and overrides. */
   id: string;
+  /** The area the rule belongs to. */
   category: Category;
+  /** Why the rule exists. */
   evidence: Evidence;
+  /** The severity a finding gets unless the project overrides it. All are warnings for now. */
   severity: Severity;
+  /** What a passing page does, in one sentence. */
   summary: string;
 }
 
+/**
+ * The checks that need a real browser: Largest Contentful Paint, Cumulative
+ * Layout Shift, blocking time and color contrast. All are warnings for now.
+ *
+ * @experimental
+ */
 export const browserRules: readonly BrowserRule[] = [
   { id: 'performance/lcp', category: 'performance', evidence: 'platform', severity: 'warning', summary: 'Largest Contentful Paint is at most 2.5 seconds' },
   { id: 'performance/cls', category: 'performance', evidence: 'platform', severity: 'warning', summary: 'Cumulative Layout Shift during load is at most 0.1' },
@@ -31,25 +54,52 @@ export const browserRules: readonly BrowserRule[] = [
   { id: 'accessibility/contrast', category: 'accessibility', evidence: 'standard', severity: 'warning', summary: 'Text contrasts with its background by at least 4.5:1, or 3:1 for large text (WCAG 1.4.3)' },
 ];
 
+/**
+ * Settings for `checkInBrowser`.
+ *
+ * @experimental
+ */
 export interface BrowserCheckOptions {
+  /** A browser page to load each path in, such as `await browser.newPage()` from Playwright. */
   page: BrowserPage;
   /** Where the browser reaches the site, for example http://127.0.0.1:4100. */
   baseUrl: string;
   /** Paths of the pages to check. */
   paths: string[];
+  /** Severities by rule id, to raise, lower or turn off ("off") a rule for this project. */
   overrides?: Overrides;
   /** How long to watch each page after it loads, for late shifts and paints. Default 1000 ms. */
   settleMs?: number;
 }
 
+/**
+ * What `measurePage` found on one page.
+ *
+ * @experimental
+ */
 export interface Measurement {
-  /** Milliseconds; undefined where the browser does not report it. */
+  /** Largest Contentful Paint, in milliseconds; undefined where the browser does not report it. */
   lcp?: number;
+  /** Cumulative Layout Shift: the largest burst of layout shifts not caused by input. Undefined where the browser does not report it. */
   cls?: number;
+  /** Total time long tasks blocked the main thread beyond 50 ms each, in milliseconds. Undefined where the browser does not report it. */
   blockingTime?: number;
   /** Text elements whose contrast was computed. */
   textChecked: number;
-  contrast: { element: string; ratio: number; needed: number; text: string }[];
+  /**
+   * Text elements with too little contrast, at most 20. Text over images or
+   * gradients, hidden text and disabled controls are skipped.
+   */
+  contrast: {
+    /** A short description of the element, for example `p#intro`. */
+    element: string;
+    /** The contrast ratio found, rounded to two decimals; 4.5 means 4.5:1. */
+    ratio: number;
+    /** The ratio WCAG requires for this text: 4.5, or 3 for large text. */
+    needed: number;
+    /** The start of the text, at most 40 characters. */
+    text: string;
+  }[];
 }
 
 /**
@@ -174,13 +224,27 @@ async function measureInPage(settleMs: number): Promise<Measurement> {
   return { ...vitals, textChecked, contrast };
 }
 
-/** Loads one page and measures it. Experimental. */
+/**
+ * Loads one page and measures it.
+ *
+ * @experimental
+ * @param page The browser page to load it in.
+ * @param url The page's full URL.
+ * @param settleMs How long to keep watching after the page loads, in milliseconds. Default: 1000.
+ */
 export async function measurePage(page: BrowserPage, url: string, settleMs = 1000): Promise<Measurement> {
   await page.goto(url, { waitUntil: 'load' });
   return page.evaluate(measureInPage, settleMs);
 }
 
-/** Findings for one page's measurement, after overrides. */
+/**
+ * Findings for one page's measurement, after overrides.
+ *
+ * @experimental
+ * @param path The page's path, reported on each finding.
+ * @param m The page's measurement from `measurePage`.
+ * @param overrides Severities by rule id; "off" skips the rule. Default: `{}`.
+ */
 export function findingsFor(path: string, m: Measurement, overrides: Overrides = {}): Finding[] {
   const out: Finding[] = [];
   const add = (id: string, message: string, element?: string) => {
@@ -197,10 +261,22 @@ export function findingsFor(path: string, m: Measurement, overrides: Overrides =
 }
 
 /**
- * Loads each page in the browser and returns the findings. Experimental.
+ * Loads each page in the browser and returns the findings.
  *
- *   const browser = await chromium.launch();
- *   const findings = await checkInBrowser({ page: await browser.newPage(), baseUrl: 'http://127.0.0.1:3000', paths: ['/'] });
+ * The site must be running, and the caller brings the browser, so this
+ * package depends on none.
+ *
+ * @experimental
+ * @param options The browser page, where the site runs, and which pages to check.
+ * @example
+ * ```ts
+ * import { chromium } from 'playwright';
+ * import { checkInBrowser } from '@pexis/checks/browser';
+ *
+ * const browser = await chromium.launch();
+ * const findings = await checkInBrowser({ page: await browser.newPage(), baseUrl: 'http://127.0.0.1:3000', paths: ['/'] });
+ * await browser.close();
+ * ```
  */
 export async function checkInBrowser(options: BrowserCheckOptions): Promise<Finding[]> {
   const findings: Finding[] = [];

@@ -1,0 +1,539 @@
+{
+  "format": 1,
+  "package": "@pexis/decorators",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/decorators",
+      "exports": [
+        {
+          "name": "Action",
+          "kind": "component",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Marks a method as an action.",
+          "description": "The method runs it, with the validated input.\n\nThe method receives the input (an object with the input class's fields) and\nthe context, and returns a result as an action's run() does. Throws on a\nstatic or private method.",
+          "signatures": [
+            {
+              "text": "Action(options: ActionOptions): (_method: RunMethod, context: ClassMethodDecoratorContext) => void",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "ActionOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The action's name, title, description, risk, input class and permission.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "(_method: RunMethod, context: ClassMethodDecoratorContext) => void",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "class Contact {\n  @Action({ name: 'send_message', title: 'Send', description: 'Sends a message to the restaurant.', risk: 'write', public: true, input: MessageInput })\n  send(input: MessageInput) {\n    return { message: 'Sent.' };\n  }\n}"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ActionOptions"
+          ]
+        },
+        {
+          "name": "actionFor",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The registered action for a decorated method, to render its form.",
+          "description": "Throws when the method is not an @Action of a class that controllers() or\nthe `controllers/` folder has loaded.",
+          "signatures": [
+            {
+              "text": "actionFor(method: Function): BuiltAction",
+              "parameters": [
+                {
+                  "name": "method",
+                  "type": "Function",
+                  "required": true,
+                  "default": null,
+                  "description": "The decorated method, such as `this.book`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "BuiltAction",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<ActionForm action={actionFor(this.book)} />"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ActionOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What @Action takes: the same options as defineAction(), except that the input is a decorated class and the method itself runs the action.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Tool name: lowercase letters, digits and underscores, starting with a letter.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Short name for people, used as the form's accessible name and button text.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What the action does and what it returns, written for a model to read.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "risk",
+              "type": "Risk",
+              "required": true,
+              "default": null,
+              "description": "How much the action changes: `read`, `write` or `irreversible`. Sets the form's method and whether people and agents must confirm.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "input",
+              "type": "abstract new () => unknown",
+              "required": false,
+              "default": null,
+              "description": "A class whose fields are decorated with @Field.text(), @Field.integer() and the others. Leave it out for an action that takes no input.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "confirm",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Require the user's approval before an agent submits. Always true for irreversible actions.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "public",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Declares that anyone may call this action, such as a public booking or\ncontact form. Use this or `permission`, not both.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "agents",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Offer this action to AI agents. Default true. False keeps it out of the\ntool lists and refuses agent-style (JSON) calls; protect sensitive\nactions on the server as well.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "permission",
+              "type": "(ctx: Context) => boolean | Promise<boolean>",
+              "required": false,
+              "default": null,
+              "description": "Who may run the action, checked on the server before every call. Return\nfalse to refuse with 403. An action needs this or `public: true`.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "Risk"
+          ]
+        },
+        {
+          "name": "Controller",
+          "kind": "component",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Marks a class whose methods are pages and actions, with a path prefix for its @Page paths.",
+          "description": "Pexis creates one instance of the class, with no constructor arguments.",
+          "signatures": [
+            {
+              "text": "Controller(basePath?: string): (_class: abstract new () => unknown, context: ClassDecoratorContext) => void",
+              "parameters": [
+                {
+                  "name": "basePath",
+                  "type": "string",
+                  "required": false,
+                  "default": null,
+                  "description": "A path such as `/bookings`, put before every @Page path of the class. A trailing slash is dropped. Default: `''`, no prefix.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "(_class: abstract new () => unknown, context: ClassDecoratorContext) => void",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "@Controller('/bookings')\nexport default class Bookings {\n  @Page('/', { head: { title: 'Bookings', description: 'Your bookings.' } })\n  list() {\n    return <h1>Bookings</h1>;\n  }\n}"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "controllers",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A plugin that adds the pages and actions of decorated controller classes.",
+          "description": "The pexis command finds classes in an app's `controllers/` folder without it; use it for\nclasses kept elsewhere.",
+          "signatures": [
+            {
+              "text": "controllers(...classes: (new () => object)[]): Plugin",
+              "parameters": [
+                {
+                  "name": "classes",
+                  "type": "(new () => object)[]",
+                  "required": false,
+                  "default": null,
+                  "description": "The @Controller classes.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ plugins: [controllers(Bookings, Menu)] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin"
+          ]
+        },
+        {
+          "name": "Field",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Field decorators, named like the function style's field.text() and the others.",
+          "description": "A namespace rather than @Text, @Number and @Date, which would hide\nJavaScript's own Number, Boolean and Date in the files that import them.\n\nPut them on the public instance fields of an action's input class, and pass\nthe class as the action's `input`. Each takes the same options as the\nmatching `field.*` function, without `kind`.",
+          "type": "{\n    text: (options: Omit<TextField, 'kind'>) => FieldDecorator;\n    integer: (options: Omit<IntegerField, 'kind'>) => FieldDecorator;\n    number: (options: Omit<NumberField, 'kind'>) => FieldDecorator;\n    date: (options: Omit<DateField, 'kind'>) => FieldDecorator;\n    choice: (options: Omit<ChoiceField, 'kind'>) => FieldDecorator;\n    boolean: (options: Omit<BooleanField, 'kind'>) => FieldDecorator;\n    custom: <O extends FieldBase>(make: (options: O) => CustomField<O, unknown>, options: O) => FieldDecorator;\n}",
+          "members": [
+            {
+              "name": "text",
+              "type": "(options: Omit<TextField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "A line of text, as `field.text()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "integer",
+              "type": "(options: Omit<IntegerField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "A whole number, as `field.integer()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "number",
+              "type": "(options: Omit<NumberField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "A number that may have decimals, as `field.number()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "date",
+              "type": "(options: Omit<DateField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "A date, as `field.date()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "choice",
+              "type": "(options: Omit<ChoiceField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "One value from a list of options, as `field.choice()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "boolean",
+              "type": "(options: Omit<BooleanField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "A yes or no checkbox, as `field.boolean()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "custom",
+              "type": "<O extends FieldBase>(make: (options: O) => CustomField<O, unknown>, options: O) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "A custom field kind, such as one from @pexis/components' inputs.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [
+            {
+              "code": "class BookingInput {\n  @Field.text({ label: 'Your name', max: 80 })\n  name!: string;\n\n  @Field.integer({ label: 'Guests', min: 1, max: 12 })\n  guests!: number;\n}"
+            },
+            {
+              "title": "A custom field kind",
+              "code": "class ArrivalInput {\n  @Field.custom(inputs.time, { label: 'Arrival time' })\n  time!: string;\n}"
+            }
+          ],
+          "see": [],
+          "references": [
+            "BooleanField",
+            "ChoiceField",
+            "CustomField",
+            "DateField",
+            "FieldBase",
+            "IntegerField",
+            "NumberField",
+            "TextField"
+          ]
+        },
+        {
+          "name": "fromControllers",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Turns decorated classes into pages and actions.",
+          "description": "For tools and tests; apps use controllers() or the `controllers/` folder.\nThrows when a class has no @Page or @Action methods.",
+          "signatures": [
+            {
+              "text": "fromControllers(...classes: (new () => object)[]): {\n    pages: BuiltPage[];\n    actions: BuiltAction[];\n}",
+              "parameters": [
+                {
+                  "name": "classes",
+                  "type": "(new () => object)[]",
+                  "required": false,
+                  "default": null,
+                  "description": "The @Controller classes.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "{\n    pages: BuiltPage[];\n    actions: BuiltAction[];\n}",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const { pages, actions } = fromControllers(Bookings);"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "inputFields",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The fields of a decorated input class, as an action input.",
+          "description": "Throws when the class has no decorated fields.",
+          "signatures": [
+            {
+              "text": "inputFields(inputClass: abstract new () => unknown): Record<string, FieldDefinition>",
+              "parameters": [
+                {
+                  "name": "inputClass",
+                  "type": "abstract new () => unknown",
+                  "required": true,
+                  "default": null,
+                  "description": "A class whose fields carry @Field decorators.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Record<string, FieldDefinition>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const input = inputFields(BookingInput); // { name: field.text(...), ... }"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Page",
+          "kind": "component",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Marks a method as a page.",
+          "description": "The method renders the page body.\n\nThe method receives `{ data, ctx, params }`, like a definePage() render.\nThrows on a static or private method.",
+          "signatures": [
+            {
+              "text": "Page(path: string, options: PageOptions): (_method: RenderMethod, context: ClassMethodDecoratorContext) => void",
+              "parameters": [
+                {
+                  "name": "path",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's path, after the controller's base path: \"/\", \"/:id\".",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "PageOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's head, and how it loads its data.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "(_method: RenderMethod, context: ClassMethodDecoratorContext) => void",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "class Menu {\n  @Page('/menu', { head: { title: 'Menu', description: 'What we serve.' } })\n  show() {\n    return <h1>Menu</h1>;\n  }\n}"
+            }
+          ],
+          "see": [],
+          "references": [
+            "PageOptions"
+          ]
+        },
+        {
+          "name": "PageOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What @Page takes besides its path: the same options as definePage(), except the path and render, which come from the decorator and the method.",
+          "description": "",
+          "members": [
+            {
+              "name": "head",
+              "type": "HeadData | ((data: any, ctx: Context) => HeadData)",
+              "required": true,
+              "default": null,
+              "description": "The page's title and description, fixed or built from the loaded data.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "load",
+              "type": "(ctx: Context) => unknown",
+              "required": false,
+              "default": null,
+              "description": "Loads data for the page, passed to the method as `data`. Return notFound() or redirect(url) to stop.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "entries",
+              "type": "() => Record<string, string>[] | Promise<Record<string, string>[]>",
+              "required": false,
+              "default": null,
+              "description": "For paths with parameters: the parameter values of every public URL, for the sitemap and the checks.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "index",
+              "type": "boolean",
+              "required": false,
+              "default": "true",
+              "description": "Whether search engines may list the page. False adds noindex and leaves\nthe page out of the sitemap and checks.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The page's language, such as `fr`. Overrides the app language.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "HeadData"
+          ]
+        },
+        {
+          "name": "Signal",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What a page's load() may return to stop rendering: notFound() or redirect().",
+          "description": "",
+          "type": "NotFound | Redirect",
+          "examples": [],
+          "see": [],
+          "references": [
+            "NotFound",
+            "Redirect"
+          ]
+        }
+      ]
+    }
+  ]
+}

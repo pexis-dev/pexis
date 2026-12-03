@@ -15,20 +15,36 @@ import { flatten, nest, OPTION, PLURAL, type Messages } from './messages.js';
 export type { Messages } from './messages.js';
 export { flatten, nest } from './messages.js';
 
+/**
+ * Options for translateMissing().
+ *
+ * @category plugins
+ */
 export interface TranslateOptions {
   /** The configured model, or null for no AI. */
   model: Model | null;
-  /** BCP 47 tags. */
+  /** The source language, as a BCP 47 tag. */
   from: string;
+  /** The language to translate into, as a BCP 47 tag. */
   to: string;
   /** The complete catalog in the source language. */
   source: Messages;
   /** What the target language already has. Never changed or re-sent. */
   existing?: Messages;
-  /** Keys per model call. Default 40. */
+  /**
+   * Keys per model call.
+   *
+   * @default 40
+   */
   batchSize?: number;
 }
 
+/**
+ * What translateMissing() did: the new translations to review, what is still
+ * missing and why, and the tokens used.
+ *
+ * @category plugins
+ */
 export interface TranslateResult {
   /** New translations only, nested like the source, ready to review. */
   messages: Messages;
@@ -38,7 +54,9 @@ export interface TranslateResult {
   missing: string[];
   /** Why each rejected translation was refused. */
   rejected: { key: string; reason: string }[];
+  /** Tokens used across every model call, for reporting. Zero without a model. */
   usage: Usage;
+  /** How many model calls were made. */
   calls: number;
 }
 
@@ -47,7 +65,14 @@ interface Signature {
   plurals: string[];
 }
 
-/** The parts of a message a translation must keep, or an error if it is malformed. */
+/**
+ * The parts of a message a translation must keep, or an error if it is malformed.
+ * A translation is accepted only when its signature matches the source's.
+ *
+ * @param message A message template.
+ * @returns Its sorted placeholder and plural variable names, or `{ error }` when a brace is not part of either.
+ * @category plugins
+ */
 export function signature(message: string): Signature | { error: string } {
   const plurals: string[] = [];
   let rest = message.replace(PLURAL, (_whole, name: string, body: string) => {
@@ -123,6 +148,25 @@ function parseReply(text: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * Fills the messages a language is missing, with a model, into a separate
+ * catalog for a person to review. Nothing is merged automatically.
+ *
+ * Only keys missing from `existing` are considered. A message with no words
+ * (such as "{count}") is copied without a model call. With no model, nothing
+ * is translated and the missing keys are listed. Model output is untrusted:
+ * a translation that changes the placeholders or plurals, is far longer than
+ * the source, or has control characters is rejected and reported. Token use
+ * is reported in `usage`.
+ *
+ * @param options The model, the languages and the catalogs.
+ * @category plugins
+ * @example
+ * ```ts
+ * const model = await loadModel(configFromEnv(process.env));
+ * const result = await translateMissing({ model, from: 'en', to: 'fr', source: en, existing: fr });
+ * ```
+ */
 export async function translateMissing(options: TranslateOptions): Promise<TranslateResult> {
   const source = flatten(options.source);
   const existing = flatten(options.existing ?? {});

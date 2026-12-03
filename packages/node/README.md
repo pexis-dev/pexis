@@ -28,6 +28,7 @@ server.use(toNodeHandler(app, { publicDir: './public' })); // Express or Connect
 
 ## More
 
+- The API reference, every export with its options, defaults and examples: https://pexis.intelligant.ai/docs/packages/node
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 

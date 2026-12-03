@@ -10,6 +10,15 @@ import { discover, generateModule, type Discovered } from './routes.js';
 
 export const APP_CANDIDATES = ['app.tsx', 'app.ts', 'app.jsx', 'app.js', 'src/app.tsx', 'src/app.ts', 'src/app.jsx', 'src/app.js'];
 
+/**
+ * The app file in a project: the one named, or the first of app.tsx, app.ts,
+ * app.jsx and app.js, at the root or in src/. Throws when there is none.
+ *
+ * @category plugins
+ * @param root The project's folder.
+ * @param explicit A file named with --app, relative to root.
+ * @returns The app file's full path.
+ */
 export function findApp(root: string, explicit?: string): string {
   if (explicit) {
     const full = join(root, explicit);
@@ -23,6 +32,12 @@ export function findApp(root: string, explicit?: string): string {
   throw new Error(`No app file found. Create app.tsx that default-exports createApp({...}), or pass --app <file>.`);
 }
 
+/**
+ * The name of the generated file of pages, actions and migrations, written
+ * beside the app. Apps never commit it.
+ *
+ * @category plugins
+ */
 export const GENERATED = 'pexis.gen.ts';
 export const CONFIG_FILES = ['pexis.config.ts', 'pexis.config.js', 'pexis.config.mjs'] as const;
 
@@ -32,10 +47,6 @@ export function findConfig(appDir: string): string | null {
   return null;
 }
 
-/**
- * Reads pexis.config.ts, compiled with esbuild so it can be TypeScript, or the
- * default sources when there is none.
- */
 /**
  * Puts the config file and line in front of an error about one of its values:
  * the value the message quotes is looked up in the file.
@@ -48,6 +59,16 @@ export function locateInConfig(error: unknown, file: string): Error {
   return new Error(index === -1 ? `${basename(file)}: ${message}` : `${basename(file)}:${index + 1}: ${message}`);
 }
 
+/**
+ * Reads pexis.config.ts, compiled with esbuild so it can be TypeScript, or the
+ * default sources when there is none. Also reads pexis.config.js and
+ * pexis.config.mjs. Throws, with the file and line when it can, when the file
+ * does not compile or a value in it is refused.
+ *
+ * @category plugins
+ * @param appDir The folder holding the app file.
+ * @returns The config, and the config file's path, or null when there is none.
+ */
 export async function loadConfig(appDir: string): Promise<{ config: PexisConfig; file: string | null }> {
   const file = findConfig(appDir);
   if (!file) return { config: DEFAULT_CONFIG, file: null };
@@ -98,6 +119,10 @@ export function watchedFolders(config: PexisConfig): string[] {
  * Writes pexis.gen.ts beside the app and returns what was found. Without a
  * config file, only when one of the standard folders exists (null otherwise).
  * Only rewrites the file when its content changes, so watchers do not loop.
+ *
+ * @category plugins
+ * @param root The project's folder.
+ * @param appFile The app file's full path, from findApp().
  */
 export async function writeGeneratedModule(root: string, appFile: string): Promise<Discovered | null> {
   const appDir = join(appFile, '..');
@@ -228,16 +253,45 @@ function serverEntry(outDir: string, appFile: string, target: Target, mode: 'dev
   return entry;
 }
 
+/**
+ * What to bundle, and how, for bundleOptions().
+ *
+ * @category plugins
+ */
 export interface BundleOptions {
+  /** The project's folder: esbuild's working folder. */
   root: string;
+  /** The app file's full path, from findApp(). */
   appFile: string;
+  /** The folder the build is written to. The server entry file is written beside it, not in it. */
   outDir: string;
+  /**
+   * "production" sets process.env.NODE_ENV to "production", which turns off
+   * development-only features. "development" also wraps the app in the dev
+   * toolbar when @pexis/devtools is installed (not on Cloudflare).
+   */
   mode: 'development' | 'production';
+  /**
+   * Minifies the output.
+   *
+   * @default false
+   */
   minify?: boolean;
   /** Where the build will run. Default node. */
   target?: Target;
 }
 
+/**
+ * The esbuild options that bundle an app with a server entry for its host.
+ * Writes that entry file beside the output folder.
+ *
+ * On Node and Bun, only the app's own code is bundled and dependencies stay in
+ * node_modules; for Cloudflare Workers, everything goes into one worker file.
+ *
+ * @category plugins
+ * @param options What to bundle, and how.
+ * @returns Options to pass to esbuild's build() or context().
+ */
 export function bundleOptions(options: BundleOptions): esbuild.BuildOptions {
   const production = options.mode === 'production';
   const target = options.target ?? 'node';

@@ -33,9 +33,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "ActionDefinition<F>"
+          ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "ActionDefinition"
+          ]
         },
         {
           "name": "ActionContext",
@@ -1157,9 +1162,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "Omit<FieldBase, 'optional'>"
+          ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "FieldBase"
+          ]
         },
         {
           "name": "CallResult",
@@ -1272,10 +1282,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "FieldBase"
+          ],
           "examples": [],
           "see": [],
           "references": [
-            "ChoiceOption"
+            "ChoiceOption",
+            "FieldBase"
           ]
         },
         {
@@ -1336,10 +1350,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "Omit<FieldBase, 'optional'>"
+          ],
           "examples": [],
           "see": [],
           "references": [
-            "ChoiceOption"
+            "ChoiceOption",
+            "FieldBase"
           ]
         },
         {
@@ -1988,9 +2006,13 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "FieldBase"
+          ],
           "examples": [],
           "see": [],
           "references": [
+            "FieldBase",
             "FieldKind"
           ]
         },
@@ -2030,9 +2052,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "FieldBase"
+          ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "FieldBase"
+          ]
         },
         {
           "name": "DEFAULT_ACTION_RATE_LIMIT",
@@ -3170,9 +3197,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "FieldBase"
+          ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "FieldBase"
+          ]
         },
         {
           "name": "invalid",
@@ -3625,9 +3657,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "FieldBase"
+          ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "FieldBase"
+          ]
         },
         {
           "name": "ObjectSchema",
@@ -5263,9 +5300,14 @@
               "deprecated": null
             }
           ],
+          "extends": [
+            "FieldBase"
+          ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "FieldBase"
+          ]
         },
         {
           "name": "toJsonSchema",

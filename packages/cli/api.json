@@ -1,0 +1,1499 @@
+{
+  "format": 1,
+  "package": "@pexis/cli",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/cli",
+      "exports": [
+        {
+          "name": "ActionFile",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "An action file and the action it holds.",
+          "description": "",
+          "members": [
+            {
+              "name": "file",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Path from the project root, with forward slashes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The action's name, which is the file's name.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "bundleOptions",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The esbuild options that bundle an app with a server entry for its host.",
+          "description": "Writes that entry file beside the output folder.\n\nOn Node and Bun, only the app's own code is bundled and dependencies stay in\nnode_modules; for Cloudflare Workers, everything goes into one worker file.",
+          "signatures": [
+            {
+              "text": "bundleOptions(options: BundleOptions): esbuild.BuildOptions",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "BundleOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "What to bundle, and how.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "esbuild.BuildOptions",
+                "description": "Options to pass to esbuild's build() or context()."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "BundleOptions"
+          ]
+        },
+        {
+          "name": "BundleOptions",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "What to bundle, and how, for bundleOptions().",
+          "description": "",
+          "members": [
+            {
+              "name": "root",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The project's folder: esbuild's working folder.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "appFile",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The app file's full path, from findApp().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "outDir",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The folder the build is written to. The server entry file is written beside it, not in it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "mode",
+              "type": "'development' | 'production'",
+              "required": true,
+              "default": null,
+              "description": "\"production\" sets process.env.NODE_ENV to \"production\", which turns off\ndevelopment-only features. \"development\" also wraps the app in the dev\ntoolbar when @pexis/devtools is installed (not on Cloudflare).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "minify",
+              "type": "boolean",
+              "required": false,
+              "default": "false",
+              "description": "Minifies the output.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "target",
+              "type": "Target",
+              "required": false,
+              "default": null,
+              "description": "Where the build will run. Default node.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "controllers",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of classes using @pexis/decorators, whose @Page and @Action set their routes and names.",
+          "description": "Each argument is a folder (\"modules/billing\") or a\npattern that starts with one (\"modules/billing/**\\/*.controller.ts\"); *\nmatches within a folder name and ** across folders.",
+          "signatures": [
+            {
+              "text": "controllers(...patterns: string[]): ControllersSource",
+              "parameters": [
+                {
+                  "name": "patterns",
+                  "type": "string[]",
+                  "required": false,
+                  "default": null,
+                  "description": "Folders or patterns, relative to the app. At least one.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ControllersSource",
+                "description": "The source, for `sources` in defineConfig()."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "title": "A team that writes classes",
+              "code": "import { controllers, defineConfig, files } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [files(), controllers('modules/billing')],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ControllersSource"
+          ]
+        },
+        {
+          "name": "ControllersSource",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of classes written with @pexis/decorators, as controllers() returns it.",
+          "description": "Their @Page and @Action decorators set the routes and names.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'controllers'",
+              "required": true,
+              "default": null,
+              "description": "Marks this as a controllers source.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "patterns",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Folders or patterns of files that default-export a @Controller class.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "DEFAULT_CONFIG",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What an app gets without a config file: `files()` and `controllers('controllers')`.",
+          "description": "",
+          "type": "PexisConfig",
+          "examples": [],
+          "see": [],
+          "references": [
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "defineConfig",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Declares the contents of pexis.config.ts, the optional file beside app.tsx that lists where pages and actions come from.",
+          "description": "It returns the config as\ngiven; its use is type-checking.\n\nWithout the file, an app uses `files()` and `controllers('controllers')`.",
+          "signatures": [
+            {
+              "text": "defineConfig(config: PexisConfig): PexisConfig",
+              "parameters": [
+                {
+                  "name": "config",
+                  "type": "PexisConfig",
+                  "required": true,
+                  "default": null,
+                  "description": "The sources, and optionally the migrations folder.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "PexisConfig",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "// pexis.config.ts\nimport { controllers, defineConfig, files, module } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [\n    files(),\n    controllers('modules/billing'),\n    module('modules/bookings', { base: '/bookings' }),\n  ],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "discover",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Everything the configured sources hold.",
+          "description": "Pages from different sources may\nnot share a path, and actions may not share a name; a file claimed by two\nsources is an error too, so every file has exactly one set of rules.",
+          "signatures": [
+            {
+              "text": "discover(root: string, config: PexisConfig): Discovered",
+              "parameters": [
+                {
+                  "name": "root",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's folder; folders in the config are relative to it.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "config",
+                  "type": "PexisConfig",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's config, from loadConfig().",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Discovered",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Discovered",
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "Discovered",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Everything an app's sources hold, as discover() finds it.",
+          "description": "",
+          "members": [
+            {
+              "name": "pages",
+              "type": "PageFile[]",
+              "required": true,
+              "default": null,
+              "description": "Page files and their routes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "actions",
+              "type": "ActionFile[]",
+              "required": true,
+              "default": null,
+              "description": "Action files and their names.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "controllers",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Files that default-export a @Controller class, relative to the app.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "migrations",
+              "type": "MigrationFile[]",
+              "required": true,
+              "default": null,
+              "description": "The app's migrations/ folder in name order, then modules' folders in module order.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ActionFile",
+            "PageFile"
+          ]
+        },
+        {
+          "name": "files",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of pages and actions named by their files: pages/menu.tsx is /menu, and actions/book_table.ts holds the book_table action.",
+          "description": "Folders must be inside the app.",
+          "signatures": [
+            {
+              "text": "files(options?: {\n    pages?: string | null;\n    actions?: string | null;\n    base?: string;\n}): FilesSource",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    pages?: string | null;\n    actions?: string | null;\n    base?: string;\n}",
+                  "required": false,
+                  "default": "pages/ and actions/, with no path prefix",
+                  "description": "Which folders to read and where their pages go. Default: pages/ and actions/, with no path prefix.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "pages",
+                      "type": "string | null",
+                      "required": false,
+                      "default": "\"pages\"",
+                      "description": "Folder of page files, relative to the app; null for none.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "actions",
+                      "type": "string | null",
+                      "required": false,
+                      "default": "\"actions\"",
+                      "description": "Folder of action files, one action per file named like it, relative to\nthe app; null for none.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "base",
+                      "type": "string",
+                      "required": false,
+                      "default": null,
+                      "description": "Path prefix for this source's pages, such as \"/marketing\": a path that\nstarts with \"/\" and has no trailing slash. Default none.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "FilesSource",
+                "description": "The source, for `sources` in defineConfig()."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "title": "A marketing area under /marketing",
+              "code": "import { defineConfig, files } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [\n    files(),\n    files({ pages: 'modules/marketing/pages', actions: 'modules/marketing/actions', base: '/marketing' }),\n  ],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "FilesSource"
+          ]
+        },
+        {
+          "name": "FilesSource",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of pages and actions named by their files, as files() returns it.",
+          "description": "The file name is the route and the action name.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'files'",
+              "required": true,
+              "default": null,
+              "description": "Marks this as a files source.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "pages",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "Folder of page files, relative to the app. Default \"pages\"; null for none.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "actions",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "Folder of action files, one action per file named like it. Default \"actions\"; null for none.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "base",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Path prefix for this source's pages, such as \"/marketing\". Default none.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "findApp",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The app file in a project: the one named, or the first of app.tsx, app.ts, app.jsx and app.js, at the root or in src/.",
+          "description": "Throws when there is none.",
+          "signatures": [
+            {
+              "text": "findApp(root: string, explicit?: string): string",
+              "parameters": [
+                {
+                  "name": "root",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The project's folder.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "explicit",
+                  "type": "string",
+                  "required": false,
+                  "default": null,
+                  "description": "A file named with --app, relative to root.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": "The app file's full path."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "GENERATED",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The name of the generated file of pages, actions and migrations, written beside the app.",
+          "description": "Apps never commit it.",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "generateModule",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The text of pexis.gen.ts: the app's pages and actions as ordinary, explicit lists, its migrations, and a typed to() for links to its pages.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "generateModule(found: Omit<Discovered, 'migrations'> & {\n    migrations?: MigrationFile[];\n}): string",
+              "parameters": [
+                {
+                  "name": "found",
+                  "type": "Omit<Discovered, 'migrations'> & {\n    migrations?: MigrationFile[];\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "What discover() found. Migrations are optional.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Discovered"
+          ]
+        },
+        {
+          "name": "Layer",
+          "kind": "type",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A layer of an app's layout, named after its folder.",
+          "description": "Each may import only\nsome of the others: actions and lib/ never import markup, for example.",
+          "type": "'pages' | 'actions' | 'components' | 'layouts' | 'lib'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "LayerFinding",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "An import that breaks the layout's rules, reported by pexis check as a warning.",
+          "description": "",
+          "members": [
+            {
+              "name": "rule",
+              "type": "'structure/layers' | 'structure/modules'",
+              "required": true,
+              "default": null,
+              "description": "\"structure/layers\" for an import across layers the wrong way;\n\"structure/modules\" for one module reaching into another's files instead\nof its index.ts.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "from",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The importing file, relative to the app.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "to",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The imported file, relative to the app.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "message",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Why the import is a problem, and what to do instead.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "layerFindings",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Imports that cross the layers the wrong way.",
+          "description": "Paths in the metafile are\nrelative to `root` (esbuild's working folder); layers are relative to the app.\nThe generated pexis.gen.ts and files in node_modules are skipped.",
+          "signatures": [
+            {
+              "text": "layerFindings(metafile: Metafile, root: string, appDir: string, config: PexisConfig): LayerFinding[]",
+              "parameters": [
+                {
+                  "name": "metafile",
+                  "type": "Metafile",
+                  "required": true,
+                  "default": null,
+                  "description": "esbuild's metafile from bundling the app.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "root",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "esbuild's working folder, which the metafile's paths are relative to.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "appDir",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The folder holding the app file.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "config",
+                  "type": "PexisConfig",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's config, from loadConfig().",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "LayerFinding[]",
+                "description": "The findings, sorted by importing file, then imported file."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "LayerFinding",
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "layerOf",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The layer a file belongs to, from its path relative to the app folder.",
+          "description": "Folders a config names for pages and actions count as pages and actions.\nInside a module, the same folders count.",
+          "signatures": [
+            {
+              "text": "layerOf(file: string, config: PexisConfig): Layer | null",
+              "parameters": [
+                {
+                  "name": "file",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The file's path, relative to the app folder.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "config",
+                  "type": "PexisConfig",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's config, from loadConfig().",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Layer | null",
+                "description": "The layer, or null for a file outside every layer."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Layer",
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "loadConfig",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Reads pexis.config.ts, compiled with esbuild so it can be TypeScript, or the default sources when there is none.",
+          "description": "Also reads pexis.config.js and\npexis.config.mjs. Throws, with the file and line when it can, when the file\ndoes not compile or a value in it is refused.",
+          "signatures": [
+            {
+              "text": "loadConfig(appDir: string): Promise<{\n    config: PexisConfig;\n    file: string | null;\n}>",
+              "parameters": [
+                {
+                  "name": "appDir",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The folder holding the app file.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<{\n    config: PexisConfig;\n    file: string | null;\n}>",
+                "description": "The config, and the config file's path, or null when there is none."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "PageFile",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A page file and the route it serves.",
+          "description": "",
+          "members": [
+            {
+              "name": "file",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Path from the project root, with forward slashes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "path",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The route, in Pexis path syntax.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "pathForFile",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The route for a page file: \"menu/[dish].tsx\" is \"/menu/:dish\", \"index.tsx\" is \"/\", and \"docs/[...rest].tsx\" is \"/docs/*\".",
+          "description": "Throws when a part of the\nname is not a valid path segment.",
+          "signatures": [
+            {
+              "text": "pathForFile(relativeToPages: string, displayName?: string): string",
+              "parameters": [
+                {
+                  "name": "relativeToPages",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The file's path inside the pages folder, with forward slashes.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "displayName",
+                  "type": "string",
+                  "required": false,
+                  "default": "relativeToPages",
+                  "description": "How the file is named in error messages. Default: relativeToPages.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": "The route, in Pexis path syntax."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "PexisConfig",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The contents of pexis.config.ts: where an app's pages, actions and migrations come from.",
+          "description": "",
+          "members": [
+            {
+              "name": "sources",
+              "type": "Source[]",
+              "required": true,
+              "default": null,
+              "description": "Every place pages and actions come from. A file, URL or action name may\nbelong to only one source; two claiming the same one is an error.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "migrations",
+              "type": "string | null",
+              "required": false,
+              "default": "\"migrations\"",
+              "description": "The app's own migrations folder, relative to the app: each `.sql` file is\na migration whose id is its file name without `.sql`, run in name order\nbefore modules' migrations. Null for none.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Source"
+          ]
+        },
+        {
+          "name": "scaffold",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Writes a starter app into a new or empty folder: app.tsx, a page, a layout, a component, an action, lib/, package.json, tsconfig.json, .gitignore and an AGENTS.md for coding assistants.",
+          "description": "What `pexis new` runs. Throws when the\nfolder is not empty.",
+          "signatures": [
+            {
+              "text": "scaffold(dir: string, options?: {\n    agent?: AgentTool | null;\n}): string[]",
+              "parameters": [
+                {
+                  "name": "dir",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The folder to write into. Its name, made lowercase with hyphens, is the package name.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "{\n    agent?: AgentTool | null;\n}",
+                  "required": false,
+                  "default": "none",
+                  "description": "Which coding assistant's file to add. Default: none.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "agent",
+                      "type": "AgentTool | null",
+                      "required": false,
+                      "default": null,
+                      "description": "A coding assistant that needs its own file to read AGENTS.md: \"claude\"\nadds CLAUDE.md, \"gemini\" adds .gemini/settings.json. Null or left out\nadds neither.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "string[]",
+                "description": "The files written, relative to dir."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "scanActions",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Files in an actions folder, one action each, named after the action: actions/book_table.ts holds book_table.",
+          "description": "Subfolders are for grouping only.\nThrows when a file name is not a valid action name, or two files share one.",
+          "signatures": [
+            {
+              "text": "scanActions(root: string, actionsDir?: string): ActionFile[]",
+              "parameters": [
+                {
+                  "name": "root",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The project root; returned paths are relative to it.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "actionsDir",
+                  "type": "string",
+                  "required": false,
+                  "default": "\"actions\"",
+                  "description": "The actions folder, relative to root. A missing folder has no actions. Default: \"actions\".",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ActionFile[]",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ActionFile"
+          ]
+        },
+        {
+          "name": "scanControllers",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Files that default-export one @Controller class (from @pexis/decorators), from folders or patterns.",
+          "description": "Each pattern starts with a folder; `*` matches\nwithin a name and `**` across folders.",
+          "signatures": [
+            {
+              "text": "scanControllers(root: string, patterns?: readonly string[]): string[]",
+              "parameters": [
+                {
+                  "name": "root",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The project root; returned paths are relative to it, with forward slashes, sorted.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "patterns",
+                  "type": "readonly string[]",
+                  "required": false,
+                  "default": "[\"controllers\"]",
+                  "description": "Folders or patterns, relative to root. Default: [\"controllers\"].",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string[]",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "scanPages",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Every page file in a pages folder and its route.",
+          "description": "Files and folders starting\nwith \"_\" or \".\" are left out, as are tests and .d.ts files. Throws when two\nfiles map to the same route.",
+          "signatures": [
+            {
+              "text": "scanPages(root: string, pagesDir?: string, base?: string): PageFile[]",
+              "parameters": [
+                {
+                  "name": "root",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The project root; returned paths are relative to it.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "pagesDir",
+                  "type": "string",
+                  "required": false,
+                  "default": "\"pages\"",
+                  "description": "The pages folder, relative to root. A missing folder has no pages. Default: \"pages\".",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "base",
+                  "type": "string",
+                  "required": false,
+                  "default": "none",
+                  "description": "Path prefix for every route, such as \"/marketing\". Default: none.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "PageFile[]",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "PageFile"
+          ]
+        },
+        {
+          "name": "Source",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "One place pages and actions come from: what files(), controllers() and module() return.",
+          "description": "",
+          "type": "FilesSource | ControllersSource | ModuleSource",
+          "examples": [],
+          "see": [],
+          "references": [
+            "ControllersSource",
+            "FilesSource",
+            "ModuleSource"
+          ]
+        },
+        {
+          "name": "writeGeneratedModule",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Writes pexis.gen.ts beside the app and returns what was found.",
+          "description": "Without a\nconfig file, only when one of the standard folders exists (null otherwise).\nOnly rewrites the file when its content changes, so watchers do not loop.",
+          "signatures": [
+            {
+              "text": "writeGeneratedModule(root: string, appFile: string): Promise<Discovered | null>",
+              "parameters": [
+                {
+                  "name": "root",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The project's folder.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "appFile",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The app file's full path, from findApp().",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Discovered | null>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Discovered"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/cli/config",
+      "exports": [
+        {
+          "name": "controllers",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of classes using @pexis/decorators, whose @Page and @Action set their routes and names.",
+          "description": "Each argument is a folder (\"modules/billing\") or a\npattern that starts with one (\"modules/billing/**\\/*.controller.ts\"); *\nmatches within a folder name and ** across folders.",
+          "signatures": [
+            {
+              "text": "controllers(...patterns: string[]): ControllersSource",
+              "parameters": [
+                {
+                  "name": "patterns",
+                  "type": "string[]",
+                  "required": false,
+                  "default": null,
+                  "description": "Folders or patterns, relative to the app. At least one.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ControllersSource",
+                "description": "The source, for `sources` in defineConfig()."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "title": "A team that writes classes",
+              "code": "import { controllers, defineConfig, files } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [files(), controllers('modules/billing')],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ControllersSource"
+          ]
+        },
+        {
+          "name": "ControllersSource",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of classes written with @pexis/decorators, as controllers() returns it.",
+          "description": "Their @Page and @Action decorators set the routes and names.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'controllers'",
+              "required": true,
+              "default": null,
+              "description": "Marks this as a controllers source.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "patterns",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Folders or patterns of files that default-export a @Controller class.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "DEFAULT_CONFIG",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What an app gets without a config file: `files()` and `controllers('controllers')`.",
+          "description": "",
+          "type": "PexisConfig",
+          "examples": [],
+          "see": [],
+          "references": [
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "defineConfig",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Declares the contents of pexis.config.ts, the optional file beside app.tsx that lists where pages and actions come from.",
+          "description": "It returns the config as\ngiven; its use is type-checking.\n\nWithout the file, an app uses `files()` and `controllers('controllers')`.",
+          "signatures": [
+            {
+              "text": "defineConfig(config: PexisConfig): PexisConfig",
+              "parameters": [
+                {
+                  "name": "config",
+                  "type": "PexisConfig",
+                  "required": true,
+                  "default": null,
+                  "description": "The sources, and optionally the migrations folder.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "PexisConfig",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "// pexis.config.ts\nimport { controllers, defineConfig, files, module } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [\n    files(),\n    controllers('modules/billing'),\n    module('modules/bookings', { base: '/bookings' }),\n  ],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "PexisConfig"
+          ]
+        },
+        {
+          "name": "files",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of pages and actions named by their files: pages/menu.tsx is /menu, and actions/book_table.ts holds the book_table action.",
+          "description": "Folders must be inside the app.",
+          "signatures": [
+            {
+              "text": "files(options?: {\n    pages?: string | null;\n    actions?: string | null;\n    base?: string;\n}): FilesSource",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    pages?: string | null;\n    actions?: string | null;\n    base?: string;\n}",
+                  "required": false,
+                  "default": "pages/ and actions/, with no path prefix",
+                  "description": "Which folders to read and where their pages go. Default: pages/ and actions/, with no path prefix.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "pages",
+                      "type": "string | null",
+                      "required": false,
+                      "default": "\"pages\"",
+                      "description": "Folder of page files, relative to the app; null for none.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "actions",
+                      "type": "string | null",
+                      "required": false,
+                      "default": "\"actions\"",
+                      "description": "Folder of action files, one action per file named like it, relative to\nthe app; null for none.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "base",
+                      "type": "string",
+                      "required": false,
+                      "default": null,
+                      "description": "Path prefix for this source's pages, such as \"/marketing\": a path that\nstarts with \"/\" and has no trailing slash. Default none.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "FilesSource",
+                "description": "The source, for `sources` in defineConfig()."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "title": "A marketing area under /marketing",
+              "code": "import { defineConfig, files } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [\n    files(),\n    files({ pages: 'modules/marketing/pages', actions: 'modules/marketing/actions', base: '/marketing' }),\n  ],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "FilesSource"
+          ]
+        },
+        {
+          "name": "FilesSource",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source of pages and actions named by their files, as files() returns it.",
+          "description": "The file name is the route and the action name.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'files'",
+              "required": true,
+              "default": null,
+              "description": "Marks this as a files source.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "pages",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "Folder of page files, relative to the app. Default \"pages\"; null for none.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "actions",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "Folder of action files, one action per file named like it. Default \"actions\"; null for none.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "base",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Path prefix for this source's pages, such as \"/marketing\". Default none.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "module",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A source for a team's area, laid out like an app: `<dir>/pages`, `actions`, `components`, `layouts`, `lib` and `migrations` (`.sql` files, run in name order).",
+          "description": "Code outside the module uses it only through `<dir>/index.ts`;\npexis check warns otherwise.\n\nEach migration's id is the module's name, a dot, and the file name without\n`.sql`, such as `bookings.001-tables`.",
+          "signatures": [
+            {
+              "text": "module(dir: string, options?: {\n    base?: string;\n}): ModuleSource",
+              "parameters": [
+                {
+                  "name": "dir",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The module's folder, relative to the app, such as \"modules/bookings\". Its last part is the module's name: lowercase letters, digits and hyphens.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "{\n    base?: string;\n}",
+                  "required": false,
+                  "default": "no path prefix",
+                  "description": "Where its pages go. Default: no path prefix.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "base",
+                      "type": "string",
+                      "required": false,
+                      "default": null,
+                      "description": "Path prefix for the module's pages, such as \"/bookings\": a path that\nstarts with \"/\" and has no trailing slash. Default none.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "ModuleSource",
+                "description": "The source, for `sources` in defineConfig()."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { defineConfig, files, module } from '@pexis/cli/config';\n\nexport default defineConfig({\n  sources: [files(), module('modules/bookings', { base: '/bookings' })],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ModuleSource"
+          ]
+        },
+        {
+          "name": "ModuleSource",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A team's area of the app, as module() returns it.",
+          "description": "",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'module'",
+              "required": true,
+              "default": null,
+              "description": "Marks this as a module source.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "dir",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The module's folder, relative to the app, such as \"modules/bookings\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Its name, the folder's last part: prefixes its migration ids.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "base",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Path prefix for its pages, such as \"/bookings\". Default none.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "PexisConfig",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The contents of pexis.config.ts: where an app's pages, actions and migrations come from.",
+          "description": "",
+          "members": [
+            {
+              "name": "sources",
+              "type": "Source[]",
+              "required": true,
+              "default": null,
+              "description": "Every place pages and actions come from. A file, URL or action name may\nbelong to only one source; two claiming the same one is an error.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "migrations",
+              "type": "string | null",
+              "required": false,
+              "default": "\"migrations\"",
+              "description": "The app's own migrations folder, relative to the app: each `.sql` file is\na migration whose id is its file name without `.sql`, run in name order\nbefore modules' migrations. Null for none.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Source"
+          ]
+        },
+        {
+          "name": "Source",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "One place pages and actions come from: what files(), controllers() and module() return.",
+          "description": "",
+          "type": "FilesSource | ControllersSource | ModuleSource",
+          "examples": [],
+          "see": [],
+          "references": [
+            "ControllersSource",
+            "FilesSource",
+            "ModuleSource"
+          ]
+        }
+      ]
+    }
+  ]
+}

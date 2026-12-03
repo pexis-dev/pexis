@@ -14,6 +14,7 @@
 import { definePage, definePlugin, field, html, invalid, notFound, Untrusted, type Context, type Markup, type Plugin } from '@pexis/core';
 import { isStaff, staffAction } from './staff.js';
 
+/** One item waiting in a moderation queue, from the app's pending(). */
 export interface ModerationItem {
   /** The item's id in the app's own store. Short: with the queue's name, at most 200 characters. */
   id: string;
@@ -27,6 +28,12 @@ export interface ModerationItem {
   about?: string;
 }
 
+/**
+ * What moderationQueue() takes: the queue's name and page, and how to read and
+ * decide its items in the app's own store.
+ *
+ * @experimental
+ */
 export interface ModerationQueueDefinition {
   /** Names the queue's actions (`<name>_approve`, `<name>_reject`): lowercase letters, digits and underscores. */
   name: string;
@@ -51,7 +58,25 @@ const PAGE_SIZE = 50;
 /**
  * A moderation queue as a plugin: the approve and reject staff actions, the
  * staff page at `path`, and a count in the admin. Needs admin({ staff, audit })
- * and sign-in with @pexis/auth. Experimental.
+ * and sign-in with @pexis/auth.
+ *
+ * The staff page shows up to 50 items, oldest first; anyone not on the staff
+ * list gets a "not found" page. The admin shows only how many items wait,
+ * never what visitors wrote.
+ *
+ * @param def The queue's name, title and page, and how to read and decide items.
+ * @experimental
+ * @example
+ * ```ts
+ * moderationQueue({
+ *   name: 'reviews',
+ *   title: 'Reviews waiting',
+ *   path: '/staff/reviews',
+ *   pending: (ctx, limit) => reviews.waiting(limit),
+ *   approve: (id) => reviews.publish(id),
+ *   reject: (id) => reviews.hide(id),
+ * });
+ * ```
  */
 export function moderationQueue(def: ModerationQueueDefinition): Plugin {
   if (!/^[a-z][a-z0-9_]{0,40}$/.test(def.name)) throw new Error(`moderationQueue: "${def.name}" must be lowercase letters, digits and underscores, at most 41.`);

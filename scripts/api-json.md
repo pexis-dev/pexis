@@ -68,3 +68,5 @@ Member (a parameter, property or method):
 ```
 
 Fields may be added to format 1 later (for plugins: what they add, the state they keep, the environment variables they read). Readers ignore fields they do not know. A change that removes or changes a field is format 2.
+
+An interface that extends others also has `"extends": ["ActionDefinition<F>"]`, the types as written; their exported names are in `references`. Its `members` are only the ones it declares itself; the inherited ones are on the parent type's page. (Added 3 December 2026, within format 1.)

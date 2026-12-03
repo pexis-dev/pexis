@@ -7,25 +7,39 @@ import { checkPage, checkSiteFiles } from './engine.js';
 import { rules as builtInRules } from './rules.js';
 import { RULESET_VERSION, type Finding, type Overrides, type Resource, type Rule } from './types.js';
 
+/** A function that answers a web request, such as `(request) => app.fetch(request)`. */
 export type FetchHandler = (request: Request) => Response | Promise<Response>;
 
+/** Settings for `checkSite`: which site to check, which pages, and how strictly. */
 export interface SiteCheckOptions {
+  /**
+   * Answers the checker's requests. The site is called directly, with no
+   * server or network, so it can be checked before it is deployed.
+   */
   handler: FetchHandler;
   /** The site's public origin, for example https://example.com. Used for canonical and sitemap URLs. */
   origin: string;
   /** Paths of the public pages to check, for example ["/", "/menu"]. */
   paths: string[];
+  /** Severities by rule id, to raise, lower or turn off ("off") a rule for this project. */
   overrides?: Overrides;
   /** Extra rules from plugins and the app, run alongside the built-in ones. */
   rules?: readonly Rule[];
 }
 
+/** The result of `checkSite`. Print it with `formatReport`. */
 export interface Report {
+  /** The ruleset version the site was checked against, `RULESET_VERSION`. */
   ruleset: string;
+  /** The site's origin, without a trailing slash. */
   origin: string;
+  /** Absolute URLs of the pages that were checked. */
   pages: string[];
+  /** Everything the checks found, page findings first, then site-wide ones. */
   findings: Finding[];
+  /** How many findings are errors. More than zero should fail the build. */
   errors: number;
+  /** How many findings are warnings. */
   warnings: number;
 }
 
@@ -82,6 +96,31 @@ function trimSlashes(text: string): string {
   return text.slice(0, end);
 }
 
+/**
+ * Checks a whole site against the ruleset: each page, then the site's
+ * robots.txt and sitemap.
+ *
+ * Pages are fetched through the handler and read with scripts turned off, as
+ * a crawler that does not run JavaScript sees them. Same-origin scripts and
+ * stylesheets are fetched to measure their size, and a page's linked Markdown
+ * version is fetched to compare with it. A page that does not answer with
+ * status 200 and HTML is reported as a `site/page-status` error.
+ *
+ * @param options The site, the pages to check and any overrides.
+ * @returns The findings, with counts of errors and warnings.
+ * @example
+ * ```ts
+ * import { checkSite, formatReport } from '@pexis/checks';
+ * import app from './app.js';
+ *
+ * const report = await checkSite({
+ *   handler: (request) => app.fetch(request),
+ *   origin: app.config.origin,
+ *   paths: await app.entries(),
+ * });
+ * console.log(formatReport(report));
+ * ```
+ */
 export async function checkSite(options: SiteCheckOptions): Promise<Report> {
   const origin = trimSlashes(options.origin);
   const overrides = options.overrides ?? {};

@@ -1,0 +1,568 @@
+{
+  "format": 1,
+  "package": "@pexis/node",
+  "version": "0.1.3",
+  "entries": [
+    {
+      "import": "@pexis/node",
+      "exports": [
+        {
+          "name": "FetchHandler",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A function that answers a web-standard Request, as an app's fetch method does.",
+          "description": "The connection carries the client's address, which the adapter reads\nfrom the socket.",
+          "type": "(request: Request, connection?: Connection) => Response | Promise<Response>",
+          "examples": [],
+          "see": [],
+          "references": [
+            "Connection"
+          ]
+        },
+        {
+          "name": "hostName",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The host name from a Host header, without the port, lowercased; null if the header is malformed.",
+          "description": "",
+          "type": "typeof hostFromHeader",
+          "examples": [],
+          "see": [],
+          "references": [
+            "hostFromHeader"
+          ]
+        },
+        {
+          "name": "installContextStorage",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Installs AsyncLocalStorage for getContext().",
+          "description": "The core already detects it on\nNode 22.3 and later; this is for older runtimes and for explicit setups.",
+          "signatures": [
+            {
+              "text": "installContextStorage(): void",
+              "parameters": [],
+              "returns": {
+                "type": "void",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "NodeHandlerOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Options for toNodeHandler(): those of serve() other than where to listen, since the existing server already listens.",
+          "description": "",
+          "members": [],
+          "extends": [
+            "Omit<ServeOptions, 'port' | 'hostname'>"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ServeOptions"
+          ]
+        },
+        {
+          "name": "publicFiles",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Serves files from a folder, such as public/, as they are.",
+          "description": "Nothing is read\nuntil a request comes.\n\nOnly GET and HEAD requests for files inside the folder are answered. Paths\nwith \"..\", dotfiles and dotfolders (.env, .git), and HTML files are never\nserved; a page belongs in pages/. Files with a content hash in their name\n(app.3f9a2c1b.css) are cached for a year, others for an hour.\n\nserve() and toNodeHandler() call this for you when given publicDir.",
+          "signatures": [
+            {
+              "text": "publicFiles(dir: string): PublicFiles",
+              "parameters": [
+                {
+                  "name": "dir",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The folder to serve. A missing folder serves nothing.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "PublicFiles",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "PublicFiles"
+          ]
+        },
+        {
+          "name": "PublicFiles",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A handler for a folder of public files, as publicFiles() returns it: call it with a request before the app.",
+          "description": "",
+          "members": [
+            {
+              "name": "dir",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The folder's real path.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "(call)",
+              "type": "(request: Request): Promise<Response | null>",
+              "required": true,
+              "default": null,
+              "description": "A response for the file at the request's path, or null to let the app answer.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "serve",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Serves an app (anything with a fetch method) or a plain fetch handler with node:http.",
+          "description": "Requests for a host name the server does not answer to are refused with\n403, and files in publicDir are answered before the app. Errors are logged\nand answered with 500.",
+          "signatures": [
+            {
+              "text": "serve(app: Servable, options?: ServeOptions): Server",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "Servable",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from createApp(), or a fetch handler.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "ServeOptions",
+                  "required": false,
+                  "default": "port 3000 on localhost",
+                  "description": "Where to listen, and what to trust. Default: port 3000 on localhost.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Server",
+                "description": "The Node server, already listening. Listen for its \"error\" event to catch a port that is taken."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { serve } from '@pexis/node';\nimport app from './app.js';\n\nserve(app, { port: 3000 });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ServeOptions"
+          ]
+        },
+        {
+          "name": "ServeOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Options for serve(): where to listen, and what to trust.",
+          "description": "",
+          "members": [
+            {
+              "name": "port",
+              "type": "number",
+              "required": false,
+              "default": "3000",
+              "description": "The port to listen on.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "hostname",
+              "type": "string",
+              "required": false,
+              "default": "\"localhost\"",
+              "description": "The host name or address to listen on. \"localhost\" accepts connections\nfrom this machine only; use \"0.0.0.0\" to accept them from others, such as\ninside a container.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "allowedHosts",
+              "type": "string[]",
+              "required": false,
+              "default": null,
+              "description": "Host names this server answers to. Requests for any other Host are\nrefused, which stops DNS rebinding: a hostile site pointing its own name\nat this machine. Default: the app origin's host, the listening hostname,\nand localhost addresses. Add your public names when behind a proxy that\npasses the original Host.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "trustedProxies",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "How many proxies (load balancers, CDNs) sit in front of this server and\nappend to X-Forwarded-For. The client's address, used for rate limiting,\nis read that many entries from the right. Default 0: the socket's\naddress. Set it only to the exact number, or clients can forge their address.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "publicDir",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A folder of files served as they are, before the app: public/ for\nimages, fonts and icons. pexis build and pexis dev set it for you.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "toNodeHandler",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Mounts a Pexis app inside an existing Node server, as middleware for Express, Connect, Fastify (through @fastify/middie) or a plain http server.",
+          "description": "Pexis answers the requests it has a route for (its pages, /actions/... and\n/pexis/..., and files in publicDir) and passes every other request to next(),\nso the existing site keeps working around it. Without next, it answers\neverything. Mount it before any body parser, so Pexis reads the request\nbody itself, with its own limits.\n\nA request for a host name the app does not answer to goes to next(), or is\nrefused with 403 without it.",
+          "signatures": [
+            {
+              "text": "toNodeHandler(app: Servable, options?: NodeHandlerOptions): (req: IncomingMessage, res: ServerResponse, next?: (error?: unknown) => void) => void",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "Servable",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from createApp(), or a fetch handler.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "NodeHandlerOptions",
+                  "required": false,
+                  "default": "none",
+                  "description": "What to trust, and where public files are. Default: none.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "(req: IncomingMessage, res: ServerResponse, next?: (error?: unknown) => void) => void",
+                "description": "Node middleware: `(req, res, next?)`."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "title": "In an Express app",
+              "code": "import express from 'express';\nimport { toNodeHandler } from '@pexis/node';\nimport app from './app.js';\n\nconst site = express();\nsite.use(toNodeHandler(app));\nsite.listen(3000);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "NodeHandlerOptions"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/node/static",
+      "exports": [
+        {
+          "name": "publicFiles",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Serves files from a folder, such as public/, as they are.",
+          "description": "Nothing is read\nuntil a request comes.\n\nOnly GET and HEAD requests for files inside the folder are answered. Paths\nwith \"..\", dotfiles and dotfolders (.env, .git), and HTML files are never\nserved; a page belongs in pages/. Files with a content hash in their name\n(app.3f9a2c1b.css) are cached for a year, others for an hour.\n\nserve() and toNodeHandler() call this for you when given publicDir.",
+          "signatures": [
+            {
+              "text": "publicFiles(dir: string): PublicFiles",
+              "parameters": [
+                {
+                  "name": "dir",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The folder to serve. A missing folder serves nothing.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "PublicFiles",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "PublicFiles"
+          ]
+        },
+        {
+          "name": "PublicFiles",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A handler for a folder of public files, as publicFiles() returns it: call it with a request before the app.",
+          "description": "",
+          "members": [
+            {
+              "name": "dir",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The folder's real path.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "(call)",
+              "type": "(request: Request): Promise<Response | null>",
+              "required": true,
+              "default": null,
+              "description": "A response for the file at the request's path, or null to let the app answer.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/node/public-fetch",
+      "exports": [
+        {
+          "name": "fetchPinned",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The request itself, to an address already checked.",
+          "description": "Exported for tests: use\npublicFetch(), which checks the address first.",
+          "signatures": [
+            {
+              "text": "fetchPinned(url: URL, target: LookupAddress, options: PublicFetchOptions & {\n    ca?: string;\n    port?: number;\n}): Promise<PublicResponse>",
+              "parameters": [
+                {
+                  "name": "url",
+                  "type": "URL",
+                  "required": true,
+                  "default": null,
+                  "description": "The https URL to GET.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "target",
+                  "type": "LookupAddress",
+                  "required": true,
+                  "default": null,
+                  "description": "The checked address to connect to.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "PublicFetchOptions & {\n    ca?: string;\n    port?: number;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The limits, plus `ca` (a certificate authority to trust, for a test server) and `port`. Default port: 443.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<PublicResponse>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "PublicFetchOptions",
+            "PublicResponse"
+          ]
+        },
+        {
+          "name": "isPublicAddress",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Whether an IP address is on the public internet: not private, loopback, link-local (cloud metadata), documentation, multicast or otherwise reserved.",
+          "description": "Anything that is not an IP address is not public.",
+          "signatures": [
+            {
+              "text": "isPublicAddress(address: string): boolean",
+              "parameters": [
+                {
+                  "name": "address",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "An IPv4 or IPv6 address, without brackets.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "publicFetch",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "GETs an https URL on the public internet.",
+          "description": "Refuses IP literals, ports other\nthan 443, names resolving to any non-public address, compressed bodies and\nbodies over maxBytes. Never follows redirects (a 3xx is returned as is),\nignores proxy settings and sends no cookies.\n\nFor URLs that other people choose, such as an OAuth client's metadata\ndocument: the connection goes to the address that was checked, so a name\ncannot resolve to a public address for the check and a private one for the\nrequest. Node and Bun only.",
+          "signatures": [
+            {
+              "text": "publicFetch(url: URL, options: PublicFetchOptions): Promise<PublicResponse>",
+              "parameters": [
+                {
+                  "name": "url",
+                  "type": "URL",
+                  "required": true,
+                  "default": null,
+                  "description": "The https URL to GET.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "PublicFetchOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The time limit, through signal, and the largest body accepted.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<PublicResponse>",
+                "description": "The status, headers and body. Throws when the URL is refused, the request fails or a limit is reached."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { publicFetch } from '@pexis/node/public-fetch';\n\nconst response = await publicFetch(new URL('https://example.com/client.json'), {\n  signal: AbortSignal.timeout(5000),\n  maxBytes: 64 * 1024,\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "PublicFetchOptions",
+            "PublicResponse"
+          ]
+        },
+        {
+          "name": "PublicFetchOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Limits for publicFetch(): both are required, so no fetch runs without them.",
+          "description": "",
+          "members": [
+            {
+              "name": "signal",
+              "type": "AbortSignal",
+              "required": true,
+              "default": null,
+              "description": "Stops the request, body included.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "maxBytes",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Bytes of body to read at most; more is an error.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "PublicResponse",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A response from publicFetch(), with the whole body already read.",
+          "description": "",
+          "members": [
+            {
+              "name": "status",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The HTTP status code. A redirect is returned as is, never followed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "headers",
+              "type": "Headers",
+              "required": true,
+              "default": null,
+              "description": "The response headers.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "body",
+              "type": "Uint8Array",
+              "required": true,
+              "default": null,
+              "description": "The body's bytes, at most maxBytes of them.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

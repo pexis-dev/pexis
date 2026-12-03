@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **API reference data for every package (PEX-112):** all 23 packages with code now have a doc comment on every public export and member, ship `api.json`, and link to their reference on pexis.intelligant.ai from the README. `api.json` also says what an interface `extends`, and examples may hold lines starting with `@` (decorators).
+- **CI:** the browser job's system packages install in their own step, retried when Ubuntu's mirror stalls.
 - **npm keywords:** every package lists keywords, starting with "pexis", so it can be found in npm search; the release check requires them.
 
 ## 0.1.3 (2026-12-03)

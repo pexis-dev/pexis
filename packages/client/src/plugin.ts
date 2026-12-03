@@ -14,8 +14,24 @@
 import { definePlugin, escapeHtml, hasInPlaceForms, raw, type Context, type Plugin } from '@pexis/core';
 import { updateInPlace } from './in-place.js';
 
+/**
+ * The address agentTools() serves the browser library from.
+ *
+ * @category plugins
+ */
 export const CLIENT_PATH = '/pexis/client.js';
+/**
+ * The address of the small script agentTools() adds to every page, which calls exposeTools().
+ *
+ * @category plugins
+ */
 export const ENTRY_PATH = '/pexis/agent-tools.js';
+/**
+ * The address of the script inPlace() adds to pages with in-place forms.
+ *
+ * @category plugins
+ * @experimental
+ */
 export const IN_PLACE_PATH = '/pexis/in-place.js';
 
 // The page's script: a file, not inline, so it needs no change to the
@@ -41,7 +57,20 @@ function clientSource(): Promise<string | null> {
   return source;
 }
 
-/** Loads @pexis/client on every page, for in-page agents. */
+/**
+ * Loads @pexis/client on every page, for in-page agents.
+ *
+ * Each page gets one module script, from the site itself, that calls
+ * exposeTools(): the page's actions become window.pexis and, where the
+ * browser supports it, WebMCP tools, with approval in an in-page dialog.
+ * Off unless you add it, because it puts JavaScript on every page.
+ *
+ * @example
+ * ```ts
+ * import { agentTools } from '@pexis/client/plugin';
+ * createApp({ plugins: [agentTools()] });
+ * ```
+ */
 export function agentTools(): Plugin {
   return definePlugin({
     name: 'agent-tools',
@@ -72,6 +101,11 @@ const IN_PLACE = `(${updateInPlace.toString()})(document);\n`;
  * fragment into their region. Pages without one stay script-free.
  *
  * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @example
+ * ```ts
+ * import { inPlace } from '@pexis/client/plugin';
+ * createApp({ plugins: [inPlace()] });
+ * ```
  */
 export function inPlace(): Plugin {
   return definePlugin({
