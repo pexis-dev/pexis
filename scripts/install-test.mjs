@@ -21,7 +21,10 @@ mkdirSync(tools);
 
 function run(command, args, cwd, label = `${command} ${args.join(' ')}`) {
   console.log(`\n> ${label}`);
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, NODE_ENV: '' } });
+  // Its own npm cache, empty at the start, as a stranger's would be: a broken
+  // entry in this machine's cache cannot fail the test, and the test cannot
+  // add packed tarballs to that cache.
+  const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, NODE_ENV: '', npm_config_cache: join(work, 'npm-cache') } });
   if (result.status !== 0) {
     console.error(`\nInstall test failed at: ${label}`);
     process.exit(1);
