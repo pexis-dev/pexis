@@ -21,6 +21,7 @@ import {
   field,
   getContext,
   globalCss,
+  invalid,
   notFound,
   raw,
 } from '@pexis/core';
@@ -53,7 +54,7 @@ const dishes: Dish[] = [
   { slug: 'plum-tart', name: 'Plum tart', summary: 'Almond tart with roasted plums and crème fraîche.', price: 8 },
 ];
 
-const bookings: { reference: string; name: string; date: string; party_size: number }[] = [];
+const bookings: { reference: string; name: string; email: string; date: string; party_size: number }[] = [];
 
 // Guest reviews are written by users, so they are rendered inside <Untrusted>.
 // The second one is a prompt injection attempt, as a real site would receive.
@@ -90,11 +91,32 @@ const bookTable = defineAction({
   },
   run(input) {
     const reference = `AST-${String(bookings.length + 1).padStart(4, '0')}`;
-    bookings.push({ reference, name: input.name, date: input.date, party_size: input.party_size });
+    bookings.push({ reference, name: input.name, email: input.email.toLowerCase(), date: input.date, party_size: input.party_size });
     return {
       message: `Booked a table for ${input.party_size} on ${input.date} at ${input.time} under ${input.name}. Your reference is ${reference}.`,
       data: { reference },
     };
+  },
+});
+
+// Irreversible: the form asks people to confirm first, and an agent must ask
+// the person. The email must match, so a guessed reference cancels nothing.
+const cancelBooking = defineAction({
+  name: 'cancel_booking',
+  title: 'Cancel a booking',
+  description: 'Cancels a booking at Aster. Needs the booking reference and the email address it was made with. Cannot be undone.',
+  risk: 'irreversible',
+  confirm: true,
+  public: true,
+  input: {
+    reference: field.text({ label: 'Booking reference', pattern: 'AST-[0-9]{4}', description: 'For example AST-0001.' }),
+    email: field.text({ label: 'Email used for the booking', format: 'email', autocomplete: 'email' }),
+  },
+  run(input) {
+    const at = bookings.findIndex((b) => b.reference === input.reference && b.email === input.email.toLowerCase());
+    if (at === -1) return invalid({ reference: 'No booking has that reference and email address.' });
+    bookings.splice(at, 1);
+    return { message: `Booking ${input.reference} is canceled.` };
   },
 });
 
@@ -281,6 +303,8 @@ const home = definePage({
             </ul>
           )}
           <ActionForm action={bookTable} target="booking" />
+          <h3>Cancel a booking</h3>
+          <ActionForm action={cancelBooking} target="booking" idPrefix="cancel" />
         </Region>
       </section>
 
@@ -415,7 +439,7 @@ export default createApp({
   // Page transitions and near-instant navigation, from the browser, with no JavaScript.
   navigation: { viewTransitions: true, prefetch: 'moderate' },
   pages: [home, menu, dish],
-  actions: [bookTable, findDishes, menuEmail],
+  actions: [bookTable, cancelBooking, findDishes, menuEmail],
   plugins: [
     // The browser library on every page, for in-page agents (window.pexis, WebMCP).
     agentTools(),

@@ -18,7 +18,7 @@ function watchForProblems(page: Page): string[] {
 async function fillBooking(page: Page) {
   const form = page.getByRole('form', { name: 'Book a table' });
   await form.getByLabel('Your name').fill('Grace Hopper');
-  await form.getByLabel('Email').fill('grace@example.com');
+  await form.getByLabel('Email', { exact: true }).fill('grace@example.com');
   await form.getByLabel('Date').fill(tomorrow);
   await form.getByLabel('Time').fill('19:30');
   await form.getByLabel('Number of guests').fill('2');
@@ -60,7 +60,7 @@ test.describe('forms that update in place', () => {
     await form.getByRole('button', { name: 'Book a table' }).click();
     const region = page.locator('#booking');
     await expect(region.locator('.px-result')).toHaveText('Some values need fixing.');
-    const email = region.getByLabel('Email');
+    const email = region.getByLabel('Email', { exact: true });
     await expect(email).toBeFocused();
     await expect(email).toHaveAttribute('aria-invalid', 'true');
     // What a screen reader is given from the focus move alone: the label, that
@@ -89,12 +89,42 @@ test.describe('forms that update in place', () => {
   });
 });
 
+test.describe('irreversible actions ask first (PEX-84)', () => {
+  test('canceling a booking needs a second, explicit step, and Enter cannot skip it', async ({ page }) => {
+    const problems = watchForProblems(page);
+    await page.goto('/');
+    await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+    const booking = await fillBooking(page);
+    await booking.getByRole('button', { name: 'Book a table' }).click();
+    const region = page.locator('#booking');
+    const reference = /reference is (AST-\d{4})/.exec(await region.locator('.px-result').innerText())![1]!;
+
+    const cancel = region.getByRole('form', { name: 'Cancel a booking' });
+    await cancel.getByLabel('Booking reference').fill(reference);
+    await cancel.getByLabel('Email used for the booking').fill('grace@example.com');
+    // Enter in a field: the form's default button is disabled, so nothing is sent.
+    await cancel.getByLabel('Email used for the booking').press('Enter');
+    await page.waitForTimeout(300);
+    await expect(region.locator('li').filter({ hasText: reference })).toHaveCount(1);
+    // The visible control only opens the confirmation.
+    const confirm = cancel.getByRole('button', { name: 'Yes, cancel a booking' });
+    await expect(confirm).toBeHidden();
+    await cancel.locator('summary').click();
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toHaveAccessibleDescription(/cannot be undone/);
+    await confirm.click();
+    await expect(region.locator('.px-result')).toHaveText(`Booking ${reference} is canceled.`);
+    await expect(region.locator('li').filter({ hasText: reference })).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+});
+
 test.describe('forms that update in place, with JavaScript off', () => {
   test.use({ javaScriptEnabled: false });
 
   test('the same form loads the full result page', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#booking form[px-target="booking"]')).toHaveCount(1);
+    await expect(page.locator('#booking form[px-target="booking"]')).toHaveCount(2);
     const form = await fillBooking(page);
     await form.getByRole('button', { name: 'Book a table' }).click();
     await expect(page).toHaveURL(/\/actions\/book_table$/);

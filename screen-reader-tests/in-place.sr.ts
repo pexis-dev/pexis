@@ -31,7 +31,7 @@ test.describe('in-place updates, heard through a screen reader', () => {
     await openDemo(page);
     const form = page.getByRole('form', { name: 'Book a table' });
     await form.getByLabel('Your name').fill('Grace Hopper');
-    await form.getByLabel('Email').fill('grace@example.com');
+    await form.getByLabel('Email', { exact: true }).fill('grace@example.com');
     await form.getByLabel('Date').fill(tomorrow);
     await form.getByLabel('Time').fill('19:30');
     await form.getByLabel('Number of guests').fill('2');
@@ -60,7 +60,7 @@ test.describe('in-place updates, heard through a screen reader', () => {
     await screenReader.clearSpokenPhraseLog();
     // Through the screen reader, so what it says next is captured.
     await screenReader.press('Enter', { capture: true });
-    const email = page.locator('#booking').getByLabel('Email');
+    const email = page.locator('#booking').getByLabel('Email', { exact: true });
     await expect(email).toBeFocused();
     await settle(page);
     const heard = (await screenReader.spokenPhraseLog()).join(' | ');

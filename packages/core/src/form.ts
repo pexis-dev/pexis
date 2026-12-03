@@ -109,6 +109,24 @@ function fieldBlock(name: string, f: Field, prefix: string, state: FormState): S
  * from the Pexis actions draft. A reader that parses this form derives the same
  * tool descriptor as describeAction() returns; the conformance tests check that.
  */
+/**
+ * The button that sends the form. An irreversible action asks people first,
+ * with no script: the visible control is a <details> disclosure whose panel
+ * says it cannot be undone and holds the real submit button. A disabled submit
+ * button placed first is the form's default button, so pressing Enter in a
+ * field sends nothing and cannot skip the step. Agents ask the person
+ * themselves (px-confirm); the server checks everything either way.
+ */
+function submitControls(action: Action, prefix: string): SafeHtml {
+  if (action.risk !== 'irreversible') return html`<button type="submit">${action.title}</button>`;
+  return html`<button type="submit" disabled hidden>${action.title}</button>
+<details class="px-confirm">
+<summary>${action.title}</summary>
+<p id="${prefix}-confirm">This cannot be undone. Check the values above before you go on.</p>
+<button type="submit" aria-describedby="${prefix}-confirm">Yes, ${action.title.charAt(0).toLowerCase()}${action.title.slice(1)}</button>
+</details>`;
+}
+
 export function renderForm(action: Action, state: FormState = {}, options: FormOptions = {}): SafeHtml {
   if (options.target !== undefined) checkTarget(action, options.target);
   const prefix = options.idPrefix ?? options.target ?? action.name;
@@ -119,11 +137,11 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
     // A people-only action: a plain form, marked so agent tooling leaves it alone.
     return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-agent="exclude">
 ${fields}
-<button type="submit">${action.title}</button>
+${submitControls(action, prefix)}
 </form>`;
   }
   return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-action="${action.name}" px-description="${action.description}" px-risk="${action.risk}"${flag('px-confirm', action.confirm)}${target}>
 ${fields}
-<button type="submit">${action.title}</button>
+${submitControls(action, prefix)}
 </form>`;
 }
