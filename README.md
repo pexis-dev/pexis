@@ -2,7 +2,7 @@
 
 An open-source web framework and markup convention that makes a site usable by people and by AI agents from one definition. Built by Intelligant AI.
 
-Status: 0.1.0, the first release (2 December 2026). Install it from npm with `npx @pexis/cli new my-site`; APIs marked experimental may still change.
+Status: 0.1, released 2 December 2026 (the latest is on npm). Start with `npx @pexis/cli new my-site`; APIs marked experimental may still change.
 
 ## What it is
 
@@ -12,6 +12,18 @@ Two things that ship together:
 2. **A framework** that lets a developer define each capability once and emits everything from it: the accessible form for a person, the callable tool for an agent, structured data for search, and a Markdown view of the page.
 
 The attribute spec is language-neutral (HTML attributes plus JSON Schema), so a PHP, Python or Go backend can emit conforming pages without this framework.
+
+## Is it right for your project?
+
+Pexis is for **sites that do things**: people, and AI agents acting for them, book, buy, sign up, search, apply or manage an account. The server renders every page as HTML, and each action is defined once, with its permissions, so people and agents use it the same way, safely.
+
+**A good fit:**
+
+- **Sites with actions:** bookings, stores and checkouts, sign-ups and applications, account areas, customer portals.
+- **Content that people act on:** marketing sites, docs and blogs with forms, searches and sign-ups.
+- **Internal tools and dashboards:** admin panels, reports, order queues and monitoring screens. Tables and charts render on the server, filters update their part of the page in place (and the address bar follows, so a view can be shared), live regions keep data current, and every row action is also safe for an agent to call, with permissions and an audit log.
+
+**Not a good fit:** apps where the browser holds the state. That means design tools and canvases, rich document editors, spreadsheets edited cell by cell, real-time collaboration, offline-first apps, and heavy maps or 3D. Pexis keeps state on the server and ships little JavaScript, which is the wrong trade for those. A Pexis site can link to such a tool, but it shouldn't be one.
 
 ## Quick start
 
