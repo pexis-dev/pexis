@@ -1,0 +1,264 @@
+// Sign-in with an email and a password, and two-factor codes, end to end
+// through the app, plus the hashing and TOTP pieces against known values.
+import { scryptSync } from 'node:crypto';
+import { createApp, definePage } from '@pexis/core';
+import { memoryStore, sessions } from '@pexis/sessions';
+import { describe, expect, it } from 'vitest';
+import { auth, hashPassword, memoryAccountStore, verifyPassword, type AccountStore } from '../src/index.js';
+import { base32Encode, currentStep, matchTotp, openSecret, sealSecret, secretKey, totpCode } from '../src/totp.js';
+
+const origin = 'https://app.example';
+const KEY = Buffer.from(new Uint8Array(32).fill(7)).toString('base64');
+
+describe('password hashes', () => {
+  it('verifies its own hashes and refuses the wrong password', async () => {
+    const hash = await hashPassword('correct horse battery');
+    expect(hash).toMatch(/^scrypt\$32768\$8\$1\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    expect(await verifyPassword('correct horse battery', hash)).toEqual({ ok: true, rehash: false });
+    expect((await verifyPassword('correct horse batterY', hash)).ok).toBe(false);
+    expect(await hashPassword('correct horse battery')).not.toBe(hash);
+  });
+
+  it('verifies hashes other apps made in the same form, and asks for a stronger one', async () => {
+    // CloseIQ's form: n=2^14, r=8, p=1, 32-byte key, hex salt and hash.
+    const salt = Buffer.from('0123456789abcdef0123456789abcdef', 'hex');
+    const old = `scrypt$16384$8$1$${salt.toString('hex')}$${scryptSync('old password 1', salt, 32, { N: 16384, r: 8, p: 1 }).toString('hex')}`;
+    expect(await verifyPassword('old password 1', old)).toEqual({ ok: true, rehash: true });
+  });
+
+  it('refuses malformed hashes and costs that would tie up the server', async () => {
+    for (const bad of ['', 'plain', 'scrypt$1024$8$1$zz$00', `scrypt$${2 ** 22}$8$1$${'a'.repeat(32)}$${'b'.repeat(64)}`, `scrypt$3000$8$1$${'a'.repeat(32)}$${'b'.repeat(64)}`]) {
+      expect(await verifyPassword('x', bad), bad).toEqual({ ok: false, rehash: false });
+    }
+  });
+});
+
+describe('TOTP', () => {
+  // RFC 6238, appendix B, SHA-1, truncated to six digits.
+  const secret = base32Encode(new TextEncoder().encode('12345678901234567890'));
+  it('matches the RFC test vectors', async () => {
+    expect(await totpCode(secret, Math.floor(59 / 30))).toBe('287082');
+    expect(await totpCode(secret, Math.floor(1111111109 / 30))).toBe('081804');
+    expect(await totpCode(secret, Math.floor(2000000000 / 30))).toBe('279037');
+  });
+
+  it('allows one step of drift, and never the same step twice', async () => {
+    const now = 1111111109_000;
+    const step = currentStep(now);
+    expect(await matchTotp(secret, '081804', -1, now)).toBe(step);
+    expect(await matchTotp(secret, '081804', step, now)).toBeNull();
+    expect(await matchTotp(secret, await totpCode(secret, step + 1), step, now)).toBe(step + 1);
+    expect(await matchTotp(secret, await totpCode(secret, step + 2), -1, now)).toBeNull();
+    expect(await matchTotp(secret, 'abcdef', -1, now)).toBeNull();
+  });
+
+  it('keeps secrets encrypted, bound to their account', async () => {
+    const key = await secretKey(KEY);
+    const sealed = await sealSecret(key, secret, 'account-1');
+    expect(sealed).not.toContain(secret);
+    expect(await openSecret(key, sealed, 'account-1')).toBe(secret);
+    await expect(openSecret(key, sealed, 'account-2')).rejects.toThrow();
+    await expect(secretKey('too-short')).rejects.toThrow(/32 random bytes/);
+  });
+});
+
+// --- The app ------------------------------------------------------------------------------
+
+const whoami = definePage({ path: '/whoami', head: { title: 'Who', description: 'Who is signed in.' }, render: ({ ctx }) => <p>{ctx.user ? `user:${ctx.user.email}` : 'nobody'}</p> });
+
+function setup(options: { required?: boolean; store?: AccountStore } = {}) {
+  const store = options.store ?? memoryAccountStore();
+  const sent: string[] = [];
+  const app = createApp({
+    origin,
+    pages: [whoami],
+    plugins: [
+      sessions({ store: memoryStore() }),
+      auth({
+        providers: [],
+        passwords: { store, sendResetLink: (_account, link) => void sent.push(link), twoFactor: { key: KEY, required: options.required ?? false } },
+      }),
+    ],
+  });
+  let cookie = '';
+  const remember = (res: Response) => {
+    for (const set of res.headers.getSetCookie()) {
+      const [pair] = set.split(';');
+      if (pair!.startsWith('__Host-pexis_session=')) cookie = /Max-Age=0/.test(set) ? '' : pair!;
+    }
+    return res;
+  };
+  const get = async (path: string) => remember(await app.fetch(new Request(`${origin}${path}`, { headers: { cookie } })));
+  const post = async (path: string, fields: Record<string, string>, address = '203.0.113.5') =>
+    remember(
+      await app.fetch(
+        new Request(`${origin}${path}`, {
+          method: 'POST',
+          body: new URLSearchParams(fields),
+          headers: { cookie, origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' },
+        }),
+        { clientAddress: address },
+      ),
+    );
+  const who = async () => (await (await get('/whoami')).text()).match(/<p>(.*?)<\/p>/)![1];
+  return { app, store, sent, get, post, who, signOut: () => post('/auth/sign-out', {}) };
+}
+
+const at = (res: Response) => res.headers.get('location');
+
+describe('signing up and in with a password', () => {
+  it('creates an account, signs in, and refuses a wrong password without saying whether the email exists', async () => {
+    const t = setup();
+    expect(at(await t.post('/auth/password/sign-up', { email: ' Ada@Example.com ', password: 'a long enough password', returnTo: '/whoami' }))).toBe('/whoami');
+    expect(await t.who()).toBe('user:ada@example.com');
+    await t.signOut();
+    expect(await t.who()).toBe('nobody');
+
+    const wrong = at(await t.post('/auth/password/sign-in', { email: 'ada@example.com', password: 'not the password!', returnTo: '/whoami' }));
+    const unknown = at(await t.post('/auth/password/sign-in', { email: 'nobody@example.com', password: 'not the password!', returnTo: '/whoami' }));
+    expect(wrong).toBe('/auth/sign-in?returnTo=%2Fwhoami&error=invalid');
+    expect(unknown).toBe(wrong);
+    expect(await t.who()).toBe('nobody');
+
+    expect(at(await t.post('/auth/password/sign-in', { email: 'ADA@example.com', password: 'a long enough password', returnTo: '/whoami' }))).toBe('/whoami');
+    expect(await t.who()).toBe('user:ada@example.com');
+  });
+
+  it('refuses short passwords, the email as the password, a taken email, and returns only to this site', async () => {
+    const t = setup();
+    expect(at(await t.post('/auth/password/sign-up', { email: 'a@example.com', password: 'short' }))).toMatch(/error=short$/);
+    expect(at(await t.post('/auth/password/sign-up', { email: 'longaddress@example.com', password: 'LongAddress@example.com' }))).toMatch(/error=same$/);
+    await t.post('/auth/password/sign-up', { email: 'b@example.com', password: 'a long enough password' });
+    await t.signOut();
+    expect(at(await t.post('/auth/password/sign-up', { email: 'b@example.com', password: 'another long password' }))).toMatch(/error=taken$/);
+    expect(at(await t.post('/auth/password/sign-in', { email: 'b@example.com', password: 'a long enough password', returnTo: 'https://evil.example/' }))).toBe('/');
+  });
+
+  it('limits guesses per account and per client address', async () => {
+    const t = setup();
+    await t.post('/auth/password/sign-up', { email: 'c@example.com', password: 'a long enough password' });
+    await t.signOut();
+    const locations: (string | null)[] = [];
+    // Each guess from a different address: the per-account limit still stops them.
+    for (let i = 0; i < 9; i++) locations.push(at(await t.post('/auth/password/sign-in', { email: 'c@example.com', password: `guess number ${i}` }, `198.51.100.${i}`)));
+    expect(locations.slice(0, 8).every((l) => l?.endsWith('error=invalid'))).toBe(true);
+    expect(locations[8]).toMatch(/error=limited$/);
+  });
+
+  it('signs in accounts moved from another app, and stores a stronger hash', async () => {
+    const store = memoryAccountStore();
+    const salt = Buffer.alloc(16, 1);
+    const old = `scrypt$16384$8$1$${salt.toString('hex')}$${scryptSync('moved password 1', salt, 32, { N: 16384, r: 8, p: 1 }).toString('hex')}`;
+    await store.create({ id: 'rep-1', email: 'rep@dealer.example', emailVerified: true, passwordHash: old, createdAt: 0 });
+    const t = setup({ store });
+    expect(at(await t.post('/auth/password/sign-in', { email: 'rep@dealer.example', password: 'moved password 1', returnTo: '/whoami' }))).toBe('/whoami');
+    expect((await store.get('rep-1'))!.passwordHash).toMatch(/^scrypt\$32768\$/);
+  });
+
+  it('changes the password from the account page, needing the current one', async () => {
+    const t = setup();
+    await t.post('/auth/password/sign-up', { email: 'd@example.com', password: 'a long enough password' });
+    expect(at(await t.post('/auth/password/change', { current: 'wrong current pw', password: 'a brand new password' }))).toMatch(/error=current$/);
+    expect(at(await t.post('/auth/password/change', { current: 'a long enough password', password: 'a brand new password' }))).toMatch(/notice=changed$/);
+    await t.signOut();
+    expect(at(await t.post('/auth/password/sign-in', { email: 'd@example.com', password: 'a brand new password', returnTo: '/whoami' }))).toBe('/whoami');
+  });
+});
+
+describe('resetting a forgotten password', () => {
+  it('sends a one-time link, answers the same for unknown emails, and the link works once', async () => {
+    const t = setup();
+    await t.post('/auth/password/sign-up', { email: 'e@example.com', password: 'a long enough password' });
+    await t.signOut();
+    const known = at(await t.post('/auth/password/send-reset', { email: 'e@example.com' }));
+    const unknown = at(await t.post('/auth/password/send-reset', { email: 'nobody@example.com' }));
+    expect(known).toBe('/auth/password/forgot?notice=reset-sent');
+    expect(unknown).toBe(known);
+    expect(t.sent).toHaveLength(1);
+    const token = new URL(t.sent[0]!).searchParams.get('token')!;
+    expect(t.sent[0]).toMatch(/^https:\/\/app\.example\/auth\/password\/reset\?token=/);
+
+    const page = await t.get(`/auth/password/reset?token=${token}`);
+    expect(page.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(at(await t.post('/auth/password/save', { token, password: 'my new long password' }))).toBe('/auth/sign-in?notice=reset-done');
+    expect(at(await t.post('/auth/password/save', { token, password: 'another new password' }))).toBe('/auth/password/forgot?error=reset-expired');
+    expect(at(await t.post('/auth/password/sign-in', { email: 'e@example.com', password: 'my new long password', returnTo: '/whoami' }))).toBe('/whoami');
+  });
+});
+
+describe('two-factor sign-in', () => {
+  async function turnOn(t: ReturnType<typeof setup>) {
+    const page = await (await t.get('/auth/two-factor/setup')).text();
+    const secret = page.match(/<code>([A-Z2-7 ]+)<\/code>/)![1]!.replaceAll(' ', '');
+    expect(page).toContain('otpauth://totp/');
+    expect(at(await t.post('/auth/two-factor/confirm', { code: await totpCode(secret, currentStep()) }))).toBe('/auth/two-factor/recovery-codes');
+    const codesPage = await (await t.get('/auth/two-factor/recovery-codes')).text();
+    const codes = [...codesPage.matchAll(/<code>([a-z2-7]{5}-[a-z2-7]{5})<\/code>/g)].map((m) => m[1]!);
+    expect(codes).toHaveLength(10);
+    // Shown once.
+    expect(await (await t.get('/auth/two-factor/recovery-codes')).text()).toContain('already shown');
+    return { secret, codes };
+  }
+
+  it('asks for a code after the password, accepts a fresh one, never the same one twice, and recovery codes once', async () => {
+    const t = setup();
+    await t.post('/auth/password/sign-up', { email: 'f@example.com', password: 'a long enough password' });
+    const { secret, codes } = await turnOn(t);
+    const stored = (await t.store.byEmail('f@example.com'))!.twoFactor!;
+    expect(stored.secret).not.toContain(secret);
+    expect(stored.recoveryCodes).not.toContain(codes[0]);
+    await t.signOut();
+
+    const signIn = () => t.post('/auth/password/sign-in', { email: 'f@example.com', password: 'a long enough password', returnTo: '/whoami' });
+    expect(at(await signIn())).toBe('/auth/two-factor');
+    expect(await t.who()).toBe('nobody');
+    // The code used to turn it on is spent; the next step's is fresh.
+    expect(at(await t.post('/auth/two-factor/verify', { code: await totpCode(secret, currentStep()) }))).toBe('/auth/two-factor?error=code');
+    expect(at(await t.post('/auth/two-factor/verify', { code: await totpCode(secret, currentStep() + 1) }))).toBe('/whoami');
+    expect(await t.who()).toBe('user:f@example.com');
+    await t.signOut();
+
+    await signIn();
+    expect(at(await t.post('/auth/two-factor/verify', { code: codes[0]!.toUpperCase() }))).toBe('/whoami');
+    await t.signOut();
+    await signIn();
+    expect(at(await t.post('/auth/two-factor/verify', { code: codes[0]! }))).toBe('/auth/two-factor?error=code');
+  });
+
+  it('without the password step first, there is no code to enter', async () => {
+    const t = setup();
+    expect(at(await t.post('/auth/two-factor/verify', { code: '123456' }))).toBe('/auth/sign-in?error=step-expired');
+  });
+
+  it('when required, sets it up before the person is signed in, and it cannot be turned off', async () => {
+    const t = setup({ required: true });
+    expect(at(await t.post('/auth/password/sign-up', { email: 'g@example.com', password: 'a long enough password', returnTo: '/whoami' }))).toBe('/auth/two-factor/setup');
+    expect(await t.who()).toBe('nobody');
+    await turnOn(t);
+    expect(await t.who()).toBe('user:g@example.com');
+    expect(at(await t.post('/auth/two-factor/turn-off', {}))).toBe('/auth/account?error=required');
+  });
+
+  it('turns off for someone who signed in just now', async () => {
+    const t = setup();
+    await t.post('/auth/password/sign-up', { email: 'h@example.com', password: 'a long enough password' });
+    await turnOn(t);
+    expect(at(await t.post('/auth/two-factor/turn-off', {}))).toBe('/auth/account?notice=two-factor-off');
+    expect((await t.store.byEmail('h@example.com'))!.twoFactor).toBeNull();
+  });
+});
+
+describe('configuration', () => {
+  it('refuses a two-factor key that is not 32 bytes of base64', () => {
+    expect(() => auth({ providers: [], passwords: { store: memoryAccountStore(), twoFactor: { key: 'secret' } } })).toThrow(/openssl rand -base64 32/);
+  });
+
+  it('shows the password form on the sign-in page, with labels and autocomplete', async () => {
+    const t = setup();
+    const html = await (await t.get('/auth/sign-in')).text();
+    expect(html).toContain('<label for="px-email">Email</label>');
+    expect(html).toContain('autocomplete="current-password"');
+    expect(html).toContain('href="/auth/password/forgot"');
+    expect(html).toContain('href="/auth/sign-up?returnTo=%2F"');
+  });
+});

@@ -19,6 +19,7 @@ import { APPROVAL_RETENTION_MS, STUCK_MS, type ApprovalStatus, type ApprovalStor
 import { dayOf, type AnswerSource, type AnswerStore, type CallRecord, type KeptAnswer, type UsageRecord, type UsageStore } from '@pexis/models';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import type { CodeDetails, OAuthGrant, OAuthStore, SecretKind, StoredSecret } from '@pexis/auth/server';
+import type { Account, AccountStore } from '@pexis/auth';
 import { splitStatements } from './split.js';
 import { isSql, render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
 
@@ -654,6 +655,83 @@ export function auditStore(db: Database): AuditStore {
           outcome: r.outcome as AuditOutcome,
         }),
       );
+    },
+  };
+}
+
+/**
+ * Keeps @pexis/auth password accounts and reset tokens in the database:
+ * auth({ passwords: { store: accountStore(db) } }). Passwords are stored only
+ * as scrypt hashes, two-factor secrets only encrypted, and recovery codes and
+ * reset tokens only as SHA-256 hashes. Using a reset token is one DELETE, so of
+ * two servers using the same one, exactly one succeeds.
+ *
+ * @param db The database, from connect() or a driver.
+ * @example
+ * ```ts
+ * auth({ providers: [], passwords: { store: accountStore(db) } })
+ * ```
+ */
+export function accountStore(db: Database): AccountStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-accounts-001',
+          sql: `CREATE TABLE pexis_accounts (id VARCHAR(64) PRIMARY KEY, email VARCHAR(254) NOT NULL UNIQUE, account TEXT NOT NULL, created_at BIGINT NOT NULL); CREATE TABLE pexis_reset_tokens (hash VARCHAR(64) PRIMARY KEY, account_id VARCHAR(64) NOT NULL, expires_at BIGINT NOT NULL); CREATE INDEX pexis_reset_tokens_expiry ON pexis_reset_tokens (expires_at);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  // The whole account is one JSON value; the email has its own column so it stays unique.
+  const read = (row: { account: string } | undefined): Account | undefined => (row ? (JSON.parse(row.account) as Account) : undefined);
+  return {
+    async byEmail(email) {
+      await init();
+      return read(await db.get<{ account: string }>(sql`SELECT account FROM pexis_accounts WHERE email = ${email}`));
+    },
+    async get(id) {
+      await init();
+      return read(await db.get<{ account: string }>(sql`SELECT account FROM pexis_accounts WHERE id = ${id}`));
+    },
+    async create(account) {
+      await init();
+      try {
+        await db.run(sql`INSERT INTO pexis_accounts (id, email, account, created_at) VALUES (${account.id}, ${account.email}, ${JSON.stringify(account)}, ${account.createdAt})`);
+        return true;
+      } catch (error) {
+        // The unique email (or id) is taken; anything else is a real failure.
+        if (await db.get(sql`SELECT id FROM pexis_accounts WHERE email = ${account.email} OR id = ${account.id}`)) return false;
+        throw error;
+      }
+    },
+    async update(id, patch) {
+      await init();
+      // Compare and swap: the row changes only if nobody changed it since it
+      // was read, so two updates at once cannot lose each other's change. No
+      // transaction, so it works on D1 too.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const row = await db.get<{ account: string }>(sql`SELECT account FROM pexis_accounts WHERE id = ${id}`);
+        if (!row) return;
+        const next = JSON.stringify({ ...(JSON.parse(row.account) as Account), ...patch });
+        const { changes } = await db.run(sql`UPDATE pexis_accounts SET account = ${next} WHERE id = ${id} AND account = ${row.account}`);
+        if (changes === 1) return;
+      }
+      throw new Error('accountStore: the account kept changing while it was being updated.');
+    },
+    async saveResetToken(tokenHash, accountId, expiresAt) {
+      await init();
+      await db.run(sql`DELETE FROM pexis_reset_tokens WHERE expires_at <= ${Date.now()}`);
+      await db.run(sql`INSERT INTO pexis_reset_tokens (hash, account_id, expires_at) VALUES (${tokenHash}, ${accountId}, ${expiresAt})`);
+    },
+    async useResetToken(tokenHash, now) {
+      await init();
+      const row = await db.get<{ account_id: string; expires_at: number }>(sql`SELECT account_id, expires_at FROM pexis_reset_tokens WHERE hash = ${tokenHash}`);
+      if (!row) return undefined;
+      // Whoever deletes the row used the token; a second request finds nothing to delete.
+      const { changes } = await db.run(sql`DELETE FROM pexis_reset_tokens WHERE hash = ${tokenHash}`);
+      return changes === 1 && Number(row.expires_at) > now ? row.account_id : undefined;
     },
   };
 }

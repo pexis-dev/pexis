@@ -7,6 +7,44 @@
       "import": "@pexis/data",
       "exports": [
         {
+          "name": "accountStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps @pexis/auth password accounts and reset tokens in the database: auth({ passwords: { store: accountStore(db) } }).",
+          "description": "Passwords are stored only\nas scrypt hashes, two-factor secrets only encrypted, and recovery codes and\nreset tokens only as SHA-256 hashes. Using a reset token is one DELETE, so of\ntwo servers using the same one, exactly one succeeds.",
+          "signatures": [
+            {
+              "text": "accountStore(db: Database): AccountStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "AccountStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "auth({ providers: [], passwords: { store: accountStore(db) } })"
+            }
+          ],
+          "see": [],
+          "references": [
+            "AccountStore",
+            "Database"
+          ]
+        },
+        {
           "name": "answerStore",
           "kind": "function",
           "stability": "stable",

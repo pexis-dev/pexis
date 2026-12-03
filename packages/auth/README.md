@@ -1,6 +1,6 @@
 # @pexis/auth
 
-Pexis plugin: sign-in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider.
+Pexis plugin: sign-in with an email and a password (with two-factor codes), or with Google, Microsoft, GitHub, Apple or any OpenID Connect provider.
 
 ```bash
 npm install @pexis/auth
@@ -17,6 +17,17 @@ createApp({
 // A page for signed-in people: load: (ctx) => requireUser(ctx) ?? loadAccount(ctx.user!)
 // A link: <SignInLink provider="google">Sign in with Google</SignInLink>
 ```
+
+With an email and a password instead, or as well:
+
+```ts
+import { auth } from '@pexis/auth';
+import { accountStore } from '@pexis/data';
+
+auth({ providers: [], passwords: { store: accountStore(db), twoFactor: { key: process.env.PEXIS_TWO_FACTOR_KEY! } } });
+```
+
+That adds sign-up, sign-in, password reset (with `sendResetLink`), an account page, and optional or required two-factor codes from an authenticator app, with recovery codes. Passwords are kept as scrypt hashes, two-factor secrets encrypted with AES-256-GCM, and reset tokens and recovery codes as SHA-256 hashes. Tries are rate-limited, and the answers never say whether an account exists.
 
 Before something sensitive, `requireRecentSignIn(ctx, 300)` sends people whose sign-in is older than five minutes to sign in again; the provider is asked for credentials, and OpenID Connect providers must prove it with a recent `auth_time`. Guard the action itself with `signedInWithin` from `@pexis/sessions`.
 

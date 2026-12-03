@@ -1,0 +1,101 @@
+// Where password accounts live. The interface is small on purpose, so an app
+// can point it at its own users table instead of the one @pexis/data keeps.
+
+/**
+ * A person who signs in with an email address and a password.
+ */
+export interface Account {
+  /** A stable id, unique in the app. It becomes the signed-in user's id. */
+  id: string;
+  /** The email address they sign in with, trimmed and lowercased. Unique. */
+  email: string;
+  /** Their display name, if they gave one. */
+  name?: string;
+  /** Whether they proved they receive mail at the address, such as by a reset link. */
+  emailVerified: boolean;
+  /** The password's hash, from hashPassword(): `scrypt$N$r$p$salt$hash`. Never the password. */
+  passwordHash: string;
+  /** Two-factor sign-in, once they turn it on; null or missing when off. */
+  twoFactor?: TwoFactorState | null;
+  /** When the account was made, in ms since the epoch. */
+  createdAt: number;
+}
+
+/** An account's two-factor settings. */
+export interface TwoFactorState {
+  /** The TOTP secret, encrypted with the app's key (AES-256-GCM). */
+  secret: string;
+  /** The last 30-second step a code was accepted for, so no code works twice. */
+  lastUsedStep: number;
+  /** SHA-256 hashes of the unused recovery codes. */
+  recoveryCodes: string[];
+  /** When it was turned on, in ms since the epoch. */
+  enabledAt: number;
+}
+
+/**
+ * Where password accounts and reset tokens are kept: memoryAccountStore() for
+ * one server, accountStore(db) from @pexis/data, or your own over your users table.
+ */
+export interface AccountStore {
+  /** The account with this email (already trimmed and lowercased), or undefined. */
+  byEmail(email: string): Promise<Account | undefined>;
+  /** The account with this id, or undefined. */
+  get(id: string): Promise<Account | undefined>;
+  /** Adds an account. Returns false, adding nothing, when its email is taken. */
+  create(account: Account): Promise<boolean>;
+  /** Changes some of an account's fields. */
+  update(id: string, patch: Partial<Pick<Account, 'passwordHash' | 'twoFactor' | 'name' | 'emailVerified'>>): Promise<void>;
+  /** Keeps a reset token's hash for an account until expiresAt (ms since the epoch). */
+  saveResetToken(tokenHash: string, accountId: string, expiresAt: number): Promise<void>;
+  /** Uses a reset token once: returns its account id and deletes it, or undefined when it is unknown or expired. */
+  useResetToken(tokenHash: string, now: number): Promise<string | undefined>;
+}
+
+/**
+ * Keeps accounts in this process's memory: for development and tests. They
+ * are lost on restart, so production uses accountStore(db) from @pexis/data
+ * or the app's own store.
+ */
+export function memoryAccountStore(): AccountStore {
+  const accounts = new Map<string, Account>();
+  const tokens = new Map<string, { accountId: string; expiresAt: number }>();
+  const copy = (a: Account | undefined) => (a ? structuredClone(a) : undefined);
+  return {
+    async byEmail(email) {
+      return copy([...accounts.values()].find((a) => a.email === email));
+    },
+    async get(id) {
+      return copy(accounts.get(id));
+    },
+    async create(account) {
+      if ([...accounts.values()].some((a) => a.email === account.email) || accounts.has(account.id)) return false;
+      accounts.set(account.id, structuredClone(account));
+      return true;
+    },
+    async update(id, patch) {
+      const current = accounts.get(id);
+      if (current) accounts.set(id, { ...current, ...structuredClone(patch) });
+    },
+    async saveResetToken(tokenHash, accountId, expiresAt) {
+      tokens.set(tokenHash, { accountId, expiresAt });
+    },
+    async useResetToken(tokenHash, now) {
+      const found = tokens.get(tokenHash);
+      tokens.delete(tokenHash);
+      return found && found.expiresAt > now ? found.accountId : undefined;
+    },
+  };
+}
+
+/** An email address as accounts store it: trimmed and lowercased. */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+// The HTML definition of a valid email address, as type="email" checks it.
+const EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+/** Whether text is an email address, by the same rule browsers use. */
+export function isEmail(text: string): boolean {
+  return text.length <= 254 && EMAIL.test(text);
+}

@@ -7,6 +7,153 @@
       "import": "@pexis/auth",
       "exports": [
         {
+          "name": "Account",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A person who signs in with an email address and a password.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A stable id, unique in the app. It becomes the signed-in user's id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "email",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The email address they sign in with, trimmed and lowercased. Unique.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Their display name, if they gave one.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "emailVerified",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether they proved they receive mail at the address, such as by a reset link.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "passwordHash",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The password's hash, from hashPassword(): `scrypt$N$r$p$salt$hash`. Never the password.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "twoFactor",
+              "type": "TwoFactorState | null",
+              "required": false,
+              "default": null,
+              "description": "Two-factor sign-in, once they turn it on; null or missing when off.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "createdAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When the account was made, in ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "TwoFactorState"
+          ]
+        },
+        {
+          "name": "AccountStore",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Where password accounts and reset tokens are kept: memoryAccountStore() for one server, accountStore(db) from @pexis/data, or your own over your users table.",
+          "description": "",
+          "members": [
+            {
+              "name": "byEmail",
+              "type": "(email: string): Promise<Account | undefined>",
+              "required": true,
+              "default": null,
+              "description": "The account with this email (already trimmed and lowercased), or undefined.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "get",
+              "type": "(id: string): Promise<Account | undefined>",
+              "required": true,
+              "default": null,
+              "description": "The account with this id, or undefined.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "create",
+              "type": "(account: Account): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Adds an account. Returns false, adding nothing, when its email is taken.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "update",
+              "type": "(id: string, patch: Partial<Pick<Account, 'passwordHash' | 'twoFactor' | 'name' | 'emailVerified'>>): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Changes some of an account's fields.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "saveResetToken",
+              "type": "(tokenHash: string, accountId: string, expiresAt: number): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Keeps a reset token's hash for an account until expiresAt (ms since the epoch).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "useResetToken",
+              "type": "(tokenHash: string, now: number): Promise<string | undefined>",
+              "required": true,
+              "default": null,
+              "description": "Uses a reset token once: returns its account id and deletes it, or undefined when it is unknown or expired.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Account"
+          ]
+        },
+        {
           "name": "apple",
           "kind": "function",
           "stability": "stable",
@@ -140,7 +287,16 @@
               "type": "Provider[]",
               "required": true,
               "default": null,
-              "description": "The sign-in providers offered, such as google() and github().",
+              "description": "The sign-in providers offered, such as google() and github(). Empty when people sign in only with a password.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "passwords",
+              "type": "PasswordOptions",
+              "required": false,
+              "default": null,
+              "description": "Sign-in with an email address and a password, with optional or required\ntwo-factor codes. Off when not given.",
               "stability": "stable",
               "deprecated": null
             },
@@ -176,6 +332,7 @@
           "see": [],
           "references": [
             "Context",
+            "PasswordOptions",
             "Profile",
             "Provider",
             "User"
@@ -328,6 +485,37 @@
           ]
         },
         {
+          "name": "hashPassword",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A password's scrypt hash, with a new random salt, in the `scrypt$N$r$p$salt$hash` form.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "hashPassword(password: string): Promise<string>",
+              "parameters": [
+                {
+                  "name": "password",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The password, as typed.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<string>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "Jwk",
           "kind": "interface",
           "stability": "plugins",
@@ -467,6 +655,29 @@
           ]
         },
         {
+          "name": "memoryAccountStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps accounts in this process's memory: for development and tests.",
+          "description": "They\nare lost on restart, so production uses accountStore(db) from @pexis/data\nor the app's own store.",
+          "signatures": [
+            {
+              "text": "memoryAccountStore(): AccountStore",
+              "parameters": [],
+              "returns": {
+                "type": "AccountStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AccountStore"
+          ]
+        },
+        {
           "name": "microsoft",
           "kind": "function",
           "stability": "stable",
@@ -588,6 +799,60 @@
           "examples": [],
           "see": [],
           "references": []
+        },
+        {
+          "name": "PasswordOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What `auth({ passwords })` takes: sign-in with an email address and a password.",
+          "description": "",
+          "members": [
+            {
+              "name": "store",
+              "type": "AccountStore",
+              "required": true,
+              "default": null,
+              "description": "Where accounts are kept: memoryAccountStore() for development, accountStore(db) from @pexis/data, or your own over your users table.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "signUp",
+              "type": "boolean",
+              "required": false,
+              "default": "true",
+              "description": "Whether anyone can create an account at /auth/sign-up. False when accounts\nare made another way, such as by staff.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "sendResetLink",
+              "type": "(account: Pick<Account, 'id' | 'email' | 'name'>, link: string, ctx: Context) => void | Promise<void>",
+              "required": false,
+              "default": null,
+              "description": "Sends a password-reset link. With it, the sign-in page offers \"Forgot\nyour password?\"; without it, there is no reset. The link works once, for\none hour. Errors are logged without the address or the link.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "twoFactor",
+              "type": "TwoFactorOptions",
+              "required": false,
+              "default": null,
+              "description": "Two-factor codes from an authenticator app. Off when not given.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Account",
+            "AccountStore",
+            "Context",
+            "TwoFactorOptions"
+          ]
         },
         {
           "name": "Profile",
@@ -1161,6 +1426,88 @@
           "references": []
         },
         {
+          "name": "TwoFactorOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Two-factor sign-in with codes from an authenticator app (TOTP).",
+          "description": "",
+          "members": [
+            {
+              "name": "key",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The key that encrypts each person's TOTP secret: 32 random bytes in\nbase64, from the environment (`openssl rand -base64 32`). Never in source\ncode. Changing it turns off two-factor for everyone who set it up.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "required",
+              "type": "boolean | ((user: User) => boolean)",
+              "required": false,
+              "default": "false",
+              "description": "Who must use two-factor: true for everyone, or a function of the user,\nsuch as staff only. Anyone else may turn it on themselves.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "User"
+          ]
+        },
+        {
+          "name": "TwoFactorState",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "An account's two-factor settings.",
+          "description": "",
+          "members": [
+            {
+              "name": "secret",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The TOTP secret, encrypted with the app's key (AES-256-GCM).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "lastUsedStep",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The last 30-second step a code was accepted for, so no code works twice.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "recoveryCodes",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "SHA-256 hashes of the unused recovery codes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "enabledAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When it was turned on, in ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "verifyJwt",
           "kind": "function",
           "stability": "plugins",
@@ -1222,6 +1569,46 @@
             "Claims",
             "Jwk"
           ]
+        },
+        {
+          "name": "verifyPassword",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Whether a password matches a stored hash, compared in constant time.",
+          "description": "`rehash` is true when the hash used a lower cost than new ones do, so the\ncaller can store a fresh hash now that it has the password.",
+          "signatures": [
+            {
+              "text": "verifyPassword(password: string, stored: string): Promise<{\n    ok: boolean;\n    rehash: boolean;\n}>",
+              "parameters": [
+                {
+                  "name": "password",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The password, as typed.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "stored",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A hash from hashPassword(), or another `scrypt$N$r$p$salt$hash` with a 32-byte key.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<{\n    ok: boolean;\n    rehash: boolean;\n}>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         }
       ]
     },

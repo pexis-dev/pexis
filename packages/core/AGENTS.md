@@ -420,6 +420,31 @@ import { signedInWithin } from '@pexis/sessions';
 
 The provider is asked for the person's credentials again (`prompt=login`), and providers that speak OpenID Connect (Google, Microsoft, Apple, `oidc()`) must prove it with a recent `auth_time`. GitHub does not speak OpenID Connect, so it cannot prove it.
 
+### Sign-in with an email and a password
+
+For accounts of your own, with or without providers beside them:
+
+```ts
+import { auth } from '@pexis/auth';
+import { accountStore } from '@pexis/data';
+// plugins: [sessions({ store: sessionStore(db) }), auth({
+//   providers: [],
+//   passwords: {
+//     store: accountStore(db),
+//     sendResetLink: (account, link) => sendMail(account.email, 'Reset your password', link),
+//     twoFactor: { key: process.env.PEXIS_TWO_FACTOR_KEY!, required: (user) => isStaff(user) },
+//   },
+// })]
+```
+
+- **Pages it adds:** `/auth/sign-in` gains an email-and-password form, `/auth/sign-up` creates accounts (`signUp: false` turns it off), `/auth/password/forgot` sends a reset link (only when you give `sendResetLink`), and `/auth/account` changes the password and turns two-factor sign-in on or off. All of them work with JavaScript off.
+- **How passwords are kept:** scrypt hashes (`scrypt$N$r$p$salt$hash`), never the password. An account moved from another app in that form signs in as before, and its hash is made stronger at the next sign-in. New passwords need at least 12 characters, with no rules about symbols (NIST's advice). `hashPassword()` makes a hash for accounts you create yourself.
+- **Two-factor sign-in:** codes from an authenticator app (TOTP), with ten one-time recovery codes shown once. Each person's TOTP secret is encrypted with AES-256-GCM under `key`: 32 random bytes from the environment (`openssl rand -base64 32`), never in source code. `required` makes it compulsory for everyone or for some people, such as staff; they set it up on their next sign-in.
+- **Guessing:** sign-in tries are limited per account and per client address, wrong emails and wrong passwords get the same answer in the same time, and reset requests answer the same whether or not the account exists.
+- **Your own users table:** `store` is a small interface (`byEmail`, `get`, `create`, `update`, and two methods for reset tokens), so it can read and write the table you already have instead of `accountStore(db)`.
+
+These are sign-in pages, never actions: actions are offered to agents, and agents are never given passwords.
+
 ### Staff changes and the audit log
 
 Changes the site's staff make (canceling a booking, hiding a review) are actions like any other, made with `staffAction()` instead of `defineAction()`, in `actions/`. Staff sign in one by one with `@pexis/auth`; there is no shared password for changes.

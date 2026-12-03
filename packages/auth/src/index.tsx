@@ -25,14 +25,35 @@ import {
 import { parseCookies, randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
 import { base64urlDecode, base64urlEncode, KeySet, verifyJwt, type Claims } from './jwt.js';
 import type { Profile, Provider, TokenResponse } from './providers.js';
+import { ERRORS as PASSWORD_ERRORS, NOTICES as PASSWORD_NOTICES, PasswordSignIn, passwordRoutes, type PasswordOptions } from './passwords.js';
 
 export { apple, github, google, microsoft, oidc, type AppleOptions, type OidcOptions, type Profile, type Provider, type TokenResponse } from './providers.js';
 export { decodeJwt, verifyJwt, KeySet, JwtError, signEs256, base64urlEncode, type Claims, type Jwk } from './jwt.js';
+export { memoryAccountStore, type Account, type AccountStore, type TwoFactorState } from './accounts.js';
+export { hashPassword, verifyPassword } from './password.js';
+export type { PasswordOptions, TwoFactorOptions } from './passwords.js';
 
 /** What auth() takes. */
 export interface AuthOptions {
-  /** The sign-in providers offered, such as google() and github(). */
+  /** The sign-in providers offered, such as google() and github(). Empty when people sign in only with a password. */
   providers: Provider[];
+  /**
+   * Sign-in with an email address and a password, with optional or required
+   * two-factor codes. Off when not given.
+   *
+   * @example
+   * ```ts
+   * auth({
+   *   providers: [],
+   *   passwords: {
+   *     store: accountStore(db),
+   *     sendResetLink: (account, link) => mail.send(account.email, 'Reset your password', link),
+   *     twoFactor: { key: process.env.PEXIS_TWO_FACTOR_KEY!, required: (user) => isStaff(user) },
+   *   },
+   * })
+   * ```
+   */
+  passwords?: PasswordOptions;
   /**
    * Turns a provider profile into your user, or returns null to refuse the
    * sign-in. Use it to find or create the user in your database. Default: a
@@ -252,6 +273,13 @@ export function auth(options: AuthOptions): Plugin {
     if (!p.issuer && (!p.authorizationEndpoint || !p.tokenEndpoint)) throw new Error(`auth(): ${p.name} needs an issuer, or authorization and token endpoints.`);
     providers.set(p.id, p);
   }
+  if (options.passwords) {
+    if (!options.passwords.store) throw new Error('auth({ passwords }): give a store, such as accountStore(db) from @pexis/data.');
+    const key = options.passwords.twoFactor?.key;
+    if (options.passwords.twoFactor && (typeof key !== 'string' || !/^[A-Za-z0-9+/_-]{43}=?$/.test(key.trim()))) {
+      throw new Error('auth({ passwords: { twoFactor } }): key must be 32 random bytes in base64, read from the environment. Make one with: openssl rand -base64 32');
+    }
+  }
   const basePath = (options.basePath ?? '/auth').replace(/\/$/, '');
   if (!/^\/[a-z0-9/_-]*$/.test(basePath)) throw new Error('auth(): basePath must be a simple path such as /auth.');
   const doFetch = options.fetch ?? fetch;
@@ -441,6 +469,8 @@ export function auth(options: AuthOptions): Plugin {
       api.route('GET', `${basePath}/:provider/callback`, callback);
       api.route('POST', `${basePath}/:provider/callback`, callback);
 
+      if (options.passwords) passwordRoutes(api, options.passwords, basePath, (value) => safeReturnTo(value));
+
       api.route('POST', `${basePath}/sign-out`, (ctx) => {
         ctx.session.signOut();
         return new Response(null, { status: 303, headers: { location: '/', 'cache-control': 'no-store' } });
@@ -452,7 +482,8 @@ export function auth(options: AuthOptions): Plugin {
           index: false,
           load: (ctx) => ({
             returnTo: safeReturnTo(ctx.url.searchParams.get('returnTo')),
-            error: MESSAGES[ctx.url.searchParams.get('error') ?? ''] ?? null,
+            error: MESSAGES[ctx.url.searchParams.get('error') ?? ''] ?? PASSWORD_ERRORS[ctx.url.searchParams.get('error') ?? ''] ?? null,
+            notice: PASSWORD_NOTICES[ctx.url.searchParams.get('notice') ?? ''] ?? null,
             user: ctx.user,
             fresh: ctx.url.searchParams.get('fresh') === '1',
           }),
@@ -461,6 +492,7 @@ export function auth(options: AuthOptions): Plugin {
             <>
               <h1>Sign in</h1>
               {data.error ? <p role="alert">{data.error}</p> : null}
+              {data.notice ? <p role="status">{data.notice}</p> : null}
               {data.fresh ? <p>For your security, sign in again to continue.</p> : null}
               {data.user && !data.fresh ? (
                 <>
@@ -468,15 +500,22 @@ export function auth(options: AuthOptions): Plugin {
                   <SignOutButton />
                 </>
               ) : (
-                <ul>
-                  {[...providers.values()].map((p) => (
-                    <li>
-                      <SignInLink provider={p.id} returnTo={data.returnTo} fresh={data.fresh}>
-                        Continue with {p.name}
-                      </SignInLink>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  {providers.size > 0 ? (
+                    <ul>
+                      {[...providers.values()].map((p) => (
+                        <li>
+                          <SignInLink provider={p.id} returnTo={data.returnTo} fresh={data.fresh}>
+                            Continue with {p.name}
+                          </SignInLink>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {options.passwords ? (
+                    <PasswordSignIn basePath={basePath} returnTo={data.returnTo} signUp={options.passwords.signUp !== false} forgot={Boolean(options.passwords.sendResetLink)} />
+                  ) : null}
+                </>
               )}
             </>
           ),
