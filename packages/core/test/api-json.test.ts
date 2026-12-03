@@ -44,4 +44,14 @@ describe('api.json', () => {
     expect(core.entries[0]!.exports.find((e) => e.name === 'Region')).toMatchObject({ kind: 'component', stability: 'experimental' });
     expect(core.entries[0]!.exports.find((e) => e.name === 'describeAction')).toMatchObject({ stability: 'plugins' });
   });
+
+  it('lists as references only names used as types or values, from any Pexis package', () => {
+    const find = (pkg: string, name: string) => generated.get(pkg)!.entries.flatMap((e) => e.exports).find((e) => e.name === name)!;
+    // Property names ("text:"), method names and string literals ('text') are not references,
+    // even though other packages export functions named text and rules.
+    expect(find('core', 'field').references).toEqual(['BooleanField', 'ChoiceField', 'ChoiceOption', 'ChoicesField', 'DateField', 'IntegerField', 'NumberField', 'TextField']);
+    expect(find('auth', 'SignInLink').references).toEqual(['Child', 'Markup']);
+    // A name from another package counts: @pexis/sessions' SessionStore.
+    expect(find('data', 'sessionStore').references).toEqual(['Database', 'SessionStore']);
+  });
 });

@@ -314,7 +314,18 @@ function referencesOf(exp, names) {
   if (exp.type) texts.push(exp.type);
   for (const m of exp.members ?? []) visit(m);
   const found = new Set();
-  for (const text of texts) for (const word of text.match(/[A-Za-z_$][\w$]*/g) ?? []) if (names.has(word) && word !== exp.name) found.add(word);
+  for (const text of texts) {
+    // Only names used as types or values: not property or parameter names ("text:", "rules?:"), nor members after a dot.
+    const used = text
+      // String literal types ('text') and destructured parameter names ({ provider, children }:).
+      .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, ' ')
+      .replace(/\{[^{}:]*\}\s*:/g, ' :')
+      .replace(/[A-Za-z_$][\w$]*\??\s*:/g, ' ')
+      .replace(/\.\s*[A-Za-z_$][\w$]*/g, ' ')
+      // Method names in an object type: "{ text<O>(options: O): ...; choice(...) }".
+      .replace(/([{;])\s*[A-Za-z_$][\w$]*\??\s*(?=[<(])/g, '$1 ');
+    for (const word of used.match(/[A-Za-z_$][\w$]*/g) ?? []) if (names.has(word) && word !== exp.name) found.add(word);
+  }
   return [...found].sort();
 }
 
@@ -340,8 +351,9 @@ export function generate(packageNames) {
         exports: [...exportsOf(e.file)].map(([name, found]) => (found.namespace ? namespaceOf(name, found) : exportOf(name, found.decls, found.text))).sort((a, b) => a.name.localeCompare(b.name)),
       })),
     }));
-    // Every exported name of every Pexis package, for "references".
-    const names = new Set(built.flatMap((b) => b.entries.flatMap((e) => e.exports.map((x) => x.name))));
+    // Every exported name of every Pexis package, documented or not, for "references",
+    // so one package's file does not change when another package is documented.
+    const names = new Set([...pexisEntries.values()].flatMap((file) => [...exportsOf(file).keys()]));
     const result = new Map();
     for (const { p, entries } of built) {
       for (const entry of entries) for (const exp of entry.exports) exp.references = referencesOf(exp, names);

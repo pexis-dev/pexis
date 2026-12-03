@@ -1285,9 +1285,7 @@
           ],
           "examples": [],
           "see": [],
-          "references": [
-            "raw"
-          ]
+          "references": []
         },
         {
           "name": "ClientError",
@@ -1330,9 +1328,7 @@
           ],
           "examples": [],
           "see": [],
-          "references": [
-            "raw"
-          ]
+          "references": []
         },
         {
           "name": "clientLoader",

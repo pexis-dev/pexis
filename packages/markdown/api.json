@@ -80,8 +80,7 @@
           ],
           "see": [],
           "references": [
-            "MarkdownOptions",
-            "html"
+            "MarkdownOptions"
           ]
         },
         {
@@ -224,9 +223,7 @@
           ],
           "examples": [],
           "see": [],
-          "references": [
-            "html"
-          ]
+          "references": []
         },
         {
           "name": "UNTRUSTED_NOTICE",

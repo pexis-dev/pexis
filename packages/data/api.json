@@ -36,6 +36,7 @@
           "examples": [],
           "see": [],
           "references": [
+            "AnswerStore",
             "Database"
           ]
         },
@@ -69,6 +70,7 @@
           "examples": [],
           "see": [],
           "references": [
+            "ApprovalStore",
             "Database"
           ]
         },
@@ -102,6 +104,7 @@
           "examples": [],
           "see": [],
           "references": [
+            "AuditStore",
             "Database"
           ]
         },
@@ -320,11 +323,7 @@
           "type": "'sqlite' | 'postgres' | 'mysql'",
           "examples": [],
           "see": [],
-          "references": [
-            "mysql",
-            "postgres",
-            "sqlite"
-          ]
+          "references": []
         },
         {
           "name": "Driver",
@@ -607,9 +606,7 @@
           ],
           "examples": [],
           "see": [],
-          "references": [
-            "words"
-          ]
+          "references": []
         },
         {
           "name": "searchIndex",
@@ -748,7 +745,10 @@
           ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "Embedder",
+            "UsageStore"
+          ]
         },
         {
           "name": "sessionStore",
@@ -923,7 +923,8 @@
           "examples": [],
           "see": [],
           "references": [
-            "Database"
+            "Database",
+            "UndoStore"
           ]
         },
         {
@@ -956,7 +957,8 @@
           "examples": [],
           "see": [],
           "references": [
-            "Database"
+            "Database",
+            "UsageStore"
           ]
         },
         {
