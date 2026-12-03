@@ -100,7 +100,7 @@ export default defineConfig({
 - The module's pages are served under `base` (`modules/bookings/pages/index.tsx` is `/bookings`), and its actions are registered like any other.
 - The same import rules apply inside a module.
 - Another module is used only through its `index.ts`. `pexis check` warns (`structure/modules`) when one module imports another's files directly. To use another team's action, export it from their `index.ts` and run it with `ctx.call` (see "Using another team's action" below).
-- Each `.sql` file in `migrations/` becomes a migration with the id `<module>.<file name>`. `pexis.gen.ts` exports them as `migrations`; pass them on with `data({ db, migrations: [...yours, ...migrations] })`.
+- Each `.sql` file in a module's `migrations/` becomes a migration with the id `<module>.<file name>`. `pexis.gen.ts` exports them with the app's own, after them, as `migrations`; pass them on with `data({ db, migrations })`.
 
 Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever owns the app.
 
@@ -358,13 +358,16 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 
 ### Data
 
+Migrations are SQL files in `migrations/`, such as `migrations/001-bookings.sql`. Each file is one migration, its id is the file name, and they run in name order, before modules' migrations. `pexis.gen.ts` exports them all as `migrations`. The database records each one it has run in a `pexis_migrations` table, by id, so each runs once, and two people adding migrations on separate branches don't collide. Never edit a migration that has run; add a new file. Another folder: `defineConfig({ migrations: 'db/migrations', sources: [...] })`.
+
 ```ts
 import { data, sql } from '@pexis/data';
 import { connect } from '@pexis/data/connect';
+import { migrations } from './pexis.gen.js';
 
 // file:data.db (SQLite, built in), postgres://, mysql:// or libsql://. Install only that database's client.
 const db = await connect(process.env.DATABASE_URL ?? 'file:data.db');
-// plugins: [data({ db, migrations: [{ id: '001-bookings', sql: 'CREATE TABLE bookings (id INTEGER PRIMARY KEY, name TEXT NOT NULL)' }] })]
+// plugins: [data({ db, migrations })]
 
 // In load() or run(): every ${value} is a bound parameter, never pasted into the SQL.
 await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);

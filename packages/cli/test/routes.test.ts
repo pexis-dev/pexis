@@ -324,6 +324,23 @@ describe('modules', () => {
     expect(generated).toContain('{ id: "bookings.001-create", sql: "CREATE TABLE bookings (id INTEGER PRIMARY KEY);" },');
   });
 
+  it('put the app’s own migrations/ folder first, ids from file names, and allow another folder or none (PEX-98)', () => {
+    const root = temp();
+    touch(root, 'pages/index.tsx');
+    for (const [dir, files_] of [['migrations', ['002-notes.sql', '001-bookings.sql', 'readme.md', '.hidden.sql']], ['modules/menu/migrations', ['001-dishes.sql']], ['db', ['001-other.sql']]] as const) {
+      mkdirSync(join(root, dir), { recursive: true });
+      for (const f of files_) writeFileSync(join(root, dir, f), `-- ${f}`);
+    }
+    const found = discover(root, defineConfig({ sources: [module('modules/menu'), files()] }));
+    // The app's first, whatever the order of sources; only .sql files, in name order.
+    expect(found.migrations.map((m) => m.id)).toEqual(['001-bookings', '002-notes', 'menu.001-dishes']);
+    expect(found.migrations[0]).toEqual({ file: 'migrations/001-bookings.sql', id: '001-bookings', sql: '-- 001-bookings.sql' });
+    expect(discover(root, defineConfig({ sources: [files()], migrations: 'db' })).migrations.map((m) => m.id)).toEqual(['001-other']);
+    expect(discover(root, defineConfig({ sources: [files()], migrations: null })).migrations).toEqual([]);
+    // Without a folder, none.
+    expect(discover(temp(), defineConfig({ sources: [] })).migrations).toEqual([]);
+  });
+
   it('refuse bad names and duplicates', () => {
     expect(() => module('modules/Bookings')).toThrow(/lowercase letters/);
     expect(() => module('modules/bookings', { base: 'bookings' })).toThrow(/such as \/bookings/);

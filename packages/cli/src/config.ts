@@ -51,6 +51,12 @@ export type Source = FilesSource | ControllersSource | ModuleSource;
 
 export interface PexisConfig {
   sources: Source[];
+  /**
+   * The app's own migrations folder: each *.sql file is a migration whose id
+   * is its file name, run in name order before modules' migrations. Default
+   * "migrations"; null for none.
+   */
+  migrations?: string | null;
 }
 
 /** Pages and actions named by their files. */

@@ -4,6 +4,16 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+Fixes found by real screen readers, the public demo and a security pass:
+
+- **Screen readers:** in-place success messages no longer have `role="status"`. NVDA read a focused status only as "status bar", never its text; focus alone now carries the message, which NVDA and VoiceOver both read. New CI jobs drive the real VoiceOver (macOS) and NVDA (Windows) with Guidepup and check what a person hears (`npm run test:screen-readers`, PEX-74).
+- **`html` templates refuse values where escaping does not protect them,** as JSX does: event handler attributes, unquoted attribute values, between attributes, inside `<script>` and `<style>`, and `srcdoc`.
+- **Results can carry one link** (`link: { href, text }`), shown with the message, in place too, and given to agents as an absolute URL; a link off the site is dropped and logged (PEX-85).
+- **People-only actions send the person back to their page,** with the message shown there once, carried in a short-lived cookie, never the URL (PEX-83).
+- **Irreversible actions ask people to confirm:** the button opens a "cannot be undone" step holding the real submit button, with no script, and Enter cannot skip it (PEX-84).
+- **Live regions keep refreshing** after an in-place update replaces them (PEX-81).
+- **App migrations from a `migrations/` folder:** each `.sql` file is a migration named by its file, run before modules' migrations; `defineConfig({ migrations })` names another folder (PEX-98).
+
 ## 0.1.2 (2026-12-03)
 
 Updating part of the page can now change more than the message and the form (PEX-76). Wrap the part that should change in `<Region id>`, and give the forms inside it a `target` naming the region: the server runs the action, renders the page again for the same person (through the app's own middleware) and sends back the region, so a list the form adds to or removes from is current. Several forms can share a region, such as a Remove button per row, and each keeps its own values. A search or filter that goes to a page updates in place too, and the address bar follows it (PEX-77). Breaking for this experimental feature: `<ActionForm target>` no longer renders its own wrapper; wrap it in `<Region>`. The spec adds the `Px-Page`, `Px-Form`, `Px-Swap` and `Px-Url` headers. A new check, `agents/target-region`, warns when a target names no region around its form.

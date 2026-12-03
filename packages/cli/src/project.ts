@@ -76,6 +76,7 @@ export async function loadConfig(appDir: string): Promise<{ config: PexisConfig;
 /** Folders to watch during pexis dev: the ones the sources read. */
 export function watchedFolders(config: PexisConfig): string[] {
   const out = new Set<string>();
+  if (config.migrations !== null) out.add(config.migrations ?? 'migrations');
   for (const s of config.sources) {
     if (s.kind === 'files') {
       if (s.pages) out.add(s.pages);

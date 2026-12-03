@@ -183,7 +183,7 @@ export interface Discovered {
   pages: PageFile[];
   actions: ActionFile[];
   controllers: string[];
-  /** From modules' migrations/ folders, in module order, then name order. */
+  /** The app's migrations/ folder in name order, then modules' folders in module order. */
   migrations: MigrationFile[];
 }
 
@@ -192,6 +192,21 @@ export interface Discovered {
  * not share a path, and actions may not share a name; a file claimed by two
  * sources is an error too, so every file has exactly one set of rules.
  */
+/** The *.sql files in a folder, in name order, as migrations with prefixed ids. */
+function sqlMigrations(root: string, dir: string, prefix: string): MigrationFile[] {
+  let sqlFiles: string[] = [];
+  try {
+    sqlFiles = readdirSync(join(root, dir)).filter((f) => f.endsWith('.sql') && !f.startsWith('.')).sort();
+  } catch {
+    // No migrations folder.
+  }
+  return sqlFiles.map((name) => {
+    const id = `${prefix}${name.slice(0, -'.sql'.length)}`;
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(id)) throw new Error(`${dir}/${name}: use letters, digits, ".", "_" and "-" in migration file names.`);
+    return { file: `${dir}/${name}`, id, sql: readFileSync(join(root, dir, name), 'utf8') };
+  });
+}
+
 export function discover(root: string, config: PexisConfig): Discovered {
   const found: Discovered = { pages: [], actions: [], controllers: [], migrations: [] };
   const owner = new Map<string, string>();
@@ -203,24 +218,17 @@ export function discover(root: string, config: PexisConfig): Discovered {
   const paths = new Map<string, string>();
   const names = new Map<string, string>();
   const modules = new Set<string>();
+  // The app's own migrations come first, ids from their file names, so apps
+  // that listed { id: '001-bookings', sql } by hand keep the same ids.
+  const appMigrations = config.migrations === null ? null : checkedFolder(config.migrations ?? 'migrations', 'migrations');
+  if (appMigrations !== null) found.migrations.push(...sqlMigrations(root, appMigrations, ''));
   for (let [i, source] of config.sources.entries()) {
     const label = `source ${i + 1}`;
     if (source.kind === 'module') {
       const dir = checkedFolder(source.dir, 'module()');
       if (modules.has(source.name)) throw new Error(`Two modules are named "${source.name}". Module folder names are unique.`);
       modules.add(source.name);
-      const migrationsDir = join(root, dir, 'migrations');
-      let sqlFiles: string[] = [];
-      try {
-        sqlFiles = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql') && !f.startsWith('.')).sort();
-      } catch {
-        // No migrations folder.
-      }
-      for (const name of sqlFiles) {
-        const id = `${source.name}.${name.slice(0, -'.sql'.length)}`;
-        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(id)) throw new Error(`${dir}/migrations/${name}: use letters, digits, ".", "_" and "-" in migration file names.`);
-        found.migrations.push({ file: `${dir}/migrations/${name}`, id, sql: readFileSync(join(migrationsDir, name), 'utf8') });
-      }
+      found.migrations.push(...sqlMigrations(root, `${dir}/migrations`, `${source.name}.`));
       // A module's pages and actions follow the same rules as the app's.
       source = { kind: 'files', pages: `${dir}/pages`, actions: `${dir}/actions`, base: source.base };
     }
@@ -278,7 +286,7 @@ export function generateModule(found: Omit<Discovered, 'migrations'> & { migrati
   found.actions.forEach((a, i) => lines.push(`  actionFile(${JSON.stringify(a.file)}, ${JSON.stringify(a.name)}, action${i}),`));
   if (found.controllers.length) lines.push('  ...controllers.actions,');
   lines.push('];', '');
-  // Modules' migrations, for data({ db, migrations: [...yours, ...migrations] }).
+  // The app's migrations/ folder, then modules' folders: pass them to data({ db, migrations }).
   lines.push('export const migrations: { id: string; sql: string }[] = [');
   for (const m of found.migrations ?? []) lines.push(`  { id: ${JSON.stringify(m.id)}, sql: ${JSON.stringify(m.sql)} },`);
   lines.push('];', '');
