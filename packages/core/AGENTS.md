@@ -151,6 +151,7 @@ export default definePage({
 - `stream: true` (experimental) sends the head and the top of the layout as soon as `load` finishes, while slow async components on the page are still working. Put slow data in an async component, not in `load`, to benefit. Once streaming starts the status is 200, so an error after that shows a short message in the page and is logged.
 - A page or action that takes more than 30 seconds gets 503 (`security.timeoutSeconds` changes it). Pass `ctx.signal` to `fetch()` and database calls, so they stop when the request does.
 - Each page has one address: `/menu/` redirects to `/menu`, and a wrong method gets 405 with the methods that work.
+- Typed links: `import { to } from '../pexis.gen.js'` and write `<a href={to('/menu/:dish', { dish: d.slug })}>`. A link to a page that was renamed or removed, or one missing a parameter, fails to compile; values are encoded for you. `to` covers pages in `pages/` and modules; links in layouts stay plain strings, since layouts never import pages.
 
 ## Layout and styles
 

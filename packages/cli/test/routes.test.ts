@@ -367,3 +367,20 @@ describe('modules', () => {
     ]);
   });
 });
+
+describe('typed links in pexis.gen.ts', () => {
+  const fixture = new URL('./fixtures/typed-links/', import.meta.url).pathname;
+
+  it('match the committed fixture, which npm run typecheck checks for compile errors', () => {
+    const found = discover(fixture, defineConfig({ sources: [files({ actions: null })], migrations: null }));
+    expect(generateModule(found)).toBe(readFileSync(join(fixture, 'generated.ts'), 'utf8'));
+    expect(generateModule(found)).toContain('export type PagePath = "/" | "/docs/*" | "/menu/:dish";');
+  });
+
+  it('build paths with encoded parameters, keeping slashes in a * parameter', async () => {
+    const { to } = await import('./fixtures/typed-links/generated.ts');
+    expect(to('/')).toBe('/');
+    expect(to('/menu/:dish', { dish: 'leek soup/2' })).toBe('/menu/leek%20soup%2F2');
+    expect(to('/docs/*', { '*': 'guide/install me' })).toBe('/docs/guide/install%20me');
+  });
+});
