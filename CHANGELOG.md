@@ -4,6 +4,10 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.4 (2026-12-03)
+
+Reference data for every package, and npm keywords. No API changes: nothing to do when upgrading from 0.1.3.
+
 - **API reference data for every package (PEX-112):** all 23 packages with code now have a doc comment on every public export and member, ship `api.json`, and link to their reference on pexis.intelligant.ai from the README. `api.json` also says what an interface `extends`, and examples may hold lines starting with `@` (decorators).
 - **Docs no longer trip `agents/unmarked-instructions`:** example injection phrases in RULES.md, the actions spec and `looksLikeInstructions`'s comment are now in code formatting, which the rule already skips, so the site's reference and rules pages check clean.
 - **CI:** the browser job's system packages install in their own step, retried when Ubuntu's mirror stalls.
