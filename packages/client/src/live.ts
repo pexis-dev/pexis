@@ -58,24 +58,35 @@ export function defineLive(def: LiveDefinition): Live {
 // The browser side: small, no dependencies, served as a file so the page's
 // Content Security Policy needs no change.
 const SCRIPT = `const attr = (el, n) => el.getAttribute('px-' + n) ?? el.getAttribute('data-px-' + n);
-for (const el of document.querySelectorAll('[px-live],[data-px-live]')) {
+const SELECTOR = '[px-live],[data-px-live]';
+// Each region is looked up again on every tick, by its name and parameters,
+// never held on to: an in-place update replaces regions with new elements,
+// and those must keep updating (PEX-81).
+const keyOf = (el) => attr(el, 'live') + '?' + (attr(el, 'live-params') ?? '');
+const started = new Set();
+const start = (el) => {
   const name = attr(el, 'live');
-  if (!/^[a-z][a-z0-9-]{0,63}$/.test(name ?? '')) continue;
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(name ?? '')) return;
+  const key = keyOf(el);
+  if (started.has(key)) return;
+  started.add(key);
   const every = Math.max(5, Number(attr(el, 'live-every')) || 30) * 1000;
   const params = attr(el, 'live-params');
   const url = '${LIVE_PATH}/' + name + (params ? '?' + params : '');
   let busy = false;
   const update = async () => {
-    if (document.hidden || busy) return;
+    const current = [...document.querySelectorAll(SELECTOR)].filter((e) => keyOf(e) === key);
+    if (document.hidden || busy || current.length === 0) return;
     busy = true;
     try {
       const res = await fetch(url, { headers: { accept: 'text/html' }, credentials: 'same-origin' });
       if (res.ok) {
         const fresh = await res.text();
-        if (fresh !== el.innerHTML) {
+        for (const target of current) {
+          if (!target.isConnected || fresh === target.innerHTML) continue;
           const t = document.createElement('template');
           t.innerHTML = fresh;
-          el.replaceChildren(t.content);
+          target.replaceChildren(t.content);
         }
       }
     } catch {}
@@ -83,7 +94,11 @@ for (const el of document.querySelectorAll('[px-live],[data-px-live]')) {
   };
   setInterval(update, every);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
-}
+};
+const scan = () => { for (const el of document.querySelectorAll(SELECTOR)) start(el); };
+scan();
+// Regions that arrive later, in a part of the page updated in place, start too.
+new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
 `;
 
 /** Serves live regions' fresh content and their script. Experimental. */

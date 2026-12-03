@@ -7,7 +7,8 @@
 import { createServer } from 'node:http';
 import { oauthServer } from '@pexis/auth/server';
 import { defineLive, live } from '@pexis/client/live';
-import { createApp, definePage, definePlugin, html } from '@pexis/core';
+import { ActionForm, createApp, defineAction, definePage, definePlugin, html, Region } from '@pexis/core';
+import { inPlace } from '@pexis/client/plugin';
 import { serve } from '@pexis/node';
 import { sessions } from '@pexis/sessions';
 
@@ -39,11 +40,20 @@ const signIn = definePlugin({
 let ticks = 0;
 const counter = defineLive({ name: 'counter', every: 5, render: () => html`<p>Updates: ${ticks++}</p>` });
 const livePage = definePage({ path: '/live', head: { title: 'Live', description: 'A live region.' }, render: async () => html`<h1>Live</h1>${await counter.Region({ label: 'Counter' })}` });
+// A live region inside a part of the page that updates in place (PEX-81): it
+// must keep updating after an in-place submission replaces it.
+const touch = defineAction({ name: 'touch', title: 'Touch', description: 'Does nothing.', risk: 'write', public: true, input: {}, run: () => ({ message: 'Touched.' }) });
+const liveInPlace = definePage({
+  path: '/live-in-place',
+  head: { title: 'Live in place', description: 'A live region in a region.' },
+  render: async () => html`<h1>Live in place</h1>${Region({ id: 'box', children: [await counter.Region({ label: 'Counter' }), ActionForm({ action: touch, target: 'box' })] })}`,
+});
 
 const app = createApp({
   origin,
-  pages: [livePage],
-  plugins: [live([counter]), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+  pages: [livePage, liveInPlace],
+  actions: [touch],
+  plugins: [live([counter]), inPlace(), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
 const server = serve(app, { port });

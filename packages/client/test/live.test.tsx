@@ -35,7 +35,9 @@ describe('live regions', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect((await app.fetch(new Request(`${ORIGIN}${LIVE_PATH}/nope`))).status).toBe(404);
     const script = await (await app.fetch(new Request(`${ORIGIN}${LIVE_SCRIPT_PATH}`))).text();
-    expect(script).toContain("document.querySelectorAll('[px-live],[data-px-live]')");
+    expect(script).toContain("const SELECTOR = '[px-live],[data-px-live]';");
+    // Regions are found again on every tick, and ones added later start too (PEX-81).
+    expect(script).toContain('new MutationObserver(scan)');
   });
 
   it('escapes visitor-supplied params in the fragment', async () => {
