@@ -3,10 +3,17 @@
 // be sent. Fetching a URL someone else chose is a server-side request forgery
 // risk, so every rule here is about what may be fetched and what is believed.
 
-/** What the loader's fetch returns. */
+/**
+ * What the loader's fetch returns.
+ *
+ * @experimental
+ */
 export interface MetadataResponse {
+  /** The HTTP status. */
   status: number;
+  /** The response headers. */
   headers: Headers;
+  /** The body, at most maxBytes. */
   body: Uint8Array;
 }
 
@@ -15,17 +22,30 @@ export interface MetadataResponse {
  * and when the signal aborts. publicFetch from @pexis/node/public-fetch also
  * refuses names that resolve to non-public addresses; the default (web fetch)
  * cannot see addresses, so it is accepted only for clients the app lists.
+ *
+ * @experimental
  */
 export type MetadataFetch = (url: URL, options: { signal: AbortSignal; maxBytes: number }) => Promise<MetadataResponse>;
 
+/**
+ * An OAuth client, from its Client ID Metadata Document.
+ *
+ * @experimental
+ */
 export interface ClientMetadata {
+  /** The client's id: the URL of its metadata document. */
   clientId: string;
   /** What the client calls itself. Untrusted text: show it escaped, never as the client's identity. */
   name: string;
+  /** Where codes may be sent, as the document lists them. */
   redirectUris: string[];
 }
 
-/** A client that cannot be used, with a reason safe to show the person. */
+/**
+ * A client that cannot be used, with a reason safe to show the person.
+ *
+ * @experimental
+ */
 export class ClientError extends Error {}
 
 const MAX_BYTES = 10 * 1024;
@@ -37,7 +57,12 @@ const BLOCKED_SUFFIXES = ['localhost', 'local', 'internal', 'test', 'lan', 'corp
 
 const isIpHost = (host: string) => host.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
 
-/** The client_id as a URL, or a ClientError saying why it cannot be one. */
+/**
+ * The client_id as a URL, or a ClientError saying why it cannot be one.
+ *
+ * @experimental
+ * @param raw The client_id as sent.
+ */
 export function clientIdUrl(raw: string): URL {
   let url: URL;
   try {
@@ -68,7 +93,13 @@ export function clientIdUrl(raw: string): URL {
 // PKCE makes a code useless without the client's verifier.
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
 
-/** A redirect URI a client may list: https, or http on a loopback address for apps on the person's computer (RFC 8252). */
+/**
+ * A redirect URI a client may list: https, or http on a loopback address for
+ * apps on the person's computer (RFC 8252). Throws ClientError otherwise.
+ *
+ * @experimental
+ * @param raw The redirect URI as listed.
+ */
 export function checkRedirectUri(raw: string): URL {
   let url: URL;
   try {
@@ -82,9 +113,20 @@ export function checkRedirectUri(raw: string): URL {
   throw new ClientError('A redirect URI must be https, or http on localhost, 127.0.0.1 or [::1].');
 }
 
+/**
+ * Whether a URL is http on a loopback address: an app on the person's own computer.
+ *
+ * @experimental
+ */
 export const isLoopback = (url: URL) => url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
 
-/** Whether a requested redirect URI is one the client listed: exact, except the port of a loopback URI (RFC 8252 §7.3). */
+/**
+ * Whether a requested redirect URI is one the client listed: exact, except the port of a loopback URI (RFC 8252 §7.3).
+ *
+ * @experimental
+ * @param client The client.
+ * @param requested The redirect URI in the request.
+ */
 export function redirectAllowed(client: ClientMetadata, requested: string): boolean {
   let want: URL;
   try {
@@ -100,7 +142,11 @@ export function redirectAllowed(client: ClientMetadata, requested: string): bool
   });
 }
 
-/** Web fetch, for clients the app lists by name. No redirects, a byte limit counted after decompression. */
+/**
+ * Web fetch, for clients the app lists by name. No redirects, a byte limit counted after decompression.
+ *
+ * @experimental
+ */
 export const webMetadataFetch: MetadataFetch = async (url, { signal, maxBytes }) => {
   const res = await fetch(url, { redirect: 'error', signal, credentials: 'omit', headers: { accept: 'application/json' } });
   const reader = res.body?.getReader();
@@ -155,7 +201,13 @@ function parse(clientId: string, response: MetadataResponse): ClientMetadata {
   return { clientId, name: d.client_name.trim(), redirectUris: [...(d.redirect_uris as string[])] };
 }
 
+/**
+ * What clientLoader() takes.
+ *
+ * @experimental
+ */
 export interface ClientLoaderOptions {
+  /** How metadata documents are fetched. */
   fetch: MetadataFetch;
   /** Cached clients and failures, at most. Default 1000. */
   maxEntries?: number;
@@ -165,11 +217,22 @@ export interface ClientLoaderOptions {
   perHost?: number;
 }
 
+/**
+ * Loads and caches client metadata, with limits on fetches at once.
+ *
+ * @experimental
+ */
 export interface ClientLoader {
   /** The client, from the cache or fetched. Throws ClientError. */
   load(clientId: string): Promise<ClientMetadata>;
 }
 
+/**
+ * A cached, rate-limited loader of client metadata documents.
+ *
+ * @experimental
+ * @param options The fetch, and cache and concurrency limits.
+ */
 export function clientLoader(options: ClientLoaderOptions): ClientLoader {
   const maxEntries = options.maxEntries ?? 1000;
   const concurrency = options.concurrency ?? 8;

@@ -25,16 +25,21 @@ import { isSql, render, sql, type Dialect, type Sql, type SqlValue } from './sql
 export { render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
 export { searchIndex, words, type SearchHit, type SearchIndex, type SearchOptions } from './search.js';
 
+/** A row from a query: column names to values. */
 export type Row = Record<string, unknown>;
 
 /**
  * What a database engine provides. Statements arrive already written for its
  * dialect: the right placeholders and identifier quotes.
+ *
+ * @category plugins
  */
 export interface Driver {
   /** Default "sqlite". */
   dialect?: Dialect;
+  /** Runs a query and returns every row. */
   all(text: string, params: SqlValue[]): Promise<Row[]>;
+  /** Runs a write and says how many rows it changed. */
   run(text: string, params: SqlValue[]): Promise<{ changes: number; lastInsertRowid?: number | bigint }>;
   /** Runs several statements of trusted SQL, for migrations. */
   exec(text: string): Promise<void>;
@@ -45,15 +50,22 @@ export interface Driver {
    * unit is a batch (Cloudflare D1). Without it, a transaction is used.
    */
   batch?(statements: { text: string; params: SqlValue[] }[]): Promise<void>;
+  /** Closes the connection. */
   close?(): void;
 }
 
+/** One change to the database's schema, applied once and remembered by its id. */
 export interface Migration {
   /** Unique and ordered, such as "001-create-bookings". Never rename one that has run. */
   id: string;
+  /** The SQL to run: trusted text you wrote, one or more statements. */
   sql: string;
 }
 
+/**
+ * A database, as `ctx.db`: queries written with sql``, so every value is a
+ * bound parameter, on SQLite, Postgres, MySQL, libSQL or D1.
+ */
 export interface Database {
   /** Every row. */
   all<T extends Row = Row>(query: Sql): Promise<T[]>;
@@ -61,6 +73,7 @@ export interface Database {
   get<T extends Row = Row>(query: Sql): Promise<T | undefined>;
   /** For INSERT, UPDATE and DELETE. */
   run(query: Sql): Promise<{ changes: number; lastInsertRowid?: number | bigint }>;
+  /** Runs fn in a transaction: commit when it returns, roll back when it throws. Not on D1: use batch(). */
   transaction<T>(fn: (db: Database) => Promise<T>): Promise<T>;
   /** Runs writes atomically, all or none. Works on every driver, including D1, which has no transaction(). */
   batch(queries: readonly Sql[]): Promise<void>;
@@ -70,6 +83,7 @@ export interface Database {
   tables(): Promise<string[]>;
   /** Which SQL the database speaks, for the rare query that must differ. */
   readonly dialect: Dialect;
+  /** Closes the connection. */
   close(): void | Promise<void>;
 }
 
@@ -82,6 +96,13 @@ declare module '@pexis/core' {
 
 const MIGRATION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
+/**
+ * A database from a driver: what connect() and the driver functions return.
+ * For a database engine Pexis does not have a driver for.
+ *
+ * @category plugins
+ * @param driver The engine's driver.
+ */
 export function createDatabase(driver: Driver): Database {
   const dialect = driver.dialect ?? 'sqlite';
   const assertQuery = (query: Sql): void => {
@@ -173,6 +194,8 @@ function retryable<T>(promise: Promise<T>, forget: () => void): Promise<T> {
 /**
  * Stores @pexis/sessions sessions in the database, so they survive restarts
  * and are shared by every server using the same database.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function sessionStore(db: Database): SessionStore {
   const key = sql.id('key');
@@ -230,6 +253,8 @@ export function sessionStore(db: Database): SessionStore {
  * database (a shared SQLite file, or Cloudflare D1) counts together:
  * createApp({ security: { rateLimit: { store: rateLimitStore(db) } } }).
  * Each hit is one atomic statement, so concurrent requests never lose a count.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function rateLimitStore(db: Database): RateLimitStore {
   const key = sql.id('key');
@@ -294,6 +319,8 @@ export function rateLimitStore(db: Database): RateLimitStore {
  * Keeps @pexis/approvals requests in the database, so a request staged on one
  * server can be approved on another: approvals({ store: approvalStore(db) }).
  * Every decision is one conditional UPDATE, so two clicks cannot both win.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function approvalStore(db: Database): ApprovalStore {
   let ready: Promise<unknown> | undefined;
@@ -366,6 +393,8 @@ export function approvalStore(db: Database): ApprovalStore {
  * Keeps @pexis/models usage in the database, so every server spends one daily
  * token budget and the admin sees all of it: models({ store: usageStore(db) }).
  * Holds counts and names only, never prompts or replies. Records are kept 30 days.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function usageStore(db: Database): UsageStore {
   const day = sql.id('day');
@@ -445,6 +474,8 @@ export function usageStore(db: Database): UsageStore {
  * reply text (re-checked by the question's parse whenever used) and which
  * model wrote it, keyed by a hash of the question. Answers unused for 90 days
  * are removed. Experimental.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function answerStore(db: Database): AnswerStore {
   let ready: Promise<unknown> | undefined;
@@ -489,6 +520,8 @@ export function answerStore(db: Database): AnswerStore {
  * Keeps writes agents made, for the person to undo, in the database:
  * approvals({ undoStore: undoStore(db) }). Holds each undo action's input until
  * it is used or the write expires, then deletes it. Experimental.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function undoStore(db: Database): UndoStore {
   let ready: Promise<unknown> | undefined;
@@ -576,6 +609,8 @@ export function undoStore(db: Database): UndoStore {
  * admin({ staff, audit: auditStore(db) }). Holds who, which action, which
  * record, field names and the outcome, never values. Nothing is deleted:
  * how long to keep the log is the site's decision.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function auditStore(db: Database): AuditStore {
   let ready: Promise<unknown> | undefined;
@@ -628,6 +663,8 @@ export function auditStore(db: Database): AuditStore {
  * oauthServer({ store: oauthStore(db) }). Secrets are stored only as SHA-256
  * hashes. Using a code or refresh token is one conditional UPDATE, so of two
  * servers using the same one, exactly one succeeds. Experimental.
+ *
+ * @param db The database, from connect() or a driver.
  */
 export function oauthStore(db: Database): OAuthStore {
   let ready: Promise<unknown> | undefined;
@@ -742,13 +779,24 @@ export function oauthStore(db: Database): OAuthStore {
 
 // --- Plugin ------------------------------------------------------------------------
 
+/** What data() takes. */
 export interface DataOptions {
+  /** The database, from connect() or a driver. */
   db: Database;
   /** Applied when the app starts handling requests, before the first one is served. */
   migrations?: Migration[];
 }
 
-/** Puts the database on ctx.db, runs migrations, and adds a Data page to the admin. */
+/**
+ * Puts the database on ctx.db, runs migrations, and adds a Data page to the admin.
+ *
+ * @param options The database and its migrations.
+ * @example
+ * ```ts
+ * const db = await connect(process.env.DATABASE_URL ?? 'file:data.db');
+ * createApp({ origin, plugins: [data({ db })] });
+ * ```
+ */
 export function data(options: DataOptions): Plugin {
   return definePlugin({
     name: 'data',

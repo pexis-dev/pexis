@@ -11,14 +11,18 @@ const SQL = Symbol.for('pexis.sql');
 // appear in a template's own text (checked), so it never collides.
 const ID = '\u0001';
 
+/** A value a query can bind: text, numbers, booleans (stored as 1 or 0), null and bytes. Dates are written as ISO text. */
 export type SqlValue = string | number | bigint | boolean | null | Uint8Array;
 
+/** Which SQL a database speaks: its placeholders and identifier quotes. */
 export type Dialect = 'sqlite' | 'postgres' | 'mysql';
 
+/** A query from sql``: its text and bound parameters, kept apart. */
 export interface Sql {
   readonly [SQL]: true;
   /** The text between values: one more piece than there are params. */
   readonly parts: readonly string[];
+  /** The bound values, in order. */
   readonly params: SqlValue[];
   /** The query with "?" placeholders and "double-quoted" identifiers, as SQLite reads it. */
   readonly text: string;
@@ -41,7 +45,13 @@ function make(parts: string[], params: SqlValue[]): Sql {
 
 const MARKED_ID = new RegExp(`${ID}([A-Za-z0-9_]+)${ID}`, 'g');
 
-/** The query text for one database: its placeholder style and identifier quotes. */
+/**
+ * The query text for one database: its placeholder style and identifier quotes.
+ *
+ * @category plugins
+ * @param query A query from sql``.
+ * @param dialect The database's dialect.
+ */
 export function render(query: Pick<Sql, 'parts'>, dialect: Dialect): string {
   const quote = dialect === 'mysql' ? '`' : '"';
   return query.parts
@@ -62,7 +72,18 @@ function checkText(text: string): string {
   return text;
 }
 
-/** A query with bound parameters: sql`SELECT * FROM dishes WHERE slug = ${slug}`. Nested sql`` fragments are spliced in safely. */
+/**
+ * A query with bound parameters. Nested sql`` fragments are spliced in safely.
+ * `sql.id(name)` quotes a table or column name, `sql.list(values)` makes a
+ * comma-separated list, and `sql.raw(text)` is trusted SQL for migrations.
+ *
+ * @param strings The query's literal parts.
+ * @param values The values, bound as parameters, never written into the text.
+ * @example
+ * ```ts
+ * const dish = await ctx.db.get(sql`SELECT * FROM dishes WHERE slug = ${params.dish}`);
+ * ```
+ */
 export function sql(strings: TemplateStringsArray, ...values: unknown[]): Sql {
   const parts = [checkText(strings[0] ?? '')];
   const params: SqlValue[] = [];

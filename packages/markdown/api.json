@@ -1,0 +1,246 @@
+{
+  "format": 1,
+  "package": "@pexis/markdown",
+  "version": "0.1.2",
+  "entries": [
+    {
+      "import": "@pexis/markdown",
+      "exports": [
+        {
+          "name": "decodeEntities",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Decodes HTML character references: numeric ones, and the common named ones (`&amp;`, `&nbsp;`, `&mdash;` and the like).",
+          "description": "Unknown names are kept as written.",
+          "signatures": [
+            {
+              "text": "decodeEntities(s: string): string",
+              "parameters": [
+                {
+                  "name": "s",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "Text from HTML.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "htmlToMarkdown",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Converts a rendered page to Markdown with a short YAML front matter block (title, description, canonical URL), taken from the page's own head.",
+          "description": "Content inside `<main>` is kept; navigation and people-only content are left\nout, and untrusted content is fenced off with a notice.",
+          "signatures": [
+            {
+              "text": "htmlToMarkdown(html: string, options: MarkdownOptions): string",
+              "parameters": [
+                {
+                  "name": "html",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The rendered page.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "MarkdownOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's URL, for links.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const text = htmlToMarkdown(await response.text(), { url: 'https://example.com/menu' });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "MarkdownOptions",
+            "html"
+          ]
+        },
+        {
+          "name": "markdown",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A Markdown version of every indexed page, converted from its rendered HTML: at <path>.md, and at the page URL for clients that prefer text/markdown.",
+          "description": "Each page links its Markdown version in <head> and in a Link header.\nPages marked `index: false` get no Markdown version.",
+          "signatures": [
+            {
+              "text": "markdown(): Plugin",
+              "parameters": [],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ origin, pages, plugins: [markdown()] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin"
+          ]
+        },
+        {
+          "name": "MarkdownOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What htmlToMarkdown() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "url",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The page's URL, used to resolve relative links.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "markdownPath",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The path of a page's Markdown copy: \"/\" -> \"/index.md\", \"/menu\" -> \"/menu.md\", \"/docs/\" -> \"/docs/index.md\".",
+          "description": "",
+          "signatures": [
+            {
+              "text": "markdownPath(path: string): string",
+              "parameters": [
+                {
+                  "name": "path",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A page's path.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "pagePathForMarkdown",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The inverse of markdownPath, or null if the path is not a Markdown path.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "pagePathForMarkdown(path: string): string | null",
+              "parameters": [
+                {
+                  "name": "path",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A request path, such as \"/menu.md\".",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string | null",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "parseHtml",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Parses HTML into a simple tree of elements and text, forgiving like a browser about unclosed tags.",
+          "description": "Enough for the Markdown conversion and the\nchecks; not a full HTML5 parser.",
+          "signatures": [
+            {
+              "text": "parseHtml(html: string): ElementNode",
+              "parameters": [
+                {
+                  "name": "html",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A document or fragment.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ElementNode",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "html"
+          ]
+        },
+        {
+          "name": "UNTRUSTED_NOTICE",
+          "kind": "constant",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The note placed before content marked untrusted (`<Untrusted>`) in a Markdown copy, so a model reading it treats that content as data.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

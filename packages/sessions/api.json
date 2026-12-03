@@ -1,0 +1,674 @@
+{
+  "format": 1,
+  "package": "@pexis/sessions",
+  "version": "0.1.2",
+  "entries": [
+    {
+      "import": "@pexis/sessions",
+      "exports": [
+        {
+          "name": "cookieSettings",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "__Host-pexis_session on https origins; pexis_session on plain http (local development).",
+          "description": "",
+          "signatures": [
+            {
+              "text": "cookieSettings(origin: string): CookieSettings",
+              "parameters": [
+                {
+                  "name": "origin",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's origin.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "CookieSettings",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "CookieSettings"
+          ]
+        },
+        {
+          "name": "CookieSettings",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The session cookie's name and whether it is Secure.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The cookie's name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "secure",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether the cookie is marked Secure (https only).",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "memoryStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps sessions in this process's memory.",
+          "description": "Fine for development and a single\nserver; sessions are lost on restart and not shared between servers. In\nproduction on more than one server, use `sessionStore(db)` from @pexis/data.",
+          "signatures": [
+            {
+              "text": "memoryStore(options?: {\n    maxEntries?: number;\n}): SessionStore",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    maxEntries?: number;\n}",
+                  "required": false,
+                  "default": null,
+                  "description": "How many sessions to keep at most.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "maxEntries",
+                      "type": "number",
+                      "required": false,
+                      "default": "100000",
+                      "description": "The most sessions kept; when full, the oldest goes first.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "SessionStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "SessionStore"
+          ]
+        },
+        {
+          "name": "parseCookies",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The cookies in a Cookie header, by name.",
+          "description": "The first of two with one name wins.",
+          "signatures": [
+            {
+              "text": "parseCookies(header: string | null): Record<string, string>",
+              "parameters": [
+                {
+                  "name": "header",
+                  "type": "string | null",
+                  "required": true,
+                  "default": null,
+                  "description": "The Cookie header, or null.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Record<string, string>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "randomToken",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A random token, base64url-encoded, from the platform's secure random source.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "randomToken(bytes?: number): string",
+              "parameters": [
+                {
+                  "name": "bytes",
+                  "type": "number",
+                  "required": false,
+                  "default": "32",
+                  "description": "How many random bytes. Default: 32.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Session",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The visitor's session, as `ctx.session`: who is signed in, and small values kept between requests.",
+          "description": "",
+          "members": [
+            {
+              "name": "user",
+              "type": "User | null",
+              "required": true,
+              "default": null,
+              "description": "The signed-in user, or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "signedInAt",
+              "type": "number | null",
+              "required": true,
+              "default": null,
+              "description": "When this person last actually signed in (ms since the epoch), or null. For \"sign in again\" before sensitive actions.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "get",
+              "type": "<T = unknown>(key: string): T | undefined",
+              "required": true,
+              "default": null,
+              "description": "A value kept in the session, or undefined.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "set",
+              "type": "(key: string, value: unknown): void",
+              "required": true,
+              "default": null,
+              "description": "Keeps a value in the session. It must survive structuredClone, and a shared store must be able to save it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "delete",
+              "type": "(key: string): void",
+              "required": true,
+              "default": null,
+              "description": "Removes a value.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "signIn",
+              "type": "(user: User): void",
+              "required": true,
+              "default": null,
+              "description": "Signs a user in, replacing the session ID.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "signOut",
+              "type": "(): void",
+              "required": true,
+              "default": null,
+              "description": "Signs out and ends the session, replacing the session ID.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "User"
+          ]
+        },
+        {
+          "name": "sessionCookie",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A Set-Cookie value for the session: HttpOnly, SameSite=Lax, Path=/, and Secure on https.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "sessionCookie(settings: CookieSettings, value: string, maxAgeSeconds: number): string",
+              "parameters": [
+                {
+                  "name": "settings",
+                  "type": "CookieSettings",
+                  "required": true,
+                  "default": null,
+                  "description": "The cookie's name and whether it is Secure.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "value",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The session token.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "maxAgeSeconds",
+                  "type": "number",
+                  "required": true,
+                  "default": null,
+                  "description": "How long the browser keeps it; 0 deletes it.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "CookieSettings"
+          ]
+        },
+        {
+          "name": "SessionOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What sessions() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "store",
+              "type": "SessionStore",
+              "required": false,
+              "default": null,
+              "description": "Where sessions are kept. Default: memoryStore(), in this process only.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "idleSeconds",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "End a session after this long without a visit. Default 7 days.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "absoluteSeconds",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "End a session this long after it started, however active. Default 30 days.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "SessionStore"
+          ]
+        },
+        {
+          "name": "sessions",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sessions and `ctx.user`: a cookie names each visitor's session, kept in a store.",
+          "description": "Signing in and out replaces the session's id. Sessions end after a\nweek without a visit and a month in all, by default.",
+          "signatures": [
+            {
+              "text": "sessions(options?: SessionOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "SessionOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "The store and how long sessions last.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ origin, plugins: [sessions({ store: sessionStore(db) })] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin",
+            "SessionOptions"
+          ]
+        },
+        {
+          "name": "SessionStore",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Where sessions live.",
+          "description": "Swap the in-memory store for a shared one in production.",
+          "members": [
+            {
+              "name": "get",
+              "type": "(key: string): Promise<StoredSession | undefined>",
+              "required": true,
+              "default": null,
+              "description": "The session stored under key, or undefined when there is none or it expired.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "set",
+              "type": "(key: string, value: StoredSession, expiresAt: number): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Stores a session until expiresAt (ms since the epoch).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "delete",
+              "type": "(key: string): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Removes a session.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "StoredSession"
+          ]
+        },
+        {
+          "name": "sha256",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The SHA-256 hash of text, as lowercase hex.",
+          "description": "Stores keep hashes of session\ntokens, never the tokens themselves.",
+          "signatures": [
+            {
+              "text": "sha256(text: string): Promise<string>",
+              "parameters": [
+                {
+                  "name": "text",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The text to hash.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<string>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "signedIn",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "For actions: only signed-in users may call it.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "signedIn(ctx: Context): boolean",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request's context.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "defineAction({ ..., permission: signedIn });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "signedInWithin",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "For sensitive actions: the person signed in within the last `seconds` (default five minutes), not just at some point.",
+          "description": "Pair it with\nrequireRecentSignIn() from @pexis/auth on the page with the form, so people\nare asked to sign in again before they get there.",
+          "signatures": [
+            {
+              "text": "signedInWithin(ctx: Context, seconds?: number): boolean",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request's context.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "seconds",
+                  "type": "number",
+                  "required": false,
+                  "default": "300",
+                  "description": "How recent the sign-in must be. Default: 300.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "permission: (ctx) => signedInWithin(ctx, 300),"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "StoredSession",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A session as a store keeps it.",
+          "description": "",
+          "members": [
+            {
+              "name": "user",
+              "type": "User | null",
+              "required": true,
+              "default": null,
+              "description": "The signed-in user, or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "values",
+              "type": "Record<string, unknown>",
+              "required": true,
+              "default": null,
+              "description": "The values set with session.set().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "createdAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When the session started, in ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "touchedAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When the session was last used, in ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "signedInAt",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "When the user last signed in. Missing in sessions stored before it existed.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "User"
+          ]
+        },
+        {
+          "name": "User",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A signed-in user.",
+          "description": "Apps can add fields by declaration merging.",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A stable id for the person, unique in the app.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Their display name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "email",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Their email address.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "emailVerified",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Whether the sign-in provider verified the email address. Trust the address only when true.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The URL of their picture, from the provider.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "provider",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "How they signed in, for example \"google\".",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2192 @@
+{
+  "format": 1,
+  "package": "@pexis/auth",
+  "version": "0.1.2",
+  "entries": [
+    {
+      "import": "@pexis/auth",
+      "exports": [
+        {
+          "name": "apple",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sign in with Apple (OpenID Connect).",
+          "description": "The client secret is a short-lived\ntoken signed with your key, made for you. Apple posts the callback as a\nform, which Pexis lets past CSRF from appleid.apple.com only.",
+          "signatures": [
+            {
+              "text": "apple(options: AppleOptions): Provider",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "AppleOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "Your Services ID, team id, key id and private key.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Provider",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AppleOptions",
+            "Provider"
+          ]
+        },
+        {
+          "name": "AppleOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What apple() takes, from the Apple Developer account.",
+          "description": "",
+          "members": [
+            {
+              "name": "clientId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The Services ID.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "teamId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Your Apple Developer team id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "keyId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The id of the Sign in with Apple key.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "privateKey",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The .p8 private key, as PEM text. Read it from a secret, never commit it.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "auth",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sign-in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider: a sign-in page at /auth/sign-in, the callback, and sign-out.",
+          "description": "Needs sessions() listed before it.",
+          "signatures": [
+            {
+              "text": "auth(options: AuthOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "AuthOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The providers, and how a profile becomes your user.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "plugins: [\n  sessions({ store: sessionStore(db) }),\n  auth({ providers: [google({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! })] }),\n]"
+            }
+          ],
+          "see": [],
+          "references": [
+            "AuthOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "AuthOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What auth() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "providers",
+              "type": "Provider[]",
+              "required": true,
+              "default": null,
+              "description": "The sign-in providers offered, such as google() and github().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "onSignIn",
+              "type": "(profile: Profile & {\n        provider: string;\n    }, ctx: Context) => User | null | Promise<User | null>",
+              "required": false,
+              "default": null,
+              "description": "Turns a provider profile into your user, or returns null to refuse the\nsign-in. Use it to find or create the user in your database. Default: a\nuser whose id is \"<provider>:<subject>\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "basePath",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Where the auth routes live. Default /auth.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "fetch",
+              "type": "typeof fetch",
+              "required": false,
+              "default": null,
+              "description": "For tests: the fetch used to reach providers.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "Profile",
+            "Provider",
+            "User"
+          ]
+        },
+        {
+          "name": "base64urlEncode",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Base64url without padding, as JWTs and PKCE use.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "base64urlEncode(bytes: Uint8Array | string): string",
+              "parameters": [
+                {
+                  "name": "bytes",
+                  "type": "Uint8Array | string",
+                  "required": true,
+                  "default": null,
+                  "description": "Bytes, or text encoded as UTF-8.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Claims",
+          "kind": "type",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A JWT's claims: the registered ones typed, any others as unknown.",
+          "description": "",
+          "type": "Record<string, unknown> & {\n    iss?: string;\n    sub?: string;\n    aud?: string | string[];\n    azp?: string;\n    exp?: number;\n    iat?: number;\n    nbf?: number;\n    nonce?: string;\n}",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "decodeJwt",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Splits a JWT into its header, claims and signature without verifying it.",
+          "description": "Never trust the claims from this alone; use verifyJwt(). Throws JwtError\nfor a malformed token.",
+          "signatures": [
+            {
+              "text": "decodeJwt(token: string): {\n    header: JoseHeader;\n    claims: Claims;\n    signingInput: string;\n    signature: Uint8Array<ArrayBuffer>;\n}",
+              "parameters": [
+                {
+                  "name": "token",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A compact JWT.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "{\n    header: JoseHeader;\n    claims: Claims;\n    signingInput: string;\n    signature: Uint8Array<ArrayBuffer>;\n}",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Claims"
+          ]
+        },
+        {
+          "name": "github",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sign in with GitHub (OAuth).",
+          "description": "The profile comes from GitHub's API, with the\nprimary verified email.",
+          "signatures": [
+            {
+              "text": "github(options: Credentials): Provider",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "Credentials",
+                  "required": true,
+                  "default": null,
+                  "description": "Your OAuth app's client id and secret, and extra scopes.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Provider",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Provider"
+          ]
+        },
+        {
+          "name": "google",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sign in with Google (OpenID Connect).",
+          "description": "",
+          "signatures": [
+            {
+              "text": "google(options: Credentials): Provider",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "Credentials",
+                  "required": true,
+                  "default": null,
+                  "description": "Your client id and secret from the Google Cloud console, and extra scopes.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Provider",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "google({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! })"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Provider"
+          ]
+        },
+        {
+          "name": "Jwk",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A public key in JSON Web Key form, as providers publish them.",
+          "description": "",
+          "members": [
+            {
+              "name": "kty",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The key type: \"RSA\" or \"EC\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "kid",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The key's id, which tokens name in their header.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "alg",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The algorithm the key is for, such as \"RS256\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "use",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "What the key is for: \"sig\" for signatures.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "n",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An RSA key's modulus.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "e",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An RSA key's exponent.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "crv",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An EC key's curve, such as \"P-256\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "x",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An EC key's x coordinate.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "y",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An EC key's y coordinate.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "JwtError",
+          "kind": "class",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A token that failed verification, or keys that could not be read.",
+          "description": "The\nmessage says why, never the token.",
+          "members": [],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "KeySet",
+          "kind": "class",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Fetches and caches a provider's signing keys, fetching again when a token names a key it has not seen (at most once a minute).",
+          "description": "",
+          "members": [
+            {
+              "name": "(constructor)",
+              "type": "(url: string, fetcher?: typeof fetch)",
+              "required": true,
+              "default": null,
+              "description": "",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "get",
+              "type": "(kid: string): Promise<Jwk>",
+              "required": true,
+              "default": null,
+              "description": "The key with this id, fetching the key set again if it is not known yet. Throws JwtError when there is none.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Jwk"
+          ]
+        },
+        {
+          "name": "microsoft",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sign in with Microsoft: work, school and personal accounts (OpenID Connect).",
+          "description": "Microsoft does not promise emails are verified, so they are never marked so.",
+          "signatures": [
+            {
+              "text": "microsoft(options: Credentials & {\n    tenant?: string;\n}): Provider",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "Credentials & {\n    tenant?: string;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "Your client id and secret, and `tenant`: \"common\" (default), \"organizations\", \"consumers\" or a tenant id.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Provider",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Provider"
+          ]
+        },
+        {
+          "name": "oidc",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Any OpenID Connect provider: Okta, Auth0, Keycloak, Entra ID, Cognito, GitLab and others.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "oidc(options: OidcOptions): Provider",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "OidcOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "Its id, name, issuer, and your client id and secret.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Provider",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "oidc({ id: 'okta', name: 'Okta', issuer: 'https://dev-123.okta.com', clientId: '...', clientSecret: process.env.OKTA_SECRET! })"
+            }
+          ],
+          "see": [],
+          "references": [
+            "OidcOptions",
+            "Provider"
+          ]
+        },
+        {
+          "name": "OidcOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What oidc() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The provider's id, in sign-in URLs: lowercase letters, digits and hyphens.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Shown on the sign-in button: \"Continue with <name>\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "issuer",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The issuer URL; its endpoints are read from /.well-known/openid-configuration.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "scopes",
+              "type": "string[]",
+              "required": false,
+              "default": null,
+              "description": "Default [\"openid\", \"email\", \"profile\"].",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Profile",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What a provider tells us about the person.",
+          "description": "",
+          "members": [
+            {
+              "name": "subject",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The provider's stable ID for the person.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "email",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Their email address, if the provider shared it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "emailVerified",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether the provider verified the email. Never link accounts by an unverified email.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Their display name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An https URL of their picture.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Provider",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A sign-in provider, from google(), microsoft(), github(), apple() or oidc(): a few facts about the provider and how to read its answer.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The provider's id, in sign-in URLs: /auth/<id>.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Shown on the sign-in button: \"Continue with <name>\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clientId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Your app's client id at the provider.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clientSecret",
+              "type": "string | (() => Promise<string>)",
+              "required": false,
+              "default": null,
+              "description": "A fixed secret, or a function for providers whose secret is a short-lived token (Apple).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "scopes",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "The scopes asked for.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "issuer",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "OpenID Connect issuer. Set this, or the endpoints below.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "issuerCheck",
+              "type": "(iss: string, claims: Claims) => boolean",
+              "required": false,
+              "default": null,
+              "description": "For providers whose issuer varies, such as Microsoft's multi-tenant endpoint.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "authorizationEndpoint",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Where people are sent to sign in, when there is no issuer to discover it from.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "tokenEndpoint",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Where the code is exchanged for tokens, when there is no issuer.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "jwksUri",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Where the provider's signing keys are, when there is no issuer.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "oidc",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether the provider returns an ID token to verify.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "responseMode",
+              "type": "'query' | 'form_post'",
+              "required": false,
+              "default": null,
+              "description": "Some providers post the callback as a form (Apple, when asking for name and email).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "authorizationParams",
+              "type": "Record<string, string>",
+              "required": false,
+              "default": null,
+              "description": "Extra parameters for the authorization request, such as prompt.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "tokenAuth",
+              "type": "'post' | 'basic'",
+              "required": false,
+              "default": null,
+              "description": "How the client secret is sent to the token endpoint: in the body, or as HTTP Basic.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "profile",
+              "type": "(input: ProfileInput): Promise<Profile>",
+              "required": true,
+              "default": null,
+              "description": "Reads the person's profile from the verified ID token, or from the provider's API.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Claims",
+            "Profile"
+          ]
+        },
+        {
+          "name": "requireRecentSignIn",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "For the page in front of something sensitive (changing an email, deleting an account): sends people who signed in more than `seconds` ago (default five minutes) to sign in again, and back here afterwards.",
+          "description": "The provider is\nasked to make them enter their credentials again, and providers that speak\nOpenID Connect must prove it. Guard the action itself too, with\npermission: (ctx) => signedInWithin(ctx, 300) from @pexis/sessions.",
+          "signatures": [
+            {
+              "text": "requireRecentSignIn(ctx?: Context, seconds?: number): Redirect | null",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": false,
+                  "default": "the current request's",
+                  "description": "The request's context. Default: the current request's.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "seconds",
+                  "type": "number",
+                  "required": false,
+                  "default": "300",
+                  "description": "How recent the sign-in must be. Default: 300.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Redirect | null",
+                "description": "A redirect to sign in again, or null when the sign-in is recent enough."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "load: (ctx) => requireRecentSignIn(ctx) ?? loadSettings(ctx.user!),"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Context",
+            "Redirect"
+          ]
+        },
+        {
+          "name": "requireUser",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "For a page's load(): sends visitors who are not signed in to the sign-in page, and back here afterwards.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "requireUser(ctx?: Context): Redirect | null",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": false,
+                  "default": "the current request's",
+                  "description": "The request's context. Default: the current request's.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Redirect | null",
+                "description": "A redirect to sign in, or null when the visitor is signed in."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "load: (ctx) => requireUser(ctx) ?? loadAccount(ctx.user!),"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Context",
+            "Redirect"
+          ]
+        },
+        {
+          "name": "safeReturnTo",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A path to return to after sign-in, only if it is on this site: never another origin, never \"//host\".",
+          "description": "Anything else gives the fallback.",
+          "signatures": [
+            {
+              "text": "safeReturnTo(value: string | null | undefined, fallback?: string): string",
+              "parameters": [
+                {
+                  "name": "value",
+                  "type": "string | null | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The requested path.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "fallback",
+                  "type": "string",
+                  "required": false,
+                  "default": "\"/\"",
+                  "description": "Where to go instead. Default: \"/\".",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "signEs256",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Signs an ES256 token with a PKCS#8 PEM private key, for Apple's client secret.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "signEs256(header: Record<string, unknown>, claims: Record<string, unknown>, pem: string): Promise<string>",
+              "parameters": [
+                {
+                  "name": "header",
+                  "type": "Record<string, unknown>",
+                  "required": true,
+                  "default": null,
+                  "description": "The JOSE header; `alg` is set to ES256.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "claims",
+                  "type": "Record<string, unknown>",
+                  "required": true,
+                  "default": null,
+                  "description": "The claims.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "pem",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The private key, as PEM text.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<string>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "SignInLink",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A link that starts signing in with a provider.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "SignInLink({ provider, returnTo, fresh, children }: {\n    provider: string;\n    returnTo?: string;\n    fresh?: boolean;\n    children?: Child;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    provider: string;\n    returnTo?: string;\n    fresh?: boolean;\n    children?: Child;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The provider, where to return, and the link's text.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "provider",
+                      "type": "string",
+                      "required": true,
+                      "default": null,
+                      "description": "The provider's id, such as \"google\".",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "returnTo",
+                      "type": "string",
+                      "required": false,
+                      "default": null,
+                      "description": "A path on this site to come back to afterwards.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "fresh",
+                      "type": "boolean",
+                      "required": false,
+                      "default": null,
+                      "description": "Ask the provider to make the person sign in again, even if they are signed in there.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "children",
+                      "type": "Child",
+                      "required": false,
+                      "default": null,
+                      "description": "The link's text. Default: \"Sign in\".",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<SignInLink provider=\"google\" returnTo=\"/account\">Continue with Google</SignInLink>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "SignOutButton",
+          "kind": "component",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A sign-out button.",
+          "description": "Signing out is a POST, so other sites cannot sign people out.",
+          "signatures": [
+            {
+              "text": "SignOutButton({ children }: {\n    children?: Child;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    children?: Child;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The button's text.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "children",
+                      "type": "Child",
+                      "required": false,
+                      "default": null,
+                      "description": "The button's text. Default: \"Sign out\".",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "TokenResponse",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "What a provider's token endpoint answered, as OAuth names it.",
+          "description": "",
+          "members": [
+            {
+              "name": "access_token",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The access token, for calling the provider's API. Never logged.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "id_token",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The OpenID Connect ID token, verified before use.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "token_type",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Usually \"Bearer\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "expires_in",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Seconds until the access token expires.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "scope",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The scopes granted, space-separated.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "[key: string]",
+              "type": "unknown",
+              "required": true,
+              "default": null,
+              "description": "",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "verifyJwt",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Verifies a JWT's signature (RS256 or ES256), issuer, audience, expiry and nonce, and returns its claims.",
+          "description": "Throws JwtError when anything is wrong.",
+          "signatures": [
+            {
+              "text": "verifyJwt(token: string, keys: {\n    get(kid: string): Promise<Jwk>;\n}, expect: Expectations): Promise<Claims>",
+              "parameters": [
+                {
+                  "name": "token",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A compact JWT.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "keys",
+                  "type": "{\n    get(kid: string): Promise<Jwk>;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "Where to find the signing key by id, such as a KeySet.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "get",
+                      "type": "(kid: string): Promise<Jwk>",
+                      "required": true,
+                      "default": null,
+                      "description": "The key with this id.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                },
+                {
+                  "name": "expect",
+                  "type": "Expectations",
+                  "required": true,
+                  "default": null,
+                  "description": "The issuer, audience and nonce the token must have.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Claims>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Claims",
+            "Jwk"
+          ]
+        }
+      ]
+    },
+    {
+      "import": "@pexis/auth/server",
+      "exports": [
+        {
+          "name": "bearerToken",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The Bearer token in an Authorization header, or null.",
+          "description": "Other schemes (Basic) are not ours.",
+          "signatures": [
+            {
+              "text": "bearerToken(request: Request): string | null",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "Request",
+                  "required": true,
+                  "default": null,
+                  "description": "The request.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string | null",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "checkRedirectUri",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A redirect URI a client may list: https, or http on a loopback address for apps on the person's computer (RFC 8252).",
+          "description": "Throws ClientError otherwise.",
+          "signatures": [
+            {
+              "text": "checkRedirectUri(raw: string): URL",
+              "parameters": [
+                {
+                  "name": "raw",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The redirect URI as listed.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "URL",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "raw"
+          ]
+        },
+        {
+          "name": "ClientError",
+          "kind": "class",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A client that cannot be used, with a reason safe to show the person.",
+          "description": "",
+          "members": [],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "clientIdUrl",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The client_id as a URL, or a ClientError saying why it cannot be one.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "clientIdUrl(raw: string): URL",
+              "parameters": [
+                {
+                  "name": "raw",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The client_id as sent.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "URL",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "raw"
+          ]
+        },
+        {
+          "name": "clientLoader",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A cached, rate-limited loader of client metadata documents.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "clientLoader(options: ClientLoaderOptions): ClientLoader",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "ClientLoaderOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The fetch, and cache and concurrency limits.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ClientLoader",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ClientLoader",
+            "ClientLoaderOptions"
+          ]
+        },
+        {
+          "name": "ClientLoader",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Loads and caches client metadata, with limits on fetches at once.",
+          "description": "",
+          "members": [
+            {
+              "name": "load",
+              "type": "(clientId: string): Promise<ClientMetadata>",
+              "required": true,
+              "default": null,
+              "description": "The client, from the cache or fetched. Throws ClientError.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ClientMetadata"
+          ]
+        },
+        {
+          "name": "ClientLoaderOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What clientLoader() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "fetch",
+              "type": "MetadataFetch",
+              "required": true,
+              "default": null,
+              "description": "How metadata documents are fetched.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "maxEntries",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Cached clients and failures, at most. Default 1000.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "concurrency",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Fetches running at once, in all. Default 8.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "perHost",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Fetches running at once to one host. Default 2.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "MetadataFetch"
+          ]
+        },
+        {
+          "name": "ClientMetadata",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "An OAuth client, from its Client ID Metadata Document.",
+          "description": "",
+          "members": [
+            {
+              "name": "clientId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The client's id: the URL of its metadata document.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What the client calls itself. Untrusted text: show it escaped, never as the client's identity.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "redirectUris",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Where codes may be sent, as the document lists them.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "CodeDetails",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What a code was issued for, checked again at the token endpoint.",
+          "description": "",
+          "members": [
+            {
+              "name": "redirectUri",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The redirect URI the code was sent to; the token request must name the same one.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "codeChallenge",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The PKCE challenge the token request's verifier must match.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "resource",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The resource (the MCP endpoint's URL) the token is for.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "hashSecret",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The secret a client holds, as stored: hex SHA-256.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "hashSecret(secret: string): Promise<string>",
+              "parameters": [
+                {
+                  "name": "secret",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The code or token.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<string>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "isLoopback",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Whether a URL is http on a loopback address: an app on the person's own computer.",
+          "description": "",
+          "type": "(url: URL) => boolean",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "memoryOAuthStore",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Keeps grants in memory: for development and single-server sites.",
+          "description": "Single\nuse is per process, so with several servers use oauthStore(db) from",
+          "signatures": [
+            {
+              "text": "memoryOAuthStore(options?: {\n    maxGrants?: number;\n}): OAuthStore",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "{\n    maxGrants?: number;\n}",
+                  "required": false,
+                  "default": null,
+                  "description": "How many grants to keep at most.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "maxGrants",
+                      "type": "number",
+                      "required": false,
+                      "default": "10000",
+                      "description": "The most grants kept.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "OAuthStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "OAuthStore"
+          ]
+        },
+        {
+          "name": "MetadataFetch",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Fetches a metadata URL.",
+          "description": "Must not follow redirects, and must stop at maxBytes\nand when the signal aborts. publicFetch from @pexis/node/public-fetch also\nrefuses names that resolve to non-public addresses; the default (web fetch)\ncannot see addresses, so it is accepted only for clients the app lists.",
+          "type": "(url: URL, options: {\n    signal: AbortSignal;\n    maxBytes: number;\n}) => Promise<MetadataResponse>",
+          "examples": [],
+          "see": [],
+          "references": [
+            "MetadataResponse"
+          ]
+        },
+        {
+          "name": "MetadataResponse",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What the loader's fetch returns.",
+          "description": "",
+          "members": [
+            {
+              "name": "status",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The HTTP status.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "headers",
+              "type": "Headers",
+              "required": true,
+              "default": null,
+              "description": "The response headers.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "body",
+              "type": "Uint8Array",
+              "required": true,
+              "default": null,
+              "description": "The body, at most maxBytes.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "newSecret",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A new secret: 256 random bits, base64url.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "newSecret(): string",
+              "parameters": [],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "OAuthGrant",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A person allowed a client to act for them.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The grant's id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "userId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The person who allowed it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clientId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The client's metadata URL.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clientName",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What the client calls itself, as it said at consent. Untrusted text.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "redirectHost",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Where the code was sent, shown on the connected-apps page.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "scopes",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "What the person allowed: \"actions:read\", and \"actions:write\" for changes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "createdAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When the person allowed it, in ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "expiresAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The grant ends then, however often it is refreshed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "lastUsedAt",
+              "type": "number | null",
+              "required": true,
+              "default": null,
+              "description": "When a token from it was last used, or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "revokedAt",
+              "type": "number | null",
+              "required": true,
+              "default": null,
+              "description": "When the person or the server revoked it, or null.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "oauthServer",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Lets MCP clients sign in as a person with OAuth 2.1, so they can call actions that need a permission.",
+          "description": "Needs sessions() and auth().",
+          "signatures": [
+            {
+              "text": "oauthServer(options: OAuthServerOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "OAuthServerOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "How users are loaded, which clients may sign in, and where grants are kept.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "oauthServer({ loadUser: (id) => findUser(db, id), clients: ['https://claude.ai/oauth/mcp-client'], store: oauthStore(db) })"
+            }
+          ],
+          "see": [],
+          "references": [
+            "OAuthServerOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "OAuthServerOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What oauthServer() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "loadUser",
+              "type": "(id: string) => User | null | Promise<User | null>",
+              "required": true,
+              "default": null,
+              "description": "The person a grant acts for, looked up again on every request (cached for\na minute), so a banned, deleted or demoted account loses its agents at\nonce. Return null to revoke the grant.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clients",
+              "type": "readonly string[] | 'any'",
+              "required": true,
+              "default": null,
+              "description": "Which clients may sign in: exact client_id URLs, or host names. 'any'\nallows every public https client_id, and needs fetchMetadata from",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "fetchMetadata",
+              "type": "MetadataFetch",
+              "required": false,
+              "default": null,
+              "description": "How client metadata is fetched. Default: web fetch, allowed only with a list of clients.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "store",
+              "type": "OAuthStore",
+              "required": false,
+              "default": null,
+              "description": "Where grants and tokens are kept. Default: memoryOAuthStore(), one server only; use oauthStore(db) from @pexis/data.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "grantDays",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Days a grant lasts at most. Default 30; loopback clients (apps on the person's computer) get at most 7.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "connectedAppsPath",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The connected-apps page. Default \"/account/connected-apps\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "resourcePath",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The MCP endpoint the tokens are for. Default \"/pexis/mcp\".",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "MetadataFetch",
+            "OAuthStore",
+            "User"
+          ]
+        },
+        {
+          "name": "OAuthStore",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where the OAuth server keeps grants, codes and tokens.",
+          "description": "memoryOAuthStore()\nis for one server; oauthStore(db) from @pexis/data shares them.",
+          "members": [
+            {
+              "name": "createGrant",
+              "type": "(grant: OAuthGrant, code: StoredSecret): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "A new grant and its code, at consent.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "getGrant",
+              "type": "(id: string): Promise<OAuthGrant | undefined>",
+              "required": true,
+              "default": null,
+              "description": "The grant with this id, or undefined.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "use",
+              "type": "(hash: string, kind: 'code' | 'refresh', now: number): Promise<Use>",
+              "required": true,
+              "default": null,
+              "description": "Uses a code or refresh token once. Atomic: of two callers, one gets ok.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "burn",
+              "type": "(hash: string, now: number): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Marks a code as used without issuing anything, after a wrong code_verifier.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "issue",
+              "type": "(secrets: StoredSecret[]): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "New access and refresh tokens for a grant.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "lookup",
+              "type": "(hash: string): Promise<StoredSecret | undefined>",
+              "required": true,
+              "default": null,
+              "description": "Any code or token by hash, used or not, for revocation.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "access",
+              "type": "(hash: string, now: number): Promise<StoredSecret | undefined>",
+              "required": true,
+              "default": null,
+              "description": "An access token, if it exists and has not expired; its grant must still be checked.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "revoke",
+              "type": "(grantId: string, now: number): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Ends a grant and deletes its tokens. Codes stay, so a reused code is still recognized.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "touch",
+              "type": "(grantId: string, now: number): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Records when the grant was last used, at most once a minute.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "grantsOf",
+              "type": "(userId: string, now: number): Promise<OAuthGrant[]>",
+              "required": true,
+              "default": null,
+              "description": "A person's live grants, newest first, for the connected-apps page.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "recent",
+              "type": "(limit: number, now: number): Promise<OAuthGrant[]>",
+              "required": true,
+              "default": null,
+              "description": "Live grants, newest first, for the admin.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "OAuthGrant",
+            "StoredSecret",
+            "Use"
+          ]
+        },
+        {
+          "name": "redirectAllowed",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Whether a requested redirect URI is one the client listed: exact, except the port of a loopback URI (RFC 8252 §7.3).",
+          "description": "",
+          "signatures": [
+            {
+              "text": "redirectAllowed(client: ClientMetadata, requested: string): boolean",
+              "parameters": [
+                {
+                  "name": "client",
+                  "type": "ClientMetadata",
+                  "required": true,
+                  "default": null,
+                  "description": "The client.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "requested",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The redirect URI in the request.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ClientMetadata"
+          ]
+        },
+        {
+          "name": "SCOPES",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The scopes a person can grant a client: \"actions:read\" to look things up, \"actions:write\" to make changes (which includes reading).",
+          "description": "",
+          "type": "readonly ['actions:read', 'actions:write']",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "SecretKind",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Which kind of secret: an authorization code, an access token or a refresh token.",
+          "description": "",
+          "type": "'code' | 'access' | 'refresh'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "StoredSecret",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A code or token as stored: only its hash, never the secret itself.",
+          "description": "",
+          "members": [
+            {
+              "name": "hash",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The secret's SHA-256 hash, as hex.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "grantId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The grant it belongs to.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "kind",
+              "type": "SecretKind",
+              "required": true,
+              "default": null,
+              "description": "What kind of secret it is.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "expiresAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "It may be used until then.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "usedAt",
+              "type": "number | null",
+              "required": true,
+              "default": null,
+              "description": "When a code or refresh token was used, or null; each is used once.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "details",
+              "type": "CodeDetails",
+              "required": false,
+              "default": null,
+              "description": "For codes.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "CodeDetails",
+            "SecretKind"
+          ]
+        },
+        {
+          "name": "Use",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The result of using a code or refresh token.",
+          "description": "",
+          "type": "{\n    ok: true;\n    secret: StoredSecret;\n} | {\n    ok: false;\n    reason: 'unknown' | 'expired';\n} | {\n    ok: false;\n    reason: 'reused';\n    grantId: string;\n}",
+          "examples": [],
+          "see": [],
+          "references": [
+            "StoredSecret"
+          ]
+        },
+        {
+          "name": "webMetadataFetch",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Web fetch, for clients the app lists by name.",
+          "description": "No redirects, a byte limit counted after decompression.",
+          "type": "MetadataFetch",
+          "examples": [],
+          "see": [],
+          "references": [
+            "MetadataFetch"
+          ]
+        }
+      ]
+    }
+  ]
+}

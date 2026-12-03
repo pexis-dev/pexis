@@ -12,6 +12,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createClient, type InArgs, type ResultSet, type Transaction } from '@libsql/client';
 import { createDatabase, type Database, type Row, type SqlValue } from './index.js';
 
+/** What libsql() takes. */
 export interface LibsqlOptions {
   /** libsql://, https://, wss:// or file: URL. */
   url: string;
@@ -24,6 +25,16 @@ const args = (params: SqlValue[]): InArgs => params as InArgs;
 // Result rows are array-like objects; copy them into plain rows by column name.
 const rowsOf = (result: ResultSet): Row[] => result.rows.map((r) => Object.fromEntries(result.columns.map((c, i) => [c, r[i]])));
 
+/**
+ * libSQL: Turso's hosted SQLite, or a local file, through @libsql/client
+ * (`npm install @libsql/client`). connect() picks it for libsql:// URLs.
+ *
+ * @param options The URL, and the auth token for Turso.
+ * @example
+ * ```ts
+ * const db = libsql({ url: 'libsql://my-db.turso.io', authToken: process.env.TURSO_AUTH_TOKEN });
+ * ```
+ */
 export function libsql(options: LibsqlOptions): Database {
   const client = createClient({ url: options.url, ...(options.authToken ? { authToken: options.authToken } : {}) });
   const owner = new AsyncLocalStorage<{ tx: Transaction; depth: number }>();

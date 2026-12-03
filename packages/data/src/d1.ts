@@ -10,20 +10,34 @@ import { createDatabase, type Database, type Row, type SqlValue } from './index.
 
 /** The part of a D1 binding this driver uses. */
 export interface D1DatabaseLike {
+  /** Prepares a statement. */
   prepare(query: string): D1StatementLike;
+  /** Runs statements atomically. */
   batch(statements: D1StatementLike[]): Promise<unknown[]>;
+  /** Runs trusted SQL, for migrations. */
   exec(query: string): Promise<unknown>;
 }
 
+/** The part of a D1 prepared statement this driver uses. */
 export interface D1StatementLike {
+  /** Binds the statement's values. */
   bind(...values: unknown[]): D1StatementLike;
+  /** Runs it and returns every row. */
   all(): Promise<{ results: unknown[] }>;
+  /** Runs a write. */
   run(): Promise<{ meta: { changes?: number; last_row_id?: number } }>;
 }
 
 /**
- * The binding itself, or a function returning it, for code that only has the
- * binding during a request.
+ * Cloudflare D1, through a Worker binding. D1 has no transactions: use
+ * `db.batch()` for writes that must happen together.
+ *
+ * @param binding The binding itself, or a function returning it, for code that only has the binding during a request.
+ * @example
+ * ```ts
+ * import { env } from 'cloudflare:workers';
+ * const db = d1(() => env.DB);
+ * ```
  */
 export function d1(binding: D1DatabaseLike | (() => D1DatabaseLike)): Database {
   const get = typeof binding === 'function' ? binding : () => binding;

@@ -10,6 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { createDatabase, type Database, type Row, type SqlValue } from './index.js';
 
+/** What postgres() takes. */
 export interface PostgresOptions {
   /** A connection string: postgres://user:password@host:5432/name. Read it from the environment. */
   url: string;
@@ -23,6 +24,17 @@ type Client = Pick<pg.PoolClient, 'query'>;
 // integers go as text, which Postgres converts exactly.
 const values = (params: SqlValue[]): unknown[] => params.map((p) => (p instanceof Uint8Array ? Buffer.from(p) : typeof p === 'bigint' ? p.toString() : p));
 
+/**
+ * PostgreSQL through node-postgres (`npm install pg`), with a pool of
+ * connections. Works with RDS, Aurora, Supabase, Neon, Railway, and Workers
+ * through Hyperdrive. connect() picks it for postgres:// URLs.
+ *
+ * @param options The connection string and pool size.
+ * @example
+ * ```ts
+ * const db = postgres({ url: process.env.DATABASE_URL! });
+ * ```
+ */
 export function postgres(options: PostgresOptions): Database {
   const pool = new pg.Pool({ connectionString: options.url, max: options.max ?? 10 });
   // An idle connection that fails must not crash the process.

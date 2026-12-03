@@ -13,24 +13,43 @@ import type { UsageStore } from '@pexis/models';
 import type { Database } from './index.js';
 import { sql } from './sql.js';
 
+/**
+ * One result of a search.
+ *
+ * @experimental
+ */
 export interface SearchHit<M = Record<string, unknown>> {
+  /** The document's id. */
   id: string;
   /** Higher is better. Comparable only within one query. */
   score: number;
+  /** The meta given with the document, or null. */
   meta: M | null;
   /** What matched: the words, the meaning, or both. */
   by: 'words' | 'meaning' | 'both';
 }
 
+/**
+ * A search index: put documents in, query them by words and, with an embedder, by meaning.
+ *
+ * @experimental
+ */
 export interface SearchIndex<M = Record<string, unknown>> {
   /** Adds or replaces a document. meta is returned with hits (titles, links), never searched. */
   put(id: string, text: string, meta?: M): Promise<void>;
+  /** Removes a document. */
   remove(id: string): Promise<void>;
+  /** The best matches for the text, best first. */
   query(text: string, options?: { limit?: number }): Promise<SearchHit<M>[]>;
   /** Embeds every document again, after the embedding model changes. Reports token use. */
   reembed(): Promise<number>;
 }
 
+/**
+ * What searchIndex() takes.
+ *
+ * @experimental
+ */
 export interface SearchOptions {
   /** Names this index, so several can share the tables: "menu", "articles". */
   name: string;
@@ -43,7 +62,11 @@ export interface SearchOptions {
 const MAX_TEXT = 20_000;
 const STOP = new Set('a an and are as at be but by for from has have in is it its of on or that the this to was were will with'.split(' '));
 
-/** Lowercase words without accents, two characters or more, common English words left out. */
+/**
+ * Lowercase words without accents, two characters or more, common English words left out.
+ *
+ * @param text Any text.
+ */
 export function words(text: string): string[] {
   return (text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length > 1 && !STOP.has(w));
 }
@@ -62,11 +85,17 @@ function cosine(a: number[], b: number[]): number {
 
 /**
  * A search index stored in the database: words always, meaning when an
- * embedder is given. Experimental.
+ * embedder is given.
  *
- *   const menu = searchIndex(db, { name: 'menu', embedder: await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED')) });
- *   await menu.put('leek-soup', 'Leek soup with potatoes', { title: 'Leek soup', url: '/menu/leek-soup' });
- *   const hits = await menu.query('something warm with vegetables');
+ * @experimental
+ * @param db The database.
+ * @param options The index's name, and an embedder for meaning.
+ * @example
+ * ```ts
+ * const menu = searchIndex(db, { name: 'menu', embedder: await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED')) });
+ * await menu.put('leek-soup', 'Leek soup with potatoes', { title: 'Leek soup', url: '/menu/leek-soup' });
+ * const hits = await menu.query('something warm with vegetables');
+ * ```
  */
 export function searchIndex<M = Record<string, unknown>>(db: Database, options: SearchOptions): SearchIndex<M> {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(options.name)) throw new Error(`searchIndex({ name: "${options.name}" }): use lowercase letters, digits and hyphens.`);

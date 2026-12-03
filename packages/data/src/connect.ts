@@ -28,11 +28,25 @@ async function load<T>(kind: keyof typeof CLIENTS, importer: () => Promise<T>): 
   }
 }
 
+/** What connect() takes besides the URL. */
 export interface ConnectOptions {
   /** For Turso. Default: the DATABASE_AUTH_TOKEN environment variable. */
   authToken?: string;
 }
 
+/**
+ * Connects to the database a URL names, loading only that database's
+ * driver: postgres:// (pg), mysql:// (mysql2), libsql:// (@libsql/client), or
+ * file:, a .db path or :memory: for the SQLite built into Node and Bun.
+ * Error messages never include the URL, which may hold a password.
+ *
+ * @param url The database URL, from the environment.
+ * @param options The auth token, for Turso.
+ * @example
+ * ```ts
+ * const db = await connect(process.env.DATABASE_URL ?? 'file:data.db');
+ * ```
+ */
 export async function connect(url: string | undefined, options: ConnectOptions = {}): Promise<Database> {
   if (!url) throw new Error('connect(): no database URL. Set DATABASE_URL, for example postgres://… or file:data.db.');
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase();

@@ -2,6 +2,11 @@
 // Deliberately narrow: RS256 and ES256 only. Never "none", never HMAC, and
 // the key's algorithm must match the token's.
 
+/**
+ * A JWT's claims: the registered ones typed, any others as unknown.
+ *
+ * @category plugins
+ */
 export type Claims = Record<string, unknown> & {
   iss?: string;
   sub?: string;
@@ -19,15 +24,29 @@ export interface JoseHeader {
   typ?: string;
 }
 
+/**
+ * A public key in JSON Web Key form, as providers publish them.
+ *
+ * @category plugins
+ */
 export interface Jwk {
+  /** The key type: "RSA" or "EC". */
   kty: string;
+  /** The key's id, which tokens name in their header. */
   kid?: string;
+  /** The algorithm the key is for, such as "RS256". */
   alg?: string;
+  /** What the key is for: "sig" for signatures. */
   use?: string;
+  /** An RSA key's modulus. */
   n?: string;
+  /** An RSA key's exponent. */
   e?: string;
+  /** An EC key's curve, such as "P-256". */
   crv?: string;
+  /** An EC key's x coordinate. */
   x?: string;
+  /** An EC key's y coordinate. */
   y?: string;
 }
 
@@ -37,8 +56,20 @@ const ALGORITHMS = {
 } as const;
 type Alg = keyof typeof ALGORITHMS;
 
+/**
+ * A token that failed verification, or keys that could not be read. The
+ * message says why, never the token.
+ *
+ * @category plugins
+ */
 export class JwtError extends Error {}
 
+/**
+ * Base64url without padding, as JWTs and PKCE use.
+ *
+ * @category plugins
+ * @param bytes Bytes, or text encoded as UTF-8.
+ */
 export function base64urlEncode(bytes: Uint8Array | string): string {
   const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
   let binary = '';
@@ -65,6 +96,14 @@ function parseJson<T>(bytes: Uint8Array): T {
   }
 }
 
+/**
+ * Splits a JWT into its header, claims and signature without verifying it.
+ * Never trust the claims from this alone; use verifyJwt(). Throws JwtError
+ * for a malformed token.
+ *
+ * @category plugins
+ * @param token A compact JWT.
+ */
 export function decodeJwt(token: string): { header: JoseHeader; claims: Claims; signingInput: string; signature: Uint8Array<ArrayBuffer> } {
   if (typeof token !== 'string' || token.length > 16_384) throw new JwtError('Token missing or too large.');
   const parts = token.split('.');
@@ -73,7 +112,12 @@ export function decodeJwt(token: string): { header: JoseHeader; claims: Claims; 
   return { header: parseJson<JoseHeader>(base64urlDecode(h)), claims: parseJson<Claims>(base64urlDecode(p)), signingInput: `${h}.${p}`, signature: base64urlDecode(s) };
 }
 
-/** Fetches and caches a provider's signing keys. */
+/**
+ * Fetches and caches a provider's signing keys, fetching again when a token
+ * names a key it has not seen (at most once a minute).
+ *
+ * @category plugins
+ */
 export class KeySet {
   private keys = new Map<string, Jwk>();
   private fetchedAt = 0;
@@ -102,6 +146,7 @@ export class KeySet {
     this.fetchedAt = Date.now();
   }
 
+  /** The key with this id, fetching the key set again if it is not known yet. Throws JwtError when there is none. */
   async get(kid: string): Promise<Jwk> {
     if (Date.now() - this.fetchedAt > 3_600_000) await this.load();
     let key = this.keys.get(kid);
@@ -126,7 +171,19 @@ export interface Expectations {
   now?: number;
 }
 
-export async function verifyJwt(token: string, keys: { get(kid: string): Promise<Jwk> }, expect: Expectations): Promise<Claims> {
+/**
+ * Verifies a JWT's signature (RS256 or ES256), issuer, audience, expiry and
+ * nonce, and returns its claims. Throws JwtError when anything is wrong.
+ *
+ * @category plugins
+ * @param token A compact JWT.
+ * @param keys Where to find the signing key by id, such as a KeySet.
+ * @param expect The issuer, audience and nonce the token must have.
+ */
+export async function verifyJwt(token: string, keys: {
+  /** The key with this id. */
+  get(kid: string): Promise<Jwk>;
+}, expect: Expectations): Promise<Claims> {
   const { header, claims, signingInput, signature } = decodeJwt(token);
   if (!(header.alg in ALGORITHMS)) throw new JwtError(`Algorithm "${String(header.alg)}" is not accepted.`);
   if (typeof header.kid !== 'string') throw new JwtError('The token names no key.');
@@ -159,7 +216,14 @@ export async function verifyJwt(token: string, keys: { get(kid: string): Promise
   return claims;
 }
 
-/** Signs an ES256 token with a PKCS#8 PEM private key, for Apple's client secret. */
+/**
+ * Signs an ES256 token with a PKCS#8 PEM private key, for Apple's client secret.
+ *
+ * @category plugins
+ * @param header The JOSE header; `alg` is set to ES256.
+ * @param claims The claims.
+ * @param pem The private key, as PEM text.
+ */
 export async function signEs256(header: Record<string, unknown>, claims: Record<string, unknown>, pem: string): Promise<string> {
   const body = pem.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, '').replace(/\s+/g, '');
   const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));

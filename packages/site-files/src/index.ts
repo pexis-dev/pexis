@@ -3,6 +3,7 @@ import { robotsTxt, sitemapXml, textResponse, type ContentSignals } from './file
 
 export { robotsTxt, sitemapXml, textResponse, type ContentSignals, type RobotsOptions, type SitemapEntry } from './files.js';
 
+/** What siteFiles() takes. */
 export interface SiteFilesOptions {
   /** Your preferences for AI use, written to robots.txt as a Content-Signal line. */
   contentSignals?: ContentSignals;
@@ -13,6 +14,12 @@ export interface SiteFilesOptions {
 /**
  * Serves /robots.txt and /sitemap.xml. The sitemap lists every public page the
  * app knows, with route parameters filled in from each page's entries().
+ *
+ * @param options AI-use preferences, and paths crawlers should not fetch.
+ * @example
+ * ```ts
+ * createApp({ origin, pages, plugins: [siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } })] });
+ * ```
  */
 export function siteFiles(options: SiteFilesOptions = {}): Plugin {
   return definePlugin({

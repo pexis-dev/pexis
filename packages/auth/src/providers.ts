@@ -4,11 +4,21 @@
 
 import { signEs256, type Claims } from './jwt.js';
 
+/**
+ * What a provider's token endpoint answered, as OAuth names it.
+ *
+ * @category plugins
+ */
 export interface TokenResponse {
+  /** The access token, for calling the provider's API. Never logged. */
   access_token?: string;
+  /** The OpenID Connect ID token, verified before use. */
   id_token?: string;
+  /** Usually "Bearer". */
   token_type?: string;
+  /** Seconds until the access token expires. */
   expires_in?: number;
+  /** The scopes granted, space-separated. */
   scope?: string;
   [key: string]: unknown;
 }
@@ -17,10 +27,13 @@ export interface TokenResponse {
 export interface Profile {
   /** The provider's stable ID for the person. */
   subject: string;
+  /** Their email address, if the provider shared it. */
   email?: string;
   /** Whether the provider verified the email. Never link accounts by an unverified email. */
   emailVerified: boolean;
+  /** Their display name. */
   name?: string;
+  /** An https URL of their picture. */
   picture?: string;
 }
 
@@ -32,20 +45,32 @@ export interface ProfileInput {
   form?: Record<string, string>;
 }
 
+/**
+ * A sign-in provider, from google(), microsoft(), github(), apple() or oidc():
+ * a few facts about the provider and how to read its answer.
+ *
+ * @category plugins
+ */
 export interface Provider {
+  /** The provider's id, in sign-in URLs: /auth/<id>. */
   id: string;
   /** Shown on the sign-in button: "Continue with <name>". */
   name: string;
+  /** Your app's client id at the provider. */
   clientId: string;
   /** A fixed secret, or a function for providers whose secret is a short-lived token (Apple). */
   clientSecret?: string | (() => Promise<string>);
+  /** The scopes asked for. */
   scopes: string[];
   /** OpenID Connect issuer. Set this, or the endpoints below. */
   issuer?: string;
   /** For providers whose issuer varies, such as Microsoft's multi-tenant endpoint. */
   issuerCheck?: (iss: string, claims: Claims) => boolean;
+  /** Where people are sent to sign in, when there is no issuer to discover it from. */
   authorizationEndpoint?: string;
+  /** Where the code is exchanged for tokens, when there is no issuer. */
   tokenEndpoint?: string;
+  /** Where the provider's signing keys are, when there is no issuer. */
   jwksUri?: string;
   /** Whether the provider returns an ID token to verify. */
   oidc: boolean;
@@ -53,7 +78,9 @@ export interface Provider {
   responseMode?: 'query' | 'form_post';
   /** Extra parameters for the authorization request, such as prompt. */
   authorizationParams?: Record<string, string>;
+  /** How the client secret is sent to the token endpoint: in the body, or as HTTP Basic. */
   tokenAuth?: 'post' | 'basic';
+  /** Reads the person's profile from the verified ID token, or from the provider's API. */
   profile(input: ProfileInput): Promise<Profile>;
 }
 
@@ -80,6 +107,15 @@ interface Credentials {
   authorizationParams?: Record<string, string>;
 }
 
+/**
+ * Sign in with Google (OpenID Connect).
+ *
+ * @param options Your client id and secret from the Google Cloud console, and extra scopes.
+ * @example
+ * ```ts
+ * google({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! })
+ * ```
+ */
 export function google(options: Credentials): Provider {
   return {
     id: 'google',
@@ -96,6 +132,12 @@ export function google(options: Credentials): Provider {
   };
 }
 
+/**
+ * Sign in with Microsoft: work, school and personal accounts (OpenID Connect).
+ * Microsoft does not promise emails are verified, so they are never marked so.
+ *
+ * @param options Your client id and secret, and `tenant`: "common" (default), "organizations", "consumers" or a tenant id.
+ */
 export function microsoft(options: Credentials & { tenant?: string }): Provider {
   const tenant = (options.tenant ?? 'common').toLowerCase();
   const multi = ['common', 'organizations', 'consumers'].includes(tenant);
@@ -126,6 +168,12 @@ export function microsoft(options: Credentials & { tenant?: string }): Provider 
   };
 }
 
+/**
+ * Sign in with GitHub (OAuth). The profile comes from GitHub's API, with the
+ * primary verified email.
+ *
+ * @param options Your OAuth app's client id and secret, and extra scopes.
+ */
 export function github(options: Credentials): Provider {
   return {
     id: 'github',
@@ -162,15 +210,25 @@ export function github(options: Credentials): Provider {
   };
 }
 
+/** What apple() takes, from the Apple Developer account. */
 export interface AppleOptions {
   /** The Services ID. */
   clientId: string;
+  /** Your Apple Developer team id. */
   teamId: string;
+  /** The id of the Sign in with Apple key. */
   keyId: string;
   /** The .p8 private key, as PEM text. Read it from a secret, never commit it. */
   privateKey: string;
 }
 
+/**
+ * Sign in with Apple (OpenID Connect). The client secret is a short-lived
+ * token signed with your key, made for you. Apple posts the callback as a
+ * form, which Pexis lets past CSRF from appleid.apple.com only.
+ *
+ * @param options Your Services ID, team id, key id and private key.
+ */
 export function apple(options: AppleOptions): Provider {
   let cached: { secret: string; until: number } | undefined;
   return {
@@ -213,15 +271,27 @@ export function apple(options: AppleOptions): Provider {
   };
 }
 
+/** What oidc() takes. */
 export interface OidcOptions extends Credentials {
+  /** The provider's id, in sign-in URLs: lowercase letters, digits and hyphens. */
   id: string;
+  /** Shown on the sign-in button: "Continue with <name>". */
   name: string;
+  /** The issuer URL; its endpoints are read from /.well-known/openid-configuration. */
   issuer: string;
   /** Default ["openid", "email", "profile"]. */
   scopes?: string[];
 }
 
-/** Any OpenID Connect provider: Okta, Auth0, Keycloak, Entra ID, Cognito, GitLab and others. */
+/**
+ * Any OpenID Connect provider: Okta, Auth0, Keycloak, Entra ID, Cognito, GitLab and others.
+ *
+ * @param options Its id, name, issuer, and your client id and secret.
+ * @example
+ * ```ts
+ * oidc({ id: 'okta', name: 'Okta', issuer: 'https://dev-123.okta.com', clientId: '...', clientSecret: process.env.OKTA_SECRET! })
+ * ```
+ */
 export function oidc(options: OidcOptions): Provider {
   if (!/^[a-z][a-z0-9-]{0,31}$/.test(options.id)) throw new Error('oidc(): id must be lowercase letters, digits and hyphens.');
   return {

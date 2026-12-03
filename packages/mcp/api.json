@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "package": "@pexis/mcp",
+  "version": "0.1.2",
+  "entries": [
+    {
+      "import": "@pexis/mcp",
+      "exports": [
+        {
+          "name": "mcp",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Serves the app's actions as MCP tools at /pexis/mcp, from the same registry as the forms: each call runs through the action endpoint, with the same validation, permission check and rate limit.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "mcp(options?: McpOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "McpOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "The server's name, version and instructions, sign-in, and other areas.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ origin, actions, plugins: [mcp({ name: 'Aster' })] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "McpOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "MCP_PATH",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Where mcp() serves the Model Context Protocol endpoint: `/pexis/mcp`.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "McpOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What mcp() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Server name shown by clients. Default: the site's host name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "version",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Your server's version. Default \"1.0.0\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "instructions",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Guidance for the model on how to use these tools. Never put user content here.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "signIn",
+              "type": "'optional' | 'required'",
+              "required": false,
+              "default": null,
+              "description": "'required' refuses every call without a valid token from oauthServer()\n(@pexis/auth/server). Default 'optional': anonymous calls work for actions\nanyone may call.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "areas",
+              "type": "readonly {\n        url: string;\n    }[]",
+              "required": false,
+              "default": null,
+              "description": "Other apps that serve parts of this site, deployed separately behind one\ndomain (`/bookings/*` here, `/menu/*` there). Their tools are listed here\ntoo, and calls to them are passed on to their own /pexis/mcp, which\nchecks the token and runs the action. Give each area's internal address,\nfrom configuration. Each area runs mcp() itself, with the same origin and,\nfor sign-in, oauthServer() on the same store. Tools that need approval stay\nwith their own area.",
+              "stability": "experimental",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

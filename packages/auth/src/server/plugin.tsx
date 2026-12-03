@@ -30,6 +30,12 @@ import { requireRecentSignIn, requireUser } from '../index.js';
 import { ClientError, clientIdUrl, clientLoader, isLoopback, redirectAllowed, webMetadataFetch, type ClientMetadata, type MetadataFetch } from './client.js';
 import { hashSecret, memoryOAuthStore, newSecret, type OAuthGrant, type OAuthStore, type StoredSecret } from './store.js';
 
+/**
+ * The scopes a person can grant a client: "actions:read" to look things up,
+ * "actions:write" to make changes (which includes reading).
+ *
+ * @experimental
+ */
 export const SCOPES = ['actions:read', 'actions:write'] as const;
 const SCOPE_TEXT: Record<string, string> = {
   'actions:read': 'Look things up on this site as you (searches and other actions that change nothing).',
@@ -43,6 +49,11 @@ const PENDING_KEY = 'pexis.oauth.pending';
 const USER_CACHE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * What oauthServer() takes.
+ *
+ * @experimental
+ */
 export interface OAuthServerOptions {
   /**
    * The person a grant acts for, looked up again on every request (cached for
@@ -58,6 +69,7 @@ export interface OAuthServerOptions {
   clients: readonly string[] | 'any';
   /** How client metadata is fetched. Default: web fetch, allowed only with a list of clients. */
   fetchMetadata?: MetadataFetch;
+  /** Where grants and tokens are kept. Default: memoryOAuthStore(), one server only; use oauthStore(db) from @pexis/data. */
   store?: OAuthStore;
   /** Days a grant lasts at most. Default 30; loopback clients (apps on the person's computer) get at most 7. */
   grantDays?: number;
@@ -100,7 +112,12 @@ function same(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** The Bearer token in an Authorization header, or null. Other schemes (Basic) are not ours. */
+/**
+ * The Bearer token in an Authorization header, or null. Other schemes (Basic) are not ours.
+ *
+ * @experimental
+ * @param request The request.
+ */
 export function bearerToken(request: Request): string | null {
   const header = request.headers.get('authorization');
   const match = header ? /^Bearer +([A-Za-z0-9._~+/-]+=*) *$/i.exec(header) : null;
@@ -121,6 +138,11 @@ function withDirective(csp: string, directive: string, sources: string): string 
  * actions that need a permission. Needs sessions() and auth().
  *
  * @experimental Still being designed: may change, or go, without a deprecation period.
+ * @param options How users are loaded, which clients may sign in, and where grants are kept.
+ * @example
+ * ```ts
+ * oauthServer({ loadUser: (id) => findUser(db, id), clients: ['https://claude.ai/oauth/mcp-client'], store: oauthStore(db) })
+ * ```
  */
 export function oauthServer(options: OAuthServerOptions): Plugin {
   if (typeof options.loadUser !== 'function') throw new Error('oauthServer(): loadUser is required, so a grant always acts for the account as it is now.');

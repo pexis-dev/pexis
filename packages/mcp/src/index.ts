@@ -34,6 +34,7 @@
 
 import { BodyError, definePlugin, describeAction, readBodyText, type Action, type Context, type Plugin, type PluginApi } from '@pexis/core';
 
+/** Where mcp() serves the Model Context Protocol endpoint: `/pexis/mcp`. */
 export const MCP_PATH = '/pexis/mcp';
 
 const CURRENT = '2026-07-28';
@@ -60,6 +61,11 @@ const FORWARDED = ['cookie', 'authorization', 'accept-language', 'user-agent'];
 const FORWARDED_WITH_TOKEN = ['accept-language', 'user-agent'];
 const UNAUTHORIZED = -32001;
 
+/**
+ * What mcp() takes.
+ *
+ * @experimental
+ */
 export interface McpOptions {
   /** Server name shown by clients. Default: the site's host name. */
   name?: string;
@@ -70,7 +76,9 @@ export interface McpOptions {
   /**
    * 'required' refuses every call without a valid token from oauthServer()
    * (@pexis/auth/server). Default 'optional': anonymous calls work for actions
-   * anyone may call. Experimental.
+   * anyone may call.
+   *
+   * @experimental
    */
   signIn?: 'optional' | 'required';
   /**
@@ -80,9 +88,14 @@ export interface McpOptions {
    * checks the token and runs the action. Give each area's internal address,
    * from configuration. Each area runs mcp() itself, with the same origin and,
    * for sign-in, oauthServer() on the same store. Tools that need approval stay
-   * with their own area. Experimental.
+   * with their own area.
+   *
+   * @experimental
    */
-  areas?: readonly { url: string }[];
+  areas?: readonly {
+    /** The area's internal address, such as http://bookings.internal:3000. */
+    url: string;
+  }[];
 }
 
 /** Answered as an HTTP 401 or 403 with WWW-Authenticate, at every protocol version. */
@@ -241,9 +254,16 @@ function challengeOf(header: string | null): { error?: 'invalid_token' | 'insuff
 }
 
 /**
- * Serves the app's actions as MCP tools at /pexis/mcp.
+ * Serves the app's actions as MCP tools at /pexis/mcp, from the same
+ * registry as the forms: each call runs through the action endpoint, with the
+ * same validation, permission check and rate limit.
  *
  * @experimental Still being designed: may change, or go, without a deprecation period. MCP itself is still changing.
+ * @param options The server's name, version and instructions, sign-in, and other areas.
+ * @example
+ * ```ts
+ * createApp({ origin, actions, plugins: [mcp({ name: 'Aster' })] });
+ * ```
  */
 export function mcp(options: McpOptions = {}): Plugin {
   const areas = (options.areas ?? []).map((area) => {

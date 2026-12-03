@@ -1,0 +1,311 @@
+{
+  "format": 1,
+  "package": "@pexis/site-files",
+  "version": "0.1.2",
+  "entries": [
+    {
+      "import": "@pexis/site-files",
+      "exports": [
+        {
+          "name": "ContentSignals",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Your preferences for how crawlers use the site's content, written to robots.txt as a Content-Signal line.",
+          "description": "An emerging convention, not a standard.",
+          "members": [
+            {
+              "name": "search",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Building a search index and showing links and short excerpts.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "aiInput",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Using content as input to an AI answer, such as grounding or retrieval.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "aiTrain",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Training or fine-tuning AI models.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "RobotsOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What robotsTxt() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "sitemap",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Absolute URL of the sitemap.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "disallow",
+              "type": "string[]",
+              "required": false,
+              "default": null,
+              "description": "Paths crawlers should not fetch. With none, everything is allowed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "contentSignals",
+              "type": "ContentSignals",
+              "required": false,
+              "default": null,
+              "description": "Preferences for AI use, written as a Content-Signal line. This is an\nemerging convention (Cloudflare's Content Signals Policy), not a standard,\nand crawlers are not obliged to honor it.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ContentSignals"
+          ]
+        },
+        {
+          "name": "robotsTxt",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The text of a robots.txt file.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "robotsTxt(options?: RobotsOptions): string",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "RobotsOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "The sitemap, disallowed paths and content signals.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "RobotsOptions"
+          ]
+        },
+        {
+          "name": "siteFiles",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Serves /robots.txt and /sitemap.xml.",
+          "description": "The sitemap lists every public page the\napp knows, with route parameters filled in from each page's entries().",
+          "signatures": [
+            {
+              "text": "siteFiles(options?: SiteFilesOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "SiteFilesOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "AI-use preferences, and paths crawlers should not fetch.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ origin, pages, plugins: [siteFiles({ contentSignals: { search: true, aiInput: true, aiTrain: false } })] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin",
+            "SiteFilesOptions"
+          ]
+        },
+        {
+          "name": "SiteFilesOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What siteFiles() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "contentSignals",
+              "type": "ContentSignals",
+              "required": false,
+              "default": null,
+              "description": "Your preferences for AI use, written to robots.txt as a Content-Signal line.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "disallow",
+              "type": "string[]",
+              "required": false,
+              "default": null,
+              "description": "Extra paths crawlers should not fetch. Action endpoints and /pexis/ are always added.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ContentSignals"
+          ]
+        },
+        {
+          "name": "SitemapEntry",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One URL in a sitemap.",
+          "description": "",
+          "members": [
+            {
+              "name": "url",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The page's absolute URL.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "lastModified",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "ISO date of the last meaningful change.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "sitemapXml",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The text of a sitemap.xml file, with every URL escaped.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "sitemapXml(entries: readonly (string | SitemapEntry)[]): string",
+              "parameters": [
+                {
+                  "name": "entries",
+                  "type": "readonly (string | SitemapEntry)[]",
+                  "required": true,
+                  "default": null,
+                  "description": "Absolute URLs, or entries with a last-modified date.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "SitemapEntry"
+          ]
+        },
+        {
+          "name": "textResponse",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A text response with the given content type.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "textResponse(body: string, contentType: string, init?: ResponseInit): Response",
+              "parameters": [
+                {
+                  "name": "body",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The text.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "contentType",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The Content-Type header, such as \"text/plain; charset=utf-8\".",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "init",
+                  "type": "ResponseInit",
+                  "required": false,
+                  "default": null,
+                  "description": "Status and other headers.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Response",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

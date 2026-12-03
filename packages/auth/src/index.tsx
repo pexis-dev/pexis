@@ -29,7 +29,9 @@ import type { Profile, Provider, TokenResponse } from './providers.js';
 export { apple, github, google, microsoft, oidc, type AppleOptions, type OidcOptions, type Profile, type Provider, type TokenResponse } from './providers.js';
 export { decodeJwt, verifyJwt, KeySet, JwtError, signEs256, base64urlEncode, type Claims, type Jwk } from './jwt.js';
 
+/** What auth() takes. */
 export interface AuthOptions {
+  /** The sign-in providers offered, such as google() and github(). */
   providers: Provider[];
   /**
    * Turns a provider profile into your user, or returns null to refuse the
@@ -121,7 +123,14 @@ async function readLimited(request: Request, max: number): Promise<string | null
   return new TextDecoder().decode(bytes);
 }
 
-/** Only paths on this site: never another origin, never "//host". */
+/**
+ * A path to return to after sign-in, only if it is on this site: never
+ * another origin, never "//host". Anything else gives the fallback.
+ *
+ * @category plugins
+ * @param value The requested path.
+ * @param fallback Where to go instead. Default: "/".
+ */
 export function safeReturnTo(value: string | null | undefined, fallback = '/'): string {
   if (!value || value.length > 2000) return fallback;
   if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return fallback;
@@ -140,8 +149,25 @@ const MESSAGES: Record<string, string> = {
 
 let base = '/auth';
 
-/** A link that starts signing in with a provider. */
-export function SignInLink({ provider, returnTo, fresh, children }: { provider: string; returnTo?: string; fresh?: boolean; children?: Child }): Markup {
+/**
+ * A link that starts signing in with a provider.
+ *
+ * @param props The provider, where to return, and the link's text.
+ * @example
+ * ```tsx
+ * <SignInLink provider="google" returnTo="/account">Continue with Google</SignInLink>
+ * ```
+ */
+export function SignInLink({ provider, returnTo, fresh, children }: {
+  /** The provider's id, such as "google". */
+  provider: string;
+  /** A path on this site to come back to afterwards. */
+  returnTo?: string;
+  /** Ask the provider to make the person sign in again, even if they are signed in there. */
+  fresh?: boolean;
+  /** The link's text. Default: "Sign in". */
+  children?: Child;
+}): Markup {
   const params = new URLSearchParams();
   if (returnTo) params.set('returnTo', safeReturnTo(returnTo));
   if (fresh) params.set('fresh', '1');
@@ -149,8 +175,15 @@ export function SignInLink({ provider, returnTo, fresh, children }: { provider: 
   return <a href={`${base}/${encodeURIComponent(provider)}/start${query}`}>{children ?? 'Sign in'}</a>;
 }
 
-/** A sign-out button. Signing out is a POST, so other sites cannot sign people out. */
-export function SignOutButton({ children }: { children?: Child }): Markup {
+/**
+ * A sign-out button. Signing out is a POST, so other sites cannot sign people out.
+ *
+ * @param props The button's text.
+ */
+export function SignOutButton({ children }: {
+  /** The button's text. Default: "Sign out". */
+  children?: Child;
+}): Markup {
   return (
     <form method="post" action={`${base}/sign-out`}>
       <button type="submit">{children ?? 'Sign out'}</button>
@@ -162,7 +195,12 @@ export function SignOutButton({ children }: { children?: Child }): Markup {
  * For a page's load(): sends visitors who are not signed in to the sign-in
  * page, and back here afterwards.
  *
- *   load: (ctx) => requireUser(ctx) ?? loadAccount(ctx.user!)
+ * @param ctx The request's context. Default: the current request's.
+ * @returns A redirect to sign in, or null when the visitor is signed in.
+ * @example
+ * ```ts
+ * load: (ctx) => requireUser(ctx) ?? loadAccount(ctx.user!),
+ * ```
  */
 export function requireUser(ctx: Context = getContext()): Redirect | null {
   if (ctx.user) return null;
@@ -177,7 +215,13 @@ export function requireUser(ctx: Context = getContext()): Redirect | null {
  * OpenID Connect must prove it. Guard the action itself too, with
  * permission: (ctx) => signedInWithin(ctx, 300) from @pexis/sessions.
  *
- *   load: (ctx) => requireRecentSignIn(ctx) ?? loadSettings(ctx.user!)
+ * @param ctx The request's context. Default: the current request's.
+ * @param seconds How recent the sign-in must be. Default: 300.
+ * @returns A redirect to sign in again, or null when the sign-in is recent enough.
+ * @example
+ * ```ts
+ * load: (ctx) => requireRecentSignIn(ctx) ?? loadSettings(ctx.user!),
+ * ```
  */
 export function requireRecentSignIn(ctx: Context = getContext(), seconds = 300): Redirect | null {
   const notSignedIn = requireUser(ctx);
@@ -186,6 +230,20 @@ export function requireRecentSignIn(ctx: Context = getContext(), seconds = 300):
   return redirect(`${base}/sign-in?fresh=1&returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
 }
 
+/**
+ * Sign-in with Google, Microsoft, GitHub, Apple or any OpenID Connect
+ * provider: a sign-in page at /auth/sign-in, the callback, and sign-out.
+ * Needs sessions() listed before it.
+ *
+ * @param options The providers, and how a profile becomes your user.
+ * @example
+ * ```ts
+ * plugins: [
+ *   sessions({ store: sessionStore(db) }),
+ *   auth({ providers: [google({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! })] }),
+ * ]
+ * ```
+ */
 export function auth(options: AuthOptions): Plugin {
   const providers = new Map<string, Provider>();
   for (const p of options.providers) {

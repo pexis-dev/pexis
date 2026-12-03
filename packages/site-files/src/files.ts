@@ -2,6 +2,10 @@
 
 import { escapeHtml } from '@pexis/core';
 
+/**
+ * Your preferences for how crawlers use the site's content, written to
+ * robots.txt as a Content-Signal line. An emerging convention, not a standard.
+ */
 export interface ContentSignals {
   /** Building a search index and showing links and short excerpts. */
   search?: boolean;
@@ -11,9 +15,11 @@ export interface ContentSignals {
   aiTrain?: boolean;
 }
 
+/** What robotsTxt() takes. */
 export interface RobotsOptions {
   /** Absolute URL of the sitemap. */
   sitemap?: string;
+  /** Paths crawlers should not fetch. With none, everything is allowed. */
   disallow?: string[];
   /**
    * Preferences for AI use, written as a Content-Signal line. This is an
@@ -25,6 +31,11 @@ export interface RobotsOptions {
 
 const yesNo = (v: boolean): string => (v ? 'yes' : 'no');
 
+/**
+ * The text of a robots.txt file.
+ *
+ * @param options The sitemap, disallowed paths and content signals.
+ */
 export function robotsTxt(options: RobotsOptions = {}): string {
   const lines = ['User-agent: *'];
   const signals = options.contentSignals;
@@ -42,12 +53,19 @@ export function robotsTxt(options: RobotsOptions = {}): string {
   return `${lines.join('\n')}\n`;
 }
 
+/** One URL in a sitemap. */
 export interface SitemapEntry {
+  /** The page's absolute URL. */
   url: string;
   /** ISO date of the last meaningful change. */
   lastModified?: string;
 }
 
+/**
+ * The text of a sitemap.xml file, with every URL escaped.
+ *
+ * @param entries Absolute URLs, or entries with a last-modified date.
+ */
 export function sitemapXml(entries: readonly (string | SitemapEntry)[]): string {
   const urls = entries.map((e) => {
     const entry = typeof e === 'string' ? { url: e } : e;
@@ -57,6 +75,14 @@ export function sitemapXml(entries: readonly (string | SitemapEntry)[]): string 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
+/**
+ * A text response with the given content type.
+ *
+ * @category plugins
+ * @param body The text.
+ * @param contentType The Content-Type header, such as "text/plain; charset=utf-8".
+ * @param init Status and other headers.
+ */
 export function textResponse(body: string, contentType: string, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   headers.set('content-type', contentType);

@@ -1,0 +1,1543 @@
+{
+  "format": 1,
+  "package": "@pexis/data",
+  "version": "0.1.2",
+  "entries": [
+    {
+      "import": "@pexis/data",
+      "exports": [
+        {
+          "name": "answerStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps @pexis/models answers asked with keep: true in the database, so every server reuses them: models({ answers: answerStore(db) }).",
+          "description": "Holds the model's\nreply text (re-checked by the question's parse whenever used) and which\nmodel wrote it, keyed by a hash of the question. Answers unused for 90 days\nare removed. Experimental.",
+          "signatures": [
+            {
+              "text": "answerStore(db: Database): AnswerStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "AnswerStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database"
+          ]
+        },
+        {
+          "name": "approvalStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps @pexis/approvals requests in the database, so a request staged on one server can be approved on another: approvals({ store: approvalStore(db) }).",
+          "description": "Every decision is one conditional UPDATE, so two clicks cannot both win.",
+          "signatures": [
+            {
+              "text": "approvalStore(db: Database): ApprovalStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "ApprovalStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database"
+          ]
+        },
+        {
+          "name": "auditStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps the @pexis/admin audit log of staff changes in the database: admin({ staff, audit: auditStore(db) }).",
+          "description": "Holds who, which action, which\nrecord, field names and the outcome, never values. Nothing is deleted:\nhow long to keep the log is the site's decision.",
+          "signatures": [
+            {
+              "text": "auditStore(db: Database): AuditStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "AuditStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database"
+          ]
+        },
+        {
+          "name": "createDatabase",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A database from a driver: what connect() and the driver functions return.",
+          "description": "For a database engine Pexis does not have a driver for.",
+          "signatures": [
+            {
+              "text": "createDatabase(driver: Driver): Database",
+              "parameters": [
+                {
+                  "name": "driver",
+                  "type": "Driver",
+                  "required": true,
+                  "default": null,
+                  "description": "The engine's driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Database",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "Driver"
+          ]
+        },
+        {
+          "name": "data",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Puts the database on ctx.db, runs migrations, and adds a Data page to the admin.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "data(options: DataOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "DataOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The database and its migrations.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const db = await connect(process.env.DATABASE_URL ?? 'file:data.db');\ncreateApp({ origin, plugins: [data({ db })] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "DataOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "Database",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A database, as `ctx.db`: queries written with sql``, so every value is a bound parameter, on SQLite, Postgres, MySQL, libSQL or D1.",
+          "description": "",
+          "members": [
+            {
+              "name": "all",
+              "type": "<T extends Row = Row>(query: Sql): Promise<T[]>",
+              "required": true,
+              "default": null,
+              "description": "Every row.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "get",
+              "type": "<T extends Row = Row>(query: Sql): Promise<T | undefined>",
+              "required": true,
+              "default": null,
+              "description": "The first row, or undefined.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "run",
+              "type": "(query: Sql): Promise<{\n        changes: number;\n        lastInsertRowid?: number | bigint;\n    }>",
+              "required": true,
+              "default": null,
+              "description": "For INSERT, UPDATE and DELETE.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "transaction",
+              "type": "<T>(fn: (db: Database) => Promise<T>): Promise<T>",
+              "required": true,
+              "default": null,
+              "description": "Runs fn in a transaction: commit when it returns, roll back when it throws. Not on D1: use batch().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "batch",
+              "type": "(queries: readonly Sql[]): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Runs writes atomically, all or none. Works on every driver, including D1, which has no transaction().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "migrate",
+              "type": "(migrations: readonly Migration[]): Promise<string[]>",
+              "required": true,
+              "default": null,
+              "description": "Applies migrations that have not run yet, in order. Returns the ids applied.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "tables",
+              "type": "(): Promise<string[]>",
+              "required": true,
+              "default": null,
+              "description": "The database's own tables, by name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "dialect",
+              "type": "Dialect",
+              "required": true,
+              "default": null,
+              "description": "Which SQL the database speaks, for the rare query that must differ.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "close",
+              "type": "(): void | Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Closes the connection.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Dialect",
+            "Migration",
+            "Row",
+            "Sql"
+          ]
+        },
+        {
+          "name": "DataOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What data() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "db",
+              "type": "Database",
+              "required": true,
+              "default": null,
+              "description": "The database, from connect() or a driver.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "migrations",
+              "type": "Migration[]",
+              "required": false,
+              "default": null,
+              "description": "Applied when the app starts handling requests, before the first one is served.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "Migration"
+          ]
+        },
+        {
+          "name": "Dialect",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Which SQL a database speaks: its placeholders and identifier quotes.",
+          "description": "",
+          "type": "'sqlite' | 'postgres' | 'mysql'",
+          "examples": [],
+          "see": [],
+          "references": [
+            "mysql",
+            "postgres",
+            "sqlite"
+          ]
+        },
+        {
+          "name": "Driver",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "What a database engine provides.",
+          "description": "Statements arrive already written for its\ndialect: the right placeholders and identifier quotes.",
+          "members": [
+            {
+              "name": "dialect",
+              "type": "Dialect",
+              "required": false,
+              "default": null,
+              "description": "Default \"sqlite\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "all",
+              "type": "(text: string, params: SqlValue[]): Promise<Row[]>",
+              "required": true,
+              "default": null,
+              "description": "Runs a query and returns every row.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "run",
+              "type": "(text: string, params: SqlValue[]): Promise<{\n        changes: number;\n        lastInsertRowid?: number | bigint;\n    }>",
+              "required": true,
+              "default": null,
+              "description": "Runs a write and says how many rows it changed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "exec",
+              "type": "(text: string): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Runs several statements of trusted SQL, for migrations.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "transaction",
+              "type": "<T>(fn: () => Promise<T>): Promise<T>",
+              "required": true,
+              "default": null,
+              "description": "Runs fn in a transaction: commit on success, roll back on error.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "batch",
+              "type": "(statements: {\n        text: string;\n        params: SqlValue[];\n    }[]): Promise<void>",
+              "required": false,
+              "default": null,
+              "description": "Runs statements atomically, all or none. For engines whose only atomic\nunit is a batch (Cloudflare D1). Without it, a transaction is used.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "close",
+              "type": "(): void",
+              "required": false,
+              "default": null,
+              "description": "Closes the connection.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Dialect",
+            "Row",
+            "SqlValue"
+          ]
+        },
+        {
+          "name": "Migration",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One change to the database's schema, applied once and remembered by its id.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Unique and ordered, such as \"001-create-bookings\". Never rename one that has run.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "sql",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The SQL to run: trusted text you wrote, one or more statements.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "oauthStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps @pexis/auth/server grants, codes and tokens in the database: oauthServer({ store: oauthStore(db) }).",
+          "description": "Secrets are stored only as SHA-256\nhashes. Using a code or refresh token is one conditional UPDATE, so of two\nservers using the same one, exactly one succeeds. Experimental.",
+          "signatures": [
+            {
+              "text": "oauthStore(db: Database): OAuthStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "OAuthStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "OAuthStore"
+          ]
+        },
+        {
+          "name": "rateLimitStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps rate-limit counts in the database, so every server using the same database (a shared SQLite file, or Cloudflare D1) counts together: createApp({ security: { rateLimit: { store: rateLimitStore(db) } } }).",
+          "description": "Each hit is one atomic statement, so concurrent requests never lose a count.",
+          "signatures": [
+            {
+              "text": "rateLimitStore(db: Database): RateLimitStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "RateLimitStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "RateLimitStore"
+          ]
+        },
+        {
+          "name": "render",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The query text for one database: its placeholder style and identifier quotes.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "render(query: Pick<Sql, 'parts'>, dialect: Dialect): string",
+              "parameters": [
+                {
+                  "name": "query",
+                  "type": "Pick<Sql, 'parts'>",
+                  "required": true,
+                  "default": null,
+                  "description": "A query from sql``.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "dialect",
+                  "type": "Dialect",
+                  "required": true,
+                  "default": null,
+                  "description": "The database's dialect.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Dialect",
+            "Sql"
+          ]
+        },
+        {
+          "name": "Row",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A row from a query: column names to values.",
+          "description": "",
+          "type": "Record<string, unknown>",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "SearchHit",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "One result of a search.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The document's id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "score",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Higher is better. Comparable only within one query.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "meta",
+              "type": "M | null",
+              "required": true,
+              "default": null,
+              "description": "The meta given with the document, or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "by",
+              "type": "'words' | 'meaning' | 'both'",
+              "required": true,
+              "default": null,
+              "description": "What matched: the words, the meaning, or both.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "words"
+          ]
+        },
+        {
+          "name": "searchIndex",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A search index stored in the database: words always, meaning when an embedder is given.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "searchIndex<M = Record<string, unknown>>(db: Database, options: SearchOptions): SearchIndex<M>",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "SearchOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The index's name, and an embedder for meaning.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "SearchIndex<M>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const menu = searchIndex(db, { name: 'menu', embedder: await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED')) });\nawait menu.put('leek-soup', 'Leek soup with potatoes', { title: 'Leek soup', url: '/menu/leek-soup' });\nconst hits = await menu.query('something warm with vegetables');"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Database",
+            "SearchIndex",
+            "SearchOptions"
+          ]
+        },
+        {
+          "name": "SearchIndex",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A search index: put documents in, query them by words and, with an embedder, by meaning.",
+          "description": "",
+          "members": [
+            {
+              "name": "put",
+              "type": "(id: string, text: string, meta?: M): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Adds or replaces a document. meta is returned with hits (titles, links), never searched.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "remove",
+              "type": "(id: string): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Removes a document.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "query",
+              "type": "(text: string, options?: {\n        limit?: number;\n    }): Promise<SearchHit<M>[]>",
+              "required": true,
+              "default": null,
+              "description": "The best matches for the text, best first.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "reembed",
+              "type": "(): Promise<number>",
+              "required": true,
+              "default": null,
+              "description": "Embeds every document again, after the embedding model changes. Reports token use.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "SearchHit"
+          ]
+        },
+        {
+          "name": "SearchOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What searchIndex() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Names this index, so several can share the tables: \"menu\", \"articles\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "embedder",
+              "type": "Embedder | null",
+              "required": false,
+              "default": null,
+              "description": "Ranks by meaning too. Without one, search is by words only.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "usage",
+              "type": "UsageStore",
+              "required": false,
+              "default": null,
+              "description": "Records the embedder's token use with the model layer's other calls.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "sessionStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Stores @pexis/sessions sessions in the database, so they survive restarts and are shared by every server using the same database.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "sessionStore(db: Database): SessionStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "SessionStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "SessionStore"
+          ]
+        },
+        {
+          "name": "sql",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A query with bound parameters.",
+          "description": "Nested sql`` fragments are spliced in safely.\n`sql.id(name)` quotes a table or column name, `sql.list(values)` makes a\ncomma-separated list, and `sql.raw(text)` is trusted SQL for migrations.",
+          "signatures": [
+            {
+              "text": "sql(strings: TemplateStringsArray, ...values: unknown[]): Sql",
+              "parameters": [
+                {
+                  "name": "strings",
+                  "type": "TemplateStringsArray",
+                  "required": true,
+                  "default": null,
+                  "description": "The query's literal parts.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "values",
+                  "type": "unknown[]",
+                  "required": false,
+                  "default": null,
+                  "description": "The values, bound as parameters, never written into the text.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Sql",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const dish = await ctx.db.get(sql`SELECT * FROM dishes WHERE slug = ${params.dish}`);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Sql"
+          ]
+        },
+        {
+          "name": "Sql",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A query from sql``: its text and bound parameters, kept apart.",
+          "description": "",
+          "members": [
+            {
+              "name": "[SQL]",
+              "type": "true",
+              "required": true,
+              "default": null,
+              "description": "",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "parts",
+              "type": "readonly string[]",
+              "required": true,
+              "default": null,
+              "description": "The text between values: one more piece than there are params.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "params",
+              "type": "SqlValue[]",
+              "required": true,
+              "default": null,
+              "description": "The bound values, in order.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The query with \"?\" placeholders and \"double-quoted\" identifiers, as SQLite reads it.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "SqlValue"
+          ]
+        },
+        {
+          "name": "SqlValue",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A value a query can bind: text, numbers, booleans (stored as 1 or 0), null and bytes.",
+          "description": "Dates are written as ISO text.",
+          "type": "string | number | bigint | boolean | null | Uint8Array",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "undoStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps writes agents made, for the person to undo, in the database: approvals({ undoStore: undoStore(db) }).",
+          "description": "Holds each undo action's input until\nit is used or the write expires, then deletes it. Experimental.",
+          "signatures": [
+            {
+              "text": "undoStore(db: Database): UndoStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "UndoStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database"
+          ]
+        },
+        {
+          "name": "usageStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps @pexis/models usage in the database, so every server spends one daily token budget and the admin sees all of it: models({ store: usageStore(db) }).",
+          "description": "Holds counts and names only, never prompts or replies. Records are kept 30 days.",
+          "signatures": [
+            {
+              "text": "usageStore(db: Database): UsageStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "UsageStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database"
+          ]
+        },
+        {
+          "name": "words",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Lowercase words without accents, two characters or more, common English words left out.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "words(text: string): string[]",
+              "parameters": [
+                {
+                  "name": "text",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "Any text.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string[]",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/data/node",
+      "exports": [
+        {
+          "name": "sqlite",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "SQLite through Node's built-in node:sqlite module: nothing to install.",
+          "description": "One\nconnection, so it suits one server.",
+          "signatures": [
+            {
+              "text": "sqlite(options: SqliteOptions): Database",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "SqliteOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The file, or \":memory:\".",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Database",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const db = sqlite({ file: 'data.db' });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Database",
+            "SqliteOptions"
+          ]
+        },
+        {
+          "name": "SqliteOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What sqlite() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "file",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "File path, or \":memory:\".",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/data/bun",
+      "exports": [
+        {
+          "name": "sqlite",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "SQLite through Bun's built-in bun:sqlite module: nothing to install.",
+          "description": "One\nconnection, so it suits one server.",
+          "signatures": [
+            {
+              "text": "sqlite(options: SqliteOptions): Database",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "SqliteOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The file, or \":memory:\".",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Database",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const db = sqlite({ file: 'data.db' });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Database",
+            "SqliteOptions"
+          ]
+        },
+        {
+          "name": "SqliteOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What sqlite() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "file",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "File path, or \":memory:\".",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/data/d1",
+      "exports": [
+        {
+          "name": "d1",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Cloudflare D1, through a Worker binding.",
+          "description": "D1 has no transactions: use\n`db.batch()` for writes that must happen together.",
+          "signatures": [
+            {
+              "text": "d1(binding: D1DatabaseLike | (() => D1DatabaseLike)): Database",
+              "parameters": [
+                {
+                  "name": "binding",
+                  "type": "D1DatabaseLike | (() => D1DatabaseLike)",
+                  "required": true,
+                  "default": null,
+                  "description": "The binding itself, or a function returning it, for code that only has the binding during a request.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Database",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { env } from 'cloudflare:workers';\nconst db = d1(() => env.DB);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "D1DatabaseLike",
+            "Database"
+          ]
+        },
+        {
+          "name": "D1DatabaseLike",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The part of a D1 binding this driver uses.",
+          "description": "",
+          "members": [
+            {
+              "name": "prepare",
+              "type": "(query: string): D1StatementLike",
+              "required": true,
+              "default": null,
+              "description": "Prepares a statement.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "batch",
+              "type": "(statements: D1StatementLike[]): Promise<unknown[]>",
+              "required": true,
+              "default": null,
+              "description": "Runs statements atomically.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "exec",
+              "type": "(query: string): Promise<unknown>",
+              "required": true,
+              "default": null,
+              "description": "Runs trusted SQL, for migrations.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "D1StatementLike"
+          ]
+        },
+        {
+          "name": "D1StatementLike",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The part of a D1 prepared statement this driver uses.",
+          "description": "",
+          "members": [
+            {
+              "name": "bind",
+              "type": "(...values: unknown[]): D1StatementLike",
+              "required": true,
+              "default": null,
+              "description": "Binds the statement's values.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "all",
+              "type": "(): Promise<{\n        results: unknown[];\n    }>",
+              "required": true,
+              "default": null,
+              "description": "Runs it and returns every row.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "run",
+              "type": "(): Promise<{\n        meta: {\n            changes?: number;\n            last_row_id?: number;\n        };\n    }>",
+              "required": true,
+              "default": null,
+              "description": "Runs a write.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/data/postgres",
+      "exports": [
+        {
+          "name": "postgres",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "PostgreSQL through node-postgres (`npm install pg`), with a pool of connections.",
+          "description": "Works with RDS, Aurora, Supabase, Neon, Railway, and Workers\nthrough Hyperdrive. connect() picks it for postgres:// URLs.",
+          "signatures": [
+            {
+              "text": "postgres(options: PostgresOptions): Database",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "PostgresOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The connection string and pool size.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Database",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const db = postgres({ url: process.env.DATABASE_URL! });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Database",
+            "PostgresOptions"
+          ]
+        },
+        {
+          "name": "PostgresOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What postgres() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "url",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A connection string: postgres://user:password@host:5432/name. Read it from the environment.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "max",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Most connections the pool opens. Default 10.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/data/mysql",
+      "exports": [
+        {
+          "name": "mysql",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "MySQL and MariaDB through mysql2 (`npm install mysql2`), with a pool of connections and server-side prepared statements.",
+          "description": "MySQL commits each schema\nchange as it runs, so a migration that fails part way can leave its earlier\nstatements applied. connect() picks it for mysql:// URLs.",
+          "signatures": [
+            {
+              "text": "mysql(options: MysqlOptions): Database",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "MysqlOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The connection string and pool size.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Database",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "MysqlOptions"
+          ]
+        },
+        {
+          "name": "MysqlOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What mysql() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "url",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A connection string: mysql://user:password@host:3306/name. Read it from the environment.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "max",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Most connections the pool opens. Default 10.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/data/libsql",
+      "exports": [
+        {
+          "name": "libsql",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "libSQL: Turso's hosted SQLite, or a local file, through @libsql/client (`npm install @libsql/client`).",
+          "description": "connect() picks it for libsql:// URLs.",
+          "signatures": [
+            {
+              "text": "libsql(options: LibsqlOptions): Database",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "LibsqlOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The URL, and the auth token for Turso.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Database",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const db = libsql({ url: 'libsql://my-db.turso.io', authToken: process.env.TURSO_AUTH_TOKEN });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Database",
+            "LibsqlOptions"
+          ]
+        },
+        {
+          "name": "LibsqlOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What libsql() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "url",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "libsql://, https://, wss:// or file: URL.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "authToken",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "For Turso. Read it from the environment.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    },
+    {
+      "import": "@pexis/data/connect",
+      "exports": [
+        {
+          "name": "connect",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Connects to the database a URL names, loading only that database's driver: postgres:// (pg), mysql:// (mysql2), libsql:// (@libsql/client), or file:, a .db path or :memory: for the SQLite built into Node and Bun.",
+          "description": "Error messages never include the URL, which may hold a password.",
+          "signatures": [
+            {
+              "text": "connect(url: string | undefined, options?: ConnectOptions): Promise<Database>",
+              "parameters": [
+                {
+                  "name": "url",
+                  "type": "string | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The database URL, from the environment.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "ConnectOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "The auth token, for Turso.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Database>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const db = await connect(process.env.DATABASE_URL ?? 'file:data.db');"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ConnectOptions",
+            "Database"
+          ]
+        },
+        {
+          "name": "ConnectOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What connect() takes besides the URL.",
+          "description": "",
+          "members": [
+            {
+              "name": "authToken",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "For Turso. Default: the DATABASE_AUTH_TOKEN environment variable.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

@@ -21,7 +21,7 @@ import { API } from 'typescript/unstable/sync';
 import { SyntaxKind } from 'typescript/unstable/ast';
 
 /** Packages whose every public export and member has a comment. Only these ship api.json. */
-export const DOCUMENTED = ['core'];
+export const DOCUMENTED = ['core', 'markdown', 'openapi', 'site-files', 'sessions', 'mcp', 'data', 'auth'];
 
 const root = resolve(import.meta.dirname, '..');
 

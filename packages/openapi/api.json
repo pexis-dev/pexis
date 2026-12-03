@@ -1,0 +1,142 @@
+{
+  "format": 1,
+  "package": "@pexis/openapi",
+  "version": "0.1.2",
+  "entries": [
+    {
+      "import": "@pexis/openapi",
+      "exports": [
+        {
+          "name": "openapi",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Serves an OpenAPI 3.1 description of the app's actions at /pexis/openapi.json, built from the same definitions as the forms and the agent tools, so the three never disagree.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "openapi(options?: OpenApiOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "OpenApiOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "The document's title, version and description.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "createApp({ origin, actions, plugins: [openapi({ title: 'Aster bookings' })] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "OpenApiOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "openApiDocument",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "An OpenAPI 3.1 description of the actions: one operation per action at `/actions/<name>`, with its input schema and the JSON replies.",
+          "description": "People-only\nactions (`agents: false`) are left out.",
+          "signatures": [
+            {
+              "text": "openApiDocument(actions: readonly Action[], origin: string, options?: OpenApiOptions): Record<string, unknown>",
+              "parameters": [
+                {
+                  "name": "actions",
+                  "type": "readonly Action[]",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's actions.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "origin",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's public origin, for `servers`.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "OpenApiOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "The document's title, version and description.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Record<string, unknown>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Action",
+            "OpenApiOptions"
+          ]
+        },
+        {
+          "name": "OpenApiOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What openapi() and openApiDocument() take: the document's `info`.",
+          "description": "",
+          "members": [
+            {
+              "name": "title",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "API title. Default: the site's host name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "version",
+              "type": "string",
+              "required": false,
+              "default": "\"1.0.0\"",
+              "description": "Your API version.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A description of the API, for the document's `info.description`.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

@@ -46,6 +46,12 @@ const isIndexedPage = (ctx: Context): boolean => ctx.route.kind === 'page' && ct
  * A Markdown version of every indexed page, converted from its rendered HTML:
  * at <path>.md, and at the page URL for clients that prefer text/markdown.
  * Each page links its Markdown version in <head> and in a Link header.
+ * Pages marked `index: false` get no Markdown version.
+ *
+ * @example
+ * ```ts
+ * createApp({ origin, pages, plugins: [markdown()] });
+ * ```
  */
 export function markdown(): Plugin {
   return definePlugin({

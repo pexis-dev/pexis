@@ -13,6 +13,7 @@ import client from 'mysql2/promise';
 import { createDatabase, type Database, type Row, type SqlValue } from './index.js';
 import { splitStatements } from './split.js';
 
+/** What mysql() takes. */
 export interface MysqlOptions {
   /** A connection string: mysql://user:password@host:3306/name. Read it from the environment. */
   url: string;
@@ -24,6 +25,14 @@ type Connection = Pick<client.PoolConnection, 'execute' | 'query'>;
 
 const values = (params: SqlValue[]): unknown[] => params.map((p) => (p instanceof Uint8Array ? Buffer.from(p) : typeof p === 'bigint' ? p.toString() : p));
 
+/**
+ * MySQL and MariaDB through mysql2 (`npm install mysql2`), with a pool of
+ * connections and server-side prepared statements. MySQL commits each schema
+ * change as it runs, so a migration that fails part way can leave its earlier
+ * statements applied. connect() picks it for mysql:// URLs.
+ *
+ * @param options The connection string and pool size.
+ */
 export function mysql(options: MysqlOptions): Database {
   // Large integers come back as exact strings rather than rounded numbers.
   const pool = client.createPool({ uri: options.url, connectionLimit: options.max ?? 10, supportBigNumbers: true, bigNumberStrings: true });

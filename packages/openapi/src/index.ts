@@ -4,11 +4,17 @@
 
 import { definePlugin, describeAction, type Action, type Plugin } from '@pexis/core';
 
+/** What openapi() and openApiDocument() take: the document's `info`. */
 export interface OpenApiOptions {
   /** API title. Default: the site's host name. */
   title?: string;
-  /** Your API version. Default "1.0.0". */
+  /**
+   * Your API version.
+   *
+   * @default "1.0.0"
+   */
   version?: string;
+  /** A description of the API, for the document's `info.description`. */
   description?: string;
 }
 
@@ -70,6 +76,15 @@ function operation(action: Action): Record<string, unknown> {
   return op;
 }
 
+/**
+ * An OpenAPI 3.1 description of the actions: one operation per action at
+ * `/actions/<name>`, with its input schema and the JSON replies. People-only
+ * actions (`agents: false`) are left out.
+ *
+ * @param actions The app's actions.
+ * @param origin The app's public origin, for `servers`.
+ * @param options The document's title, version and description.
+ */
 export function openApiDocument(actions: readonly Action[], origin: string, options: OpenApiOptions = {}): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const action of actions) {
@@ -89,7 +104,17 @@ export function openApiDocument(actions: readonly Action[], origin: string, opti
   };
 }
 
-/** Serves /pexis/openapi.json. */
+/**
+ * Serves an OpenAPI 3.1 description of the app's actions at
+ * /pexis/openapi.json, built from the same definitions as the forms and the
+ * agent tools, so the three never disagree.
+ *
+ * @param options The document's title, version and description.
+ * @example
+ * ```ts
+ * createApp({ origin, actions, plugins: [openapi({ title: 'Aster bookings' })] });
+ * ```
+ */
 export function openapi(options: OpenApiOptions = {}): Plugin {
   return definePlugin({
     name: 'openapi',
