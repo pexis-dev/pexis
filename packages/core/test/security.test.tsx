@@ -143,7 +143,6 @@ describe('XSS through URLs', () => {
       }
       expect(html`<a href='${'javascript:x'}'>x</a>`.value).toBe("<a href='about:blank#blocked'>x</a>");
       expect(html`<form action = "${'javascript:x'}"></form>`.value).toContain('"about:blank#blocked"');
-      expect(html`<img src=${'javascript:x'} alt="">`.value).toContain('src=about:blank#blocked');
       // A scheme split across values is still one URL.
       expect(html`<a href="${''}${'javascript:x'}">x</a>`.value).toBe('<a href="about:blank#blocked">x</a>');
       expect(html`<a href="${'java'}${'script:x'}">x</a>`.value).toContain('about:blank#blocked');
@@ -156,6 +155,31 @@ describe('XSS through URLs', () => {
     expect(html`<p title="${'javascript:fine'}">${'javascript:text'}</p>`.value).toBe('<p title="javascript:fine">javascript:text</p>');
     // Trusted markup passed with raw() is the developer's own and is left alone.
     expect(html`<a href="${raw('/home')}">x</a>`.value).toBe('<a href="/home">x</a>');
+  });
+
+  it('refuses values where escaping does not protect them, as JSX does', () => {
+    const evil = 'x" autofocus onfocus="alert(1)';
+    // In an event handler attribute, any value runs as code: refused, even trusted.
+    expect(() => html`<button onclick="${'alert(1)'}">x</button>`).toThrow(/event handler/);
+    expect(() => html`<img ONERROR='${raw('go()')}' src="x" alt="">`).toThrow(/event handler/);
+    expect(() => html`<button onclick="go(${'1'})">x</button>`).toThrow(/event handler/);
+    // Unquoted values: a space would add attributes.
+    expect(() => html`<img src=${'javascript:x'} alt="">`).toThrow(/not in quotes/);
+    expect(() => html`<input value=${evil}>`).toThrow(/not in quotes/);
+    // Between attributes, a value could add its own attributes.
+    expect(() => html`<input ${evil}>`).toThrow(/between attributes/);
+    expect(html`<input ${html`checked`} ${false} ${''}>`.value).toBe('<input checked  >');
+    // Inside script and style the browser does not decode entities.
+    expect(() => html`<script>const name = "${'</script><script>alert(1)//'}";</script>`).toThrow(/inside <script>/);
+    expect(() => html`<STYLE>p { color: ${'red}</style><script>alert(1)</script>'} }</STYLE>`).toThrow(/inside <style>/);
+    expect(html`<script type="application/ld+json">${raw('{"a":1}')}</script>`.value).toContain('{"a":1}');
+    // After the element closes, text is text again.
+    expect(html`<script>x()</script><p>${'<b>'}</p>`.value).toBe('<script>x()</script><p>&lt;b&gt;</p>');
+    // srcdoc is a whole document: only trusted markup.
+    expect(() => html`<iframe title="x" srcdoc="${'<script>alert(1)</script>'}"></iframe>`).toThrow(/srcdoc/);
+    // Ordinary places still work: text, quoted attributes, after a closed attribute.
+    expect(html`<p class="a" title="${evil}">${evil}</p>`.value).toBe('<p class="a" title="x&quot; autofocus onfocus=&quot;alert(1)">x&quot; autofocus onfocus=&quot;alert(1)</p>');
+    expect(html`<a data-x='1' href="/${'a b'}">${'t'}</a>`.value).toBe(`<a data-x='1' href="/a b">t</a>`);
   });
 });
 

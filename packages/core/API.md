@@ -66,7 +66,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 
 | Export | What it is |
 |---|---|
-| `html` | Tagged template for HTML without JSX; every value is escaped, and `javascript:` URLs are blocked. |
+| `html` | Tagged template for HTML without JSX; every value is escaped, and `javascript:` URLs are blocked. Like JSX, it refuses values where escaping does not protect them: event handler attributes, unquoted attribute values, between attributes, inside `<script>` and `<style>`, and `srcdoc` (trusted markup from `raw()` or `html` is allowed except in event handlers). |
 | `raw(html)` | Marks markup you wrote yourself as trusted. Never for user or model content. |
 | `escapeHtml(text)` | Escapes text for HTML. |
 | `SafeHtml`, `Markup`, `Child` | Trusted markup, what components return, and what JSX children can be. |

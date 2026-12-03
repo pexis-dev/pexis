@@ -75,9 +75,83 @@ function attributeOpenedAtEnd(text: string): string | null {
 }
 
 /**
- * Tagged template for HTML, for code without a JSX build step. Always quote
- * attribute values: escaping protects quoted attributes and text, not
- * unquoted attribute positions. Synchronous JSX output can be interpolated.
+ * Where a value lands in the markup written so far: in text, inside a tag but
+ * outside any attribute value, in a quoted or unquoted attribute value (and
+ * which attribute), or inside <script> or <style>. The template only sees
+ * text, so it works this out the way a browser would read the markup, enough
+ * to refuse the places where escaping does not make a value safe.
+ */
+type Place = { kind: 'text' } | { kind: 'raw-text'; tag: string } | { kind: 'tag' } | { kind: 'value'; attribute: string; quoted: boolean };
+
+const RAW_TEXT_OPEN = /<(script|style)\b[^>]*>(?![\s\S]*<\/\1\s*>)/i;
+
+function placeAtEnd(markup: string): Place {
+  const rawText = RAW_TEXT_OPEN.exec(markup);
+  if (rawText) return { kind: 'raw-text', tag: rawText[1]!.toLowerCase() };
+  const open = markup.lastIndexOf('<');
+  if (open === -1 || markup.lastIndexOf('>') > open || !/^<[a-zA-Z]/.test(markup.slice(open, open + 2))) return { kind: 'text' };
+  // Inside a start tag: walk its attributes, minding quotes, to see where the end is.
+  const tag = markup.slice(open + 1);
+  let i = tag.search(/[\s/]|$/);
+  let name = '';
+  while (i < tag.length) {
+    const c = tag[i]!;
+    if (/[\s/]/.test(c)) {
+      i++;
+      continue;
+    }
+    const nameMatch = /^[^\s/>=]+/.exec(tag.slice(i));
+    name = nameMatch ? nameMatch[0].toLowerCase() : '';
+    i += nameMatch ? nameMatch[0].length : 1;
+    while (i < tag.length && /\s/.test(tag[i]!)) i++;
+    if (tag[i] !== '=') continue;
+    i++;
+    while (i < tag.length && /\s/.test(tag[i]!)) i++;
+    if (i >= tag.length) return { kind: 'value', attribute: name, quoted: false };
+    const quote = tag[i];
+    if (quote === '"' || quote === "'") {
+      const close = tag.indexOf(quote, i + 1);
+      if (close === -1) return { kind: 'value', attribute: name, quoted: true };
+      i = close + 1;
+    } else {
+      const end = tag.slice(i).search(/\s/);
+      if (end === -1) return { kind: 'value', attribute: name, quoted: false };
+      i += end;
+    }
+  }
+  return { kind: 'tag' };
+}
+
+/** Throws when a value would land where escaping does not protect it. */
+function checkPlace(markup: string, value: unknown): void {
+  const empty = value === null || value === undefined || value === false || value === true || value === '';
+  if (empty) return;
+  const place = placeAtEnd(markup);
+  const trusted = isSafeHtml(value) || isStyleSheet(value);
+  if (place.kind === 'raw-text' && !trusted) {
+    throw new Error(`html\`\`: a value inside <${place.tag}> is not escaped by the browser, so text there could end the element or run as code. Pass trusted markup with raw(), or build the ${place.tag} another way.`);
+  }
+  if (place.kind === 'tag' && !trusted) {
+    throw new Error('html``: a value between attributes could add attributes of its own, such as an event handler. Put values inside quoted attribute values, or pass trusted markup such as html`checked`.');
+  }
+  if (place.kind === 'value') {
+    if (/^on/.test(place.attribute)) {
+      throw new Error(`html\`\`: ${place.attribute}="…" runs its value as code, so no value may go in an event handler attribute. Pexis renders HTML on the server: use an action, or a script file.`);
+    }
+    if (place.attribute === 'srcdoc' && !trusted) {
+      throw new Error('html``: srcdoc is read as a whole HTML document, so escaping does not make text safe there. Pass trusted markup with raw().');
+    }
+    if (!place.quoted) {
+      throw new Error(`html\`\`: the value of ${place.attribute}= is not in quotes, so a space in it could add attributes. Write ${place.attribute}="\${…}".`);
+    }
+  }
+}
+
+/**
+ * Tagged template for HTML, for code without a JSX build step. Escaping
+ * protects text and quoted attribute values, so a value anywhere else (an
+ * event handler, an unquoted value, between attributes, inside script, style
+ * or srcdoc) throws, as the JSX runtime refuses the same things. Synchronous JSX output can be interpolated.
  * Values at the start of a URL attribute (href, src, action and others) are
  * checked as JSX checks them: a javascript: URL is replaced, never rendered.
  */
@@ -93,6 +167,7 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeH
       urlStart = opened && URL_ATTRIBUTES.has(opened) ? '' : null;
     }
     const value = values[i];
+    checkPlace(out, value);
     let rendered = render(value);
     if (urlStart !== null && !isSafeHtml(value)) {
       const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
