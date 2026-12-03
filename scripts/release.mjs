@@ -86,6 +86,10 @@ function check({ publish }) {
     for (const field of ['name', 'version', 'description', 'license', 'repository', 'files', 'engines', 'publishConfig']) {
       if (json[field] === undefined) problems.push(`${where}: package.json has no "${field}".`);
     }
+    // Keywords are how people find a package in npm search; "pexis" ties the family together.
+    if (!Array.isArray(json.keywords) || !json.keywords.includes('pexis') || json.keywords.length < 3) {
+      problems.push(`${where}: package.json needs "keywords": "pexis" and at least two words saying what the package is for.`);
+    }
     if (publish && json.private) problems.push(`${where}: still "private": true, so npm would refuse it. Remove it when the package is ready to publish.`);
     if (!existsSync(join(packagesDir, dir, 'README.md'))) problems.push(`${where}: no README.md.`);
     // npm packs only what is in the package folder, so each one carries its own license text.

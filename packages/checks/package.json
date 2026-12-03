@@ -2,6 +2,15 @@
   "name": "@pexis/checks",
   "version": "0.1.3",
   "description": "Pexis build checks for search, answer engines, AI agents and accessibility.",
+  "keywords": [
+    "pexis",
+    "accessibility",
+    "a11y",
+    "seo",
+    "ai-agents",
+    "linting",
+    "web-standards"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/checks#readme",
   "repository": {

@@ -2,6 +2,14 @@
   "name": "@pexis/markdown",
   "version": "0.1.3",
   "description": "Pexis plugin: a Markdown version of every page, for AI readers.",
+  "keywords": [
+    "pexis",
+    "markdown",
+    "llms",
+    "ai-readable",
+    "answer-engines",
+    "seo"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/markdown#readme",
   "repository": {

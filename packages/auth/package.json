@@ -2,6 +2,17 @@
   "name": "@pexis/auth",
   "version": "0.1.3",
   "description": "Pexis plugin: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider.",
+  "keywords": [
+    "pexis",
+    "authentication",
+    "oauth",
+    "openid-connect",
+    "oidc",
+    "sign-in",
+    "google",
+    "github",
+    "mcp"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/auth#readme",
   "repository": {

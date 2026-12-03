@@ -2,6 +2,14 @@
   "name": "@pexis/node",
   "version": "0.1.3",
   "description": "Pexis adapter for Node: serves an app with node:http and provides request context storage for getContext().",
+  "keywords": [
+    "pexis",
+    "node",
+    "http-server",
+    "adapter",
+    "express",
+    "middleware"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/node#readme",
   "repository": {

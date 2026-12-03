@@ -2,6 +2,14 @@
   "name": "@pexis/cli",
   "version": "0.1.3",
   "description": "The pexis command: new, dev, build, check, routes, translate, and file-based routing.",
+  "keywords": [
+    "pexis",
+    "cli",
+    "scaffolding",
+    "dev-server",
+    "file-based-routing",
+    "build"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/cli#readme",
   "repository": {

@@ -2,6 +2,12 @@
   "name": "@pexis/decorators",
   "version": "0.1.3",
   "description": "Annotation-style pages and actions for Pexis: decorated classes that compile to the same definitions.",
+  "keywords": [
+    "pexis",
+    "decorators",
+    "controllers",
+    "typescript"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/decorators#readme",
   "repository": {

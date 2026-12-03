@@ -2,6 +2,14 @@
   "name": "@pexis/spec",
   "version": "0.1.3",
   "description": "The Pexis attribute spec and its conformance tests.",
+  "keywords": [
+    "pexis",
+    "specification",
+    "ai-agents",
+    "html-forms",
+    "webmcp",
+    "conformance"
+  ],
   "license": "CC-BY-4.0",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/spec#readme",
   "repository": {

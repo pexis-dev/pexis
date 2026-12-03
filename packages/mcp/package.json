@@ -2,6 +2,14 @@
   "name": "@pexis/mcp",
   "version": "0.1.3",
   "description": "Pexis plugin: the app's actions as Model Context Protocol tools at /pexis/mcp.",
+  "keywords": [
+    "pexis",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "tools",
+    "llm"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/mcp#readme",
   "repository": {

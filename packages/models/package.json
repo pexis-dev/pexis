@@ -2,6 +2,14 @@
   "name": "@pexis/models",
   "version": "0.1.3",
   "description": "Pexis plugin: answers from rules first and models last, with a fallback always, untrusted content kept as data, a daily token budget and spend reports.",
+  "keywords": [
+    "pexis",
+    "ai",
+    "llm",
+    "fallback",
+    "token-budget",
+    "prompt-injection"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/models#readme",
   "repository": {

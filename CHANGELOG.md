@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **npm keywords:** every package lists keywords, starting with "pexis", so it can be found in npm search; the release check requires them.
+
 ## 0.1.3 (2026-12-03)
 
 Easier onboarding, the actions spec's open items, API reference data for the site, and fixes found by real screen readers, the public demo and a security pass. While Pexis is being built, every release is a 0.1.x patch, and a patch may change an API; each change is listed under "Upgrading" below (see the README, "Versions and upgrades").

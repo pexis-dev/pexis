@@ -2,6 +2,14 @@
   "name": "@pexis/telemetry",
   "version": "0.1.3",
   "description": "Pexis plugin: OpenTelemetry traces for requests, actions, database and model calls, sent to any standard collector over OTLP. No values recorded.",
+  "keywords": [
+    "pexis",
+    "telemetry",
+    "opentelemetry",
+    "otlp",
+    "observability",
+    "tracing"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/telemetry#readme",
   "repository": {

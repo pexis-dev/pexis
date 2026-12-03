@@ -2,6 +2,14 @@
   "name": "@pexis/components",
   "version": "0.1.3",
   "description": "Pexis components on native HTML: dialog, popover, accordion, tabs, notices, images, buttons and cards. No JavaScript.",
+  "keywords": [
+    "pexis",
+    "components",
+    "html",
+    "accessibility",
+    "no-javascript",
+    "forms"
+  ],
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/components#readme",
   "repository": {
