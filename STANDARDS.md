@@ -39,6 +39,45 @@ Most frameworks treat the browser as a target to compile to, and treat search en
 | Per-page critical CSS | Each page inlines only the CSS of the components it rendered. | No unused CSS and no render-blocking stylesheet request. |
 | `prefers-reduced-motion` | Page transitions switch off for people who ask for less motion. | Respecting a user setting by default. |
 
+## Native first: behavior without JavaScript
+
+Most of what sites add a JavaScript library for, HTML and CSS now do on their own. The rule in Pexis: **use the native feature first**. Reach for a script only when HTML and CSS cannot do the job, and keep data on the server, which in-place updates and live regions already cover. A native feature works before any script loads, works with JavaScript off, is accessible by default, and costs nothing to download. Pexis components are built this way, and examples and the docs site follow it.
+
+The popover, `<dialog>`, `<details>` and view-transition rows above and below are part of this list too.
+
+Safe as the default, in every current browser:
+
+| Instead of | Use | Notes |
+|---|---|---|
+| Script that styles a parent by its contents (a form with an error, a card with an image) | `:has()` (Baseline 2023) | Pure CSS. |
+| Breakpoints that only know the screen width | Container queries (Baseline 2023) | A component lays itself out by the width it is given, so it works in a sidebar and in the main column. |
+| Script that animates an element as it appears, including dialogs and popovers | `@starting-style` and `transition-behavior: allow-discrete` (Baseline 2024) | Entry and exit animations from CSS alone. |
+| Script that shows a field's error only after the visitor has used it | `:user-invalid` (Baseline 2023) | The browser waits until the person has interacted. |
+| Script that animates an accordion | `<details>` with `::details-content` | Open and close are native; the animation is a CSS transition. |
+| Swapping themes with script | `light-dark()` and `color-scheme` (Baseline 2024) | Follows the visitor's setting. |
+| A Sass or CSS-in-JS step for colors and nesting | `color-mix()` and nesting (Baseline 2023) | Already how `css` blocks work. |
+| Script that balances headline line breaks | `text-wrap: balance` and `pretty` (Baseline 2024) | Pure CSS. |
+| Custom-drawn checkboxes and radios to match the brand | `accent-color` (Baseline 2021) | Keeps the native control and its accessibility. |
+| Smooth swaps within a page | Same-document view transitions (Baseline 2025) | Pexis's in-place updates use them; turned off for `prefers-reduced-motion`. |
+
+Newer, so use only as an enhancement with a plain fallback. Support changes quickly; check [webstatus.dev](https://webstatus.dev) before relying on one, and update this table when it changes.
+
+| Instead of | Use | Support at last check | Fallback |
+|---|---|---|---|
+| A positioning library for menus and tooltips | CSS anchor positioning (`anchor-name`, `position-anchor`, `position-try`) | Chromium and WebKit; arriving in Gecko | The popover still opens, placed by plain CSS. |
+| A scroll library for reveal effects and reading-progress bars | Scroll-driven animations (`animation-timeline: scroll()`, `view()`) | Chromium and WebKit | Content is simply visible; the effect never hides it. |
+| A carousel library | CSS carousels (`scroll-snap`, `::scroll-marker`, `::scroll-button`) | Chromium | A scroll-snapping row that swipes and scrolls, with no dots or arrows. |
+| A custom select widget | Customizable `<select>` (`appearance: base-select`) | Chromium | The ordinary native select. |
+| Script that measures height to animate to `auto` | `interpolate-size: allow-keywords` | Chromium | The size changes without the animation. |
+| Script that grows a text box as people type | `field-sizing: content` | Chromium and WebKit | A fixed-size box that scrolls. |
+| Script that detects a sticky header becoming stuck | Scroll-state container queries | Chromium | The header sticks without the change of style. |
+
+Still needs the server or a script:
+
+- **Data that changes.** The server renders it: in-place updates, live regions and streaming.
+- **Drag and drop, rich text editing, drawing, and other app-like widgets.** These need a script, added per page.
+- **Real client state,** such as a spreadsheet or an editor's undo history. The supported way to include such a component is still being designed (PEX-72).
+
 ## Newer platform features, adopted early
 
 These are not yet supported everywhere. Pexis uses them as progressive enhancements: they make supporting browsers better and do nothing in the others.
