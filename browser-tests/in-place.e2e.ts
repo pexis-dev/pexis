@@ -41,7 +41,9 @@ test.describe('forms that update in place', () => {
     // Still the home page: nothing else on it was reloaded.
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { name: 'What guests say' })).toBeVisible();
-    // The form is back, with what was booked, ready for another.
+    // The region came back as the page now renders it: the new booking is in
+    // the list, and the form is back as it was sent (PEX-76).
+    await expect(region.getByRole('listitem').filter({ hasText: `2 guests on ${tomorrow}` }).first()).toBeVisible();
     await expect(region.getByRole('form', { name: 'Book a table' }).getByLabel('Your name')).toHaveValue('Grace Hopper');
     await expect(region).not.toHaveAttribute('aria-busy', 'true');
     expect(problems).toEqual([]);

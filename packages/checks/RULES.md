@@ -48,6 +48,7 @@ A rule moves from warning to error only when a standard or a measured effect bac
 | `agents/unmarked-instructions` | agents | pexis | warning | Visible text that addresses AI agents is inside content marked untrusted. Usually it is user content someone forgot to mark |
 | `agents/no-native-dialogs` | agents | pexis | error | Scripts on the page (inline and same-origin) do not call `alert()`, `confirm()` or `prompt()`. Native dialogs freeze the page, cannot be styled, and stop agents and many assistive tools |
 | `agents/undeclared-form` | agents | emerging | warning | Forms that are not sign-in or upload forms are declared as actions |
+| `agents/target-region` | agents | pexis | warning | A form with `px-target` is inside the element whose `id` it names (a `<Region>`). Otherwise it cannot update in place and loads a new page |
 | `agents/in-place-script` | agents | pexis | warning | A form with `px-target` has the in-place script (`/pexis/in-place.js`, from `inPlace()`) on its page. Without it the form still works, but every submission loads a new page instead of updating its region |
 | `geo/markdown-alternate` | geo | emerging | warning | The page links a Markdown version with `<link rel="alternate" type="text/markdown">` |
 | `geo/markdown-parity` | geo | emerging | warning | The linked Markdown version loads as `text/markdown` and contains at least 90% of the words in the page's main content (form controls excluded). Runs only when the Markdown could be fetched |

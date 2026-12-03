@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { formToTool } from '../../client/src/index.js';
 import { updateInPlace } from '../../client/src/in-place.js';
-import { ActionForm, createApp, defineAction, definePage, describeAction, field } from '../../core/src/index.js';
+import { ActionForm, Region, createApp, defineAction, definePage, describeAction, field } from '../../core/src/index.js';
 
 const origin = location.origin;
 const note = defineAction({
@@ -16,9 +16,22 @@ const note = defineAction({
   risk: 'write',
   public: true,
   input: { title: field.text({ label: 'Title', min: 3, max: 40 }), pinned: field.boolean({ label: 'Pinned' }) },
-  run: (input) => ({ message: `Saved “${input.title}” as note 1.` }),
+  run: (input) => {
+    saved.push(input.title);
+    return { message: `Saved “${input.title}” as note ${saved.length}.` };
+  },
 });
-const page = definePage({ path: '/', head: { title: 'Notes', description: 'Notes.' }, render: () => <ActionForm action={note} target="note" /> });
+const saved: string[] = [];
+const page = definePage({
+  path: '/',
+  head: { title: 'Notes', description: 'Notes.' },
+  render: () => (
+    <Region id="note">
+      <ul>{saved.map((t) => <li>{t}</li>)}</ul>
+      <ActionForm action={note} target="note" />
+    </Region>
+  ),
+});
 const app = createApp({ origin, pages: [page], actions: [note] });
 const sent: Request[] = [];
 
@@ -48,7 +61,10 @@ describe('updating part of the page, end to end', () => {
     expect(before).toEqual(describeAction(note));
     await submit('Shopping');
     expect(sent.at(-1)!.headers.get('px-target')).toBe('note');
+    expect(sent.at(-1)!.headers.get('px-page')).toBe(location.pathname + location.search);
     expect(document.querySelector('#note [role="status"]')!.textContent).toBe('Saved “Shopping” as note 1.');
+    // The region came back as the page now renders it: the list shows the note.
+    expect([...document.querySelectorAll('#note li')].map((li) => li.textContent)).toEqual(['Shopping']);
     expect(formToTool(document.querySelector('#note form')!)).toEqual(before);
     expect(document.activeElement).toBe(document.querySelector('#note .px-result'));
   });

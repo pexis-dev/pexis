@@ -11,6 +11,7 @@ import { agentTools, inPlace } from '@pexis/client/plugin';
 import { devtools } from '@pexis/devtools';
 import {
   ActionForm,
+  Region,
   Untrusted,
   createApp,
   css,
@@ -264,8 +265,23 @@ const home = definePage({
 
       <section aria-labelledby="book-heading" class={card}>
         <h2 id="book-heading">Book a table</h2>
-        {/* With JavaScript on, the confirmation replaces the form's area instead of loading a new page. */}
-        <ActionForm action={bookTable} target="booking" />
+        {/* With JavaScript on, the region comes back as the page now renders it:
+            the confirmation, the list with the new booking, and a fresh form. */}
+        <Region id="booking">
+          <h3>Tables booked so far</h3>
+          {bookings.length === 0 ? (
+            <p>None yet.</p>
+          ) : (
+            <ul>
+              {bookings.slice(-5).map((b) => (
+                <li>
+                  {b.reference}: {b.party_size} {b.party_size === 1 ? 'guest' : 'guests'} on {b.date}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ActionForm action={bookTable} target="booking" />
+        </Region>
       </section>
 
       <section aria-labelledby="reviews-heading" class={card}>
@@ -334,8 +350,12 @@ const menu = definePage({
           </li>
         ))}
       </ul>
-      <ActionForm action={findDishes} target="dish-search" />
-      <ActionForm action={menuEmail} target="menu-email" />
+      <Region id="dish-search">
+        <ActionForm action={findDishes} target="dish-search" />
+      </Region>
+      <Region id="menu-email">
+        <ActionForm action={menuEmail} target="menu-email" />
+      </Region>
       <Dialog title="Allergen information" trigger="Allergens">
         <p>The leek soup contains milk. The plum tart contains almonds, eggs, wheat and milk. The cod contains fish.</p>
         <p>Tell us about any allergy when you book, and the kitchen will adapt your dish.</p>

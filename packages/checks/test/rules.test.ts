@@ -218,6 +218,14 @@ describe('prompt injection rules', () => {
     expect(rulesOf(findings)).not.toContain('agents/undeclared-form');
   });
 
+  it('warns when a form’s target is not a region around it', () => {
+    const inner = '<form method="post" action="/actions/book" aria-label="Book" px-action="book" px-description="Books." px-target="b"><label for="n">Name</label><input id="n" name="name"></form>';
+    const rule = (body: string) => run2(`${body}<script type="module" src="/pexis/in-place.js"></script>`).filter((f) => f.rule === 'agents/target-region');
+    expect(rule(`<div id="b">${inner}</div>`)).toEqual([]);
+    expect(rule(inner)[0]?.message).toMatch(/<Region id=/);
+    expect(rule(`<div id="b"></div>${inner}`)).toHaveLength(1);
+  });
+
   it('warns when a form has a target but nothing updates it in place', () => {
     const form = '<div id="b"><form method="post" action="/actions/book" aria-label="Book" px-action="book" px-description="Books." px-target="b"><label for="n">Name</label><input id="n" name="name"></form></div>';
     const found = run2(form).filter((f) => f.rule === 'agents/in-place-script');

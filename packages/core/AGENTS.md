@@ -233,7 +233,7 @@ export default defineAction({
 
 (`invalid` is imported from `@pexis/core` too.) A refused call gets 422 with the errors; a person sees the form again with each message under its field. A JSON call with a field the action does not have is refused the same way, so a misspelled optional field is never silently dropped.
 
-By default a submitted form loads a new page: a simple page with the action's `message` and a link back to the page the form was on. That is deliberate, so every form works without JavaScript. For the result to appear in place, without leaving the page, give the form a `target` and add `inPlace()` (see [Updating part of the page](#updating-part-of-the-page)); the `agents/in-place-script` check warns when a form has a `target` but the page has no script to use it.
+By default a submitted form loads a new page: a simple page with the action's `message` and a link back to the page the form was on. That is deliberate, so every form works without JavaScript. For the result to appear in place, without leaving the page, wrap the form in a `<Region>`, give the form a `target` naming it, and add `inPlace()` (see [Updating part of the page](#updating-part-of-the-page)). The `agents/target-region` and `agents/in-place-script` checks warn when a target has no region around it, or the page has no script to use it.
 
 | Field | Options (all take `label`, `description` for people and agents, and `optional`) |
 |---|---|
@@ -251,19 +251,26 @@ AI agents working in a person's browser read the `px-` attributes `<ActionForm>`
 
 ### Updating part of the page
 
-Experimental. Give the form a `target`, and with JavaScript on its result replaces that part of the page instead of loading a new one:
+Experimental. Wrap the part of the page that should change in a `<Region>`, and give the forms inside it a `target` naming that region. With JavaScript on, a submission replaces the region instead of loading a new page:
 
 ```tsx
 import { inPlace } from '@pexis/client/plugin';
+import { ActionForm, Region } from '@pexis/core';
 // plugins: [inPlace()]
 // In a page:
-<ActionForm action={bookTable} target="booking" />
+<Region id="booking">
+  <ul>{bookings.map((b) => <li>{b.name}, {b.date}</li>)}</ul>
+  <ActionForm action={bookTable} target="booking" />
+</Region>
 ```
 
-`target` is the id of a region `<ActionForm>` renders around the form. On submit, a small script (sent only to pages with such a form) sends the same form to the same action endpoint with `fetch`, and the server answers with HTML for the region: the message, then the form again with the values sent. Invalid values show under their fields, and focus moves to the message, or to the first field with an error. With JavaScript off, or before the script loads, the form posts as always and the full result page comes back. Use it for searches, bookings and edits; it adds no client state, since the server renders every version.
+On submit, a small script (sent only to pages with a region) sends the same form to the same action endpoint with `fetch`. The server runs the action, renders the page again for the same person, and sends back the region with the action's message on top, so the list above already shows the new booking. The form that was sent comes back as the person left it, with each error under its field when values need fixing; after success, a form the page gives its own `values` (a saved setting, a row's id) keeps them. Focus moves to the message, or to the first field with an error. With JavaScript off, or before the script loads, the form posts as always and the full result page comes back. It adds no client state: the server renders every version.
 
+- A region can hold several forms, such as a Remove button on each row. Give each copy of the same action its own `idPrefix`, and give one-row forms their row's `values`: those keep them.
+- A search or filter that goes to a page updates in place too: inside `<Region id="results">`, a plain `<form method="get" action="/menu" px-target="results">` gets back the region as the page renders it for that address, and the address bar shows the new address, so a reload or a shared link shows the same results.
+- The region must contain the form, and a region id must be unique on the page. Regions belong in a page's `render`, not in a layout.
+- The page renders again through the app's own `middleware`, as a visit to it would, so a page that middleware guards stays guarded. Plugin middleware is not run again: the session and the database are the ones the action used.
 - While a request is out the region has `aria-busy="true"`: style `[aria-busy="true"]` to show it is working. The message has the class `px-result`.
-- Field ids start with the target's id, so two forms for one action need two targets, not `idPrefix`. Each target id must be unique on the page.
 - People-only actions (`agents: false`, staff actions included) refuse a target: they need a real page submission.
 - The reply brings no styles of its own: use the same `css` classes as the page.
 

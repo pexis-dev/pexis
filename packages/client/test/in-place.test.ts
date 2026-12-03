@@ -59,6 +59,40 @@ const submit = (selector: string): boolean => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('updateInPlace', () => {
+  it('replaces the whole region when the reply says so, even with no form in it', async () => {
+    const res = reply('<p class="px-result" role="status" tabindex="-1">Removed.</p><p>No notes left.</p>');
+    res.headers.set('px-swap', 'region');
+    fetchMock.mockResolvedValue(res);
+    submit('#note form');
+    await settle();
+    await settle();
+    const region = document.getElementById('note')!;
+    expect(region.querySelector('form')).toBeNull();
+    expect(region.textContent).toContain('No notes left.');
+  });
+
+  it('puts the address a page reply names in the address bar, and only one on this site', async () => {
+    const replace = vi.spyOn(window.history, 'replaceState');
+    const withUrl = (url: string) => {
+      const res = reply(fragmentForm('soup').replace('note', 'search'), { target: 'search' });
+      res.headers.set('px-url', url);
+      return res;
+    };
+    fetchMock.mockResolvedValue(withUrl('/menu?words=soup'));
+    submit('#search form');
+    await settle();
+    await settle();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(String(replace.mock.calls[0]![2])).toBe(`${location.origin}/menu?words=soup`);
+    replace.mockClear();
+    document.body.innerHTML = page;
+    fetchMock.mockResolvedValue(withUrl('//evil.example/x'));
+    submit('#search form');
+    await settle();
+    await settle();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('sends the form to its action with Px-Target and swaps the fragment in', async () => {
     fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Saved.</p>${fragmentForm('Shopping')}`));
     expect(submit('#note form')).toBe(false);
@@ -69,8 +103,10 @@ describe('updateInPlace', () => {
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
     expect(url.href).toBe(`${location.origin}/actions/save_note`);
     expect(init.method).toBe('POST');
-    expect(init.headers).toEqual({ accept: 'text/html', 'px-target': 'note' });
+    // Px-Page: the page the form is on, so the server can render the region again.
+    expect(init.headers).toEqual({ accept: 'text/html', 'px-target': 'note', 'px-page': location.pathname + location.search, 'px-form': '0' });
     expect(init.credentials).toBe('same-origin');
+    expect(init.cache).toBe('no-store');
     expect(String(init.body)).toBe('title=Shopping&intent=save');
     expect(region.hasAttribute('aria-busy')).toBe(false);
     expect(region.querySelector('[role="status"]')!.textContent).toBe('Saved.');

@@ -1,9 +1,9 @@
-// In-place updates: <ActionForm target> renders a region around the form, and
-// the action endpoint answers a person's Px-Target request with an HTML
-// fragment for it, through the same registry, checks and events as a page.
+// In-place updates: forms name a <Region> as their target, and the action
+// endpoint answers a person's Px-Target request with that region as the page
+// now renders it, through the same registry, checks and events as a page.
 import { describe, expect, it } from 'vitest';
 import { createApp, definePlugin } from '../src/app.js';
-import { ActionForm, hasInPlaceForms } from '../src/components.js';
+import { ActionForm, Region, hasInPlaceForms } from '../src/components.js';
 import { raw } from '../src/html.js';
 import { definePage } from '../src/page.js';
 import { defineAction, invalid } from '../src/registry.js';
@@ -13,6 +13,9 @@ import type { ActionEvent, AgentIdentity } from '../src/types.js';
 
 const origin = 'https://example.com';
 
+// The page's own data: the list the region shows, changed by the action.
+const notes: string[] = [];
+
 const save = defineAction({
   name: 'save_note',
   title: 'Save a note',
@@ -20,28 +23,56 @@ const save = defineAction({
   risk: 'write',
   public: true,
   input: { title: field.text({ label: 'Title', min: 1, max: 40 }), pinned: field.boolean({ label: 'Pinned' }) },
-  run: (input) => (input.title === 'taken' ? invalid({ title: 'That title is taken.' }) : input.title === 'boom' ? (() => { throw new Error('boom'); })() : { message: `Saved “${input.title}”.` }),
+  run: (input) => {
+    if (input.title === 'taken') return invalid({ title: 'That title is taken.' });
+    if (input.title === 'boom') throw new Error('boom');
+    notes.push(input.title);
+    return { message: `Saved “${input.title}”.` };
+  },
 });
 const find = defineAction({ name: 'find_notes', title: 'Find notes', description: 'Finds notes.', risk: 'read', input: { words: field.text({ label: 'Words' }) }, run: (input) => ({ message: `Nothing matches ${input.words}.` }) });
 const locked = defineAction({ name: 'locked', title: 'Locked', description: 'Nobody may.', risk: 'write', permission: () => false, input: { title: field.text({ label: 'Title' }) }, run: () => ({ message: 'no' }) });
+// One-click forms, one per row: each copy carries its row's values.
+const rows = ['a', 'b', 'c'];
+const remove = defineAction({ name: 'remove_row', title: 'Remove', description: 'Removes a row.', risk: 'write', public: true, input: { row: field.text({ label: 'Row', max: 1 }) }, run: (input) => { rows.splice(rows.indexOf(input.row), 1); return { message: `Removed ${input.row}.` }; } });
 const peopleOnly = defineAction({ name: 'people_only', title: 'People only', description: 'For people.', risk: 'write', public: true, agents: false, input: {}, run: () => ({ message: 'hello' }) });
 
 const page = definePage({
   path: '/',
   head: { title: 'Notes', description: 'Notes.' },
-  render: () => (
-    <>
-      <ActionForm action={save} target="note" />
-      <ActionForm action={find} />
-    </>
-  ),
+  render: ({ ctx }) => {
+    const q = ctx.url.searchParams.get('q') ?? '';
+    return (
+      <>
+        <h1>Notes</h1>
+        <Region id="note">
+          <ul>{notes.map((n) => <li>{n}</li>)}</ul>
+          <ActionForm action={save} target="note" />
+        </Region>
+        <Region id="search">
+          <ActionForm action={find} target="search" />
+          <ActionForm action={locked} target="search" idPrefix="locked" />
+        </Region>
+        <Region id="rows">
+          {rows.map((r) => <ActionForm action={remove} target="rows" idPrefix={`row-${r}`} values={{ row: r }} />)}
+        </Region>
+        <Region id="filter">
+          <form method="get" action="/" px-target="filter" aria-label="Filter">
+            <label for="q">Filter</label>
+            <input id="q" name="q" value={q} />
+          </form>
+          <p>Showing {q || 'everything'}.</p>
+        </Region>
+      </>
+    );
+  },
 });
 
 const events: ActionEvent[] = [];
 const app = createApp({
   origin,
   pages: [page],
-  actions: [save, find, locked, peopleOnly],
+  actions: [save, find, locked, peopleOnly, remove],
   plugins: [
     definePlugin({
       name: 'probe',
@@ -56,16 +87,17 @@ const app = createApp({
 const form = (values: Record<string, string>) => new URLSearchParams(values);
 const post = (name: string, body: URLSearchParams | string, headers: Record<string, string> = {}, connection = {}) =>
   app.fetch(
-    new Request(`${origin}/actions/${name}`, { method: 'POST', body, headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'note', ...headers } }),
+    new Request(`${origin}/actions/${name}`, { method: 'POST', body, headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'note', 'px-page': '/', ...headers } }),
     connection,
   );
 
-describe('<ActionForm target>', () => {
-  it('renders the region around the form, with ids from the target', async () => {
+describe('<Region> and <ActionForm target>', () => {
+  it('renders the region, and the form inside it with ids from the target', async () => {
     const html = await (await app.fetch(new Request(`${origin}/`))).text();
-    expect(html).toContain('<div id="note"><form method="post" action="/actions/save_note"');
+    expect(html).toContain('<div id="note"><ul></ul><form method="post" action="/actions/save_note"');
     expect(html).toMatch(/px-action="save_note"[^>]*px-target="note">/);
     expect(html).toContain('id="note-title"');
+    expect(html).toContain('id="locked-title"');
     expect(html).toContain('<!-- in place -->');
   });
 
@@ -74,13 +106,13 @@ describe('<ActionForm target>', () => {
     expect(await (await plain.fetch(new Request(`${origin}/`))).text()).toContain('\nno\n');
   });
 
-  it('refuses a bad id, idPrefix as well, a people-only action and an id used twice', async () => {
+  it('refuses a bad id, a people-only action and a region id used twice', async () => {
     expect(() => renderForm(save, {}, { target: '1bad' })).toThrow(/must start with a letter/);
     expect(() => renderForm(save, {}, { target: 'x" onclick="y' })).toThrow(/must start with a letter/);
-    expect(() => ActionForm({ action: save, target: 'a', idPrefix: 'b' })).toThrow(/not both/);
+    expect(() => Region({ id: 'x" onclick="y' })).toThrow(/must start with a letter/);
     expect(() => ActionForm({ action: peopleOnly, target: 'a' })).toThrow(/people only/);
-    const twice = definePage({ path: '/', head: { title: 'T', description: 'T.' }, render: () => <><ActionForm action={save} target="same" /><ActionForm action={find} target="same" /></> });
-    const bad = createApp({ origin, pages: [twice], actions: [save, find] });
+    const twice = definePage({ path: '/', head: { title: 'T', description: 'T.' }, render: () => <><Region id="same">a</Region><Region id="same">b</Region></> });
+    const bad = createApp({ origin, pages: [twice], actions: [save] });
     const errors: unknown[] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => void errors.push(args);
@@ -89,13 +121,12 @@ describe('<ActionForm target>', () => {
     } finally {
       console.error = original;
     }
-    expect(String(errors.flat())).toMatch(/use the target "same"/);
+    expect(String(errors.flat())).toMatch(/use the id "same"/);
   });
-
 });
 
 describe('the fragment', () => {
-  it('answers success with the message, then the form with the values sent', async () => {
+  it('answers success with the message, then the region as the page now renders it', async () => {
     const res = await post('save_note', form({ title: 'Shopping', pinned: 'on' }));
     expect(res.status).toBe(200);
     expect(res.headers.get('px-target')).toBe('note');
@@ -104,8 +135,10 @@ describe('the fragment', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'");
     const body = await res.text();
-    expect(body.startsWith('<p class="px-result" role="status" tabindex="-1">Saved “Shopping”.</p><form method="post" action="/actions/save_note"')).toBe(true);
+    // The list shows the new note, and the form comes back as the person left it.
+    expect(body.startsWith('<p class="px-result" role="status" tabindex="-1">Saved “Shopping”.</p><ul><li>Shopping</li></ul><form method="post" action="/actions/save_note"')).toBe(true);
     expect(body).not.toContain('<html');
+    expect(body).not.toContain('<h1>');
     expect(body).toContain('px-target="note"');
     expect(body).toContain('id="note-title" name="title" required minlength="1" maxlength="40" value="Shopping"');
     expect(body).toMatch(/id="note-pinned"[^>]*checked/);
@@ -115,31 +148,33 @@ describe('the fragment', () => {
     const res = await post('save_note', form({ title: '' }));
     expect(res.status).toBe(422);
     const body = await res.text();
-    expect(body.startsWith('<p class="px-result" tabindex="-1">Some values need fixing.</p><form')).toBe(true);
+    expect(body.startsWith('<p class="px-result" tabindex="-1">Some values need fixing.</p><ul>')).toBe(true);
     expect(body).not.toContain('role="alert"');
     expect(body).toMatch(/id="note-title"[^>]*aria-invalid="true"/);
     expect(body).toContain('<p class="px-error" id="note-title-error">');
-    // invalid() from run() comes back the same way.
-    expect(await (await post('save_note', form({ title: 'taken' }))).text()).toContain('That title is taken.');
+    // invalid() from run() comes back the same way, with the value kept.
+    const taken = await (await post('save_note', form({ title: 'taken', pinned: 'on' }))).text();
+    expect(taken).toContain('That title is taken.');
+    expect(taken).toMatch(/id="note-pinned"[^>]*checked/);
   });
 
-  it('answers a refusal and a failure with the message and the form, values kept', async () => {
-    const refused = await post('locked', form({ title: 'Mine' }));
+  it('answers a refusal and a failure with the message and the region, values kept', async () => {
+    const refused = await post('locked', form({ title: 'Mine' }), { 'px-target': 'search' });
     expect(refused.status).toBe(403);
-    expect(await refused.text()).toMatch(/^<p class="px-result" tabindex="-1">You are not allowed to do this.<\/p><form[\s\S]*value="Mine"/);
+    expect(await refused.text()).toMatch(/^<p class="px-result" tabindex="-1">You are not allowed to do this.<\/p><form[\s\S]*id="locked-title"[^>]*value="Mine"/);
     const original = console.error;
     console.error = () => {};
     try {
       const failed = await post('save_note', form({ title: 'boom' }));
       expect(failed.status).toBe(500);
-      expect(await failed.text()).toMatch(/^<p class="px-result" tabindex="-1">Something went wrong. Nothing was changed. Please try again.<\/p><form/);
+      expect(await failed.text()).toMatch(/^<p class="px-result" tabindex="-1">Something went wrong. Nothing was changed. Please try again.<\/p><ul>[\s\S]*value="boom"/);
     } finally {
       console.error = original;
     }
   });
 
   it('keeps a search’s words for a GET read', async () => {
-    const res = await app.fetch(new Request(`${origin}/actions/find_notes?words=soup`, { headers: { 'px-target': 'search' } }));
+    const res = await app.fetch(new Request(`${origin}/actions/find_notes?words=soup`, { headers: { 'px-target': 'search', 'px-page': '/' } }));
     expect(res.status).toBe(200);
     const body = await res.text();
     expect(body).toContain('Nothing matches soup.');
@@ -147,6 +182,96 @@ describe('the fragment', () => {
     expect(body).toContain('action="/actions/find_notes"');
   });
 
+  it('sends the message alone when the page or its region cannot be rendered, so the page keeps its form', async () => {
+    for (const page of [null, '/no-such-page', '//evil.example/', 'https://evil.example/']) {
+      const res = await post('save_note', form({ title: 'Kept' }), page === null ? { 'px-page': '' } : { 'px-page': page });
+      expect(await res.text(), String(page)).toBe('<p class="px-result" role="status" tabindex="-1">Saved “Kept”.</p>');
+    }
+    expect(await (await post('save_note', form({ title: 'Elsewhere' }), { 'px-target': 'nowhere' })).text()).toBe('<p class="px-result" role="status" tabindex="-1">Saved “Elsewhere”.</p>');
+  });
+});
+
+describe('rendering the page again', () => {
+  const secret = definePage({
+    path: '/secret',
+    head: { title: 'Secret', description: 'Secret.' },
+    load: (ctx) => {
+      // A page's caching, status and cookies belong to a page load, never to the reply.
+      ctx.response.headers.set('cache-control', 'public, max-age=300');
+      ctx.response.status = 203;
+      return null;
+    },
+    render: () => (
+      <Region id="note">
+        <p>Only for staff.</p>
+        <ActionForm action={save} target="note" />
+      </Region>
+    ),
+  });
+  const guarded = createApp({
+    origin,
+    pages: [page, secret],
+    actions: [save],
+    // The app's own middleware guards /secret, as it would a GET of that page.
+    middleware: [async (ctx, next) => (ctx.url.pathname === '/secret' && ctx.request.headers.get('x-staff') !== 'yes' ? new Response('No.', { status: 403 }) : next())],
+  });
+  const send = (pagePath: string, headers: Record<string, string> = {}) =>
+    guarded.fetch(new Request(`${origin}/actions/save_note`, { method: 'POST', body: form({ title: 'Guarded' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'px-target': 'note', 'px-page': pagePath, ...headers } }));
+
+  it('runs the app’s own middleware for the page, so a page it guards stays guarded', async () => {
+    const refused = await send('/secret');
+    expect(await refused.text()).toBe('<p class="px-result" role="status" tabindex="-1">Saved “Guarded”.</p>');
+    expect(refused.headers.get('px-swap')).toBeNull();
+    const allowed = await send('/secret', { 'x-staff': 'yes' });
+    expect(allowed.headers.get('px-swap')).toBe('region');
+    expect(await allowed.text()).toContain('Only for staff.');
+  });
+
+  it('never takes the page’s caching, status or cookies', async () => {
+    const res = await send('/secret', { 'x-staff': 'yes' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('several forms in one region', () => {
+  it('keeps each row’s own values after success, and shows a refusal only on the copy that was sent', async () => {
+    const tooLong = await post('remove_row', form({ row: 'bb' }), { 'px-target': 'rows', 'px-form': '1' });
+    expect(tooLong.status).toBe(422);
+    const body = await tooLong.text();
+    expect(body).toMatch(/id="row-b-row"[^>]*aria-invalid="true"/);
+    expect(body).toMatch(/id="row-b-row"[^>]*value="bb"/);
+    expect(body).toMatch(/id="row-a-row"[^>]*value="a"/);
+    expect(body).not.toMatch(/id="row-a-row"[^>]*aria-invalid/);
+    const done = await (await post('remove_row', form({ row: 'b' }), { 'px-target': 'rows', 'px-form': '1' })).text();
+    expect(done).toContain('Removed b.');
+    expect(done).not.toContain('id="row-b-row"');
+    expect(done).toMatch(/id="row-c-row"[^>]*value="c"/);
+  });
+});
+
+describe('a page sent in place', () => {
+  it('answers a GET form that goes to a page with its region, and the address it shows', async () => {
+    const res = await app.fetch(new Request(`${origin}/?q=soup`, { headers: { 'px-target': 'filter', accept: 'text/html' } }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('px-target')).toBe('filter');
+    expect(res.headers.get('px-url')).toBe('/?q=soup');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = await res.text();
+    expect(body).toContain('<p>Showing soup.</p>');
+    expect(body).toContain('value="soup"');
+    expect(body).not.toContain('<h1>');
+  });
+
+  it('is the whole page without the header, or for a region the page does not have', async () => {
+    expect(await (await app.fetch(new Request(`${origin}/?q=soup`))).text()).toContain('<!doctype html>');
+    const missing = await app.fetch(new Request(`${origin}/?q=soup`, { headers: { 'px-target': 'nowhere' } }));
+    expect(missing.headers.get('px-target')).toBeNull();
+    expect(await missing.text()).toContain('<!doctype html>');
+  });
+});
+
+describe('the fragment, continued', () => {
   it('goes through the same registry: one event, as a form', async () => {
     events.length = 0;
     await post('save_note', form({ title: 'Once' }));

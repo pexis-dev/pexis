@@ -112,24 +112,30 @@ A form can ask for its result to replace part of the page, instead of loading a 
 |---|---|---|
 | `px-target` | A `form` | The `id` of an element on the same page that contains the form: the region the result replaces. Must match `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. |
 
-The region must contain the form, because the server's reply holds the form again. Readers must ignore `px-target` when deriving a tool: it does not change the descriptor.
+The region must contain the form, because the server's reply holds the form again. A region may hold more than the form, such as a list the form adds to, and several forms may name the same region. Readers must ignore `px-target` when deriving a tool: it does not change the descriptor.
 
 ### The request
 
 A client that supports this attribute, on a `submit` event for a form with `px-target`, should take over the submission only when all of these hold: the event was not already canceled; the id is valid and names an element that contains the form; the form is not inside untrusted content; neither the form nor its submitter aims at another window or frame (`target`, `formtarget`); the method is GET or POST; a POST is URL-encoded; the action URL is on the page's own origin; and the data holds no files. Otherwise it must leave the submission to the browser.
 
-It then sends what the browser would have sent (the same URL, method and data, including the submitter's name and value) with `Accept: text/html` and `Px-Target: <id>`, with the page's credentials. The browser's constraint validation has already run, because `submit` fires only after it passes.
+It then sends what the browser would have sent (the same URL, method and data, including the submitter's name and value) with `Accept: text/html`, `Px-Target: <id>`, `Px-Page: <path>` (the path and query of the page the form is on) and `Px-Form: <n>` (which of the region's forms for the same `px-action` this is, counting from 0 in document order), with the page's credentials and without using a cached response. The browser's constraint validation has already run, because `submit` fires only after it passes.
 
-`Px-Target` is a custom header, so another origin cannot send it without a CORS preflight. Servers must not add it to the request headers their CORS rules allow.
+The form's URL may be an action endpoint or, for a GET form such as a search or filter, a page of the site.
+
+`Px-Target`, `Px-Page` and `Px-Form` are custom headers, so another origin cannot send them without a CORS preflight. Servers must not add them to the request headers their CORS rules allow.
 
 ### The response
 
 A server that receives a valid `Px-Target`, from a request that does not ask for JSON and is not an agent's with a token, should reply with an HTML fragment for that region. It must ignore an invalid `Px-Target` and reply as if it were absent.
 
-The fragment is one message element, then at most one `form`:
+For an action, the fragment is one message element, then the region's content:
 
-- When the action ran, or was refused or failed while running (status 200, 422, 403 or 500), the message and then the form again, with the values sent. For invalid values, each error is shown with its field and the field has `aria-invalid="true"`. On success the message has `role="status"`.
-- When the request was turned away before its input was read (too many requests, a body refused, a time limit), the message alone. The page keeps its form.
+- When the action ran, or was refused or failed while running (status 200, 422, 403 or 500), the message and then the region as the page at `Px-Page` now renders it for the same person, so content the action changed is current. The form that was sent (`Px-Form`) comes back with the values sent; after success, a form the page renders with values of its own (a saved setting, a row's id) keeps those instead. For invalid values, each error is shown with its field and the field has `aria-invalid="true"`. On success the message has `role="status"`.
+- The message alone when the page at `Px-Page` cannot be rendered again (no header, a path that is not a page of this site, a page that sends the person elsewhere, or a page without that region), and when the request was turned away before its input was read (too many requests, a body refused, a time limit). The page keeps its form.
+
+The server must render `Px-Page` only as a page of its own origin, as a GET from the same person would, through the same access rules: never another site, never an action, and never a page that person could not load. The reply must not take the page's own caching, status or cookies. A reply that holds the region carries `Px-Swap: region`.
+
+For a GET to a page, the fragment is the region's content as the page renders it at that address, with no message, and the reply carries `Px-Swap: region` and `Px-Url: <path>`, the address the region now shows. When the page has no such region, the server replies with the whole page, without `Px-Target`.
 
 The reply echoes `Px-Target: <id>`, has `Content-Type: text/html`, must not be cached (`Cache-Control: no-store`), and should carry `X-Robots-Tag: noindex` and a Content Security Policy that keeps it inert if opened as a document (`default-src 'none'`).
 
@@ -137,9 +143,10 @@ The reply echoes `Px-Target: <id>`, has `Content-Type: text/html`, must not be c
 
 A client must accept a reply only when it echoes the same `Px-Target`, is `text/html` and was not redirected. Then:
 
-1. It parses the fragment without running scripts in it. A fragment with a form replaces the region's content. A message alone replaces any earlier message at the top of the region and leaves the form as it is.
-2. It should run the change inside a view transition where the browser has them, unless the person asks for reduced motion.
-3. It must move focus, because the control that had it may be gone: to the first field with `aria-invalid="true"` for a 422 reply, otherwise to the message.
+1. It parses the fragment without running scripts in it. A reply with `Px-Swap: region`, or a fragment with a form, replaces the region's content. A message alone replaces any earlier message at the top of the region and leaves the form as it is.
+2. When the reply carries `Px-Url` with a path on the page's own origin, it should replace the address in the address bar with it, without adding a history entry, so a reload or a shared link shows the same content.
+3. It should run the change inside a view transition where the browser has them, unless the person asks for reduced motion.
+4. It must move focus, because the control that had it may be gone: to the first field with `aria-invalid="true"` for a 422 reply, otherwise to the message. With no message (a GET to a page), it should keep focus on the new copy of the field that had it, if there is one, otherwise move it to the region.
 
 While the request is out, the region should have `aria-busy="true"` and a second submission for the region should be ignored.
 

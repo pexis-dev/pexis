@@ -1,7 +1,7 @@
 import { peekContext } from './context.js';
-import { checkTarget, renderForm, type FormOptions, type FormState } from './form.js';
+import { checkTarget, renderForm, TARGET_ID, type FormOptions, type FormState } from './form.js';
 import { html, type Markup } from './html.js';
-import { jsx, type Child } from './jsx-runtime.js';
+import { Fragment, jsx, type Child } from './jsx-runtime.js';
 import type { StyleSheet } from './styles.js';
 import type { Action } from './registry.js';
 import type { Context } from './types.js';
@@ -17,47 +17,112 @@ export interface ActionFormProps {
   /** Prefix for element ids, for the same action twice on one page. */
   idPrefix?: string;
   /**
-   * Updates in place: the id of a region this renders around the form. With
+   * Updates in place: the id of the <Region> around this form. With
    * JavaScript on and the inPlace() plugin from @pexis/client/plugin, the
-   * result replaces the region's content instead of loading a new page.
-   * Field ids start with it. Experimental.
+   * result replaces the region instead of loading a new page: the server
+   * renders the page again and sends the region back, so lists and results
+   * in it are current. Experimental.
    */
   target?: string;
 }
 
-// The in-place regions each request rendered, so the plugin adds its script
-// only to pages that need it, and one page cannot use an id twice.
-const targets = new WeakMap<Context, Set<string>>();
+/**
+ * Set on the context while the server renders a page again for one region
+ * after an in-place request: which region to keep, and the state of the form
+ * that was sent, so it comes back with its values and errors. A symbol, so
+ * nothing outside the core can set it.
+ */
+export const IN_PLACE = Symbol('pexis.inPlace');
+
+export interface InPlaceRender {
+  region: string;
+  /**
+   * The form that was sent, when an action was: which copy of the action's
+   * form in the region (counted in page order), its values and errors, and
+   * whether they replace values the page gives that copy (a refusal) or only
+   * fill a copy the page leaves empty (success).
+   */
+  form?: { action: string; index: number; state: FormState; overrides: boolean };
+  /** How many copies of the sent action's form the render has met so far. */
+  seen?: number;
+  /** The region's content, once it has rendered. */
+  captured?: Markup;
+}
+
+function inPlaceRender(ctx: Context | undefined): InPlaceRender | undefined {
+  return ctx ? (ctx as Context & { [IN_PLACE]?: InPlaceRender })[IN_PLACE] : undefined;
+}
+
+// The regions and in-place forms each request rendered, so the plugin adds its
+// script only to pages that need it, and one page cannot use a region id twice.
+const regions = new WeakMap<Context, Set<string>>();
+const targeted = new WeakSet<Context>();
 
 /**
- * Whether this request rendered an <ActionForm target>: for the plugin that
- * loads the in-place script. Experimental.
+ * Whether this request rendered a <Region> or an <ActionForm target>: for the
+ * plugin that loads the in-place script. Experimental.
  */
 export function hasInPlaceForms(ctx: Context): boolean {
-  return (targets.get(ctx)?.size ?? 0) > 0;
+  return targeted.has(ctx) || (regions.get(ctx)?.size ?? 0) > 0;
+}
+
+export interface RegionProps {
+  /** The id forms name as their target. Letters, digits, hyphens and underscores, starting with a letter. */
+  id: string;
+  /** The element to render. Default div. */
+  as?: 'div' | 'section' | 'article' | 'aside';
+  children?: Child;
+  class?: string | StyleSheet | readonly (string | StyleSheet | false | null | undefined)[];
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+}
+
+/**
+ * A part of the page that updates in place: forms inside it with
+ * target={id} replace it with the server's new rendering, without loading a
+ * new page. Without JavaScript the forms work as always. Experimental.
+ */
+export function Region({ id, as = 'div', children, ...rest }: RegionProps): Markup {
+  if (!TARGET_ID.test(id)) throw new Error(`<Region id="${id}">: the id must start with a letter and use only letters, digits, hyphens and underscores (64 characters at most).`);
+  const ctx = peekContext();
+  if (ctx) {
+    const seen = regions.get(ctx) ?? new Set<string>();
+    if (seen.has(id)) throw new Error(`Two <Region>s on ${ctx.url.pathname} use the id "${id}". Ids must be unique on a page.`);
+    seen.add(id);
+    regions.set(ctx, seen);
+    const rendering = inPlaceRender(ctx);
+    // Rendering the page again for this region: keep its content for the reply.
+    if (rendering?.region === id) rendering.captured = jsx(Fragment, { children });
+  }
+  return jsx(as, { ...rest, id, children });
 }
 
 /** The action as an accessible form that people can fill in and agents can call. */
 export function ActionForm(props: ActionFormProps): Markup {
-  const state: FormState = {};
+  let state: FormState = {};
   if (props.values) state.values = props.values;
   if (props.errors) state.errors = props.errors;
   const options: FormOptions = {};
   if (props.url) options.url = props.url;
   if (props.idPrefix) options.idPrefix = props.idPrefix;
   if (props.target === undefined) return renderForm(props.action, state, options);
-  // One way to name the ids: the target's id, so the form the server sends back matches.
-  if (props.idPrefix) throw new Error(`<ActionForm action={${props.action.name}}>: give target or idPrefix, not both. With a target, field ids start with the target's id.`);
   checkTarget(props.action, props.target);
   const ctx = peekContext();
   if (ctx) {
-    const seen = targets.get(ctx) ?? new Set<string>();
-    if (seen.has(props.target)) throw new Error(`Two <ActionForm>s on ${ctx.url.pathname} use the target "${props.target}". Ids must be unique on a page.`);
-    seen.add(props.target);
-    targets.set(ctx, seen);
+    targeted.add(ctx);
+    // The form that was just sent comes back as the person left it: with its
+    // values, and its errors when they need fixing. After success, a copy the
+    // page gives its own values (a saved setting, a row's id) keeps them.
+    const rendering = inPlaceRender(ctx);
+    const sent = rendering?.form;
+    if (rendering && sent && sent.action === props.action.name && rendering.region === props.target) {
+      const index = rendering.seen ?? 0;
+      rendering.seen = index + 1;
+      if (index === sent.index && (sent.overrides || !props.values)) state = sent.state;
+    }
   }
   options.target = props.target;
-  return html`<div id="${props.target}">${renderForm(props.action, state, options)}</div>`;
+  return renderForm(props.action, state, options);
 }
 
 export interface UntrustedProps {

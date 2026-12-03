@@ -11,7 +11,7 @@ import { scriptedModel } from '@pexis/ai';
 import { data, sql } from '../../data/src/index.js';
 import { connect } from '../../data/src/connect.js';
 import { models, text } from '../../models/src/index.js';
-import { ActionForm, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, invalid, notFound, Untrusted } from '@pexis/core';
+import { ActionForm, Region, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, invalid, notFound, Untrusted } from '@pexis/core';
 import { devtools } from '@pexis/devtools';
 import { markdown } from '@pexis/markdown';
 import { openapi } from '@pexis/openapi';
@@ -231,17 +231,28 @@ describe('the guide’s plugin sections', () => {
   it('updating part of the page runs as written', async () => {
     const { inPlace } = await import('../../client/src/plugin.js');
     expect(guide).toContain('<ActionForm action={bookTable} target="booking" />');
-    const note = defineAction({ name: 'book_table', title: 'Book a table', description: 'Books.', risk: 'write', public: true, input: { name: field.text({ label: 'Your name' }) }, run: (input) => ({ message: `Booked for ${input.name}.` }) });
-    const home = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <ActionForm action={note} target="booking" /> });
-    const app = createApp({ origin: 'http://localhost:3000', pages: [home], actions: [note], plugins: [inPlace()] });
+    expect(guide).toContain('<Region id="booking">');
+    const bookings: { name: string; date: string }[] = [];
+    const bookTable = defineAction({ name: 'book_table', title: 'Book a table', description: 'Books.', risk: 'write', public: true, input: { name: field.text({ label: 'Your name' }) }, run: (input) => { bookings.push({ name: input.name, date: '2026-12-24' }); return { message: `Booked for ${input.name}.` }; } });
+    const home = definePage({
+      path: '/',
+      head: { title: 'Home', description: 'Home.' },
+      render: () => (
+        <Region id="booking">
+          <ul>{bookings.map((b) => <li>{b.name}, {b.date}</li>)}</ul>
+          <ActionForm action={bookTable} target="booking" />
+        </Region>
+      ),
+    });
+    const app = createApp({ origin: 'http://localhost:3000', pages: [home], actions: [bookTable], plugins: [inPlace()] });
     const page = await (await app.fetch(new Request('http://localhost:3000/'))).text();
-    expect(page).toContain('<div id="booking"><form');
+    expect(page).toContain('<div id="booking"><ul></ul><form');
     expect(page).toContain('src="/pexis/in-place.js"');
     const reply = await app.fetch(
-      new Request('http://localhost:3000/actions/book_table', { method: 'POST', body: new URLSearchParams({ name: 'Ada' }), headers: { origin: 'http://localhost:3000', 'px-target': 'booking' } }),
+      new Request('http://localhost:3000/actions/book_table', { method: 'POST', body: new URLSearchParams({ name: 'Ada' }), headers: { origin: 'http://localhost:3000', 'px-target': 'booking', 'px-page': '/' } }),
     );
     expect(reply.headers.get('px-target')).toBe('booking');
-    expect(await reply.text()).toContain('<p class="px-result" role="status" tabindex="-1">Booked for Ada.</p>');
+    expect(await reply.text()).toMatch(/^<p class="px-result" role="status" tabindex="-1">Booked for Ada.<\/p><ul><li>Ada, 2026-12-24<\/li><\/ul><form/);
   });
 
   it('components, translations, MCP and approvals run as written', async () => {

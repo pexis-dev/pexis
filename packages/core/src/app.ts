@@ -1,7 +1,8 @@
 import { hasContextStorage, runWithContext } from './context.js';
 import { createCors } from './cors.js';
 import { crossSiteRefusal, isSafeMethod } from './csrf.js';
-import { renderForm, TARGET_ID } from './form.js';
+import { renderForm, TARGET_ID, type FormState } from './form.js';
+import { IN_PLACE, type InPlaceRender } from './components.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
@@ -593,6 +594,50 @@ export function createApp(options: AppOptions): App {
     return page.stream ? streamingResponse(ctx, doc) : documentResponse(ctx, doc);
   }
 
+  /**
+   * Renders the page at path again, as the same person, and returns the
+   * content of its <Region id={region}>, or null when there is no such page or
+   * region, or the page or the app's middleware sends the person elsewhere.
+   * Only the page's body is rendered: the layout cannot hold regions. form
+   * carries the state of the form that was just sent, so it comes back with
+   * its values and errors.
+   *
+   * After an action, the app's own middleware runs again for the page's
+   * address (withMiddleware), so a page it protects is protected here too, as
+   * a GET of that page would be. Plugin middleware has already run for this
+   * request and set up what it provides (the session, the database); running
+   * it again would read a session the action has not saved yet.
+   */
+  async function renderRegion(path: string, ctx: Context, region: string, form?: InPlaceRender['form'], withMiddleware = false): Promise<string | null> {
+    // Only a path on this site: "//host" or "https://host" would resolve elsewhere.
+    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || path.length > 2048) return null;
+    const url = new URL(path, ctx.url);
+    if (url.origin !== ctx.url.origin) return null;
+    const rewritten = applyRewrites(url);
+    const found = matchPage(rewritten.pathname);
+    if (!found) return null;
+    const rendering: InPlaceRender = { region, ...(form ? { form } : {}) };
+    // Its own response: what the page's load() sets (caching, a status, a
+    // cookie) belongs to a page load, never to this reply, which must not be cached.
+    const pageCtx = { ...ctx, ...rewritten.context, url, params: found.params, route: { kind: 'page', page: found.page, params: found.params }, response: { headers: new Headers() }, [IN_PLACE]: rendering } as Context;
+    let captured: string | null = null;
+    const render = async (): Promise<Response> => {
+      const page = found.page;
+      let data: unknown;
+      if (page.load) {
+        data = await page.load(pageCtx);
+        if (isSignal(data)) return new Response(null, { status: 204 });
+      }
+      await page.render({ data, ctx: pageCtx, params: pageCtx.params });
+      if (rendering.captured !== undefined) captured = (await rendering.captured).value;
+      return new Response(null, { status: 204 });
+    };
+    const appChain = withMiddleware ? (options.middleware ?? []) : [];
+    const run = (i: number): Promise<Response> => (i < appChain.length ? appChain[i]!(pageCtx, () => run(i + 1)) : render());
+    await runWithContext(pageCtx, () => run(0));
+    return captured;
+  }
+
   async function renderPageAt(path: string, ctx: Context): Promise<Response | null> {
     // Only a path on this site: "//host" or "https://host" would resolve elsewhere.
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return null;
@@ -734,26 +779,32 @@ export function createApp(options: AppOptions): App {
   }
 
   /**
-   * The result for an in-place region: the outcome's message, then the form
-   * again with the values sent, so an edit form keeps what was saved and a
-   * search keeps its words. The same words and form markup as the full page,
-   * without its heading and Back link. Focus goes to the message, or to the
-   * first field with an error, so only the success message is a live region.
+   * The result for an in-place region: the outcome's message, then the region
+   * as the page now renders it (Px-Page names the page), so a list in it shows
+   * the change. The form that was sent (Px-Form) comes back as the person left
+   * it, with any errors; after success, a copy the page gives its own values
+   * (a saved setting, a row's id) keeps them. When the page cannot be rendered again, the
+   * message alone: the page keeps its form. Focus goes to the message, or to
+   * the first field with an error, so only the success message is a live region.
    */
-  function actionFragment(action: Action, outcome: Outcome, ctx: Context, target: string, input: Record<string, unknown>): Response {
-    const values = outcome.kind === 'invalid' ? outcome.values : input;
-    const form = renderForm(action, outcome.kind === 'invalid' ? { values, errors: outcome.errors } : { values }, { url: new URL(ctx.request.url).pathname, target });
+  async function actionFragment(action: Action, outcome: Outcome, ctx: Context, target: string, input: Record<string, unknown>): Promise<Response> {
     const status = STATUS[outcome.kind];
-    switch (outcome.kind) {
-      case 'done':
-        return fragment(target, status, html`<p class="px-result" role="status" tabindex="-1">${outcome.result.message}</p>${form}`);
-      case 'invalid':
-        return fragment(target, status, html`<p class="px-result" tabindex="-1">Some values need fixing.</p>${form}`);
-      case 'forbidden':
-        return fragment(target, status, html`<p class="px-result" tabindex="-1">You are not allowed to do this.</p>${form}`);
-      case 'failed':
-        return fragment(target, status, html`<p class="px-result" tabindex="-1">Something went wrong. Nothing was changed. Please try again.</p>${form}`);
-    }
+    const message =
+      outcome.kind === 'done'
+        ? html`<p class="px-result" role="status" tabindex="-1">${outcome.result.message}</p>`
+        : html`<p class="px-result" tabindex="-1">${outcome.kind === 'invalid' ? 'Some values need fixing.' : outcome.kind === 'forbidden' ? 'You are not allowed to do this.' : 'Something went wrong. Nothing was changed. Please try again.'}</p>`;
+    const state: FormState = outcome.kind === 'invalid' ? { values: outcome.values, errors: outcome.errors } : { values: input };
+    // Px-Form: which copy of this action's form in the region was sent, so only it shows the values.
+    const index = Number(ctx.request.headers.get('px-form') ?? '0');
+    const form = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, state, overrides: outcome.kind !== 'done' };
+    const page = ctx.request.headers.get('px-page');
+    const region = page === null ? null : await renderRegion(page, ctx, target, form, true);
+    if (region === null) return fragment(target, status, message);
+    // Px-Swap: the reply replaces the whole region, even when it holds no form
+    // (a list whose last row was just removed).
+    const response = fragment(target, status, html`${message}${raw(region)}`);
+    response.headers.set('px-swap', 'region');
+    return response;
   }
 
   async function tooManyRequests(ctx: Context, retryAfter: number, target: string | null = null): Promise<Response> {
@@ -828,7 +879,7 @@ export function createApp(options: AppOptions): App {
       fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
-    const response = viaJson ? actionJson(outcome) : target ? actionFragment(action, outcome, ctx, target, input) : await actionHtml(action, outcome, ctx);
+    const response = viaJson ? actionJson(outcome) : target ? await actionFragment(action, outcome, ctx, target, input) : await actionHtml(action, outcome, ctx);
     // Results can hold personal data (a booking reference, a name): never cached.
     response.headers.set('cache-control', 'no-store');
     return response;
@@ -894,8 +945,23 @@ export function createApp(options: AppOptions): App {
         return actionResponse(route.action, ctx);
       case 'route':
         return pluginRoutes.find((r) => r.method === route.method && r.compiled.path === route.path)!.handler(ctx);
-      case 'page':
+      case 'page': {
+        // A search or filter form that goes to a page, sent in place: the
+        // region alone, as the page renders it for this address. Px-Url tells
+        // the script which address the region now shows, for the address bar.
+        const id = ctx.request.headers.get('px-target');
+        if (id !== null && TARGET_ID.test(id) && ctx.request.method === 'GET' && !wantsJson(ctx)) {
+          const path = ctx.url.pathname + ctx.url.search;
+          const region = await renderRegion(path, ctx, id);
+          if (region !== null) {
+            const response = fragment(id, 200, raw(region));
+            response.headers.set('px-url', path);
+            response.headers.set('px-swap', 'region');
+            return response;
+          }
+        }
         return pageResponse(route.page, ctx);
+      }
       case 'none': {
         if (route.allow) return wrongMethod(ctx, route.allow);
         if (ctx.url.pathname.startsWith('/actions/')) return json({ ok: false, message: 'No such action.' }, 404);

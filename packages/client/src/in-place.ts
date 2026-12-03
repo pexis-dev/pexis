@@ -56,7 +56,7 @@ export function updateInPlace(doc: Document = document): void {
     region.prepend(content);
   }
 
-  async function send(region: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams, submitter: Submitter | null): Promise<void> {
+  async function send(region: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams, submitter: Submitter | null, index: number): Promise<void> {
     busy.add(region);
     region.setAttribute('aria-busy', 'true');
     // aria-disabled, not disabled: a disabled button loses focus.
@@ -66,7 +66,11 @@ export function updateInPlace(doc: Document = document): void {
     let response: Response | null = null;
     let body: string | null = null;
     try {
-      const init: RequestInit = { method: method.toUpperCase(), headers: { accept: 'text/html', 'px-target': id }, credentials: 'same-origin', signal: controller.signal };
+      // Px-Page names the page the form is on, so the server can render the
+      // region again as that page now shows it. no-store: a page and its
+      // region share an address, so a cached copy of either must never answer.
+      const page = win!.location.pathname + win!.location.search;
+      const init: RequestInit = { method: method.toUpperCase(), headers: { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-form': String(index) }, credentials: 'same-origin', cache: 'no-store', signal: controller.signal };
       if (method === 'post') init.body = params;
       response = await win!.fetch(url, init);
       // Only a reply meant for this region counts: a proxy's error page or a
@@ -105,9 +109,21 @@ export function updateInPlace(doc: Document = document): void {
     template.innerHTML = body;
     const content = template.content;
     const status = response!.status;
+    // A page sent in place (a search that goes to a page) names its address,
+    // so the address bar, a reload and a shared link show the same results.
+    const shown = response!.headers.get('px-url');
+    if (shown && shown.startsWith('/') && !shown.startsWith('//')) {
+      const next = new URL(shown, win!.location.href);
+      if (next.origin === win!.location.origin) win!.history.replaceState(win!.history.state, '', next.href);
+    }
+    const whole = response!.headers.get('px-swap') === 'region';
+    // Which field had focus, so a search that goes to a page keeps it in the
+    // new copy of that field instead of losing it.
+    const focusedId = (doc.activeElement as HTMLElement | null)?.id;
     const update = (): void => {
-      // A fragment with a form replaces the region; a message alone keeps the form.
-      if (content.querySelector('form')) region.replaceChildren(content);
+      // The region as the page renders it, or a fragment with a form, replaces
+      // the region; a message alone keeps the form.
+      if (whole || content.querySelector('form')) region.replaceChildren(content);
       else showMessage(region, content);
     };
     const motion = !win!.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -121,7 +137,8 @@ export function updateInPlace(doc: Document = document): void {
     // first field with an error, whose description already names the error.
     const message = region.querySelector<HTMLElement>('.px-result');
     const invalid = status === 422 ? region.querySelector<HTMLElement>('[aria-invalid="true"]') : null;
-    focusOn(invalid ?? message ?? region);
+    const same = !message && focusedId ? doc.getElementById(focusedId) : null;
+    focusOn(invalid ?? message ?? (same && region.contains(same) ? same : region));
   }
 
   doc.addEventListener('submit', (event) => {
@@ -148,6 +165,11 @@ export function updateInPlace(doc: Document = document): void {
     // One request per region: a second press while one is out does nothing.
     if (busy.has(region)) return;
     if (method === 'get') url.search = params.toString();
-    void send(region, id, method, url, params, submitter);
+    // Which copy of this action's form in the region was sent (Px-Form), in
+    // page order, so the server shows the person's values on that copy only.
+    // The server counts the same way: forms for this action that name this region.
+    const name = attr(form, 'action');
+    const index = Array.from(region.querySelectorAll('form')).filter((f) => attr(f, 'action') === name && attr(f, 'target') === id).indexOf(form);
+    void send(region, id, method, url, params, submitter, Math.max(index, 0));
   });
 }

@@ -582,6 +582,27 @@ const inPlaceScript = page({
   },
 });
 
+const targetRegion = page({
+  id: 'agents/target-region',
+  category: 'agents',
+  evidence: 'pexis',
+  // The form still works without its region, as a full page load: a warning.
+  severity: 'warning',
+  summary: 'A form with a target is inside the region it names.',
+  check: ({ document }) =>
+    all(document, 'form[px-target], form[data-px-target]')
+      .filter((form) => !form.closest(UNTRUSTED))
+      .filter((form) => {
+        const id = form.getAttribute('px-target') ?? form.getAttribute('data-px-target') ?? '';
+        const region = document.getElementById(id);
+        return !region || !region.contains(form);
+      })
+      .map((form) => ({
+        message: `This form's target "${form.getAttribute('px-target') ?? form.getAttribute('data-px-target')}" is not the id of an element around it, so it cannot update in place and loads a new page. Wrap it in <Region id="..."> with that id.`,
+        element: describeElement(form),
+      })),
+});
+
 // --- Generative engines (GEO) ------------------------------------------------
 
 const markdownAlternate = page({
@@ -792,6 +813,7 @@ export const rules: readonly Rule[] = [
   noNativeDialogs,
   undeclaredForm,
   inPlaceScript,
+  targetRegion,
   markdownAlternate,
   markdownParity,
   serverRenderedText,
