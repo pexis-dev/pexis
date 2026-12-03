@@ -28,7 +28,7 @@ Chosen so work can start. Change them only by agreement, and update this file wh
 - TypeScript 7 in strict mode, ES modules only, erasable syntax only (no enums or namespaces), so Node can run `.ts` files directly.
 - npm workspaces. Packages live in `packages/` (`core`, `client`, `spec`, `checks`, `markdown`, `site-files`, `node`, `admin`, and the others listed in `README.md`), with `examples/` beside them.
 - Markup is TSX on Pexis's own JSX runtime (`jsxImportSource: "@pexis/core"`). No React. Components are plain functions; never add hooks or client state.
-- New capabilities go in plugins built on the public plugin API (`definePlugin`), never as special cases in `createApp`.
+- New capabilities go in plugins built on the public plugin API (`definePlugin`), never as special cases in `createApp`. What belongs in the core instead, and what plugin routes may change, is in ARCHITECTURE.md, "Rules that keep it modular".
 - Vitest for tests, with happy-dom for tests that need a DOM. Behavior only a real browser shows (native validation such as an empty required radio group, dialogs, invoker commands, Fetch Metadata, the CSP) goes in `browser-tests/`, run by Playwright on Chromium, Firefox and WebKit. Each browser test is its own client address (see `browser-tests/fixtures.ts`), so rate limits apply per test.
 - Source imports use `.js` extensions; `tsc -b` builds each package to `dist/`.
 - The parity test in `packages/spec/test/` must keep passing: a form rendered by the server and read back by the client must produce the same tool description. Any new field kind needs a parity case.

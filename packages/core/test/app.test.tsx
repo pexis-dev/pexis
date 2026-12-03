@@ -275,15 +275,18 @@ describe('plugins and middleware', () => {
     expect(await (await get(app, '/hello.txt')).text()).toBe('hi');
   });
 
-  it('can answer early and render other pages', async () => {
+  it('can answer early with another page, fetched through the whole app', async () => {
     const gate = definePlugin({
       name: 'gate',
       setup(api) {
-        api.use(async (ctx, next) => (ctx.url.pathname === '/copy' ? (await api.renderPage('/', ctx))! : next()));
+        api.use(async (ctx, next) => (ctx.url.pathname === '/copy' ? api.fetch(new Request(new URL('/', ctx.url))) : next()), {
+          answers: (url) => url.pathname === '/copy',
+        });
       },
     });
     const app = createApp({ origin, pages: [home], plugins: [gate] });
     expect(await (await get(app, '/copy')).text()).toContain('<h1>Home</h1>');
+    expect(app.matches(new Request(`${origin}/copy`))).toBe(true);
   });
 
   it('checks plugin names and order', () => {

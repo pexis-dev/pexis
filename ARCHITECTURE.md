@@ -111,6 +111,9 @@ Also built: reload on save. Decided while building:
 5. **Every package is useful alone.** A WordPress site can use `@pexis/client` and `@pexis/checks` without the rest.
 6. **No bundle package.** An app installs `@pexis/core`, an adapter such as `@pexis/node`, and one package per plugin it uses; `pexis new` writes that list. A package that only re-exported others would add no logic (decided 2 December 2026, when `@pexis/kit` was removed after the 0.1.0 publish).
 7. **The admin is always opt-in.** It exposes an interface to the site, so adding it must be a deliberate line in the app, with a password set on purpose. Nothing installs it for an app.
+8. **What belongs in the core.** The core holds what every app needs and what must be impossible to bypass: routing, rendering, the action registry with validation and forms, `/pexis/actions.json` (the spec's own format, which the checks compare forms against), and the security defaults. Everything optional, and every other way of presenting the registry (MCP, OpenAPI, Markdown, site files), is a plugin (decided 3 December 2026).
+9. **Plugin routes change only the plugin's own state.** A plugin may add protocol endpoints that change what it owns: sign-in and OAuth exchanges, approval decisions, undo. It never changes the app's data itself; app capabilities are actions in the registry, and a plugin that runs one, as MCP does, calls it through the registry (decided 3 December 2026).
+10. **Plugins say which paths they answer.** Middleware that answers paths with no page or route behind them declares them (`api.use(fn, { answers })`), so `app.matches()` and mounting inside another server see them.
 
 Note: npm refused the unscoped name `pexis` as too similar to existing packages (2 December 2026). Every Pexis package is scoped.
 
@@ -432,12 +435,16 @@ export function markdown(options: MarkdownOptions = {}): Plugin {
       );
       // /menu.md, or a page asked for as text/markdown: the page's HTML,
       // fetched through the whole app as this visitor, turned into Markdown.
-      api.use(async (ctx, next) => {
-        const pagePath = pagePathForMarkdown(ctx.url.pathname);
-        if (pagePath) return toMarkdown(await api.fetch(new Request(new URL(pagePath, ctx.url), { headers: ctx.request.headers })));
-        if (!prefersMarkdown(ctx.request)) return next();
-        return toMarkdown(await next());
-      });
+      api.use(
+        async (ctx, next) => {
+          const pagePath = pagePathForMarkdown(ctx.url.pathname);
+          if (pagePath) return toMarkdown(await api.fetch(new Request(new URL(pagePath, ctx.url), { headers: ctx.request.headers })));
+          if (!prefersMarkdown(ctx.request)) return next();
+          return toMarkdown(await next());
+        },
+        // The .md copies have no route of their own, so app.matches() is told.
+        { answers: (url) => pagePathForMarkdown(url.pathname) !== null },
+      );
     },
   });
 }
@@ -451,14 +458,13 @@ The plugin API:
 | `api.maxBodyBytes`, `api.noPrefetch(prefix)` | The app's body limit for routes that read a body; paths browsers must not prefetch | mcp, auth |
 | `api.page(page)` | Add a page | A docs plugin |
 | `api.action(action)` | Add an action | A newsletter plugin |
-| `api.use(middleware)` | Add middleware | sessions, markdown |
-| `api.head(fn)` | Add tags to every page's `<head>` | markdown, devtools |
-| `api.bodyEnd(fn)` | Add markup at the end of `<body>` | devtools |
-| `api.field(kind)` | Register a new field kind | A phone-number or address plugin |
+| `api.use(middleware, { answers })` | Add middleware; `answers` names the paths it answers itself, for `app.matches()` | sessions, markdown, admin |
+| `api.head(fn)` | Add tags to every page's `<head>` | markdown, i18n |
+| `api.bodyEnd(fn)` | Add markup at the end of `<body>` | client (agent tools) |
 | `api.rule(rule)` | Add a check rule | A plugin enforcing its own conventions |
 | `api.adminPanel(panel)` | Add a page to the admin | data (tables), approvals |
 | `api.onAction(listener)` | Listen to action events (no input values) | admin activity, analytics |
-| `api.renderPage(path, ctx)` | Render another page's HTML response | markdown |
+| `api.fetch(request)` | Send a request through the whole app, middleware included | markdown, mcp |
 | `api.config`, `api.pages()`, `api.actions()` | Read the app | site-files (sitemap), checks |
 
 Plugins run `setup` once, in the order listed, when the app is created. Plugin names must be unique. A plugin that needs another declares it (`requires: ['sessions']`) and app creation fails with a clear message if it is missing.
@@ -650,6 +656,7 @@ Made 1 December 2026:
 | 10 | Modules (2 December 2026) | Folders first: `module('modules/<name>', { base })` in `pexis.config.ts` finds a team's pages, actions and migrations, and `structure/modules` warns when one module imports another's internals instead of its `index.ts`. Separate packages per module come later, when a module must be shared between apps |
 | 11 | Calling another team's action (2 December 2026) | `ctx.call(action, input)` runs the action in the same process through the same path as a form or agent: validation, the permission check, an action event. It runs as the person making the request, never with more rights; there is no "as system" mode in the first version |
 | 12 | Writes in the admin (2 December 2026) | Admin changes are ordinary actions marked `agents: false`, needing a signed-in staff member (per-person sign-in through `@pexis/auth`, a recent sign-in for destructive ones), and each is written to an audit log of who did what to which record, without values. The shared password stays for the read-only views. Staff are named by user id or verified email in configuration from the environment (see Progress) |
+| 13 | The plugin boundary (3 December 2026) | Core holds what every app needs and what must be impossible to bypass; every option and every other presentation of the registry is a plugin. Plugin routes change only the plugin's own state, never the app's data. Middleware declares the paths it answers. Next: plugin permissions (PEX-108), provenance (PEX-109), a plugin test kit (PEX-110); no central gate on installs (PEX-111). See "Rules that keep it modular" |
 
 Still open:
 

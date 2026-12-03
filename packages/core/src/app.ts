@@ -443,7 +443,6 @@ export function createApp(options: AppOptions): App {
     },
     entries: () => entries(),
     fetch: (request, connection) => app!.fetch(request, connection),
-    renderPage: (path, ctx) => renderPageAt(path, ctx),
   };
 
   for (const plugin of options.plugins ?? []) {
@@ -756,17 +755,6 @@ export function createApp(options: AppOptions): App {
     const run = (i: number): Promise<Response> => (i < appChain.length ? appChain[i]!(pageCtx, () => run(i + 1)) : render());
     await runWithContext(pageCtx, () => run(0));
     return captured;
-  }
-
-  async function renderPageAt(path: string, ctx: Context): Promise<Response | null> {
-    // Only a path on this site: "//host" or "https://host" would resolve elsewhere.
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return null;
-    const url = new URL(path, ctx.url);
-    const rewritten = applyRewrites(url);
-    const found = matchPage(rewritten.pathname);
-    if (!found) return null;
-    const pageCtx: Context = { ...ctx, ...rewritten.context, url, params: found.params, route: { kind: 'page', page: found.page, params: found.params } };
-    return runWithContext(pageCtx, () => pageResponse(found.page, pageCtx));
   }
 
   // --- Actions -----------------------------------------------------------------

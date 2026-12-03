@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApp, defineAction, definePage, definePlugin, redirect } from '../src/index.js';
+import { createApp, defineAction, definePage, redirect } from '../src/index.js';
 
 const origin = 'https://site.example';
 const slug = definePage({ path: '/:slug', head: (_d, ctx) => ({ title: `Page ${ctx.params.slug}`, description: 'A page with a parameter.' }), render: ({ params }) => <a href="/account">{params.slug}</a> });
@@ -8,9 +8,7 @@ const del = defineAction({ name: 'del', title: 'Delete', description: 'Deletes.'
 
 describe('paths with empty segments ("//host")', () => {
   it('are sent to their collapsed form before routing, redirects or the cross-site check', async () => {
-    let rendered: Response | null | undefined;
-    const probe = definePlugin({ name: 'probe', setup: (api) => api.use(async (ctx, next) => ((rendered = await api.renderPage('//evil.example', ctx)), next())) });
-    const app = createApp({ origin, pages: [gate, slug], actions: [del], plugins: [probe] });
+    const app = createApp({ origin, pages: [gate, slug], actions: [del] });
 
     const page = await app.fetch(new Request(`${origin}//evil.example?x=1`));
     expect(page.status).toBe(308);
@@ -22,8 +20,5 @@ describe('paths with empty segments ("//host")', () => {
     expect(attack.status).toBe(308);
 
     expect((await app.fetch(new Request(`${origin}/gate`))).headers.get('location')).toBe(`${origin}/sign-in`);
-    // renderPage refuses anything that is not a path on this site.
-    await app.fetch(new Request(`${origin}/hello`));
-    expect(rendered).toBeNull();
   });
 });

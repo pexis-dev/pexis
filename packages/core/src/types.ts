@@ -358,8 +358,6 @@ export interface PluginApi {
    * so the inner request is rate-limited as the same client.
    */
   fetch(request: Request, connection?: Connection): Promise<Response>;
-  /** Render a page's HTML response directly, skipping middleware. Null if no page matches. */
-  renderPage(path: string, ctx: Context): Promise<Response | null>;
 }
 
 export interface Plugin {

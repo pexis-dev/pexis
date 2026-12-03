@@ -21,6 +21,7 @@ Fixes found by real screen readers, the public demo and a security pass:
 - **Agents find a site's actions without reading a page:** every page names `/pexis/actions.json` in a `Link: <…>; rel="service-desc"` header, and each tool there says its `url` and `method`. The spec covers this, and actions that are a single button (a form with no inputs).
 - **The dev toolbar is a dev dependency:** `pexis dev` wraps the app with `withDevtools(app)` from `@pexis/devtools`, so apps no longer import it and a production install leaves it out. New apps list it under `devDependencies`.
 - **`app.matches()` sees the admin and Markdown copies of pages:** plugin middleware that answers paths itself says which with `api.use(middleware, { answers })`, so mounting Pexis inside another server no longer passes `/pexis/admin` or `/page.md` on to the other app.
+- **The plugin boundary is written down** in ARCHITECTURE.md (decision 13): what belongs in the core, and that plugin routes change only the plugin's own state.
 - **Guide:** Tailwind or any stylesheet built into `public/`, and using any database library inside `load()` and `run()`.
 
 Upgrading:
@@ -29,6 +30,7 @@ Upgrading:
 - **`html` templates:** a value in an event handler attribute, an unquoted attribute value, between attributes, or inside `<script>`, `<style>` or `srcdoc` now throws. Quote attribute values, and pass trusted markup with `raw()` or `html` where a value must sit between attributes.
 - **Irreversible actions:** their forms now have a confirmation step. Tests that clicked the action's button directly must open the step first, then click "Yes, …".
 - **The dev toolbar:** remove `devtools()` and its import from `app.tsx`, and move `@pexis/devtools` to `devDependencies`; `pexis dev` adds it. A server of your own wraps the app instead: `(await import('@pexis/devtools')).withDevtools(app)`, outside production only.
+- **Plugins:** `api.renderPage()` is removed; nothing used it. Use `api.fetch(new Request(url))`, which runs the page through the whole app, middleware included.
 - **People-only actions:** after success, a form post from a page of the site is answered with 303 back to that page instead of a result page.
 
 ## 0.1.2 (2026-12-03)
