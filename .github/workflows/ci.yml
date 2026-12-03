@@ -87,7 +87,7 @@ jobs:
     # native form validation, dialogs, Fetch Metadata, the CSP.
     name: Browsers
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,7 +103,19 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install --with-deps chromium firefox webkit
+      # The system packages come from Ubuntu's mirrors, which sometimes stall
+      # (twice on 3 December 2026, until the job's time ran out). Each try is
+      # cut off after five minutes and retried; the browsers are cached.
+      - name: Install the browsers' system packages
+        timeout-minutes: 16
+        run: |
+          for attempt in 1 2 3; do
+            timeout 300 npx playwright install-deps chromium firefox webkit && exit 0
+            echo "Attempt $attempt stalled or failed; trying again."
+            sleep 15
+          done
+          exit 1
+      - run: npx playwright install chromium firefox webkit
       - run: npm run test:browsers
 
   screen-readers:
