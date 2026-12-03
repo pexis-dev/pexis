@@ -72,11 +72,9 @@ jobs:
       - run: node scripts/release.mjs check --publish
       - name: Put the license in every package
         run: for dir in packages/*/; do cp LICENSE "$dir"; done
+      # Trusted publishing: npm accepts this workflow's own identity (the
+      # id-token above), so no token is stored anywhere.
       - name: Publish, dependencies first
-        env:
-          # Only for a first publish, before trusted publishing is set up on
-          # npm; empty otherwise, and npm uses the workflow's identity instead.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for dir in $(node scripts/release.mjs order | cut -f2); do
             (cd "$dir" && npm publish --provenance --access public)

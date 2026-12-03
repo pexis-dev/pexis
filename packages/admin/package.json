@@ -1,6 +1,6 @@
 {
   "name": "@pexis/admin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pexis admin pages: checks, actions, recent activity, the staff audit log and plugin panels, behind a password; staff changes as people-only actions.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/admin#readme",
@@ -30,11 +30,11 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/checks": "0.1.0",
-    "@pexis/core": "0.1.0",
-    "@pexis/sessions": "0.1.0"
+    "@pexis/checks": "0.1.1",
+    "@pexis/core": "0.1.1",
+    "@pexis/sessions": "0.1.1"
   },
   "devDependencies": {
-    "@pexis/auth": "0.1.0"
+    "@pexis/auth": "0.1.1"
   }
 }

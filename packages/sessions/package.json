@@ -1,6 +1,6 @@
 {
   "name": "@pexis/sessions",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pexis plugin: secure cookie sessions with a server-side store, ctx.session and ctx.user.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/sessions#readme",
@@ -30,6 +30,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.0"
+    "@pexis/core": "0.1.1"
   }
 }

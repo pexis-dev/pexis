@@ -4,7 +4,11 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.1 (2026-12-03)
+
 `@pexis/kit` is gone: a package that only re-exported others added no logic. Apps install `@pexis/core`, `@pexis/node` (or another adapter) and one package per plugin, all at the same version, and `pexis new` writes that list. Imports move from `@pexis/kit` to `@pexis/core`, from `@pexis/kit/plugins` to each plugin's package (`@pexis/markdown`, `@pexis/site-files`, `@pexis/openapi`, `@pexis/sessions`, `@pexis/devtools`) and from `@pexis/kit/node` to `@pexis/node`; `"jsxImportSource"` is `"@pexis/core"`. The guide, `AGENTS.md`, now ships in `@pexis/core`. `@pexis/kit@0.1.0` was withdrawn from npm.
+
+A new check, `agents/in-place-script`, warns when a form has a `target` but the page has no script to update it in place, so every submission would load a new page. The guide now says plainly that forms load a new page unless they opt in. Releases are published with npm trusted publishing: the Release workflow's own identity, with no npm token stored anywhere.
 
 ## 0.1.0 (2026-12-02)
 

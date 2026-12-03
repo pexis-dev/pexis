@@ -1,6 +1,6 @@
 {
   "name": "@pexis/bun",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pexis adapter for Bun.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/bun#readme",
@@ -30,7 +30,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.0",
-    "@pexis/node": "0.1.0"
+    "@pexis/core": "0.1.1",
+    "@pexis/node": "0.1.1"
   }
 }

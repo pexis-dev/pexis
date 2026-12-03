@@ -1,6 +1,6 @@
 {
   "name": "@pexis/checks",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pexis build checks for search, answer engines, AI agents and accessibility.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/checks#readme",
@@ -46,7 +46,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/client": "0.1.0",
+    "@pexis/client": "0.1.1",
     "happy-dom": "^21.0.4"
   }
 }
