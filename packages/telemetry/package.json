@@ -1,6 +1,6 @@
 {
   "name": "@pexis/telemetry",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Pexis plugin: OpenTelemetry traces for requests, actions, database and model calls, sent to any standard collector over OTLP. No values recorded.",
   "keywords": [
     "pexis",
@@ -39,11 +39,11 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.4"
+    "@pexis/core": "0.1.5"
   },
   "devDependencies": {
-    "@pexis/ai": "0.1.4",
-    "@pexis/data": "0.1.4",
-    "@pexis/models": "0.1.4"
+    "@pexis/ai": "0.1.5",
+    "@pexis/data": "0.1.5",
+    "@pexis/models": "0.1.5"
   }
 }

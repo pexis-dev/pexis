@@ -1,6 +1,6 @@
 {
   "name": "@pexis/example-decorators",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,15 +9,15 @@
     "check": "pexis check"
   },
   "dependencies": {
-    "@pexis/core": "0.1.4",
-    "@pexis/decorators": "0.1.4",
-    "@pexis/markdown": "0.1.4",
-    "@pexis/node": "0.1.4",
-    "@pexis/openapi": "0.1.4",
-    "@pexis/site-files": "0.1.4"
+    "@pexis/core": "0.1.5",
+    "@pexis/decorators": "0.1.5",
+    "@pexis/markdown": "0.1.5",
+    "@pexis/node": "0.1.5",
+    "@pexis/openapi": "0.1.5",
+    "@pexis/site-files": "0.1.5"
   },
   "devDependencies": {
-    "@pexis/cli": "0.1.4",
+    "@pexis/cli": "0.1.5",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   }

@@ -4,7 +4,12 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.5 (2026-12-03)
+
+Sign-in with an email and a password, with two-factor codes. Nothing changes for existing apps: it is a new option, so there is nothing to do when upgrading from 0.1.4.
+
 - **Sign-in with an email and a password (PEX-113):** `auth({ passwords: { store } })` adds sign-up, sign-in, password reset by emailed link, and an account page, with two-factor codes from an authenticator app (TOTP) and one-time recovery codes, optional or required (for everyone or for some people, such as staff). Passwords are scrypt hashes; hashes moved from another app in the `scrypt$N$r$p$salt$hash` form keep working and are strengthened at the next sign-in. TOTP secrets are encrypted with AES-256-GCM under a key from the environment; recovery codes and reset tokens are kept as SHA-256 hashes. Tries are rate-limited and answers never say whether an account exists. `accountStore(db)` from `@pexis/data` keeps the accounts, or an app gives its own store over its users table.
+
 ## 0.1.4 (2026-12-03)
 
 Reference data for every package, and npm keywords. No API changes: nothing to do when upgrading from 0.1.3.
