@@ -14,6 +14,10 @@ Fixes found by real screen readers, the public demo and a security pass:
 - **Live regions keep refreshing** after an in-place update replaces them (PEX-81).
 - **App migrations from a `migrations/` folder:** each `.sql` file is a migration named by its file, run before modules' migrations; `defineConfig({ migrations })` names another folder (PEX-98).
 - **`pexis dev` and `pexis check` read `.env` and `.env.local`;** a variable set in the shell wins.
+- **Typed links:** `pexis.gen.ts` exports `PagePath` and `to()`, so `to('/menu/:dish', { dish })` is checked against the pages that exist.
+- **`pexis new` installs the app** with the package manager that ran it, and offers to start it (`--no-install` skips both).
+- **Pexis inside an existing server:** `toNodeHandler(app)` from `@pexis/node` is Express or Connect middleware that answers Pexis's own routes and passes the rest on; `app.matches(request)` does the same for servers built on web-standard requests, such as Hono.
+- **Guide:** Tailwind or any stylesheet built into `public/`, and using any database library inside `load()` and `run()`.
 
 Upgrading:
 

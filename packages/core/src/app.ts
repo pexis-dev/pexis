@@ -142,6 +142,12 @@ export interface App {
   entries(): Promise<string[]>;
   /** Check rules from plugins and the app, for @pexis/checks. */
   readonly checkRules: readonly CheckRuleLike[];
+  /**
+   * Whether this app has something to say about the request: one of its pages,
+   * actions or plugin routes (including the right path with the wrong method).
+   * For mounting Pexis inside another server, which handles everything else.
+   */
+  matches(request: Request): boolean;
 }
 
 export const TOOLS_PATH = '/pexis/actions.json';
@@ -1230,7 +1236,17 @@ export function createApp(options: AppOptions): App {
     return response;
   }
 
-  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules });
+  function matches(request: Request): boolean {
+    const url = new URL(request.url);
+    const method = request.method === 'HEAD' ? 'GET' : request.method;
+    const { pathname } = applyRewrites(url);
+    const route = matchRoute(method, pathname);
+    if (route.kind !== 'none' || route.allow) return true;
+    // "/menu/" is answered with a redirect to "/menu" when that is a page.
+    return method === 'GET' && pathname.length > 1 && pathname.endsWith('/') && Boolean(matchPage(pathname.replace(/\/+$/, '')));
+  }
+
+  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules, matches });
   return app;
 }
 

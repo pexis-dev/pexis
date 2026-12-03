@@ -3,7 +3,7 @@
 // the core runs unchanged on Bun, Deno and Workers.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { forwardedClient, hostFromHeader, setContextStorage, type Connection, type Context } from '@pexis/core';
 import { publicFiles } from './static.js';
@@ -70,39 +70,36 @@ function toRequest(req: IncomingMessage, base: string): Request {
   return new Request(new URL(`${base}${req.url}`), init);
 }
 
-/** Serves an app (anything with a fetch method) or a plain fetch handler. */
-export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { origin: string } }, options: ServeOptions = {}): Server {
+type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; matches?: (request: Request) => boolean };
+
+/**
+ * Answers one Node request with the app: the Host check, the public origin,
+ * the client's address, public files, and the response, streamed. Shared by
+ * serve() and toNodeHandler(), so a mounted app behaves as a served one.
+ */
+function nodeResponder(app: Servable, options: ServeOptions & { listening?: string }) {
   const handler: FetchHandler = typeof app === 'function' ? app : (request, connection) => app.fetch(request, connection);
-  const port = options.port ?? 3000;
-  const hostname = options.hostname ?? 'localhost';
   const appHost = typeof app === 'function' ? undefined : app.config?.origin ? new URL(app.config.origin).hostname : undefined;
-  const allowed = new Set(
-    [...LOOPBACK, hostname, ...(appHost ? [appHost] : []), ...(options.allowedHosts ?? [])].map((h) => h.toLowerCase()),
-  );
+  const allowed = new Set([...LOOPBACK, ...(options.listening ? [options.listening] : []), ...(appHost ? [appHost] : []), ...(options.allowedHosts ?? [])].map((h) => h.toLowerCase()));
   // The public origin, for requests to the app's own host name, so links,
   // redirects and the cross-site check see the real scheme behind a TLS proxy.
   const publicOrigin = typeof app === 'function' || !app.config?.origin ? null : new URL(app.config.origin);
-
   const files = options.publicDir ? publicFiles(options.publicDir) : null;
 
-  const server = createServer(async (req, res) => {
+  /** The request's origin, or a reason to refuse it. */
+  function baseOf(req: IncomingMessage): { base: string } | { refuse: number; message: string } {
     const host = hostName(req.headers.host);
     if (!host || !allowed.has(host)) {
-      res.statusCode = 403;
-      res.setHeader('content-type', 'text/plain; charset=utf-8');
-      res.end(`Blocked request: this server does not answer to the host "${String(req.headers.host ?? '').slice(0, 100)}". Add it to allowedHosts if it is yours.`);
-      return;
+      return { refuse: 403, message: `Blocked request: this server does not answer to the host "${String(req.headers.host ?? '').slice(0, 100)}". Add it to allowedHosts if it is yours.` };
     }
     // Only origin-form targets ("/path?query"). Proxy-style absolute URLs and
     // "*" are refused, so the URL is always built from a checked host.
-    if (!req.url?.startsWith('/')) {
-      res.statusCode = 400;
-      res.setHeader('content-type', 'text/plain; charset=utf-8');
-      res.end('Bad request target.');
-      return;
-    }
+    if (!req.url?.startsWith('/')) return { refuse: 400, message: 'Bad request target.' };
     // The Host header has passed the allowlist above, so it can name the base.
-    const base = publicOrigin && host === publicOrigin.hostname.toLowerCase() ? publicOrigin.origin : `http://${String(req.headers.host).trim().toLowerCase()}`;
+    return { base: publicOrigin && host === publicOrigin.hostname.toLowerCase() ? publicOrigin.origin : `http://${String(req.headers.host).trim().toLowerCase()}` };
+  }
+
+  async function respond(req: IncomingMessage, res: ServerResponse, base: string): Promise<void> {
     try {
       const forwarded = req.headers['x-forwarded-for'];
       const clientAddress = forwardedClient(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? null), options.trustedProxies ?? 0);
@@ -136,8 +133,61 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
       if (!res.headersSent) res.statusCode = 500;
       res.end('Internal server error');
     }
-  });
+  }
 
+  function refuse(res: ServerResponse, status: number, message: string): void {
+    res.statusCode = status;
+    res.setHeader('content-type', 'text/plain; charset=utf-8');
+    res.end(message);
+  }
+
+  return { baseOf, respond, refuse, files };
+}
+
+/** Serves an app (anything with a fetch method) or a plain fetch handler. */
+export function serve(app: Servable, options: ServeOptions = {}): Server {
+  const port = options.port ?? 3000;
+  const hostname = options.hostname ?? 'localhost';
+  const node = nodeResponder(app, { ...options, listening: hostname });
+  const server = createServer((req, res) => {
+    const at = node.baseOf(req);
+    if ('refuse' in at) return node.refuse(res, at.refuse, at.message);
+    void node.respond(req, res, at.base);
+  });
   server.listen(port, hostname);
   return server;
+}
+
+export interface NodeHandlerOptions extends Omit<ServeOptions, 'port' | 'hostname'> {}
+
+/**
+ * Mounts a Pexis app inside an existing Node server, as middleware for
+ * Express, Connect, Fastify (through @fastify/middie) or a plain http server:
+ *
+ *   expressApp.use(toNodeHandler(app));
+ *
+ * Pexis answers the requests it has a route for (its pages, /actions/... and
+ * /pexis/..., and files in publicDir) and passes every other request to next(),
+ * so the existing site keeps working around it. Without next, it answers
+ * everything. Mount it before any body parser, so Pexis reads the request
+ * body itself, with its own limits.
+ */
+export function toNodeHandler(app: Servable, options: NodeHandlerOptions = {}): (req: IncomingMessage, res: ServerResponse, next?: (error?: unknown) => void) => void {
+  const node = nodeResponder(app, options);
+  const matches = typeof app === 'function' || !app.matches ? null : app.matches.bind(app);
+  return (req, res, next) => {
+    const at = node.baseOf(req);
+    if ('refuse' in at) {
+      if (next) return next();
+      return node.refuse(res, at.refuse, at.message);
+    }
+    void (async () => {
+      if (next) {
+        const probe = new Request(new URL(`${at.base}${req.url}`), { method: req.method ?? 'GET' });
+        const ours = (matches ? matches(probe) : true) || (node.files ? Boolean(await node.files(probe)) : false);
+        if (!ours) return next();
+      }
+      await node.respond(req, res, at.base);
+    })();
+  };
 }

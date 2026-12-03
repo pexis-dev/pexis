@@ -15,6 +15,15 @@ serve(app, { port: 3000, trustedProxies: 1, publicDir: './public' });
 
 Answers only the app's own host and loopback names (stops DNS rebinding). `trustedProxies` reads the client address from that many `X-Forwarded-For` entries from the right, for rate limiting. `publicDir` serves files as they are, never HTML or dotfiles. `pexis build` writes a server that sets all of this.
 
+To add Pexis to a site you already run, mount it as middleware instead. It answers its own pages, actions and files, and passes everything else on:
+
+```ts
+import { toNodeHandler } from '@pexis/node';
+import app from './app.js';
+
+server.use(toNodeHandler(app, { publicDir: './public' })); // Express or Connect, before body parsers
+```
+
 `publicFetch` from `@pexis/node/public-fetch` (experimental, also works on Bun) fetches URLs that other people choose, such as an OAuth client's metadata, and reaches only the public internet: every address the name resolves to must be public, and the connection goes to the checked address, so DNS rebinding cannot steer it inside your network. No redirects, no proxies, no compressed bodies, and a byte limit.
 
 ## More

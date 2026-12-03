@@ -13,7 +13,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | Export | What it is |
 |---|---|
 | `createApp(options)` | Builds the app: pages, actions, layout, plugins, security and navigation options, error pages. Returns an `App` with `fetch(request, connection?)`. |
-| `App` | The app: `fetch`, `config`, `pages`, `actions`, `entries()`, `checkRules`. |
+| `App` | The app: `fetch`, `config`, `pages`, `actions`, `entries()`, `checkRules`, and `matches(request)`: whether one of its pages, actions or plugin routes answers the request, for mounting Pexis inside another server. |
 | `AppOptions` | The options `createApp` takes. |
 | `AppConfig` | The settings plugins and checks read: `origin`, `lang`, `checks`. |
 | `NavigationOptions` | View Transitions and Speculation Rules (`prefetch`), both off by default. |

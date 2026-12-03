@@ -616,6 +616,29 @@ npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 - Sign-in with `auth()` works on any number of servers: the sign-in in progress is kept in the browser's own cookie, not in a server's memory.
 - Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) and the staff list (`PEXIS_ADMIN_STAFF`) come from the environment, never the code. In development, `pexis dev` and `pexis check` read `.env` and then `.env.local` from the app's folder (both are in the starter's `.gitignore`; a variable set in your shell wins). In production the host sets them; no file is read.
 
+### Adding Pexis to an existing site
+
+A site does not have to start over to use Pexis. Mount the Pexis app inside the server you already run: Pexis answers the requests it has a route for (its pages, `/actions/...`, `/pexis/...` and files in `public/`), and everything else goes on to your existing app.
+
+```ts
+// An existing Express (or Connect) server
+import { toNodeHandler } from '@pexis/node';
+import app from './pexis/app.js'; // createApp({ origin, pages, actions, ... })
+
+server.use(toNodeHandler(app, { publicDir: 'pexis/public' })); // before any body parser
+```
+
+On a server built on web-standard requests (Hono, Bun, Deno, a Next.js route handler), ask the app first, then hand it the request:
+
+```ts
+// Hono
+honoApp.all('*', (c, next) => (app.matches(c.req.raw) ? app.fetch(c.req.raw) : next()));
+```
+
+- Mount it before body parsers such as `express.json()`: Pexis reads the body itself, with its own limits.
+- Give Pexis pages paths your site does not already use, such as `/book`; `files({ base: '/book' })` in `pexis.config.ts` puts a whole folder under one path. Actions are always at `/actions/<name>`, so keep that path free.
+- `origin` in `createApp` is the site's public address. The Node handler answers only that host and localhost (add others with `allowedHosts`), and sets the client's address for rate limits, with `trustedProxies` behind a proxy as for `serve()`.
+
 ### Splitting a site into separately deployed areas
 
 Most sites never need this: modules give each team its own folder, review and tests in one deployment, which is cheaper. Split only when a team needs its own release cycle.

@@ -28,7 +28,7 @@ export type PagePath = "/" | "/docs/*" | "/menu/:dish";
  */
 export function to<P extends PagePath>(path: P, ...params: keyof PathParams<P> extends never ? [] : [PathParams<P>]): string {
   const values = (params[0] ?? {}) as Record<string, string>;
-  return path.replace(/:([a-zA-Z_][a-zA-Z0-9_]*)|\*/g, (_, name?: string) =>
+  return (path as string).replace(/:([a-zA-Z_][a-zA-Z0-9_]*)|\*/g, (_, name?: string) =>
     name ? encodeURIComponent(String(values[name])) : String(values['*']).split('/').map(encodeURIComponent).join('/'),
   );
 }
