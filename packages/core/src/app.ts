@@ -785,14 +785,15 @@ export function createApp(options: AppOptions): App {
    * it, with any errors; after success, a copy the page gives its own values
    * (a saved setting, a row's id) keeps them. When the page cannot be rendered again, the
    * message alone: the page keeps its form. Focus goes to the message, or to
-   * the first field with an error, so only the success message is a live region.
+   * the first field with an error.
    */
   async function actionFragment(action: Action, outcome: Outcome, ctx: Context, target: string, input: Record<string, unknown>): Promise<Response> {
     const status = STATUS[outcome.kind];
-    const message =
-      outcome.kind === 'done'
-        ? html`<p class="px-result" role="status" tabindex="-1">${outcome.result.message}</p>`
-        : html`<p class="px-result" tabindex="-1">${outcome.kind === 'invalid' ? 'Some values need fixing.' : outcome.kind === 'forbidden' ? 'You are not allowed to do this.' : 'Something went wrong. Nothing was changed. Please try again.'}</p>`;
+    // No role="status": the script moves focus to the message, and focus alone
+    // is read everywhere. NVDA announces a focused status only as "status bar",
+    // without its text (PEX-74, heard with real NVDA and VoiceOver in CI).
+    const text = outcome.kind === 'done' ? outcome.result.message : outcome.kind === 'invalid' ? 'Some values need fixing.' : outcome.kind === 'forbidden' ? 'You are not allowed to do this.' : 'Something went wrong. Nothing was changed. Please try again.';
+    const message = html`<p class="px-result" tabindex="-1">${text}</p>`;
     const state: FormState = outcome.kind === 'invalid' ? { values: outcome.values, errors: outcome.errors } : { values: input };
     // Px-Form: which copy of this action's form in the region was sent, so only it shows the values.
     const index = Number(ctx.request.headers.get('px-form') ?? '0');

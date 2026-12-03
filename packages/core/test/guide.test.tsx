@@ -252,7 +252,7 @@ describe('the guide’s plugin sections', () => {
       new Request('http://localhost:3000/actions/book_table', { method: 'POST', body: new URLSearchParams({ name: 'Ada' }), headers: { origin: 'http://localhost:3000', 'px-target': 'booking', 'px-page': '/' } }),
     );
     expect(reply.headers.get('px-target')).toBe('booking');
-    expect(await reply.text()).toMatch(/^<p class="px-result" role="status" tabindex="-1">Booked for Ada.<\/p><ul><li>Ada, 2026-12-24<\/li><\/ul><form/);
+    expect(await reply.text()).toMatch(/^<p class="px-result" tabindex="-1">Booked for Ada.<\/p><ul><li>Ada, 2026-12-24<\/li><\/ul><form/);
   });
 
   it('components, translations, MCP and approvals run as written', async () => {

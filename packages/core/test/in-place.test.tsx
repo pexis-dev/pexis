@@ -136,7 +136,7 @@ describe('the fragment', () => {
     expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'");
     const body = await res.text();
     // The list shows the new note, and the form comes back as the person left it.
-    expect(body.startsWith('<p class="px-result" role="status" tabindex="-1">Saved “Shopping”.</p><ul><li>Shopping</li></ul><form method="post" action="/actions/save_note"')).toBe(true);
+    expect(body.startsWith('<p class="px-result" tabindex="-1">Saved “Shopping”.</p><ul><li>Shopping</li></ul><form method="post" action="/actions/save_note"')).toBe(true);
     expect(body).not.toContain('<html');
     expect(body).not.toContain('<h1>');
     expect(body).toContain('px-target="note"');
@@ -185,9 +185,9 @@ describe('the fragment', () => {
   it('sends the message alone when the page or its region cannot be rendered, so the page keeps its form', async () => {
     for (const page of [null, '/no-such-page', '//evil.example/', 'https://evil.example/']) {
       const res = await post('save_note', form({ title: 'Kept' }), page === null ? { 'px-page': '' } : { 'px-page': page });
-      expect(await res.text(), String(page)).toBe('<p class="px-result" role="status" tabindex="-1">Saved “Kept”.</p>');
+      expect(await res.text(), String(page)).toBe('<p class="px-result" tabindex="-1">Saved “Kept”.</p>');
     }
-    expect(await (await post('save_note', form({ title: 'Elsewhere' }), { 'px-target': 'nowhere' })).text()).toBe('<p class="px-result" role="status" tabindex="-1">Saved “Elsewhere”.</p>');
+    expect(await (await post('save_note', form({ title: 'Elsewhere' }), { 'px-target': 'nowhere' })).text()).toBe('<p class="px-result" tabindex="-1">Saved “Elsewhere”.</p>');
   });
 });
 
@@ -220,7 +220,7 @@ describe('rendering the page again', () => {
 
   it('runs the app’s own middleware for the page, so a page it guards stays guarded', async () => {
     const refused = await send('/secret');
-    expect(await refused.text()).toBe('<p class="px-result" role="status" tabindex="-1">Saved “Guarded”.</p>');
+    expect(await refused.text()).toBe('<p class="px-result" tabindex="-1">Saved “Guarded”.</p>');
     expect(refused.headers.get('px-swap')).toBeNull();
     const allowed = await send('/secret', { 'x-staff': 'yes' });
     expect(allowed.headers.get('px-swap')).toBe('region');

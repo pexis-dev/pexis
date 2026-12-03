@@ -35,7 +35,8 @@ test.describe('forms that update in place', () => {
     const form = await fillBooking(page);
     await form.getByRole('button', { name: 'Book a table' }).click();
     const region = page.locator('#booking');
-    const status = region.getByRole('status');
+    // The message has no role: focus carries it, which NVDA and VoiceOver both read (PEX-74).
+    const status = region.locator('.px-result');
     await expect(status).toContainText('Booked a table for 2');
     await expect(status).toBeFocused();
     // Still the home page: nothing else on it was reloaded.
@@ -81,8 +82,8 @@ test.describe('forms that update in place', () => {
     await search.fill('cod');
     await search.press('Enter');
     const region = page.locator('#dish-search');
-    await expect(region.getByRole('status')).toContainText('Roast cod');
-    await expect(region.getByRole('status')).toBeFocused();
+    await expect(region.locator('.px-result')).toContainText('Roast cod');
+    await expect(region.locator('.px-result')).toBeFocused();
     await expect(region.getByRole('textbox')).toHaveValue('cod');
     await expect(page).toHaveURL(/\/menu$/);
   });
@@ -109,11 +110,11 @@ test('a toggle flips in place and shows the new setting', async ({ page }) => {
   await region.getByLabel('Email', { exact: true }).fill('grace@example.com');
   await region.getByLabel('Send me the menu every Monday').check();
   await region.getByRole('button', { name: 'Weekly menu email' }).click();
-  await expect(region.getByRole('status')).toHaveText('The weekly menu email is on.');
+  await expect(region.locator('.px-result')).toHaveText('The weekly menu email is on.');
   await expect(region.getByLabel('Send me the menu every Monday')).toBeChecked();
   await region.getByLabel('Send me the menu every Monday').uncheck();
   await region.getByRole('button', { name: 'Weekly menu email' }).click();
-  await expect(region.getByRole('status')).toHaveText('The weekly menu email is off.');
+  await expect(region.locator('.px-result')).toHaveText('The weekly menu email is off.');
   await expect(region.getByLabel('Send me the menu every Monday')).not.toBeChecked();
   await expect(page).toHaveURL(/\/menu$/);
 });

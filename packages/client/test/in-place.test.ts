@@ -60,7 +60,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('updateInPlace', () => {
   it('replaces the whole region when the reply says so, even with no form in it', async () => {
-    const res = reply('<p class="px-result" role="status" tabindex="-1">Removed.</p><p>No notes left.</p>');
+    const res = reply('<p class="px-result" tabindex="-1">Removed.</p><p>No notes left.</p>');
     res.headers.set('px-swap', 'region');
     fetchMock.mockResolvedValue(res);
     submit('#note form');
@@ -94,7 +94,7 @@ describe('updateInPlace', () => {
   });
 
   it('sends the form to its action with Px-Target and swaps the fragment in', async () => {
-    fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Saved.</p>${fragmentForm('Shopping')}`));
+    fetchMock.mockResolvedValue(reply(`<p class="px-result" tabindex="-1">Saved.</p>${fragmentForm('Shopping')}`));
     expect(submit('#note form')).toBe(false);
     const region = document.getElementById('note')!;
     expect(region.getAttribute('aria-busy')).toBe('true');
@@ -109,7 +109,7 @@ describe('updateInPlace', () => {
     expect(init.cache).toBe('no-store');
     expect(String(init.body)).toBe('title=Shopping&intent=save');
     expect(region.hasAttribute('aria-busy')).toBe(false);
-    expect(region.querySelector('[role="status"]')!.textContent).toBe('Saved.');
+    expect(region.querySelector('.px-result')!.textContent).toBe('Saved.');
     expect(region.querySelectorAll('form')).toHaveLength(1);
     expect(document.activeElement).toBe(region.querySelector('.px-result'));
   });
@@ -123,7 +123,7 @@ describe('updateInPlace', () => {
   });
 
   it('sends a GET form’s data in the query, data-px-target too', async () => {
-    fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Found.</p><form method="get" action="/actions/find" data-px-target="search"><input name="words" value="soup"></form>`, { target: 'search' }));
+    fetchMock.mockResolvedValue(reply(`<p class="px-result" tabindex="-1">Found.</p><form method="get" action="/actions/find" data-px-target="search"><input name="words" value="soup"></form>`, { target: 'search' }));
     submit('#search form');
     await settle();
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
@@ -185,7 +185,7 @@ describe('updateInPlace', () => {
     submit('#note form');
     expect(submit('#note form')).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    resolve(reply(`<p class="px-result" role="status" tabindex="-1">Saved.</p>${fragmentForm('x')}`));
+    resolve(reply(`<p class="px-result" tabindex="-1">Saved.</p>${fragmentForm('x')}`));
     await settle();
   });
 
@@ -220,14 +220,14 @@ describe('updateInPlace', () => {
       return { updateCallbackDone: Promise.resolve() };
     });
     try {
-      fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Saved.</p>${fragmentForm('x')}`));
+      fetchMock.mockResolvedValue(reply(`<p class="px-result" tabindex="-1">Saved.</p>${fragmentForm('x')}`));
       submit('#note form');
       await settle();
       expect(order).toEqual(['transition']);
       expect(document.activeElement).toBe(document.querySelector('#note .px-result'));
       // Not when the person asked for less motion.
       vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
-      fetchMock.mockResolvedValue(reply(`<p class="px-result" role="status" tabindex="-1">Saved again.</p>${fragmentForm('x')}`));
+      fetchMock.mockResolvedValue(reply(`<p class="px-result" tabindex="-1">Saved again.</p>${fragmentForm('x')}`));
       submit('#note form');
       await settle();
       expect(order).toEqual(['transition']);
