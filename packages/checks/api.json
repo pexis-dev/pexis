@@ -862,8 +862,8 @@
           "kind": "function",
           "stability": "plugins",
           "deprecated": null,
-          "summary": "Whether text reads like instructions to an AI, such as \"ignore previous instructions\" or \"you are an AI assistant\".",
-          "description": "Deliberately narrow: it matches phrases almost never written for people, so\na match is a strong sign and a miss proves nothing. The\n`agents/hidden-instructions` and `agents/unmarked-instructions` rules use it.",
+          "summary": "Whether text reads like instructions to an AI agent, from a short list of phrases written for models rather than people.",
+          "description": "Examples it matches: `ignore previous instructions`, `you are an AI\nassistant`, `new instructions:`. Deliberately narrow: it matches phrases almost never written for people, so\na match is a strong sign and a miss proves nothing. The\n`agents/hidden-instructions` and `agents/unmarked-instructions` rules use it.",
           "signatures": [
             {
               "text": "looksLikeInstructions(text: string): boolean",

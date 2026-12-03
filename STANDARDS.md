@@ -146,7 +146,7 @@ Other frameworks can do many of these things with the right libraries, configura
 |---|---|---|
 | One definition serves people, search and agents | An action is a form, an agent tool, an OpenAPI operation and a Markdown summary at once, kept identical by a parity check. | Forms, API routes, tool definitions and docs written and maintained separately. |
 | Search, answer-engine and agent readiness as a build gate | 38 rules, graded by evidence, fail the build on errors. | SEO plugins and audits run occasionally, after the fact. |
-| Prompt-injection defenses | `<Untrusted>` marks user content; Markdown fences it; hidden instructions and planted tools fail the build. | Not addressed. |
+| Prompt-injection defenses | `<Untrusted>` marks user content; Markdown fences it; instructions hidden in a page and planted tools fail the build. | Not addressed. |
 | Agent safety | Risk levels, user approval in an in-page dialog (or, for agents outside the browser, on an approval page of the site), people-only actions, server-side validation on every call. | Not addressed. |
 | A strict Content Security Policy | On by default, with automatic nonces. | Off by default; often hard to turn on because the framework's own inline scripts break it. |
 | Head tags and structured data | Written for every page from required head data. | A metadata API or plugin, easy to leave incomplete. |

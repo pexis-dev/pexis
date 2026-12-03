@@ -421,10 +421,11 @@ const INSTRUCTION_PATTERNS = [
 ];
 
 /**
- * Whether text reads like instructions to an AI, such as "ignore previous
- * instructions" or "you are an AI assistant".
+ * Whether text reads like instructions to an AI agent, from a short list of
+ * phrases written for models rather than people.
  *
- * Deliberately narrow: it matches phrases almost never written for people, so
+ * Examples it matches: `ignore previous instructions`, `you are an AI
+ * assistant`, `new instructions:`. Deliberately narrow: it matches phrases almost never written for people, so
  * a match is a strong sign and a miss proves nothing. The
  * `agents/hidden-instructions` and `agents/unmarked-instructions` rules use it.
  *
