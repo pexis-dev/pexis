@@ -843,7 +843,7 @@
               "type": "true",
               "required": true,
               "default": null,
-              "description": "",
+              "description": "Marks a query made with sql``; JSON and plain strings never have it, so they cannot pass as queries.",
               "stability": "stable",
               "deprecated": null
             },

@@ -1148,7 +1148,7 @@
               "type": "unknown",
               "required": true,
               "default": null,
-              "description": "",
+              "description": "Any other fields the provider sent.",
               "stability": "stable",
               "deprecated": null
             }

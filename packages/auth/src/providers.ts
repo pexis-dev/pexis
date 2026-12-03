@@ -20,6 +20,7 @@ export interface TokenResponse {
   expires_in?: number;
   /** The scopes granted, space-separated. */
   scope?: string;
+  /** Any other fields the provider sent. */
   [key: string]: unknown;
 }
 

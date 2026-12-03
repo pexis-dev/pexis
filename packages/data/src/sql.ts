@@ -19,6 +19,7 @@ export type Dialect = 'sqlite' | 'postgres' | 'mysql';
 
 /** A query from sql``: its text and bound parameters, kept apart. */
 export interface Sql {
+  /** Marks a query made with sql``; JSON and plain strings never have it, so they cannot pass as queries. */
   readonly [SQL]: true;
   /** The text between values: one more piece than there are params. */
   readonly parts: readonly string[];
