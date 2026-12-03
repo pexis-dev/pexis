@@ -1175,6 +1175,7 @@
           "examples": [],
           "see": [],
           "references": [
+            "data",
             "invalid"
           ]
         },
@@ -1918,7 +1919,9 @@
           "type": "'default-src' | 'script-src' | 'style-src' | 'img-src' | 'font-src' | 'connect-src' | 'media-src' | 'frame-src' | 'form-action' | 'frame-ancestors'",
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "connect"
+          ]
         },
         {
           "name": "css",
@@ -2180,7 +2183,8 @@
           "references": [
             "Context",
             "Layout",
-            "Markup"
+            "Markup",
+            "render"
           ]
         },
         {
@@ -3377,7 +3381,9 @@
           ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "data"
+          ]
         },
         {
           "name": "Layout",
@@ -3799,7 +3805,8 @@
             "Context",
             "HeadData",
             "Layout",
-            "Markup"
+            "Markup",
+            "data"
           ]
         },
         {
@@ -3915,7 +3922,8 @@
             "Markup",
             "PageContext",
             "PathParams",
-            "Signal"
+            "Signal",
+            "data"
           ]
         },
         {
