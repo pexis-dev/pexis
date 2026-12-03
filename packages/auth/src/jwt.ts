@@ -124,6 +124,7 @@ export class KeySet {
   private readonly url: string;
   private readonly fetch: typeof fetch;
 
+  /** A key set read from a provider's JWKS URL, with an optional fetch for tests. */
   constructor(url: string, fetcher: typeof fetch = fetch) {
     this.url = url;
     this.fetch = fetcher;

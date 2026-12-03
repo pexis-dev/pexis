@@ -370,8 +370,8 @@ export function generate(packageNames) {
 export function missingComments(apiJson) {
   const missing = [];
   const member = (path, m) => {
-    // A call or index signature, or a constructor, is described by its owner.
-    if (!m.description && !m.name.startsWith('(') && !m.name.startsWith('[')) missing.push(`${path}.${m.name}`);
+    // A call or index signature is described by its owner; a constructor needs its own comment.
+    if (!m.description && m.name !== '(call)' && !m.name.startsWith('[')) missing.push(`${path}.${m.name}`);
     for (const inner of m.members ?? []) member(`${path}.${m.name}`, inner);
   };
   for (const entry of apiJson.entries) {

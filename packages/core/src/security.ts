@@ -15,6 +15,7 @@ export const DEFAULT_MAX_BODY_BYTES = 1_000_000;
 export class BodyError extends Error {
   /** 400 for an unreadable body, 413 for one too large, 415 for an unsupported type. */
   readonly status: 400 | 413 | 415;
+  /** A refused body, with the status to answer and a message safe to show. */
   constructor(status: 400 | 413 | 415, message: string) {
     super(message);
     this.status = status;

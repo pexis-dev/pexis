@@ -446,7 +446,7 @@
               "type": "(url: string, fetcher?: typeof fetch)",
               "required": true,
               "default": null,
-              "description": "",
+              "description": "A key set read from a provider's JWKS URL, with an optional fetch for tests.",
               "stability": "stable",
               "deprecated": null
             },

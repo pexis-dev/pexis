@@ -1130,7 +1130,7 @@
               "type": "(status: 400 | 413 | 415, message: string)",
               "required": true,
               "default": null,
-              "description": "",
+              "description": "A refused body, with the status to answer and a message safe to show.",
               "stability": "stable",
               "deprecated": null
             }
