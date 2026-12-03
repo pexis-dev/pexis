@@ -336,3 +336,45 @@ describe('the fragment, continued', () => {
     }
   });
 });
+
+describe('a link in the result', () => {
+  const launch = defineAction({
+    name: 'launch',
+    title: 'Launch',
+    description: 'Launches.',
+    risk: 'write',
+    public: true,
+    input: { to: field.text({ label: 'To', optional: true }) },
+    run: (input) => ({ message: 'Launched.', link: { href: input.to ?? '/launches/L-1?from=form#top', text: 'See the report' } }),
+  });
+  const reportPage = definePage({ path: '/', head: { title: 'R', description: 'R.' }, render: () => <Region id="go"><ActionForm action={launch} target="go" /></Region> });
+  const linked = createApp({ origin, pages: [reportPage], actions: [launch] });
+  const send = (body: Record<string, string>, headers: Record<string, string>) =>
+    linked.fetch(new Request(`${origin}/actions/launch`, { method: 'POST', body: new URLSearchParams(body), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers } }));
+
+  it('shows it with the message on the page and in place, and gives agents an absolute URL', async () => {
+    const page = await (await send({}, {})).text();
+    expect(page).toContain('<p><a href="/launches/L-1?from=form#top">See the report</a></p>');
+    const fragment = await (await send({}, { 'px-target': 'go', 'px-page': '/' })).text();
+    expect(fragment.startsWith('<p class="px-result" tabindex="-1">Launched. <a href="/launches/L-1?from=form#top">See the report</a></p>')).toBe(true);
+    const agent = await (await send({}, { accept: 'application/json' })).json();
+    expect(agent).toEqual({ ok: true, message: 'Launched.', link: { href: `${origin}/launches/L-1?from=form#top`, text: 'See the report' } });
+  });
+
+  it('drops a link that leaves the site, and logs it', async () => {
+    const errors: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      for (const to of ['javascript:alert(1)', 'https://evil.example/x', '//evil.example/x', 'data:text/html,hi']) {
+        const res = await send({ to }, { accept: 'application/json' });
+        expect(await res.json(), to).toEqual({ ok: true, message: 'Launched.' });
+        const page = await (await send({ to }, {})).text();
+        expect(page, to).not.toContain('See the report');
+      }
+    } finally {
+      console.error = original;
+    }
+    expect(String(errors.flat())).toMatch(/not on this site/);
+  });
+});

@@ -96,7 +96,7 @@ To call an action, an agent or the reader acting for it:
 
 A server that receives `Accept: application/json` should reply with JSON:
 
-- Success: status 200, `{"ok": true, "message": "...", "data": {...}}`.
+- Success: status 200, `{"ok": true, "message": "...", "data": {...}}`, and optionally `"link": {"href": "https://...", "text": "..."}`, an absolute URL on the same origin as the action, such as the page for what was just made.
 - Invalid input: status 422, `{"ok": false, "errors": {"field_name": "message"}}`.
 - Not allowed: status 403, `{"ok": false, "message": "..."}`.
 

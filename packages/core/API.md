@@ -46,6 +46,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`. |
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
 | `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns. |
+| `ResultLink` | `{ href, text }`: the one link a result may carry, shown with the message. Only a path or a URL on the app's own origin is kept; anything else is dropped and logged. |
 | `Field`, `Fields`, `FieldBase`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoiceOption`, `BooleanField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
 | `Infer` | The typed input an action's `run` receives, from its fields. |
 | `validate(fields, input)` | Checks input against fields, as the server does on every call. |
@@ -93,7 +94,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `agentRefusal(agent, action)` | Why an agent may not run an action (needs approval, people only, or outside its scopes), or null. The core applies it to every agent request; for plugins that list or stage actions. Experimental. |
 | `UndoDefinition` | An action's `undo`: the registered `action` that reverses it, an `input(input, result)` function returning its input (or null when nothing changed), and `hours` (default 24, at most 168). Experimental. |
 | `AgentWrite`, `AgentWriteRecorder` | An agent's undoable write, and the one recorder an app installs with `api.recordAgentWrites()` (`@pexis/approvals` does). Experimental. |
-| `CallResult` | What `ctx.call(action, input)` returns: `{ ok: true, message, data }`, or `{ ok: false, outcome, message }` with `errors` when the outcome is `invalid`. Experimental. |
+| `CallResult` | What `ctx.call(action, input)` returns: `{ ok: true, message, data, link? }`, or `{ ok: false, outcome, message }` with `errors` when the outcome is `invalid`. Experimental. |
 | `peekContext()` | The current request's context, or undefined outside a request; never throws. For plugins such as telemetry that run code which may or may not be in a request. |
 | `getContext()` | The current request's context, from anywhere in the request. |
 | `RouteMatch` | What `ctx.route` holds: the page, action or route matched. |

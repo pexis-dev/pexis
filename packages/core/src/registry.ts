@@ -11,6 +11,19 @@ export interface ActionResult {
   /** Shown to a person and returned to an agent. */
   message: string;
   data?: unknown;
+  /**
+   * One link to show with the message, such as the page for what was just
+   * made: a path on this site, or a URL on its own origin. Anything else is
+   * dropped and logged, never rendered. People see it with the message;
+   * agents get it as an absolute URL.
+   */
+  link?: ResultLink;
+}
+
+/** A link in an action's result. */
+export interface ResultLink {
+  href: string;
+  text: string;
 }
 
 /** Values run() refused, from invalid(). */

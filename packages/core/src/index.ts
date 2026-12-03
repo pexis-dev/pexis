@@ -41,6 +41,7 @@ export {
   type ActionContext,
   type ActionDefinition,
   type ActionResult,
+  type ResultLink,
   type Invalid,
   type Registry,
   type Risk,

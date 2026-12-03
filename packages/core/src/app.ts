@@ -6,7 +6,7 @@ import { IN_PLACE, type InPlaceRender } from './components.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
-import { createRegistry, isInvalid, type Action, type ActionResult } from './registry.js';
+import { createRegistry, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
 import { validate } from './schema.js';
 import {
   BodyError,
@@ -177,6 +177,37 @@ const MAX_CALLS = 100;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+}
+
+/**
+ * The result with its link kept only when it stays on this site: a path, or a
+ * URL on the app's own origin, stored as a path. Anything else (another site,
+ * javascript:, a malformed URL, empty text) is a mistake in the action, so it
+ * is dropped and logged rather than rendered.
+ */
+function withSafeLink(action: Action, result: ActionResult, ctx: Context): ActionResult {
+  if (result.link === undefined) return result;
+  const { link, ...rest } = result;
+  const href = typeof link?.href === 'string' ? link.href : '';
+  const text = typeof link?.text === 'string' ? link.text.trim() : '';
+  let url: URL | null = null;
+  if (text && text.length <= 200 && !href.startsWith('//') && !href.includes('\\')) {
+    try {
+      url = new URL(href, ctx.url);
+    } catch {
+      url = null;
+    }
+  }
+  if (!url || url.origin !== ctx.url.origin) {
+    console.error(`[pexis] Action "${action.name}" returned a link that is not on this site, or has no text; it was dropped.`);
+    return rest;
+  }
+  return { ...rest, link: { href: url.pathname + url.search + url.hash, text } };
+}
+
+/** A result's link as an absolute URL, for agents and JSON. */
+function absoluteLink(result: ActionResult, ctx: Context): { link: ResultLink } | Record<string, never> {
+  return result.link ? { link: { href: new URL(result.link.href, ctx.url).href, text: result.link.text } } : {};
 }
 
 function wantsJson(ctx: Context): boolean {
@@ -693,7 +724,7 @@ export function createApp(options: AppOptions): App {
         }
         return { kind: 'invalid', errors: { ...result.errors }, values: input };
       }
-      return { kind: 'done', result };
+      return { kind: 'done', result: withSafeLink(action, result, ctx) };
     } catch (error) {
       console.error(`[pexis] Action "${action.name}" failed:`, withoutValues(error, input));
       return { kind: 'failed' };
@@ -750,10 +781,10 @@ export function createApp(options: AppOptions): App {
     }
   }
 
-  function actionJson(outcome: Outcome): Response {
+  function actionJson(outcome: Outcome, ctx: Context): Response {
     switch (outcome.kind) {
       case 'done':
-        return json({ ok: true, message: outcome.result.message, data: outcome.result.data }, 200);
+        return json({ ok: true, message: outcome.result.message, data: outcome.result.data, ...absoluteLink(outcome.result, ctx) }, 200);
       case 'invalid':
         return json({ ok: false, message: 'Some values need fixing.', errors: outcome.errors }, 422);
       case 'forbidden':
@@ -768,7 +799,7 @@ export function createApp(options: AppOptions): App {
     const status = STATUS[outcome.kind];
     switch (outcome.kind) {
       case 'done':
-        return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="status">${outcome.result.message}</p><p><a href="${back}">Back</a></p>`);
+        return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="status">${outcome.result.message}</p>${outcome.result.link ? html`<p><a href="${outcome.result.link.href}">${outcome.result.link.text}</a></p>` : ''}<p><a href="${back}">Back</a></p>`);
       case 'invalid':
         return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="alert">Some values need fixing.</p>${renderForm(action, { values: outcome.values, errors: outcome.errors })}`);
       case 'forbidden':
@@ -793,7 +824,9 @@ export function createApp(options: AppOptions): App {
     // is read everywhere. NVDA announces a focused status only as "status bar",
     // without its text (PEX-74, heard with real NVDA and VoiceOver in CI).
     const text = outcome.kind === 'done' ? outcome.result.message : outcome.kind === 'invalid' ? 'Some values need fixing.' : outcome.kind === 'forbidden' ? 'You are not allowed to do this.' : 'Something went wrong. Nothing was changed. Please try again.';
-    const message = html`<p class="px-result" tabindex="-1">${text}</p>`;
+    // A link goes inside the message, so moving focus there reads both.
+    const link = outcome.kind === 'done' && outcome.result.link ? html` <a href="${outcome.result.link.href}">${outcome.result.link.text}</a>` : '';
+    const message = html`<p class="px-result" tabindex="-1">${text}${link}</p>`;
     const state: FormState = outcome.kind === 'invalid' ? { values: outcome.values, errors: outcome.errors } : { values: input };
     // Px-Form: which copy of this action's form in the region was sent, so only it shows the values.
     const index = Number(ctx.request.headers.get('px-form') ?? '0');
@@ -880,7 +913,7 @@ export function createApp(options: AppOptions): App {
       fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
-    const response = viaJson ? actionJson(outcome) : target ? await actionFragment(action, outcome, ctx, target, input) : await actionHtml(action, outcome, ctx);
+    const response = viaJson ? actionJson(outcome, ctx) : target ? await actionFragment(action, outcome, ctx, target, input) : await actionHtml(action, outcome, ctx);
     // Results can hold personal data (a booking reference, a name): never cached.
     response.headers.set('cache-control', 'no-store');
     return response;
@@ -923,7 +956,7 @@ export function createApp(options: AppOptions): App {
     });
     switch (outcome.kind) {
       case 'done':
-        return { ok: true, message: outcome.result.message, data: outcome.result.data };
+        return { ok: true, message: outcome.result.message, data: outcome.result.data, ...absoluteLink(outcome.result, ctx) };
       case 'invalid':
         return { ok: false, outcome: 'invalid', message: 'Some values need fixing.', errors: outcome.errors };
       case 'forbidden':

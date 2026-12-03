@@ -117,6 +117,14 @@ describe('mcp plugin, protocol 2026-07-28', () => {
     expect(result.isError).toBeUndefined();
   });
 
+  it('passes on a result’s link, as text and structured content', async () => {
+    const report = defineAction({ name: 'report', title: 'Report', description: 'Makes a report.', risk: 'write', public: true, input: {}, run: () => ({ message: 'Made.', link: { href: '/reports/7', text: 'Open the report' } }) });
+    const linked = createApp({ origin: ORIGIN, actions: [report], plugins: [mcp()] });
+    const { result } = await (await linked.fetch(current('tools/call', { name: 'report', arguments: {} }))).json();
+    expect(result.structuredContent).toEqual({ message: 'Made.', link: { href: `${ORIGIN}/reports/7`, text: 'Open the report' } });
+    expect(result.content[0].text).toBe(`Made.\nOpen the report: ${ORIGIN}/reports/7`);
+  });
+
   it('reports invalid arguments as a tool error naming the fields', async () => {
     const { result } = await (await app.fetch(current('tools/call', { name: 'leave_note', arguments: { text: 'x'.repeat(50) } }))).json();
     expect(result.isError).toBe(true);

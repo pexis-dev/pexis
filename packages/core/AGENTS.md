@@ -233,6 +233,8 @@ export default defineAction({
 
 (`invalid` is imported from `@pexis/core` too.) A refused call gets 422 with the errors; a person sees the form again with each message under its field. A JSON call with a field the action does not have is refused the same way, so a misspelled optional field is never silently dropped.
 
+A result can carry one link with its message, such as the page for what was just made: `return { message: 'Launched.', link: { href: `/launches/${id}`, text: 'See the launch report' } }`. People see it with the message, in place too; agents get it as an absolute URL. Only a path or a URL on the site's own origin is kept; anything else is dropped and logged.
+
 By default a submitted form loads a new page: a simple page with the action's `message` and a link back to the page the form was on. That is deliberate, so every form works without JavaScript. For the result to appear in place, without leaving the page, wrap the form in a `<Region>`, give the form a `target` naming it, and add `inPlace()` (see [Updating part of the page](#updating-part-of-the-page)). The `agents/target-region` and `agents/in-place-script` checks warn when a target has no region around it, or the page has no script to use it.
 
 | Field | Options (all take `label`, `description` for people and agents, and `optional`) |

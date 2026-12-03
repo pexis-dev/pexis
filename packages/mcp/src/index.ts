@@ -197,6 +197,7 @@ interface ActionReply {
   message?: unknown;
   data?: unknown;
   errors?: unknown;
+  link?: unknown;
 }
 
 interface StagedReply extends ActionReply {
@@ -210,8 +211,11 @@ function toolResult(status: number, body: StagedReply | null): Record<string, un
     return { content: [{ type: 'text', text: `${message}\nLink: ${staged.approvalUrl}\nExpires: ${String(staged.expiresAt)}` }], structuredContent: staged };
   }
   if (status === 200 && body?.ok === true) {
-    if (body.data === undefined) return { content: [{ type: 'text', text: message }] };
-    const structured = { message, data: body.data };
+    // The action's link, already checked by the core to be on this site.
+    const link = isObject(body.link) && typeof body.link.href === 'string' && typeof body.link.text === 'string' ? { href: body.link.href, text: body.link.text } : undefined;
+    if (body.data === undefined && !link) return { content: [{ type: 'text', text: message }] };
+    if (body.data === undefined) return { content: [{ type: 'text', text: `${message}\n${link!.text}: ${link!.href}` }], structuredContent: { message, link } };
+    const structured = { message, data: body.data, ...(link ? { link } : {}) };
     return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured };
   }
   const lines = [message];

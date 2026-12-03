@@ -129,7 +129,7 @@ export interface AgentWriteRecorder {
 
 /** What ctx.call returns: the same answer an agent gets as JSON. Experimental. */
 export type CallResult =
-  | { readonly ok: true; readonly message: string; readonly data: unknown }
+  | { readonly ok: true; readonly message: string; readonly data: unknown; readonly link?: { readonly href: string; readonly text: string } }
   | { readonly ok: false; readonly outcome: 'invalid'; readonly message: string; readonly errors: Readonly<Record<string, string>> }
   | { readonly ok: false; readonly outcome: 'forbidden' | 'failed' | 'refused'; readonly message: string };
 
