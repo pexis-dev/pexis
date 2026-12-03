@@ -1,6 +1,6 @@
 {
   "name": "@pexis/i18n",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pexis translations: one URL per language, hreflang, t() with plurals, and locale-aware formatting.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/i18n#readme",
@@ -34,7 +34,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/ai": "0.1.1",
-    "@pexis/core": "0.1.1"
+    "@pexis/ai": "0.1.2",
+    "@pexis/core": "0.1.2"
   }
 }

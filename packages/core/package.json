@@ -1,6 +1,6 @@
 {
   "name": "@pexis/core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pexis core: app, pages, layouts, routing, actions, fields, context, plugins, JSX runtime and HTML rendering. Web-standard APIs only, no dependencies.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/core#readme",

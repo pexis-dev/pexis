@@ -1,6 +1,6 @@
 {
   "name": "@pexis/markdown",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pexis plugin: a Markdown version of every page, for AI readers.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/markdown#readme",
@@ -30,6 +30,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.1"
+    "@pexis/core": "0.1.2"
   }
 }

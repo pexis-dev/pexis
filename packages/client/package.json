@@ -1,6 +1,6 @@
 {
   "name": "@pexis/client",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pexis browser library: reads px- action attributes and exposes them as tools for agents.",
   "license": "MIT",
   "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/client#readme",
@@ -38,7 +38,7 @@
     "provenance": true
   },
   "peerDependencies": {
-    "@pexis/core": "0.1.1"
+    "@pexis/core": "0.1.2"
   },
   "peerDependenciesMeta": {
     "@pexis/core": {
@@ -46,6 +46,6 @@
     }
   },
   "devDependencies": {
-    "@pexis/core": "0.1.1"
+    "@pexis/core": "0.1.2"
   }
 }
