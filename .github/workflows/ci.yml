@@ -87,7 +87,7 @@ jobs:
     # native form validation, dialogs, Fetch Metadata, the CSP.
     name: Browsers
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,12 +105,23 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       # The system packages come from Ubuntu's mirrors, which sometimes stall
       # (twice on 3 December 2026, until the job's time ran out). Each try is
-      # cut off after five minutes and retried; the browsers are cached.
+      # cut off after eight minutes and retried. Cutting a try off stops npx
+      # but can leave its apt-get running with the package lock held, which
+      # failed the next tries, so each try first waits two minutes for that
+      # lock, then stops what holds it and repairs dpkg. The browsers are cached.
       - name: Install the browsers' system packages
-        timeout-minutes: 16
+        timeout-minutes: 32
         run: |
+          locked() { sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; }
           for attempt in 1 2 3; do
-            timeout 300 npx playwright install-deps chromium firefox webkit && exit 0
+            for i in $(seq 24); do locked || break; sleep 5; done
+            if locked; then
+              echo "A cut-off try still holds the package lock; stopping it."
+              sudo pkill -9 -x apt-get || true
+              sudo pkill -9 -x dpkg || true
+              sudo dpkg --configure -a || true
+            fi
+            timeout --kill-after=30 480 npx playwright install-deps chromium firefox webkit && exit 0
             echo "Attempt $attempt stalled or failed; trying again."
             sleep 15
           done
