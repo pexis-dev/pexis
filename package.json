@@ -17,6 +17,7 @@
     "gen": "cd examples/starter && node ../../packages/cli/dist/cli.js routes > /dev/null && cd ../decorators && node ../../packages/cli/dist/cli.js routes > /dev/null && cd ../deploy-trial && node ../../packages/cli/dist/cli.js routes > /dev/null",
     "install-test": "node scripts/install-test.mjs",
     "test:browsers": "playwright test",
+    "test:screen-readers": "playwright test -c playwright.screen-reader.config.ts",
     "test:safari": "node scripts/safari-pass.mjs",
     "release:check": "node scripts/release.mjs check",
     "perf": "node scripts/perf.mjs"
@@ -25,6 +26,8 @@
     "node": ">=24"
   },
   "devDependencies": {
+    "@guidepup/guidepup": "^0.40.0",
+    "@guidepup/playwright": "^0.21.0",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "happy-dom": "^21.0.4",

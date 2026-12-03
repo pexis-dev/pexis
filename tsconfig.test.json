@@ -26,6 +26,8 @@
     "examples/*/**/*.ts",
     "examples/*/**/*.tsx",
     "browser-tests/**/*.ts",
+    "screen-reader-tests/**/*.ts",
+    "playwright.screen-reader.config.ts",
     "playwright.config.ts"
   ],
   "exclude": [

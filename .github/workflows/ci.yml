@@ -106,6 +106,44 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browsers
 
+  screen-readers:
+    # What a screen-reader user hears when a form updates in place (PEX-74):
+    # real VoiceOver on macOS and real NVDA on Windows, through Guidepup.
+    name: Screen readers (${{ matrix.reader }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            reader: VoiceOver
+          - os: windows-latest
+            reader: NVDA
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Lets the screen reader be automated on this throwaway runner, and on
+      # Windows downloads a portable NVDA. Pinned, like every other tool here.
+      - run: npx --yes @guidepup/setup@0.29.3 setup --ci
+      - run: npx --yes @guidepup/setup@0.29.3 install
+      - run: npx playwright install ${{ matrix.os == 'macos-latest' && 'webkit' || 'chromium' }}
+      - run: npm run test:screen-readers
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screen-reader-report-${{ matrix.reader }}
+          path: test-results/
+          retention-days: 7
+
   dco:
     # Developer Certificate of Origin: every commit in a pull request carries
     # "Signed-off-by: Name <email>" matching its author (git commit -s).
