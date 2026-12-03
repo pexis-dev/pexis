@@ -10,8 +10,8 @@ import { expect, type Page } from '@playwright/test';
 
 const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 
-// Capture every phrase, including those spoken after focus moves that the page
-// made rather than a screen-reader command.
+// Guidepup records what the screen reader says in answer to its own commands,
+// so each submission is a key press through the screen reader, captured in full.
 test.use({ screenReaderStartOptions: { capture: true } });
 
 async function openDemo(page: Page): Promise<void> {
@@ -39,7 +39,8 @@ test.describe('in-place updates, heard through a screen reader', () => {
     await screenReader.navigateToWebContent();
     await form.getByRole('button', { name: 'Book a table' }).focus();
     await screenReader.clearSpokenPhraseLog();
-    await page.keyboard.press('Enter');
+    // Through the screen reader, so what it says next is captured.
+    await screenReader.press('Enter', { capture: true });
     await expect(page.locator('#booking .px-result')).toContainText('Booked a table for 2');
     await settle(page);
     const heard = await screenReader.spokenPhraseLog();
@@ -57,7 +58,8 @@ test.describe('in-place updates, heard through a screen reader', () => {
     await screenReader.navigateToWebContent();
     await form.getByRole('button', { name: 'Book a table' }).focus();
     await screenReader.clearSpokenPhraseLog();
-    await page.keyboard.press('Enter');
+    // Through the screen reader, so what it says next is captured.
+    await screenReader.press('Enter', { capture: true });
     const email = page.locator('#booking').getByLabel('Email');
     await expect(email).toBeFocused();
     await settle(page);
@@ -79,7 +81,8 @@ test.describe('in-place updates, heard through a screen reader', () => {
     await screenReader.navigateToWebContent();
     await search.focus();
     await screenReader.clearSpokenPhraseLog();
-    await page.keyboard.press('Enter');
+    // Through the screen reader, so what it says next is captured.
+    await screenReader.press('Enter', { capture: true });
     await expect(page.locator('#dish-search .px-result')).toContainText('Roast cod');
     await settle(page);
     const heard = await screenReader.spokenPhraseLog();

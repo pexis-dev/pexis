@@ -114,7 +114,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # A named version: macos-latest queued until it was canceled for lack
+          # of runners. Guidepup supports macOS 15 (Sequoia).
+          - os: macos-15
             reader: VoiceOver
           - os: windows-latest
             reader: NVDA
@@ -134,7 +136,7 @@ jobs:
       # Windows downloads a portable NVDA. Pinned, like every other tool here.
       - run: npx --yes @guidepup/setup@0.29.3 setup --ci
       - run: npx --yes @guidepup/setup@0.29.3 install
-      - run: npx playwright install ${{ matrix.os == 'macos-latest' && 'webkit' || 'chromium' }}
+      - run: npx playwright install ${{ startsWith(matrix.os, 'macos') && 'webkit' || 'chromium' }}
       - run: npm run test:screen-readers
       - name: Keep the report
         if: always()
