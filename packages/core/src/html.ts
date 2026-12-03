@@ -10,10 +10,16 @@ import { BLOCKED_URL, isScriptUrl, URL_ATTRIBUTES } from './urls.js';
 
 const SAFE = Symbol.for('pexis.safe-html');
 
+/**
+ * Markup Pexis trusts: made by JSX, the `html` template or raw(). Anything
+ * else interpolated into a page is escaped as text.
+ */
 export interface SafeHtml {
   /** Type-level brand only; the runtime check uses a symbol. */
   readonly ' pexisSafeHtml': true;
+  /** The HTML. */
   readonly value: string;
+  /** The HTML, so it can be used where a string is expected. */
   toString(): string;
 }
 
@@ -27,10 +33,22 @@ function safe(value: string): SafeHtml {
   return { [SAFE]: true, value, toString: () => value } as unknown as SafeHtml;
 }
 
+/**
+ * Whether a value is trusted markup. JSON can never produce one, so parsed
+ * data (model output included) never passes.
+ *
+ * @category plugins
+ * @param v Anything.
+ */
 export function isSafeHtml(v: unknown): v is SafeHtml {
   return typeof v === 'object' && v !== null && SAFE in v;
 }
 
+/**
+ * Escapes text for HTML: `&`, `<`, `>`, `"` and `'`.
+ *
+ * @param s The text.
+ */
 export function escapeHtml(s: string): string {
   return s
     .replaceAll('&', '&amp;')
@@ -40,7 +58,11 @@ export function escapeHtml(s: string): string {
     .replaceAll("'", '&#39;');
 }
 
-/** Marks a trusted string as HTML. Never pass user or model input to this. */
+/**
+ * Marks a trusted string as HTML. Never pass user or model input to this.
+ *
+ * @param value Markup you wrote yourself.
+ */
 export function raw(value: string): SafeHtml {
   return safe(value);
 }
@@ -154,6 +176,13 @@ function checkPlace(markup: string, value: unknown): void {
  * or srcdoc) throws, as the JSX runtime refuses the same things. Synchronous JSX output can be interpolated.
  * Values at the start of a URL attribute (href, src, action and others) are
  * checked as JSX checks them: a javascript: URL is replaced, never rendered.
+ *
+ * @param strings The template's literal parts.
+ * @param values The values, escaped unless they are trusted markup.
+ * @example
+ * ```ts
+ * html`<p>Hello, ${name}.</p><a href="${url}">More</a>`
+ * ```
  */
 export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeHtml {
   let out = strings[0] ?? '';
@@ -182,7 +211,11 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeH
   return safe(out);
 }
 
-/** Waits for any async components and returns the final markup. */
+/**
+ * Waits for any async components and returns the final markup.
+ *
+ * @param markup What a component or page returned.
+ */
 export async function renderToString(markup: Markup | null | undefined): Promise<string> {
   if (markup === null || markup === undefined) return '';
   const value: unknown = await markup;
@@ -192,6 +225,13 @@ export async function renderToString(markup: Markup | null | undefined): Promise
   return value.value;
 }
 
+/**
+ * A `Response` from markup, with the doctype and an HTML content type.
+ *
+ * @category plugins
+ * @param body The document.
+ * @param init Status and headers.
+ */
 export function htmlResponse(body: SafeHtml, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   if (!headers.has('content-type')) headers.set('content-type', 'text/html; charset=utf-8');

@@ -2,14 +2,21 @@ import { raw } from './html.js';
 import { toJsonSchema, type Field, type Fields, type Infer, type ObjectSchema } from './schema.js';
 import type { Context } from './types.js';
 
+/**
+ * How much an action changes. `read` changes nothing and is sent as a GET
+ * form; `write` changes data; `irreversible` cannot be undone, so people
+ * confirm it on the page and agents must get the person's approval.
+ */
 export type Risk = 'read' | 'write' | 'irreversible';
 
 /** Actions receive the full request context, including fields plugins add. */
 export type ActionContext = Context;
 
+/** What an action's `run` returns when it succeeds. */
 export interface ActionResult {
   /** Shown to a person and returned to an agent. */
   message: string;
+  /** Structured data for agents and scripts, returned as `data` in the JSON reply. People see only the message. */
   data?: unknown;
   /**
    * One link to show with the message, such as the page for what was just
@@ -22,13 +29,17 @@ export interface ActionResult {
 
 /** A link in an action's result. */
 export interface ResultLink {
+  /** A path on this site, or a URL on its own origin. */
   href: string;
+  /** The link's text. */
   text: string;
 }
 
 /** Values run() refused, from invalid(). */
 export interface Invalid {
+  /** Marks the object as a refusal from invalid(). */
   readonly pexisInvalid: true;
+  /** One message per field name. */
   readonly errors: Readonly<Record<string, string>>;
 }
 
@@ -38,7 +49,11 @@ export interface Invalid {
  * these errors, and a person sees the form again with each message under its
  * field. Keys are field names.
  *
- *   if (input.pickup < today()) return invalid({ pickup: 'Choose a date from tomorrow on.' });
+ * @param errors One message per field name; at least one.
+ * @example
+ * ```ts
+ * if (input.pickup < today()) return invalid({ pickup: 'Choose a date from tomorrow on.' });
+ * ```
  */
 export function invalid(errors: Record<string, string>): Invalid {
   if (Object.keys(errors).length === 0) throw new Error('invalid(): name at least one field and what is wrong with it.');
@@ -49,6 +64,7 @@ export function isInvalid(value: unknown): value is Invalid {
   return typeof value === 'object' && value !== null && (value as { pexisInvalid?: unknown }).pexisInvalid === true;
 }
 
+/** What defineAction() takes: everything an action is, declared once. */
 export interface ActionDefinition<F extends Fields> {
   /** Tool name: lowercase letters, digits and underscores, starting with a letter. */
   name: string;
@@ -56,7 +72,14 @@ export interface ActionDefinition<F extends Fields> {
   title: string;
   /** What the action does and what it returns, written for a model to read. */
   description: string;
+  /**
+   * The fields the action takes, by name, made with `field.*` or a custom field
+   * kind. They become the form's controls, the tool's input schema and the
+   * typed input `run` receives. Use `{}` for an action that takes no input,
+   * shown as a single button.
+   */
   input: F;
+  /** How much the action changes: `read`, `write` or `irreversible`. Sets the form's method and whether people and agents must confirm. */
   risk: Risk;
   /** Require the user's approval before an agent submits. Always true for irreversible actions. */
   confirm?: boolean;
@@ -79,16 +102,32 @@ export interface ActionDefinition<F extends Fields> {
    * (see @pexis/approvals). The undo is another registered action, run as the
    * person. It must be idempotent, and should check the thing is still as this
    * write left it. A write with outside effects (mail, payments) is
-   * irreversible, or its undo must compensate. Experimental.
+   * irreversible, or its undo must compensate.
+   *
+   * @experimental
    */
   undo?: UndoDefinition<F>;
   // Method syntax keeps these bivariant, so actions with different inputs can
   // share one registry.
+  /**
+   * Who may run the action, checked on the server before every call from a
+   * form, an agent or `ctx.call`. Return false to refuse with 403. An action
+   * needs this or `public: true`.
+   */
   permission?(ctx: ActionContext): boolean | Promise<boolean>;
+  /**
+   * Does the work, with input already validated against the fields. Returns a
+   * result with a message, or invalid() to refuse values with a message per
+   * field. Throwing answers 500 without showing the error.
+   */
   run(input: Infer<F>, ctx: ActionContext): ActionResult | Invalid | Promise<ActionResult | Invalid>;
 }
 
-/** How a write is undone. Experimental. */
+/**
+ * How a write is undone.
+ *
+ * @experimental
+ */
 export interface UndoDefinition<F extends Fields> {
   /** The registered action that reverses this one, such as cancel_booking. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -103,17 +142,32 @@ export interface UndoDefinition<F extends Fields> {
   hours?: number;
 }
 
+/** An action, as defineAction() returns it: the definition with its defaults filled in. */
 export interface Action<F extends Fields = Fields> extends ActionDefinition<F> {
+  /** Whether an agent needs the person's approval first: as declared, and always true for irreversible actions. */
   confirm: boolean;
+  /** The form's method: GET for `read` actions, POST otherwise. */
   method: 'GET' | 'POST';
 }
 
+/**
+ * An action as the tool description agents read, in `/pexis/actions.json`,
+ * MCP and the page's own forms.
+ *
+ * @category plugins
+ */
 export interface ToolDescriptor {
+  /** The action's name. */
   name: string;
+  /** The action's title. */
   title: string;
+  /** What the action does, for a model to read. */
   description: string;
+  /** How much the action changes. */
   risk: Risk;
+  /** Whether the agent must get the person's approval first. */
   confirm: boolean;
+  /** The input as JSON Schema (draft 2020-12). */
   inputSchema: ObjectSchema;
 }
 
@@ -140,6 +194,36 @@ function forbiddenInput(f: Field, name: string): string | null {
 }
 const RISKS: readonly Risk[] = ['read', 'write', 'irreversible'];
 
+/**
+ * Declares an action once: its name, input fields, risk, who may run it, and
+ * what it does. The same definition becomes the form people fill in, the tool
+ * agents call (in `/pexis/actions.json`, MCP and the page), the JSON endpoint
+ * `POST /actions/<name>` and an OpenAPI operation. The server validates every
+ * call against the fields and checks the permission before `run`.
+ *
+ * Throws when the definition is invalid: a bad name, an empty title or
+ * description, `public` together with `permission`, a field that asks for a
+ * password or a file, or a broken undo.
+ *
+ * @param def The action: name, title, description, input, risk, and run.
+ * @returns The action, with `confirm` and `method` filled in.
+ * @example
+ * A booking form
+ * ```ts
+ * export default defineAction({
+ *   name: 'book_table',
+ *   title: 'Book a table',
+ *   description: 'Reserves a table. Returns a booking reference.',
+ *   risk: 'write',
+ *   public: true,
+ *   input: {
+ *     name: field.text({ label: 'Name', max: 80 }),
+ *     guests: field.integer({ label: 'Guests', min: 1, max: 12 }),
+ *   },
+ *   run: async (input, ctx) => ({ message: `Booked for ${input.guests}, ${input.name}.` }),
+ * });
+ * ```
+ */
 export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action<F> {
   if (!NAME.test(def.name)) {
     throw new Error(
@@ -198,6 +282,12 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
 /**
  * Checks an action file found in actions/: it must default-export one action,
  * named like the file. Used by the generated pexis.gen.ts.
+ *
+ * @category plugins
+ * @param file The file's path, for error messages.
+ * @param name The action name the file's name implies.
+ * @param value The file's default export.
+ * @returns The action, when it is one and its name matches.
  */
 export function actionFile(file: string, name: string, value: unknown): Action {
   const action = value as Partial<Action> | undefined;
@@ -210,6 +300,12 @@ export function actionFile(file: string, name: string, value: unknown): Action {
   return action as Action;
 }
 
+/**
+ * An action as the tool description agents read, with its input as JSON Schema.
+ *
+ * @category plugins
+ * @param action A defined action.
+ */
 export function describeAction(action: Action): ToolDescriptor {
   return {
     name: action.name,
@@ -221,12 +317,27 @@ export function describeAction(action: Action): ToolDescriptor {
   };
 }
 
+/**
+ * The registry of actions behind createApp: one place every action is
+ * declared, looked up and described.
+ *
+ * @category plugins
+ */
 export interface Registry {
+  /** The action with this name, or undefined. */
   get(name: string): Action | undefined;
+  /** Every action, in the order given. */
   list(): readonly Action[];
+  /** The tool descriptions of the actions offered to agents (not `agents: false` ones). */
   describe(): ToolDescriptor[];
 }
 
+/**
+ * Builds a registry from actions. Throws when two share a name.
+ *
+ * @category plugins
+ * @param actions The app's actions.
+ */
 export function createRegistry(actions: readonly Action[]): Registry {
   const byName = new Map<string, Action>();
   for (const action of actions) {

@@ -2,6 +2,11 @@ import { html, raw, type SafeHtml } from './html.js';
 import type { Action } from './registry.js';
 import { isRequired, type Field } from './schema.js';
 
+/**
+ * What a form shows besides its fields: the values sent and the errors, after a failed submission.
+ *
+ * @category plugins
+ */
 export interface FormState {
   /** Values to show, for example after a failed submission. */
   values?: Record<string, unknown>;
@@ -9,6 +14,11 @@ export interface FormState {
   errors?: Record<string, string>;
 }
 
+/**
+ * Where a form rendered with renderForm() submits, and how its ids are made.
+ *
+ * @category plugins
+ */
 export interface FormOptions {
   /** Where the form submits. Defaults to /actions/<name>. */
   url?: string;
@@ -17,7 +27,9 @@ export interface FormOptions {
   /**
    * The id of the element around the form that its result replaces with
    * JavaScript on (px-target). Field ids then start with it, unless idPrefix
-   * is given. Experimental.
+   * is given.
+   *
+   * @experimental
    */
   target?: string;
 }
@@ -134,6 +146,17 @@ function submitControls(action: Action, prefix: string): SafeHtml {
 </details>`;
 }
 
+/**
+ * Renders the action as an accessible HTML form carrying the px- attributes
+ * of the actions spec, without JSX, for the `html` template path. A reader
+ * that parses this form derives the same tool descriptor as describeAction()
+ * returns; the conformance tests check that.
+ *
+ * @category plugins
+ * @param action The action.
+ * @param state Values and errors to show.
+ * @param options Where it submits, and its id prefix.
+ */
 export function renderForm(action: Action, state: FormState = {}, options: FormOptions = {}): SafeHtml {
   if (options.target !== undefined) checkTarget(action, options.target);
   const prefix = options.idPrefix ?? options.target ?? action.name;

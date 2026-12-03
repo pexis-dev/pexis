@@ -1,6 +1,6 @@
 # Working on Pexis
 
-Instructions for coding agents and people working in this repository. The guide for people building apps with Pexis is `packages/core/AGENTS.md`, which ships in the `@pexis/core` package and is tested by `packages/core/test/guide.test.tsx`; a change to the public API updates it in the same change, along with the package's `README.md` (what npm shows; `packages/core/test/readmes.test.ts` checks every name its examples import) and, for the core, `packages/core/API.md` (a test checks it names every export and nothing else). Mark an API still being designed `@experimental` in its doc comment and in API.md. Read `README.md` first, and `STANDARDS.md` before adding anything the platform might already do: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
+Instructions for coding agents and people working in this repository. The guide for people building apps with Pexis is `packages/core/AGENTS.md`, which ships in the `@pexis/core` package and is tested by `packages/core/test/guide.test.tsx`; a change to the public API updates it in the same change, along with the doc comments on every public export and member and the package's generated `api.json` (`npm run build` writes it; see `scripts/api-json.md`), the package's `README.md` (what npm shows; `packages/core/test/readmes.test.ts` checks every name its examples import) and, for the core, `packages/core/API.md` (a test checks it names every export and nothing else). Mark an API still being designed `@experimental` in its doc comment and in API.md. Read `README.md` first, and `STANDARDS.md` before adding anything the platform might already do: it holds what Pexis is and every design decision made so far. `ARCHITECTURE.md` is the approved target design (packages, API, plugins, decisions); new work moves the code toward it, milestone by milestone. This file is how to work here.
 
 ## Current state
 
@@ -100,7 +100,8 @@ Run from the repository root. Needs Node 24 or later.
 | Command | What it does |
 |---|---|
 | `npm install` | Installs dev tools and links the workspace packages |
-| `npm run build` | Builds every package to `dist/` |
+| `npm run build` | Builds every package to `dist/`, then writes `api.json` for the documented packages |
+| `node scripts/api-json.mjs --report [--list]` | How many exports and members in each package still have no doc comment (`--list` names them) |
 | `npm run typecheck` | Type-checks the packages, the tests and the examples |
 | `npm test` | Builds, then runs all tests once |
 | `npm run check` | Runs the search, answer-engine, agent and accessibility checks on the demo; exits 1 on any error |

@@ -7,6 +7,12 @@
 //   site always need that site named, because a write is what CSRF abuses.
 // - Only the Content-Type and Accept request headers are allowed.
 
+/**
+ * Cross-origin access to the API (action endpoints, `/pexis/actions.json`,
+ * `/pexis/openapi.json`), for createApp({ security: { cors } }). Pages are never shared.
+ *
+ * @category plugins
+ */
 export interface CorsOptions {
   /** Origins allowed to call the API from a browser, such as "https://app.example.com", or "*" for read-only access from anywhere. */
   origins: string[];
@@ -30,6 +36,14 @@ export interface Cors {
 const API_PATH = /^\/(?:actions\/[a-z][a-z0-9_]{0,63}|pexis\/actions\.json|pexis\/openapi\.json)$/;
 const ALLOWED_HEADERS = ['content-type', 'accept'];
 
+/**
+ * CORS for the API surface: answers preflights and adds headers for allowed
+ * origins. Throws for a configuration that would be unsafe, such as cookies
+ * with "*".
+ *
+ * @category plugins
+ * @param options The allowed origins and settings.
+ */
 export function createCors(options: CorsOptions): Cors {
   const credentials = options.credentials === true;
   const wildcard = options.origins.includes('*');

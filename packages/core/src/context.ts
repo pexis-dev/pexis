@@ -9,8 +9,17 @@
 
 import type { Context } from './types.js';
 
+/**
+ * Storage that follows a request across `await`, such as AsyncLocalStorage.
+ * Pexis finds it on Node, Bun, Deno and Workers (with nodejs_compat); adapters
+ * and tests can install their own.
+ *
+ * @category plugins
+ */
 export interface ContextStorage {
+  /** Runs fn with ctx as the current context. */
   run<T>(ctx: Context, fn: () => T): T;
+  /** The current context, or undefined outside a request. */
   get(): Context | undefined;
 }
 
@@ -40,12 +49,21 @@ function storage(): ContextStorage | null {
   return holder[KEY] ?? null;
 }
 
-/** Installs request context storage, replacing the detected one. Pass null to turn it off. */
+/**
+ * Installs request context storage, replacing the detected one. Pass null to turn it off.
+ *
+ * @category plugins
+ * @param next The storage, or null.
+ */
 export function setContextStorage(next: ContextStorage | null): void {
   holder[KEY] = next;
 }
 
-/** The current request's context, or undefined. Never throws. */
+/**
+ * The current request's context, or undefined outside a request. Never throws.
+ *
+ * @category plugins
+ */
 export function peekContext(): Context | undefined {
   return storage()?.get();
 }
@@ -55,6 +73,13 @@ export function hasContextStorage(): boolean {
   return storage() !== null;
 }
 
+/**
+ * Runs fn with ctx as the current request's context, so getContext() finds it.
+ *
+ * @category plugins
+ * @param ctx The request's context.
+ * @param fn The work to run in it.
+ */
 export function runWithContext<T>(ctx: Context, fn: () => T): T {
   const s = storage();
   return s ? s.run(ctx, fn) : fn();

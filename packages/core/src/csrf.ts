@@ -14,6 +14,15 @@
 //    MCP clients and scripts. OWASP would refuse these too unless another
 //    defense applies; this is a deliberate difference (ARCHITECTURE.md).
 
+/**
+ * The CSRF check, with Fetch Metadata: a 403 response for a write from
+ * another site, or null when the request may go on. Forms need no tokens.
+ *
+ * @category plugins
+ * @param request The request.
+ * @param url The request's URL.
+ * @param trusted Other origins allowed to send writes.
+ */
 export function crossSiteRefusal(request: Request, url: URL, trusted: ReadonlySet<string>): Response | null {
   const origin = request.headers.get('origin');
   const allowed = origin !== null && (origin === url.origin || trusted.has(origin));

@@ -5,11 +5,35 @@ const PATH = /^\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z_][a-zA-Z0-9_]*|\*)?(?:\/(?:[A-Za-z
 
 /** A page defined in its own file under pages/, whose path comes from the file name. */
 export interface UnroutedPage {
+  /** Marks the object as a page without a path yet. */
   readonly kind: 'unrouted-page';
+  /** The page's definition, without its path. */
   readonly definition: Omit<PageDefinition<string, unknown>, 'path'>;
 }
 
+/**
+ * Declares a page: its path, the data it loads, its head and how it renders.
+ * In a file under pages/, leave out `path`: it comes from the file name
+ * (pages/menu/[dish].tsx is "/menu/:dish"). Throws when the path is not valid
+ * or a fixed head has no title or description.
+ *
+ * @param def The page: path, load, head, render, and options.
+ * @example
+ * A page with a parameter
+ * ```tsx
+ * export default definePage({
+ *   load: async ({ params }) => (await findDish(params.dish)) ?? notFound(),
+ *   head: (dish) => ({ title: dish.name, description: dish.summary }),
+ *   render: ({ data: dish }) => <h1>{dish.name}</h1>,
+ * });
+ * ```
+ */
 export function definePage<P extends string, D = undefined>(def: PageDefinition<P, D>): Page;
+/**
+ * Declares a page in a file under pages/, whose path comes from the file name.
+ *
+ * @param def The page, without its path.
+ */
 export function definePage<D = undefined>(def: Omit<PageDefinition<string, D>, 'path'>): UnroutedPage;
 export function definePage(def: PageDefinition<string, unknown> | Omit<PageDefinition<string, unknown>, 'path'>): Page | UnroutedPage {
   if (!('path' in def) || def.path === undefined) {
@@ -18,7 +42,13 @@ export function definePage(def: PageDefinition<string, unknown> | Omit<PageDefin
   return routedPage(def as PageDefinition<string, unknown>);
 }
 
-/** Gives a page from a pages/ file its path. Used by the generated route list. */
+/**
+ * Gives a page from a pages/ file its path. Used by the generated route list.
+ *
+ * @category plugins
+ * @param path The path the file's name gives.
+ * @param page The file's default export.
+ */
 export function atPath(path: string, page: UnroutedPage | Page): Page {
   if (page?.kind === 'page') throw new Error(`The page file for "${path}" sets its own path ("${page.path}"). Remove path; it comes from the file name.`);
   if (page?.kind !== 'unrouted-page') throw new Error(`The page file for "${path}" must default-export definePage({...}).`);
@@ -59,27 +89,67 @@ function routedPage<P extends string, D>(def: PageDefinition<P, D>): Page {
   };
 }
 
+/**
+ * Declares a layout: the shell around every page's body, with its header,
+ * navigation and footer. It must include `<main>` with `children` inside it.
+ *
+ * @param render Renders the shell around `children`.
+ * @example
+ * ```tsx
+ * export const site = defineLayout(({ children }) => (
+ *   <>
+ *     <header><a href="/">Home</a></header>
+ *     <main>{children}</main>
+ *   </>
+ * ));
+ * ```
+ */
 export function defineLayout(render: (props: { children: Markup; ctx: Context }) => Markup | null | undefined): Layout {
   return { kind: 'layout', render };
 }
 
+/**
+ * Return it from a page's load() to answer 404 with the not-found page.
+ *
+ * @example
+ * ```ts
+ * load: async ({ params }) => (await findDish(params.dish)) ?? notFound(),
+ * ```
+ */
 export function notFound(): NotFound {
   return { pexisSignal: 'not-found' };
 }
 
-/**
- * Sends the visitor elsewhere. Targets on other sites are refused unless you
- * pass { external: true }, so a URL taken from user input cannot turn your
- * site into an open redirect.
- */
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-export function redirect(location: string, status: Redirect['status'] = 303, options: { external?: boolean } = {}): Redirect {
+/**
+ * Return it from a page's load() to send the visitor elsewhere. Targets on
+ * other sites are refused unless you pass `{ external: true }`, so a URL taken
+ * from user input cannot turn your site into an open redirect.
+ *
+ * @param location A path on this site, or a full URL with `external`.
+ * @param status The redirect status. Default: 303.
+ * @param options `external: true` allows another site.
+ * @example
+ * ```ts
+ * load: (ctx) => (ctx.user ? undefined : redirect('/sign-in')),
+ * ```
+ */
+export function redirect(location: string, status: Redirect['status'] = 303, options: {
+  /** Allow a target on another site. */
+  external?: boolean;
+} = {}): Redirect {
   // Checked here too, for JavaScript callers the types cannot help.
   if (!REDIRECT_STATUSES.has(status)) throw new Error(`redirect(): ${String(status)} is not a redirect status. Use 301, 302, 303, 307 or 308.`);
   return { pexisSignal: 'redirect', location, status, external: options.external === true };
 }
 
+/**
+ * Whether a value is what notFound() or redirect() returns.
+ *
+ * @category plugins
+ * @param value Anything, such as what a page's load() returned.
+ */
 export function isSignal(value: unknown): value is Signal {
   return typeof value === 'object' && value !== null && 'pexisSignal' in value;
 }

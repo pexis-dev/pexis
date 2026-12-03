@@ -11,7 +11,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const root = process.cwd();
 const packagesDir = join(root, 'packages');
@@ -59,6 +59,9 @@ function setVersion(version) {
       for (const name of Object.keys(json[field] ?? {})) if (OURS(name)) json[field][name] = version;
     }
     write(file, json);
+    // The API reference names the version too, so its currency test still passes after the bump.
+    const reference = join(dirname(file), 'api.json');
+    if (existsSync(reference)) write(reference, { ...read(reference), version });
   }
   // The changelog: what is under "Unreleased" becomes this release.
   const changelog = join(root, 'CHANGELOG.md');

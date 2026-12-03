@@ -7,7 +7,7 @@
     "examples/*"
   ],
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && node scripts/api-json.mjs",
     "typecheck": "tsc -b && npm run gen && tsc -p tsconfig.test.json && tsc -p examples/deploy-trial/tsconfig.json",
     "pretest": "tsc -b && npm run gen",
     "test": "vitest run",

@@ -19,7 +19,10 @@ const ATTRIBUTE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/;
 // Attributes whose values are the words "true" and "false", not presence.
 const STRING_BOOLEANS = new Set(['draggable', 'spellcheck', 'contenteditable']);
 
-
+/**
+ * What JSX children can be: markup, text and numbers (escaped), lists of
+ * them, and nothing (null, undefined, booleans).
+ */
 export type Child = Markup | string | number | bigint | boolean | null | undefined | readonly Child[];
 
 type Props = Record<string, unknown> & { children?: unknown };
@@ -156,10 +159,29 @@ function element(tag: string, props: Props): Markup {
   return isSafeHtml(inner) ? raw(`${open}${inner.value}</${tag}>`) : handled(inner.then((c) => raw(`${open}${c.value}</${tag}>`)));
 }
 
-export function Fragment(props: { children?: Child }): Markup {
+/**
+ * Groups children without an element around them: `<>...</>`.
+ *
+ * @param props The children.
+ */
+export function Fragment(props: {
+  /** What the fragment holds. */
+  children?: Child;
+}): Markup {
   return renderChildren(props.children);
 }
 
+/**
+ * The JSX runtime's element function, which the compiler calls for every
+ * element: renders an HTML element with escaped attributes and children, or
+ * calls a component. Apps never call it directly; set `jsxImportSource` to
+ * "@pexis/core". `jsxs` and `jsxDEV` are the same function.
+ *
+ * @category plugins
+ * @param type A tag name or a component.
+ * @param props Attributes and children, or the component's props.
+ * @param _key Ignored: there is no client-side diffing to use it.
+ */
 export function jsx(type: string | Component, props: Props, _key?: unknown): Markup {
   if (typeof type === 'function') {
     const result = (type as (p: Props) => Markup | null | undefined)(props);
@@ -536,15 +558,26 @@ interface Elements {
   wbr: Plain;
 }
 
+/**
+ * The JSX types TypeScript checks markup against: HTML elements with their
+ * own attributes, where attribute typos are errors, and custom elements.
+ *
+ * @category plugins
+ */
 export declare namespace JSX {
+  /** What an element expression produces: markup. */
   type Element = Markup;
+  /** What may be used as an element: a known tag, or a component. */
   type ElementType = keyof IntrinsicElements | ((props: any) => Markup | null | undefined);
+  /** Tells TypeScript that children are passed as the `children` prop. */
   interface ElementChildrenAttribute {
     children: unknown;
   }
+  /** Attributes every element accepts. */
   interface IntrinsicAttributes {
     key?: string | number;
   }
+  /** Every HTML element and its attributes, plus custom elements with a hyphen in their name. */
   type IntrinsicElements = Elements & {
     // Custom elements (names with a hyphen) accept global attributes plus
     // anything else. Listed HTML elements stay strict, so attribute typos are

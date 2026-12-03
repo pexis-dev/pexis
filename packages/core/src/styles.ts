@@ -17,6 +17,7 @@ import type { Context } from './types.js';
 const STYLE = Symbol.for('pexis.style');
 const USED = Symbol.for('pexis.used-styles');
 
+/** Scoped styles from css``: used as a class, and sent only with pages that use them. */
 export interface StyleSheet {
   /** Type-level brand only; the runtime check uses a symbol. */
   readonly ' pexisStyle': true;
@@ -24,11 +25,15 @@ export interface StyleSheet {
   readonly className: string;
   /** The scoped, minified CSS. */
   readonly text: string;
+  /** The class name, so the sheet can be used where a class string is expected. */
   toString(): string;
 }
 
+/** Site-wide styles from globalCss``, for createApp({ styles }). */
 export interface GlobalStyle {
+  /** Type-level brand only. */
   readonly ' pexisGlobalStyle': true;
+  /** The minified CSS. */
   readonly text: string;
 }
 
@@ -38,6 +43,12 @@ export interface GlobalStyle {
 const REGISTRY = Symbol.for('pexis.style-registry');
 const registry: Map<string, StyleSheet> = ((globalThis as { [REGISTRY]?: Map<string, StyleSheet> })[REGISTRY] ??= new Map());
 
+/**
+ * Whether a value is a scoped style sheet from css``.
+ *
+ * @category plugins
+ * @param v Anything.
+ */
 export function isStyleSheet(v: unknown): v is StyleSheet {
   return typeof v === 'object' && v !== null && STYLE in v;
 }
@@ -71,6 +82,9 @@ function interpolate(strings: TemplateStringsArray, values: unknown[]): string {
  * Removes comments and line indentation. Deliberately conservative: it never
  * touches spaces inside a line, so CSS strings such as content: "a; b" keep
  * their exact text. Compression on the wire does the rest.
+ *
+ * @category plugins
+ * @param input CSS.
  */
 export function minifyCss(input: string): string {
   return withoutComments(input)
@@ -100,7 +114,18 @@ function withoutComments(input: string): string {
 // Keeps CSS from closing its <style> element.
 const safeForStyleTag = (text: string): string => text.replace(/<\/(style)/gi, '<\\/$1');
 
-/** Scoped component styles. Use the result as a class: class={card} or class={[card, other]}. */
+/**
+ * Scoped component styles. Use the result as a class: class={card} or
+ * class={[card, other]}. Only pages that render it receive its CSS.
+ *
+ * @param strings The CSS's literal parts.
+ * @param values Values placed into the CSS as text.
+ * @example
+ * ```tsx
+ * const card = css`padding: 1rem; border: 1px solid #ddd;`;
+ * export const Card = ({ children }) => <div class={card}>{children}</div>;
+ * ```
+ */
 export function css(strings: TemplateStringsArray, ...values: unknown[]): StyleSheet {
   const body = minifyCss(interpolate(strings, values));
   const className = `px-${hash(body)}`;
@@ -112,7 +137,17 @@ export function css(strings: TemplateStringsArray, ...values: unknown[]): StyleS
   return sheet;
 }
 
-/** Site-wide styles, included on every page: pass to createApp({ styles }). */
+/**
+ * Site-wide styles, included on every page: pass to createApp({ styles }).
+ *
+ * @param strings The CSS's literal parts.
+ * @param values Values placed into the CSS as text.
+ * @example
+ * ```ts
+ * const base = globalCss`body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }`;
+ * createApp({ origin, styles: [base] });
+ * ```
+ */
 export function globalCss(strings: TemplateStringsArray, ...values: unknown[]): GlobalStyle {
   return { text: safeForStyleTag(minifyCss(interpolate(strings, values))) } as GlobalStyle;
 }

@@ -4,50 +4,77 @@
 
 import type { SafeHtml } from './html.js';
 
+/** What every field kind takes. */
 export interface FieldBase {
+  /** The control's label, shown to people and used as the input's title for agents. */
   label: string;
+  /** Hint text shown under the label, and the input's description for agents. */
   description?: string;
+  /** The field may be left empty. Fields are required unless this is true. */
   optional?: boolean;
 }
 
+/** A text input, or a textarea with `multiline`. The value is a string. */
 export interface TextField extends FieldBase {
+  /** Set by field.text(). */
   kind: 'text';
+  /** The fewest characters (minlength). Counted as people count them, so an emoji is one. */
   min?: number;
+  /** The most characters (maxlength). */
   max?: number;
+  /** An email address, a full http(s) web address, or a telephone number. Sets the input's type. A URL must start with http:// or https://. */
   format?: 'email' | 'url' | 'tel';
   /** HTML pattern semantics: must match the whole value. */
   pattern?: string;
+  /** A textarea instead of a one-line input. */
   multiline?: boolean;
   /** Passed to the HTML autocomplete attribute. Not part of the schema. */
   autocomplete?: string;
 }
 
+/** A whole number, as a number input. The value is a number. */
 export interface IntegerField extends FieldBase {
+  /** Set by field.integer(). */
   kind: 'integer';
+  /** The smallest value allowed. */
   min?: number;
+  /** The largest value allowed. */
   max?: number;
 }
 
+/** Any number, decimals included, as a number input. The value is a number. */
 export interface NumberField extends FieldBase {
+  /** Set by field.number(). */
   kind: 'number';
+  /** The smallest value allowed. */
   min?: number;
+  /** The largest value allowed. */
   max?: number;
 }
 
+/** A date input. The value is an ISO date string, YYYY-MM-DD. */
 export interface DateField extends FieldBase {
+  /** Set by field.date(). */
   kind: 'date';
   /** ISO date, YYYY-MM-DD. */
   min?: string;
+  /** The latest date allowed, YYYY-MM-DD. */
   max?: string;
 }
 
+/** One option of a choice or choices field. */
 export interface ChoiceOption<V extends string = string> {
+  /** What is sent and what agents choose: the value `run` receives. */
   value: V;
+  /** What people see. */
   label: string;
 }
 
+/** One of a list of options, as a select. The value is the chosen option's value. */
 export interface ChoiceField<V extends string = string> extends FieldBase {
+  /** Set by field.choice(). */
   kind: 'choice';
+  /** The options, in order. */
   options: readonly ChoiceOption<V>[];
 }
 
@@ -57,22 +84,30 @@ export interface ChoiceField<V extends string = string> extends FieldBase {
  * HTML cannot require "at least one" of a group without a script.
  */
 export interface ChoicesField<V extends string = string> extends Omit<FieldBase, 'optional'> {
+  /** Set by field.choices(). */
   kind: 'choices';
+  /** The options, in order; at least two. */
   options: readonly ChoiceOption<V>[];
 }
 
 // A boolean is a checkbox: absent means false, so it is never "required".
+/** A checkbox. The value is true when checked and false otherwise, so it is never required. */
 export interface BooleanField extends Omit<FieldBase, 'optional'> {
+  /** Set by field.boolean(). */
   kind: 'boolean';
 }
 
 /** What a custom field kind gets to render its control. */
 export interface ControlProps {
+  /** The control's id, which the label points at. */
   id: string;
+  /** The control's name: the field's name, sent with the form. */
   name: string;
   /** The value to show (after a failed submission, for example). */
   value: unknown;
+  /** Whether the field is required. */
   required: boolean;
+  /** Whether the last submission had an error for this field. */
   invalid: boolean;
   /**
    * id, name, px-description, aria-describedby, aria-invalid and required,
@@ -95,6 +130,7 @@ export interface FieldKind<O extends FieldBase = FieldBase, V = unknown> {
   name: string;
   /** JSON Schema for the value, without title and description (added for you). */
   schema(field: O): JsonSchemaProperty;
+  /** Renders the control: a standard input, select or textarea carrying `props.attributes`. */
   control(field: O, props: ControlProps): SafeHtml;
   /** Turns raw input into a value. Only called with a non-empty value. */
   parse(raw: unknown, field: O): { value: V } | { error: string };
@@ -108,11 +144,15 @@ export interface FieldKind<O extends FieldBase = FieldBase, V = unknown> {
   group?: boolean;
 }
 
+/** A field of a kind made with defineFieldKind(). */
 export interface CustomField<O extends FieldBase = FieldBase, V = unknown> extends FieldBase {
+  /** Set by the function defineFieldKind() returns. */
   kind: 'custom';
+  /** The kind: how it renders, its schema and how it parses. */
   fieldKind: FieldKind<O, V>;
 }
 
+/** Any field: one of the built-in kinds, or a custom one. */
 export type Field =
   | TextField
   | IntegerField
@@ -123,12 +163,27 @@ export type Field =
   | BooleanField
   | CustomField<any, any>;
 
-/** Defines a new field kind. Returns a function to use it in action inputs. */
+/**
+ * Defines a new field kind. Returns a function to use it in action inputs,
+ * like the built-in `field.*` ones.
+ *
+ * @param kind Its name, schema, control and parser.
+ * @example
+ * ```ts
+ * const postcode = defineFieldKind<FieldBase, string>({
+ *   name: 'postcode',
+ *   schema: () => ({ type: 'string', pattern: '^(?:[0-9]{5})$' }),
+ *   control: (f, p) => html`<input type="text" inputmode="numeric" pattern="[0-9]{5}"${p.attributes} value="${String(p.value ?? '')}">`,
+ *   parse: (raw) => (typeof raw === 'string' && /^[0-9]{5}$/.test(raw) ? { value: raw } : { error: 'Enter five digits.' }),
+ * });
+ * ```
+ */
 export function defineFieldKind<O extends FieldBase, V>(kind: FieldKind<O, V>): <const P extends O>(options: P) => P & CustomField<O, V> {
   if (!/^[a-z][a-z0-9-]*$/.test(kind.name)) throw new Error(`defineFieldKind: "${kind.name}" must be lowercase letters, digits and hyphens.`);
   return (options) => ({ ...options, kind: 'custom', fieldKind: kind }) as never;
 }
 
+/** An action's input: fields by name. */
 export type Fields = Record<string, Field>;
 
 type ValueOf<F> = F extends CustomField<any, infer V>
@@ -160,19 +215,42 @@ export type Infer<F extends Fields> = Simplify<
 
 type Without<T, K extends PropertyKey> = Omit<T, K>;
 
+/**
+ * The built-in field kinds, for an action's `input`. Each maps to one standard
+ * HTML control and one JSON Schema type, so people and agents see the same
+ * input with the same constraints.
+ *
+ * @example
+ * ```ts
+ * input: {
+ *   name: field.text({ label: 'Name', max: 80 }),
+ *   email: field.text({ label: 'Email', format: 'email' }),
+ *   guests: field.integer({ label: 'Guests', min: 1, max: 12 }),
+ *   date: field.date({ label: 'Date', min: '2026-12-01' }),
+ *   seating: field.choice({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] }),
+ *   notes: field.text({ label: 'Notes', multiline: true, optional: true }),
+ *   newsletter: field.boolean({ label: 'Send me news' }),
+ * }
+ * ```
+ */
 export const field = {
+  /** Text: a one-line input, or a textarea with `multiline`. Formats: email, url, tel. */
   text<const O extends Without<TextField, 'kind'>>(options: O): O & { kind: 'text' } {
     return { ...options, kind: 'text' };
   },
+  /** A whole number. */
   integer<const O extends Without<IntegerField, 'kind'>>(options: O): O & { kind: 'integer' } {
     return { ...options, kind: 'integer' };
   },
+  /** Any number, decimals included. */
   number<const O extends Without<NumberField, 'kind'>>(options: O): O & { kind: 'number' } {
     return { ...options, kind: 'number' };
   },
+  /** A date, YYYY-MM-DD. */
   date<const O extends Without<DateField, 'kind'>>(options: O): O & { kind: 'date' } {
     return { ...options, kind: 'date' };
   },
+  /** One of the options, as a select. Agents send the option's value. */
   choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(
     options: O & { options: readonly ChoiceOption<V>[] },
   ): O & { kind: 'choice'; options: readonly ChoiceOption<V>[] } {
@@ -186,6 +264,7 @@ export const field = {
     if (options.options.length < 2) throw new Error(`field.choices "${options.label}" needs at least two options; use field.boolean for one.`);
     return { ...options, kind: 'choices' };
   },
+  /** A checkbox: true or false. */
   boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & { kind: 'boolean' } {
     return { ...options, kind: 'boolean' };
   },
@@ -199,10 +278,19 @@ export function isRequired(f: Field): boolean {
 
 export type JsonSchemaProperty = Record<string, unknown>;
 
+/**
+ * An action's input as a JSON Schema object, as agents and OpenAPI see it.
+ *
+ * @category plugins
+ */
 export interface ObjectSchema {
+  /** Always "object". */
   type: 'object';
+  /** One JSON Schema per field, by name, in order. */
   properties: Record<string, JsonSchemaProperty>;
+  /** The names of required fields. */
   required: string[];
+  /** Always false: no other properties are accepted. */
   additionalProperties: false;
 }
 
@@ -210,6 +298,12 @@ function compact(o: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 }
 
+/**
+ * One field as JSON Schema, with its label as `title` and its hint as `description`.
+ *
+ * @category plugins
+ * @param f The field.
+ */
 export function fieldSchema(f: Field): JsonSchemaProperty {
   const base = { title: f.label, description: f.description };
   switch (f.kind) {
@@ -246,6 +340,12 @@ export function fieldSchema(f: Field): JsonSchemaProperty {
   }
 }
 
+/**
+ * An action's fields as a JSON Schema object: what agents and OpenAPI see as its input.
+ *
+ * @category plugins
+ * @param fields The action's input fields.
+ */
 export function toJsonSchema(fields: Fields): ObjectSchema {
   const properties: Record<string, JsonSchemaProperty> = {};
   const required: string[] = [];
@@ -258,6 +358,7 @@ export function toJsonSchema(fields: Fields): ObjectSchema {
 
 // --- Validation ------------------------------------------------------------
 
+/** What validate() returns: the typed value, or an error message per field name. */
 export type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; errors: Record<string, string> };
@@ -359,17 +460,21 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
   }
 }
 
-/**
- * Validates and coerces raw input (from a form submission or JSON) against the
- * fields. Unknown keys are dropped, so hidden inputs such as CSRF tokens do not
- * leak into the action's input.
- */
 function isWebUrl(value: string): boolean {
   if (!URL.canParse(value)) return false;
   const { protocol, hostname } = new URL(value);
   return (protocol === 'https:' || protocol === 'http:') && hostname !== '';
 }
 
+/**
+ * Validates and coerces raw input (from a form submission or JSON) against the
+ * fields, as the server does on every call. Unknown keys are dropped, so
+ * hidden inputs such as CSRF tokens do not leak into the action's input.
+ *
+ * @param fields The fields to check against.
+ * @param input Raw values: strings from a form, or JSON values.
+ * @returns The typed values, or an error message per field.
+ */
 export function validate<F extends Fields>(
   fields: F,
   input: Record<string, unknown>,

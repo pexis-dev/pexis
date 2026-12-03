@@ -67,15 +67,23 @@ export function memoryStateWarning(items: readonly string[], env: { production: 
   ].join('\n');
 }
 
+/** What createApp() takes. Only `origin` is required. */
 export interface AppOptions {
   /** Public origin, for example https://example.com. */
   origin: string;
-  /** Default <html lang>. Default "en". */
+  /**
+   * Default <html lang>.
+   *
+   * @default "en"
+   */
   lang?: string;
   /** Wraps every page body. Default: the body inside <main>. null for no wrapper. */
   layout?: Layout | null;
+  /** The site's pages. With `pexis dev`, the generated `pages` from pexis.gen.ts. */
   pages?: Page[];
+  /** The site's actions. With `pexis dev`, the generated `actions` from pexis.gen.ts. */
   actions?: Action[];
+  /** Plugins, set up in this order. A plugin that needs another lists it in `requires`, and must come after it. */
   plugins?: Plugin[];
   /** App middleware, run after plugin middleware. */
   middleware?: Middleware[];
@@ -90,9 +98,15 @@ export interface AppOptions {
   /** Faster, smoother navigation from the platform itself, with no JavaScript. Off by default. */
   navigation?: NavigationOptions;
   /** Your own pages for "not found" (404) and "something went wrong" (500), in the site's layout. */
-  errorPages?: { notFound?: ErrorPage; serverError?: ErrorPage };
+  errorPages?: {
+    /** Shown with 404 when no page matches, or a page's load() returns notFound(). */
+    notFound?: ErrorPage;
+    /** Shown with 500 when a request fails. The error is logged, never shown. */
+    serverError?: ErrorPage;
+  };
 }
 
+/** Navigation the browser does itself, with no JavaScript: page transitions and prefetching. Both off by default. */
 export interface NavigationOptions {
   /**
    * Cross-document View Transitions: browsers animate between pages of this
@@ -112,6 +126,14 @@ export interface NavigationOptions {
 const VIEW_TRANSITIONS =
   '@view-transition{navigation:auto}@media (prefers-reduced-motion: reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}';
 
+/**
+ * The Speculation Rules JSON behind `navigation.prefetch`: prefetch same-site
+ * links, except the given path prefixes.
+ *
+ * @category plugins
+ * @param eagerness When the browser starts: on press, on hover, or sooner.
+ * @param exclude Path prefixes never to prefetch, such as "/auth/".
+ */
 export function speculationRules(eagerness: 'conservative' | 'moderate' | 'eager', exclude: readonly string[]): string {
   return JSON.stringify({
     prefetch: [
@@ -129,14 +151,18 @@ export function speculationRules(eagerness: 'conservative' | 'moderate' | 'eager
   }).replaceAll('<', '\\u003c');
 }
 
+/** The app createApp() returns: the whole site as one request handler, and what plugins and tools read. */
 export interface App {
   /**
    * The whole site, as one web-standard request handler. Adapters pass what
    * they know about the connection, such as the client's address.
    */
   fetch(request: Request, connection?: Connection): Promise<Response>;
+  /** The app's settings. */
   readonly config: AppConfig;
+  /** Every page, plugins' included, in routing order. */
   readonly pages: readonly Page[];
+  /** Every action, plugins' included. */
   readonly actions: readonly Action[];
   /** Every public page path, with route parameters filled in. */
   entries(): Promise<string[]>;
@@ -150,6 +176,7 @@ export interface App {
   matches(request: Request): boolean;
 }
 
+/** Where agents read the site's tools: `/pexis/actions.json`. Every page names it in a `Link` header. */
 export const TOOLS_PATH = '/pexis/actions.json';
 const ACTION_PATH = /^\/actions\/([a-z][a-z0-9_]{0,63})$/;
 const PLUGIN_NAME = /^[a-z0-9@][a-z0-9@/._-]*$/;
@@ -168,7 +195,15 @@ type Outcome =
 
 const STATUS: Record<Outcome['kind'], number> = { done: 200, invalid: 422, forbidden: 403, failed: 500 };
 
-/** Why an agent with a token may not run this action, or null if it may. */
+/**
+ * Why an agent with a token may not run this action, or null if it may: it
+ * needs the person's approval, is for people only, or is outside the
+ * granted scopes. The core applies it to every agent request.
+ *
+ * @experimental
+ * @param agent Who the agent acts for, and what it was granted.
+ * @param action The action it wants to run.
+ */
 export function agentRefusal(agent: AgentIdentity, action: Action): string | null {
   if (action.agents === false) return 'This action is for people only. Use the form on the page.';
   if (action.confirm) return 'This action needs the person’s approval first. Ask for it through approvals.';
@@ -261,7 +296,13 @@ function messageFragment(target: string, status: number, message: string): Respo
   return fragment(target, status, html`<p class="px-result" tabindex="-1">${message}</p>`);
 }
 
-/** Serializes JSON-LD for a script block, adding the schema.org context. */
+/**
+ * Serializes JSON-LD for a script block, adding the schema.org context, with
+ * `<` escaped so the data cannot close the script.
+ *
+ * @category plugins
+ * @param data schema.org data, without "@context".
+ */
 export function jsonLd(data: Record<string, unknown>): string {
   // Escaping "<" stops a value such as "</script>" from ending the block.
   return JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c');
@@ -333,6 +374,25 @@ function decodeNotice(value: string | undefined): Notice | null {
 
 const defaultLayout: Layout = { kind: 'layout', render: ({ children }) => html`<main>${children}</main>` };
 
+/**
+ * Builds the app: pages, actions, layout, plugins, and security and
+ * navigation options. The result is one web-standard request handler,
+ * `app.fetch(request)`, that an adapter serves on Node, Bun or Cloudflare
+ * Workers, or another server mounts. Throws when the options are invalid,
+ * such as two pages on one path or two actions with one name.
+ *
+ * @param options The app's origin, pages, actions, plugins and settings.
+ * @example
+ * ```ts
+ * export default createApp({
+ *   origin: process.env.SITE_ORIGIN ?? 'http://localhost:3000',
+ *   layout: site,
+ *   pages,
+ *   actions,
+ *   plugins: [markdown(), openapi(), siteFiles()],
+ * });
+ * ```
+ */
 export function createApp(options: AppOptions): App {
   if (!/^https?:\/\//.test(options.origin) || !URL.canParse(options.origin)) {
     throw new Error(`createApp: origin "${options.origin}" must be an absolute http(s) URL, such as https://example.com.`);
@@ -1278,6 +1338,17 @@ function withoutValues(error: unknown, input: Record<string, unknown>): string {
   return text;
 }
 
+/**
+ * Declares a plugin: a name and a setup function that receives the plugin
+ * API. Throws when the name is not valid.
+ *
+ * @param plugin Its name, the plugins it requires, and setup.
+ * @example
+ * ```ts
+ * const stylesheet = (href: string) =>
+ *   definePlugin({ name: 'stylesheet', setup: (api) => api.head(() => html`<link rel="stylesheet" href="${href}">`) });
+ * ```
+ */
 export function definePlugin(plugin: Plugin): Plugin {
   if (!PLUGIN_NAME.test(plugin.name)) throw new Error(`Plugin name "${plugin.name}" is not valid.`);
   return plugin;

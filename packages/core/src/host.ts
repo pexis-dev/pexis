@@ -6,7 +6,12 @@
 // "a/path") is malformed and refused, because the header becomes part of a URL.
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
 
-/** The host name from a Host header, without the port, lowercased; null if the header is malformed. */
+/**
+ * The host name from a Host header, without the port, lowercased; null if the header is malformed.
+ *
+ * @category plugins
+ * @param header The Host header's value.
+ */
 export function hostFromHeader(header: string | undefined): string | null {
   if (!header) return null;
   const value = header.trim().toLowerCase();

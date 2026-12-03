@@ -4,9 +4,16 @@ import type { RateLimitRule, RateLimitStore } from './rate-limit.js';
 // Security defaults: request body limits, accepted content types, a per-request
 // nonce, a strict Content Security Policy, and response headers.
 
+/** The largest request body accepted by default: 1,000,000 bytes. Change it with `security.maxBodyBytes`. */
 export const DEFAULT_MAX_BODY_BYTES = 1_000_000;
 
+/**
+ * A request body Pexis refused: too large, the wrong type, or unreadable.
+ *
+ * @category plugins
+ */
 export class BodyError extends Error {
+  /** 400 for an unreadable body, 413 for one too large, 415 for an unsupported type. */
   readonly status: 400 | 413 | 415;
   constructor(status: 400 | 413 | 415, message: string) {
     super(message);
@@ -14,7 +21,14 @@ export class BodyError extends Error {
   }
 }
 
-/** Reads the body as text, refusing more than `max` bytes even without a Content-Length. */
+/**
+ * Reads the body as text, refusing more than `max` bytes even without a
+ * Content-Length. Throws BodyError.
+ *
+ * @category plugins
+ * @param request The request.
+ * @param max The most bytes to read.
+ */
 export async function readBodyText(request: Request, max: number): Promise<string> {
   const declared = request.headers.get('content-length');
   if (declared !== null && Number(declared) > max) throw new BodyError(413, `The request body is larger than ${max} bytes.`);
@@ -96,6 +110,7 @@ export function createNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
+/** What createApp({ security }) takes: the Content Security Policy and request limits. Secure by default. */
 export interface SecurityOptions {
   /**
    * Content Security Policy. On by default: scripts and styles must come from
@@ -127,8 +142,14 @@ export interface SecurityOptions {
   timeoutSeconds?: number | false;
 }
 
+/** The default action rate limit: 60 calls a minute per client, reads and changes counted separately. */
 export const DEFAULT_ACTION_RATE_LIMIT: RateLimitRule = { limit: 60, windowSeconds: 60 };
 
+/**
+ * The Content Security Policy directives an app may add sources to.
+ *
+ * @category plugins
+ */
 export type CspDirective =
   | 'default-src'
   | 'script-src'
@@ -141,6 +162,15 @@ export type CspDirective =
   | 'form-action'
   | 'frame-ancestors';
 
+/**
+ * The Content Security Policy header value: same-origin by default, with the
+ * request's nonce for scripts and styles, and any extra sources added. Throws
+ * when a source would break the policy.
+ *
+ * @category plugins
+ * @param nonce The request's nonce.
+ * @param extra Sources to add, per directive.
+ */
 export function contentSecurityPolicy(nonce: string, extra: Partial<Record<CspDirective, string[]>> = {}): string {
   const base: Record<string, string[]> = {
     'default-src': ["'self'"],

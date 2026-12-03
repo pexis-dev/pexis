@@ -8,6 +8,12 @@
 // The default store keeps counts in memory, per process. Several processes or
 // servers each count separately; pass a shared store to count across them.
 
+/**
+ * Where rate-limit counts are kept. The default is in memory, per process;
+ * a shared store (such as `rateLimitStore(db)` from @pexis/data) counts across servers.
+ *
+ * @category plugins
+ */
 export interface RateLimitStore {
   /** Counts one hit on key in the current window and returns the count and when the window ends (ms since epoch). */
   hit(key: string, windowMs: number): Promise<{ count: number; resetAt: number }>;
@@ -15,6 +21,11 @@ export interface RateLimitStore {
   get(key: string): Promise<{ count: number; resetAt: number } | null>;
 }
 
+/**
+ * How many hits a client may make in a window.
+ *
+ * @category plugins
+ */
 export interface RateLimitRule {
   /** Most hits allowed per window. */
   limit: number;
@@ -22,12 +33,23 @@ export interface RateLimitRule {
   windowSeconds: number;
 }
 
+/**
+ * Whether a hit is within the limit.
+ *
+ * @category plugins
+ */
 export interface RateLimitDecision {
+  /** True when the client is within the limit. */
   allowed: boolean;
   /** Seconds until the window resets, for the Retry-After header. */
   retryAfter: number;
 }
 
+/**
+ * Counts hits per client and says whether each is within the limit.
+ *
+ * @category plugins
+ */
 export interface RateLimiter {
   /** Counts a hit for this client and says whether it is within the limit. Always allowed with no address. */
   hit(clientAddress: string | undefined, scope?: string): Promise<RateLimitDecision>;
@@ -41,8 +63,18 @@ export interface RateLimiter {
  * dropped first, then the ones with the fewest hits: a flood of new
  * addresses then pushes out clients who barely called, never the one close
  * to its limit, whose count would otherwise reset.
+ *
+ * @category plugins
+ * @param options How many clients to track at most.
  */
-export function memoryRateStore(options: { maxKeys?: number } = {}): RateLimitStore {
+export function memoryRateStore(options: {
+  /**
+   * The most clients tracked at once.
+   *
+   * @default 100000
+   */
+  maxKeys?: number;
+} = {}): RateLimitStore {
   const maxKeys = options.maxKeys ?? 100_000;
   const entries = new Map<string, { count: number; resetAt: number }>();
   return {
@@ -77,6 +109,9 @@ export function memoryRateStore(options: { maxKeys?: number } = {}): RateLimitSt
  * The part of an address that identifies one client. IPv6 clients usually
  * hold a whole /64 and can switch addresses inside it at will, so they are
  * counted by that prefix.
+ *
+ * @category plugins
+ * @param address An IPv4 or IPv6 address.
  */
 export function clientKey(address: string): string {
   const plain = address.trim().toLowerCase().replace(/^\[|\]$/g, '');
@@ -99,6 +134,11 @@ export function clientKey(address: string): string {
  * trusted proxies the client is the Nth entry from the right, counting the
  * socket's address. Entries further left were written by the client and can
  * be forged, so they are never used.
+ *
+ * @category plugins
+ * @param socketAddress The address the connection came from.
+ * @param forwardedFor The X-Forwarded-For header, if any.
+ * @param trustedProxies How many proxies in front of the server append to it.
  */
 export function forwardedClient(socketAddress: string | undefined, forwardedFor: string | null, trustedProxies: number): string | undefined {
   if (!socketAddress || trustedProxies <= 0) return socketAddress;
@@ -114,6 +154,14 @@ export function forwardedClient(socketAddress: string | undefined, forwardedFor:
   return chain[Math.max(0, chain.length - 1 - trustedProxies)];
 }
 
+/**
+ * A rate limiter for one rule, counting by client address (IPv6 by /64).
+ * Throws when the rule's numbers are not positive.
+ *
+ * @category plugins
+ * @param rule How many hits per window.
+ * @param store Where counts are kept. Default: in memory, per process.
+ */
 export function rateLimiter(rule: RateLimitRule, store: RateLimitStore = memoryRateStore()): RateLimiter {
   if (!(rule.limit > 0) || !(rule.windowSeconds > 0)) throw new Error('rateLimiter: limit and windowSeconds must be positive.');
   const windowMs = rule.windowSeconds * 1000;

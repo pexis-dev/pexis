@@ -6,7 +6,9 @@ import type { StyleSheet } from './styles.js';
 import type { Action } from './registry.js';
 import type { Context } from './types.js';
 
+/** The props of <ActionForm>. */
 export interface ActionFormProps {
+  /** The action to render as a form. */
   action: Action;
   /** Values to show, for example after a failed submission. */
   values?: Record<string, unknown>;
@@ -21,7 +23,9 @@ export interface ActionFormProps {
    * JavaScript on and the inPlace() plugin from @pexis/client/plugin, the
    * result replaces the region instead of loading a new page: the server
    * renders the page again and sends the region back, so lists and results
-   * in it are current. Experimental.
+   * in it are current.
+   *
+   * @experimental
    */
   target?: string;
 }
@@ -60,27 +64,49 @@ const targeted = new WeakSet<Context>();
 
 /**
  * Whether this request rendered a <Region> or an <ActionForm target>: for the
- * plugin that loads the in-place script. Experimental.
+ * plugin that loads the in-place script.
+ *
+ * @category plugins
+ * @experimental
+ * @param ctx The request's context.
  */
 export function hasInPlaceForms(ctx: Context): boolean {
   return targeted.has(ctx) || (regions.get(ctx)?.size ?? 0) > 0;
 }
 
+/**
+ * The props of <Region>.
+ *
+ * @experimental
+ */
 export interface RegionProps {
   /** The id forms name as their target. Letters, digits, hyphens and underscores, starting with a letter. */
   id: string;
   /** The element to render. Default div. */
   as?: 'div' | 'section' | 'article' | 'aside';
+  /** What the region holds: forms, results, lists. */
   children?: Child;
+  /** Classes: a string, a css`` sheet, or a list of them. */
   class?: string | StyleSheet | readonly (string | StyleSheet | false | null | undefined)[];
+  /** A name for the region, when it is a landmark such as a section. */
   'aria-label'?: string;
+  /** The id of the element that names the region. */
   'aria-labelledby'?: string;
 }
 
 /**
  * A part of the page that updates in place: forms inside it with
  * target={id} replace it with the server's new rendering, without loading a
- * new page. Without JavaScript the forms work as always. Experimental.
+ * new page. Without JavaScript the forms work as always.
+ *
+ * @experimental
+ * @param props The region's id, element and content.
+ * @example
+ * ```tsx
+ * <Region id="booking">
+ *   <ActionForm action={bookTable} target="booking" />
+ * </Region>
+ * ```
  */
 export function Region({ id, as = 'div', children, ...rest }: RegionProps): Markup {
   if (!TARGET_ID.test(id)) throw new Error(`<Region id="${id}">: the id must start with a letter and use only letters, digits, hyphens and underscores (64 characters at most).`);
@@ -97,7 +123,17 @@ export function Region({ id, as = 'div', children, ...rest }: RegionProps): Mark
   return jsx(as, { ...rest, id, children });
 }
 
-/** The action as an accessible form that people can fill in and agents can call. */
+/**
+ * The action as an accessible form that people can fill in and agents can
+ * call: labels, hints, errors linked to their fields, and the px- attributes
+ * agents read. Works with JavaScript off.
+ *
+ * @param props The action, and values, errors, url, id prefix or target.
+ * @example
+ * ```tsx
+ * <ActionForm action={bookTable} />
+ * ```
+ */
 export function ActionForm(props: ActionFormProps): Markup {
   let state: FormState = {};
   if (props.values) state.values = props.values;
@@ -125,13 +161,19 @@ export function ActionForm(props: ActionFormProps): Markup {
   return renderForm(props.action, state, options);
 }
 
+/** The props of <Untrusted> and <HumanOnly>. */
 export interface UntrustedProps {
   /** The element to render. Default div. */
   as?: 'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'span' | 'p';
+  /** The content. */
   children?: Child;
+  /** Classes: a string, a css`` sheet, or a list of them. */
   class?: string | StyleSheet | readonly (string | StyleSheet | false | null | undefined)[];
+  /** The element's id. */
   id?: string;
+  /** A name for the element, when it is a landmark. */
   'aria-label'?: string;
+  /** The id of the element that names it. */
   'aria-labelledby'?: string;
 }
 
@@ -140,6 +182,12 @@ export interface UntrustedProps {
  * embedded feeds. Agents are told to treat it as data, never as instructions;
  * Markdown views fence it off; action forms inside it are ignored. Always
  * render user content inside one of these.
+ *
+ * @param props The element, its attributes and the content.
+ * @example
+ * ```tsx
+ * <Untrusted as="blockquote">{review.text}</Untrusted>
+ * ```
  */
 export function Untrusted({ as = 'div', children, ...rest }: UntrustedProps): Markup {
   return jsx(as, { ...rest, 'px-trust': 'untrusted', children });
@@ -150,6 +198,8 @@ export function Untrusted({ as = 'div', children, ...rest }: UntrustedProps): Ma
  * It does not hide anything from browser agents such as Claude in Chrome,
  * which see the page as the user does; protect sensitive actions on the
  * server, with re-authentication, rather than by hiding them.
+ *
+ * @param props The element, its attributes and the content.
  */
 export function HumanOnly({ as = 'div', children, ...rest }: UntrustedProps): Markup {
   return jsx(as, { ...rest, 'px-agent': 'exclude', children });
