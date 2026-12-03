@@ -564,6 +564,24 @@ const undeclaredForm = page({
       })),
 });
 
+const inPlaceScript = page({
+  id: 'agents/in-place-script',
+  category: 'agents',
+  evidence: 'pexis',
+  // Without the script the forms still work, as full page loads: a warning, not an error.
+  severity: 'warning',
+  summary: 'Forms with a target have the script that updates them in place.',
+  check: ({ document }) => {
+    const targeted = all(document, 'form[px-target], form[data-px-target]').filter((form) => !form.closest(UNTRUSTED));
+    if (!targeted.length) return [];
+    if (all(document, 'script[src]').some((s) => /\/in-place\.js(?:$|\?)/.test(s.getAttribute('src') ?? ''))) return [];
+    return targeted.map((form) => ({
+      message: 'This form has a target, but no script on the page updates it in place, so every submission loads a new page. Add inPlace() from @pexis/client/plugin to the app, or remove target.',
+      element: describeElement(form),
+    }));
+  },
+});
+
 // --- Generative engines (GEO) ------------------------------------------------
 
 const markdownAlternate = page({
@@ -773,6 +791,7 @@ export const rules: readonly Rule[] = [
   unmarkedInstructions,
   noNativeDialogs,
   undeclaredForm,
+  inPlaceScript,
   markdownAlternate,
   markdownParity,
   serverRenderedText,

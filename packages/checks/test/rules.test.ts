@@ -218,6 +218,16 @@ describe('prompt injection rules', () => {
     expect(rulesOf(findings)).not.toContain('agents/undeclared-form');
   });
 
+  it('warns when a form has a target but nothing updates it in place', () => {
+    const form = '<div id="b"><form method="post" action="/actions/book" aria-label="Book" px-action="book" px-description="Books." px-target="b"><label for="n">Name</label><input id="n" name="name"></form></div>';
+    const found = run2(form).filter((f) => f.rule === 'agents/in-place-script');
+    expect(found).toHaveLength(1);
+    expect(found[0]?.severity).toBe('warning');
+    expect(found[0]?.message).toMatch(/inPlace\(\)/);
+    expect(rulesOf(run2(`${form}<script type="module" src="/pexis/in-place.js"></script>`))).not.toContain('agents/in-place-script');
+    expect(rulesOf(run2(form.replace(' px-target="b"', '')))).not.toContain('agents/in-place-script');
+  });
+
   it('compares page actions with the tools the server declares', () => {
     const document = new DOMParser().parseFromString(good, 'text/html');
     const tool = {
