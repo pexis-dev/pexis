@@ -34,6 +34,14 @@ The roadmap's 0.1 to 0.5 are planning scopes, not npm versions. Everything built
 
 If a publish fails part way, fix the cause and publish the remaining packages with the next patch version; npm does not allow publishing the same version twice.
 
+## What a release may change
+
+The rules in the README's "Versions and upgrades" section are a promise to people building on Pexis:
+
+- A patch release never breaks a stable API. Anything that does waits for the next minor release.
+- A change to an experimental API may ship in a patch release, but its changelog entry has an "Upgrading" part saying exactly what to change.
+- Before releasing, read the Unreleased changelog section for anything that breaks a stable API or lacks upgrade steps.
+
 ## Checking locally
 
 ```bash

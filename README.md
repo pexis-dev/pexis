@@ -101,6 +101,17 @@ Every export of the core is listed in the [API reference](packages/core/API.md),
 - **The rest of a site:** sessions and sign-in ([`@pexis/sessions`](packages/sessions/README.md), [`@pexis/auth`](packages/auth/README.md)), a data layer on SQLite, Postgres, MySQL, libSQL or D1 ([`@pexis/data`](packages/data/README.md)), translations ([`@pexis/i18n`](packages/i18n/README.md)), components on native HTML ([`@pexis/components`](packages/components/README.md)), a read-only admin with an audit log of staff changes ([`@pexis/admin`](packages/admin/README.md)), a dev toolbar ([`@pexis/devtools`](packages/devtools/README.md)).
 - **Runs anywhere:** Node, Bun and Cloudflare Workers ([`@pexis/node`](packages/node/README.md), [`@pexis/bun`](packages/bun/README.md), [`@pexis/cloudflare`](packages/cloudflare/README.md)), built with the `pexis` command ([`@pexis/cli`](packages/cli/README.md)).
 
+## Versions and upgrades
+
+Every Pexis package shares one version and ships together, so there is never a table of which versions work together. Pexis is at 0.x, and the rules while it is are:
+
+- **Patch releases (0.1.1 to 0.1.2)** fix bugs and add features. They do not break stable APIs. An API marked *experimental* in its doc comment and in the [API reference](packages/core/API.md) may change in any release.
+- **Minor releases (0.1 to 0.2)** may break stable APIs. Where possible, the old way keeps working for one minor release, with a warning saying what to change.
+- **Every breaking change**, stable or experimental, is listed under "Upgrading" in that release's [changelog](CHANGELOG.md) entry, with the exact change to make.
+- **Security fixes** go into the latest release first, and the changelog says so plainly.
+
+From 1.0, Pexis follows semantic versioning strictly: breaking changes only in major releases.
+
 ## Design principles
 
 - **HTML first.** The server sends HTML. Pages work without client-side JavaScript wherever possible.

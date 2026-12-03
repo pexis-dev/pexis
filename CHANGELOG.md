@@ -13,6 +13,14 @@ Fixes found by real screen readers, the public demo and a security pass:
 - **Irreversible actions ask people to confirm:** the button opens a "cannot be undone" step holding the real submit button, with no script, and Enter cannot skip it (PEX-84).
 - **Live regions keep refreshing** after an in-place update replaces them (PEX-81).
 - **App migrations from a `migrations/` folder:** each `.sql` file is a migration named by its file, run before modules' migrations; `defineConfig({ migrations })` names another folder (PEX-98).
+- **`pexis dev` and `pexis check` read `.env` and `.env.local`;** a variable set in the shell wins.
+
+Upgrading:
+
+- **Testing for the success message by role:** in-place success messages no longer have `role="status"`. Tests that looked one up with `getByRole('status')` should use `.px-result`. Full result pages (JavaScript off) still use `role="status"`.
+- **`html` templates:** a value in an event handler attribute, an unquoted attribute value, between attributes, or inside `<script>`, `<style>` or `srcdoc` now throws. Quote attribute values, and pass trusted markup with `raw()` or `html` where a value must sit between attributes.
+- **Irreversible actions:** their forms now have a confirmation step. Tests that clicked the action's button directly must open the step first, then click "Yes, …".
+- **People-only actions:** after success, a form post from a page of the site is answered with 303 back to that page instead of a result page.
 
 ## 0.1.2 (2026-12-03)
 
