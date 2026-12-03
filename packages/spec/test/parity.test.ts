@@ -28,6 +28,17 @@ const cases: Record<string, Fields> = {
     }),
   },
   checkbox: { newsletter: field.boolean({ label: 'Send me news' }) },
+  'group of checkboxes': {
+    allergies: field.choices({
+      label: 'Allergies',
+      description: 'Tick all that apply.',
+      options: [
+        { value: 'nuts', label: 'Nuts' },
+        { value: 'gluten', label: 'Gluten' },
+        { value: 'dairy', label: 'Dairy' },
+      ],
+    }),
+  },
   'labels that need escaping': { a: field.text({ label: 'Rock & "roll" <now>' }) },
   // Field kinds from @pexis/components, built on defineFieldKind.
   time: { arrival: inputs.time({ label: 'Arrival time', description: 'Local time.' }) },
@@ -75,6 +86,8 @@ describe('server form and browser reader agree', () => {
   });
 
   it('read actions', () => check(cases.integer!, 'read'));
+  // A single button: a form whose only input is the button that sends it.
+  it('actions with no input', () => check({}));
   it('confirmed writes', () => check(cases.email!, 'write', true));
   it('irreversible actions', () => check(cases.email!, 'irreversible'));
   // px-target changes how a person's submission comes back, never the tool.

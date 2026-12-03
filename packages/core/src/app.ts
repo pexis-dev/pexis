@@ -7,7 +7,7 @@ import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } fro
 import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
-import { createRegistry, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
+import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
 import { validate } from './schema.js';
 import {
   BodyError,
@@ -181,6 +181,11 @@ export function agentRefusal(agent: AgentIdentity, action: Action): string | nul
 const RISK_ORDER: Record<Action['risk'], number> = { read: 0, write: 1, irreversible: 2 };
 /** Calls one request may make, so actions calling each other in a circle stop. */
 const MAX_CALLS = 100;
+
+/** The inputs whose form data carries a list: groups of checkboxes. */
+function listFields(action: Action): Set<string> {
+  return new Set(Object.entries(action.input).filter(([, f]) => f.kind === 'choices').map(([name]) => name));
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -454,6 +459,7 @@ export function createApp(options: AppOptions): App {
 
   // Validates names and catches duplicate actions.
   const registry = createRegistry(actions);
+  const offersTools = registry.describe().length > 0;
   // Undo actions must be this app's own, and something must keep the records:
   // a declared undo with nowhere to record it would promise what cannot happen.
   const undoTargets = new Set<string>();
@@ -576,6 +582,8 @@ export function createApp(options: AppOptions): App {
   function documentHeaders(ctx: Context, doc: DocumentOptions): Headers {
     const headers = new Headers({ 'content-type': 'text/html; charset=utf-8' });
     if (!doc.index) headers.set('x-robots-tag', 'noindex');
+    // Agents find the site's actions from any page's headers, even with a HEAD request.
+    if (offersTools) headers.append('link', `<${TOOLS_PATH}>; rel="service-desc"; type="application/json"`);
     documentSecurityHeaders(headers, config.origin, cspExtra === false ? null : contentSecurityPolicy(ctx.nonce, cspExtra ?? {}));
     return headers;
   }
@@ -967,7 +975,7 @@ export function createApp(options: AppOptions): App {
     }
     let input: Record<string, unknown>;
     try {
-      input = await readActionInput(ctx.request, ctx.url, maxBodyBytes);
+      input = await readActionInput(ctx.request, ctx.url, maxBodyBytes, listFields(action));
     } catch (error) {
       if (error instanceof BodyError) return refused(action, ctx, target ? messageFragment(target, error.status, error.message) : json({ ok: false, message: error.message }, error.status));
       throw error;
@@ -1059,7 +1067,8 @@ export function createApp(options: AppOptions): App {
     const route = ctx.route;
     switch (route.kind) {
       case 'builtin':
-        return json({ tools: registry.describe() });
+        // Each tool says where to send it, so an agent can call it without the page.
+        return json({ tools: registry.list().filter((a) => a.agents !== false).map((a) => ({ ...describeAction(a), url: `/actions/${a.name}`, method: a.method })) });
       case 'action':
         return actionResponse(route.action, ctx);
       case 'route':

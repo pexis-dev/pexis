@@ -17,6 +17,8 @@ Fixes found by real screen readers, the public demo and a security pass:
 - **Typed links:** `pexis.gen.ts` exports `PagePath` and `to()`, so `to('/menu/:dish', { dish })` is checked against the pages that exist.
 - **`pexis new` installs the app** with the package manager that ran it, and offers to start it (`--no-install` skips both).
 - **Pexis inside an existing server:** `toNodeHandler(app)` from `@pexis/node` is Express or Connect middleware that answers Pexis's own routes and passes the rest on; `app.matches(request)` does the same for servers built on web-standard requests, such as Hono.
+- **Lists of choices:** `field.choices` is a group of checkboxes whose value is a list of the checked values (`[]` when none is). Form data with a repeated name gives every value for such a field, and the first value for any other. The spec now derives an array for a group of checkboxes and for `select multiple`, and the browser reader fills both.
+- **Agents find a site's actions without reading a page:** every page names `/pexis/actions.json` in a `Link: <…>; rel="service-desc"` header, and each tool there says its `url` and `method`. The spec covers this, and actions that are a single button (a form with no inputs).
 - **Guide:** Tailwind or any stylesheet built into `public/`, and using any database library inside `load()` and `run()`.
 
 Upgrading:

@@ -45,8 +45,13 @@ export async function readBodyText(request: Request, max: number): Promise<strin
  * Action input from a request. Only URL-encoded forms and JSON are accepted:
  * Pexis forms never upload files, so multipart bodies are refused outright.
  */
-export async function readActionInput(request: Request, url: URL, max: number): Promise<Record<string, unknown>> {
-  if (request.method === 'GET' || request.method === 'HEAD') return Object.fromEntries(url.searchParams);
+/**
+ * Reads an action's input from a query string, a form body or JSON. In form
+ * data, a name in `lists` (a group of checkboxes) gives every value sent, and
+ * any other name its first value.
+ */
+export async function readActionInput(request: Request, url: URL, max: number, lists: ReadonlySet<string> = new Set()): Promise<Record<string, unknown>> {
+  if (request.method === 'GET' || request.method === 'HEAD') return formValues(url.searchParams, lists);
   const type = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   // Refuse unsupported types before reading anything.
   if (type !== '' && type !== 'application/x-www-form-urlencoded' && type !== 'application/json') {
@@ -61,10 +66,7 @@ export async function readActionInput(request: Request, url: URL, max: number): 
     throw new BodyError(400, 'The request body could not be read as UTF-8 text.');
   }
   if (type === 'application/x-www-form-urlencoded' || (type === '' && text === '')) {
-    const out: Record<string, unknown> = {};
-    // Single-value inputs only in this draft; the first value wins.
-    for (const [key, value] of new URLSearchParams(text)) if (!Object.hasOwn(out, key)) out[key] = value;
-    return out;
+    return formValues(new URLSearchParams(text), lists);
   }
   if (type === 'application/json') {
     let body: unknown;
@@ -77,6 +79,15 @@ export async function readActionInput(request: Request, url: URL, max: number): 
     return body as Record<string, unknown>;
   }
   throw new BodyError(415, 'Send application/x-www-form-urlencoded or application/json.');
+}
+
+function formValues(params: URLSearchParams, lists: ReadonlySet<string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of params) {
+    if (lists.has(key)) out[key] = params.getAll(key);
+    else if (!Object.hasOwn(out, key)) out[key] = value;
+  }
+  return out;
 }
 
 export function createNonce(): string {

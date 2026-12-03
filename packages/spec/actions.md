@@ -78,18 +78,24 @@ A reader turns each `form[px-action]` into this descriptor:
 | `input type="date"` | `{"type": "string", "format": "date"}`, with `formatMinimum` and `formatMaximum` from `min` and `max` |
 | `select` | `{"type": "string", "enum": [...]}`, listing every `option` value that is not empty, in order |
 | A group of `input type="radio"` with the same name | `{"type": "string", "enum": [...]}`, with the title taken from the enclosing `fieldset`'s `legend` |
-| `input type="checkbox"` | `{"type": "boolean"}`. If `required`, also `"const": true` |
+| `select multiple` | `{"type": "array", "items": {"type": "string", "enum": [...]}, "uniqueItems": true}`, with the `enum` as for `select`. If `required`, also `"minItems": 1` |
+| Two or more `input type="checkbox"` with the same name | `{"type": "array", "items": {"type": "string", "enum": [...]}, "uniqueItems": true}`, listing each box's `value` in order, with the title taken from the enclosing `fieldset`'s `legend`. Never listed in `required` |
+| `input type="checkbox"`, the only one with its name | `{"type": "boolean"}`. If `required`, also `"const": true` |
 | Other `input` types | `{"type": "string"}` |
 
 Constraint attributes map as follows: `minlength` to `minLength`, `maxlength` to `maxLength`, `pattern` to `pattern`, and `min` and `max` on number inputs to `minimum` and `maximum`. A `pattern` must match the whole value in HTML but only somewhere in the value in JSON Schema, so it is written as `^(?:` + the attribute's value + `)$`: `pattern="[A-Z]{3}"` becomes `"pattern": "^(?:[A-Z]{3})$"`.
 
 A control with `required` is listed in `required`. Controls that are `disabled` are skipped.
 
+A group of checkboxes is a list of choices, and none checked is a valid answer (an empty list): `required` on one box would require that box, and HTML has no way to require "at least one" of a group. Authors who need at least one choice should use `select multiple required`.
+
+A form with no input controls is an action that takes no input, with `"properties": {}`. This is how to write an action that is a single button: a form holding hidden inputs, if any, and its submit button.
+
 ## Calling a tool
 
 To call an action, an agent or the reader acting for it:
 
-1. Fills the form's controls with the input values, so that a person looking at the page sees exactly what the agent submits.
+1. Fills the form's controls with the input values, so that a person looking at the page sees exactly what the agent submits. A list checks each box, or selects each option, whose value it contains, and no others.
 2. Checks the form's constraints and stops with the browser's validation messages if any fail.
 3. If `confirm` is true, shows the user the action and the filled-in values and waits for explicit approval. A declined or absent approval stops the call.
 4. Submits the form's data to its `action` URL with its `method`, sending `Accept: application/json`.
@@ -191,8 +197,28 @@ Marking does not make a model obey. It gives agents and their makers a reliable 
 - **MCP.** A server can publish the same descriptors as MCP tools; Pexis does this in `@pexis/mcp`. A server that cannot ensure the user approves the values of a `confirm` action should leave it out, or have the call wait for the user to approve the values somewhere the agent cannot answer for them, as `@pexis/approvals` does with a page on the site. Not otherwise covered by this draft.
 - **ARIA.** This draft relies on accessible names rather than adding new ones.
 
+## Finding a site's actions
+
+An agent can learn what a site offers without loading and reading a page. A site may publish every action as one JSON document:
+
+```json
+{
+  "tools": [
+    { "name": "book_table", "title": "...", "description": "...", "risk": "write", "confirm": true, "inputSchema": { "...": "..." }, "url": "/actions/book_table", "method": "POST" }
+  ]
+}
+```
+
+Each entry is the descriptor from [Deriving a tool](#deriving-a-tool), plus `url` (resolved against the document's own URL) and `method`, so an agent can call the action as in [Calling a tool](#calling-a-tool) by sending the input to that URL, as form data or JSON, without the page. The list must hold only actions the site offers to agents, and each must match the form for it on any page that shows one.
+
+Every page that offers actions should name the document in an HTTP `Link` header with the `service-desc` relation ([RFC 8631](https://www.rfc-editor.org/rfc/rfc8631)), so a `HEAD` request for any page finds it:
+
+```http
+Link: </pexis/actions.json>; rel="service-desc"; type="application/json"
+```
+
+A site may publish other descriptions with the same relation, such as OpenAPI, told apart by `type`. Readers recognize this document by its `tools` array.
+
 ## Not yet covered
 
-- Actions that are not forms, such as a single button.
-- Multi-value inputs (`select multiple`, repeated checkboxes).
-- How an agent discovers a site's actions without loading the page.
+- Repeated groups of fields, such as the rows of an order.

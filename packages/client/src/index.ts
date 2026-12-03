@@ -114,10 +114,18 @@ function propertyFor(el: Control, type: string): Record<string, unknown> {
 
   switch (type) {
     case 'select': {
-      p.type = 'string';
-      p.enum = Array.from((el as HTMLSelectElement).options)
+      const values = Array.from((el as HTMLSelectElement).options)
         .map((o) => o.value)
         .filter((v) => v !== '');
+      if ((el as HTMLSelectElement).multiple) {
+        p.type = 'array';
+        p.items = { type: 'string', enum: values };
+        p.uniqueItems = true;
+        if (el.hasAttribute('required')) p.minItems = 1;
+      } else {
+        p.type = 'string';
+        p.enum = values;
+      }
       break;
     }
     case 'checkbox': {
@@ -157,14 +165,28 @@ function propertyFor(el: Control, type: string): Record<string, unknown> {
   return p;
 }
 
-function radioGroupProperty(radios: HTMLInputElement[]): Record<string, unknown> {
-  const first = radios[0]!;
+/** Radio buttons or checkboxes sharing a name, titled by their fieldset's legend. */
+function groupProperty(inputs: HTMLInputElement[]): Record<string, unknown> {
+  const first = inputs[0]!;
   const legend = first.closest('fieldset')?.querySelector('legend');
   const p: Record<string, unknown> = { title: clean(legend?.textContent) || first.name };
-  put(p, 'description', radios.map((r) => pxAttr(r, 'description')).find(Boolean));
-  p.type = 'string';
-  p.enum = radios.map((r) => r.value);
+  put(p, 'description', inputs.map((r) => pxAttr(r, 'description')).find(Boolean));
+  if (typeOf(first) === 'radio') {
+    p.type = 'string';
+    p.enum = inputs.map((r) => r.value);
+  } else {
+    p.type = 'array';
+    p.items = { type: 'string', enum: inputs.map((r) => r.value) };
+    p.uniqueItems = true;
+  }
   return p;
+}
+
+/** Checkboxes are a list when two or more share a name; one alone is a yes or no. */
+function checkboxGroups(controls: Control[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const el of controls) if (typeOf(el) === 'checkbox') counts.set(el.name, (counts.get(el.name) ?? 0) + 1);
+  return new Set([...counts].filter(([, n]) => n > 1).map(([name]) => name));
 }
 
 function titleOf(form: HTMLFormElement, name: string): string {
@@ -192,22 +214,24 @@ export function formToTool(form: HTMLFormElement): ToolDescriptor {
 
   const properties: Record<string, Record<string, unknown>> = {};
   const required: string[] = [];
-  const radios = new Map<string, HTMLInputElement[]>();
+  const groups = new Map<string, HTMLInputElement[]>();
+  const controls = controlsOf(form);
+  const lists = checkboxGroups(controls);
 
-  for (const el of controlsOf(form)) {
+  for (const el of controls) {
     const type = typeOf(el);
     if (FORBIDDEN_TYPES.has(type)) {
       throw new Error(`Action "${name}" contains a ${type} input, which agents must not fill.`);
     }
     if (SKIPPED_TYPES.has(type)) continue;
 
-    if (type === 'radio') {
-      const group = radios.get(el.name);
+    if (type === 'radio' || (type === 'checkbox' && lists.has(el.name))) {
+      const group = groups.get(el.name);
       if (group) {
         group.push(el as HTMLInputElement);
         continue;
       }
-      radios.set(el.name, [el as HTMLInputElement]);
+      groups.set(el.name, [el as HTMLInputElement]);
       properties[el.name] = {}; // reserve document order; filled in below
       continue;
     }
@@ -217,9 +241,11 @@ export function formToTool(form: HTMLFormElement): ToolDescriptor {
     if (el.hasAttribute('required')) required.push(el.name);
   }
 
-  for (const [groupName, group] of radios) {
-    properties[groupName] = radioGroupProperty(group);
-    if (group.some((r) => r.hasAttribute('required'))) {
+  for (const [groupName, group] of groups) {
+    properties[groupName] = groupProperty(group);
+    // A required checkbox in a group requires that one box, which no list schema
+    // says, so only radio groups can be required.
+    if (typeOf(group[0]!) === 'radio' && group.some((r) => r.hasAttribute('required'))) {
       // Keep required in document order.
       const order = Object.keys(properties);
       required.push(groupName);
@@ -292,9 +318,17 @@ function fill(form: HTMLFormElement, tool: ToolDescriptor, input: Record<string,
       errors[key] = 'This action has no input with that name.';
       continue;
     }
+    const list = tool.inputSchema.properties[key]?.type === 'array';
+    if (list && !Array.isArray(value)) {
+      errors[key] = 'Send a list of values.';
+      continue;
+    }
+    const chosen = list ? (value as unknown[]).map(String) : [];
     for (const el of controlsOf(form).filter((c) => c.name === key)) {
       const type = typeOf(el);
-      if (type === 'checkbox') (el as HTMLInputElement).checked = value === true;
+      if (list && type === 'select') for (const o of Array.from((el as HTMLSelectElement).options)) o.selected = chosen.includes(o.value);
+      else if (list) (el as HTMLInputElement).checked = chosen.includes((el as HTMLInputElement).value);
+      else if (type === 'checkbox') (el as HTMLInputElement).checked = value === true;
       else if (type === 'radio') (el as HTMLInputElement).checked = (el as HTMLInputElement).value === String(value);
       else el.value = value === null || value === undefined ? '' : String(value);
     }
@@ -414,6 +448,7 @@ export function pageNonce(doc: Document = document): string | undefined {
 }
 
 function display(value: unknown): string {
+  if (Array.isArray(value)) return value.length ? value.map(String).join(', ') : '(none)';
   if (value === true) return 'Yes';
   if (value === false) return 'No';
   if (value === null || value === undefined || value === '') return '(empty)';

@@ -106,7 +106,8 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
     if (declared.status === 200) {
       try {
         const parsed = JSON.parse(declared.text) as { tools?: { name: string }[] };
-        if (Array.isArray(parsed.tools)) serverTools = Object.fromEntries(parsed.tools.map((t) => [t.name, t]));
+        // url and method say where to send a tool, which a form says with its own attributes.
+        if (Array.isArray(parsed.tools)) serverTools = Object.fromEntries(parsed.tools.map(({ url: _url, method: _method, ...t }: { name: string; url?: unknown; method?: unknown }) => [t.name, t]));
       } catch {
         // Not a Pexis site, or not JSON: skip the comparison.
       }

@@ -21,6 +21,7 @@ export {
   type NumberField,
   type DateField,
   type ChoiceField,
+  type ChoicesField,
   type BooleanField,
   type CustomField,
   type FieldKind,

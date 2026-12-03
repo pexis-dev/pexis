@@ -155,3 +155,30 @@ describe('smaller validation fixes', () => {
     expect(validate(fields, { name: 'ab', count: Number.MAX_SAFE_INTEGER }).ok).toBe(true);
   });
 });
+
+describe('lists of choices', () => {
+  const extras = field.choices({ label: 'Extras', options: [{ value: 'bread', label: 'Bread' }, { value: 'olives', label: 'Olives' }] });
+
+  it('takes none, one or several of the options, as a list', () => {
+    expect(validate({ extras }, {})).toEqual({ ok: true, value: { extras: [] } });
+    expect(validate({ extras }, { extras: 'bread' })).toEqual({ ok: true, value: { extras: ['bread'] } });
+    expect(validate({ extras }, { extras: ['bread', 'olives'] })).toEqual({ ok: true, value: { extras: ['bread', 'olives'] } });
+  });
+
+  it('refuses values that are not options, repeats and other types', () => {
+    for (const bad of [['cake'], ['bread', 'bread'], 3, [1]]) expect(validate({ extras }, { extras: bad }).ok, JSON.stringify(bad)).toBe(false);
+  });
+
+  it('is an array of the option values, never required', () => {
+    expect(toJsonSchema({ extras })).toEqual({
+      type: 'object',
+      properties: { extras: { title: 'Extras', type: 'array', items: { type: 'string', enum: ['bread', 'olives'] }, uniqueItems: true } },
+      required: [],
+      additionalProperties: false,
+    });
+  });
+
+  it('needs two options at least', () => {
+    expect(() => field.choices({ label: 'One', options: [{ value: 'a', label: 'A' }] })).toThrow(/field.boolean/);
+  });
+});

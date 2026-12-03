@@ -73,6 +73,13 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
       return html`<select${common}><option value="">Choose…</option>${f.options.map(
         (o) => html`<option value="${o.value}"${flag('selected', o.value === text)}>${o.label}</option>`,
       )}</select>`;
+    case 'choices': {
+      // One checkbox per option, each with its own label; the fieldset's legend names the group.
+      const checked = Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [];
+      return html`${f.options.map(
+        (o, i) => html`<div class="px-choice"><input type="checkbox" id="${id}-${i}" name="${name}" value="${o.value}"${attr('px-description', f.description)}${flag('aria-invalid="true"', invalid)}${flag('checked', checked.includes(o.value))}> <label for="${id}-${i}">${o.label}</label></div>`,
+      )}`;
+    }
     case 'boolean':
       return html`<input type="checkbox" value="on"${common}${flag('checked', value === true || value === 'on')}>`;
     case 'custom':
@@ -90,7 +97,7 @@ function fieldBlock(name: string, f: Field, prefix: string, state: FormState): S
   // The "(optional)" marker sits outside the label so the label text, and so the
   // schema title, stays exactly f.label. Screen readers already announce
   // "required" on the other fields.
-  const optional = f.kind !== 'boolean' && f.optional ? html` <span class="px-optional" aria-hidden="true">(optional)</span>` : '';
+  const optional = f.kind !== 'boolean' && f.kind !== 'choices' && f.optional ? html` <span class="px-optional" aria-hidden="true">(optional)</span>` : '';
   const label = html`<label for="${id}">${f.label}</label>${optional}`;
   const hint = f.description ? html`<p class="px-hint" id="${hintId}">${f.description}</p>` : '';
   const err = error ? html`<p class="px-error" id="${errorId}">${error}</p>` : '';
@@ -98,7 +105,7 @@ function fieldBlock(name: string, f: Field, prefix: string, state: FormState): S
   if (f.kind === 'boolean') {
     return html`<div class="px-field px-field-checkbox">${input} ${label}${hint}${err}</div>`;
   }
-  if (f.kind === 'custom' && f.fieldKind.group) {
+  if (f.kind === 'choices' || (f.kind === 'custom' && f.fieldKind.group)) {
     return html`<fieldset class="px-field"${describedBy ? html` aria-describedby="${describedBy}"` : ''}><legend>${f.label}</legend>${optional}${hint}${input}${err}</fieldset>`;
   }
   return html`<div class="px-field">${label}${hint}${input}${err}</div>`;

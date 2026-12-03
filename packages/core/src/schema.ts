@@ -51,6 +51,16 @@ export interface ChoiceField<V extends string = string> extends FieldBase {
   options: readonly ChoiceOption<V>[];
 }
 
+/**
+ * Any number of options, as a group of checkboxes sharing one name. Like a
+ * single checkbox, none checked is a valid answer (an empty list), because
+ * HTML cannot require "at least one" of a group without a script.
+ */
+export interface ChoicesField<V extends string = string> extends Omit<FieldBase, 'optional'> {
+  kind: 'choices';
+  options: readonly ChoiceOption<V>[];
+}
+
 // A boolean is a checkbox: absent means false, so it is never "required".
 export interface BooleanField extends Omit<FieldBase, 'optional'> {
   kind: 'boolean';
@@ -109,6 +119,7 @@ export type Field =
   | NumberField
   | DateField
   | ChoiceField
+  | ChoicesField
   | BooleanField
   | CustomField<any, any>;
 
@@ -130,7 +141,9 @@ type ValueOf<F> = F extends CustomField<any, infer V>
       ? boolean
       : F extends ChoiceField<infer V>
         ? V
-        : never;
+        : F extends ChoicesField<infer V>
+          ? V[]
+          : never;
 
 type OptionalKeys<F extends Fields> = {
   [K in keyof F]: F[K] extends { optional: true } ? K : never;
@@ -165,13 +178,21 @@ export const field = {
   ): O & { kind: 'choice'; options: readonly ChoiceOption<V>[] } {
     return { ...options, kind: 'choice' };
   },
+  /** Any number of the options, as checkboxes. The value is a list, empty when none is checked. */
+  choices<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(
+    options: O & { options: readonly ChoiceOption<V>[] },
+  ): O & { kind: 'choices'; options: readonly ChoiceOption<V>[] } {
+    // With one option the group would read as a single yes-or-no checkbox.
+    if (options.options.length < 2) throw new Error(`field.choices "${options.label}" needs at least two options; use field.boolean for one.`);
+    return { ...options, kind: 'choices' };
+  },
   boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & { kind: 'boolean' } {
     return { ...options, kind: 'boolean' };
   },
 };
 
 export function isRequired(f: Field): boolean {
-  return f.kind !== 'boolean' && !f.optional;
+  return f.kind !== 'boolean' && f.kind !== 'choices' && !f.optional;
 }
 
 // --- JSON Schema -----------------------------------------------------------
@@ -216,6 +237,8 @@ export function fieldSchema(f: Field): JsonSchemaProperty {
       });
     case 'choice':
       return compact({ ...base, type: 'string', enum: f.options.map((o) => o.value) });
+    case 'choices':
+      return compact({ ...base, type: 'array', items: { type: 'string', enum: f.options.map((o) => o.value) }, uniqueItems: true });
     case 'boolean':
       return compact({ ...base, type: 'boolean' });
     case 'custom':
@@ -267,6 +290,16 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
     if (isMissing(raw) || raw === false || raw === 'false') return { value: false };
     if (raw === true || raw === 'on' || raw === 'true') return { value: true };
     return { error: `${f.label} must be true or false.` };
+  }
+
+  if (f.kind === 'choices') {
+    // A form sends one value per checked box: none, one (a string) or several.
+    const list = isMissing(raw) ? [] : typeof raw === 'string' ? [raw] : raw;
+    const allowed = f.options.map((o) => o.value);
+    if (!Array.isArray(list) || !list.every((v) => typeof v === 'string' && allowed.includes(v)))
+      return { error: `${f.label} must be a list of: ${allowed.join(', ')}.` };
+    if (new Set(list).size !== list.length) return { error: `${f.label} lists the same choice twice.` };
+    return { value: list };
   }
 
   if (isMissing(raw)) {

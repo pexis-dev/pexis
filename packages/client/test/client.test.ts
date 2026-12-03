@@ -205,3 +205,52 @@ describe('people-only content', () => {
     expect(readTools().map((t) => t.name)).toEqual(['open_one']);
   });
 });
+
+describe('lists of values', () => {
+  const lists = `
+<form method="post" action="/actions/order" aria-label="Order" px-action="order" px-description="Order dishes.">
+  <fieldset><legend>Extras</legend>
+    <label><input type="checkbox" name="extras" value="bread"> Bread</label>
+    <label><input type="checkbox" name="extras" value="olives"> Olives</label>
+  </fieldset>
+  <label for="d">Dishes</label>
+  <select id="d" name="dishes" multiple required>
+    <option value="soup">Soup</option>
+    <option value="cod">Cod</option>
+  </select>
+  <label><input type="checkbox" name="receipt"> Email a receipt</label>
+  <button>Order</button>
+</form>`;
+
+  it('reads a group of checkboxes and select multiple as arrays, and a lone checkbox as a boolean', () => {
+    document.body.innerHTML = lists;
+    expect(formToTool(document.querySelector('form')!).inputSchema).toEqual({
+      type: 'object',
+      properties: {
+        extras: { title: 'Extras', type: 'array', items: { type: 'string', enum: ['bread', 'olives'] }, uniqueItems: true },
+        dishes: { title: 'Dishes', type: 'array', items: { type: 'string', enum: ['soup', 'cod'] }, uniqueItems: true, minItems: 1 },
+        receipt: { title: 'Email a receipt', type: 'boolean' },
+      },
+      required: ['dishes'],
+      additionalProperties: false,
+    });
+  });
+
+  it('checks and selects every listed value, and submits them all', async () => {
+    document.body.innerHTML = lists;
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, message: 'Ordered.' }), { status: 200 }));
+    const result = await callTool('order', { extras: ['bread', 'olives'], dishes: ['cod'] }, { fetch });
+    expect(result).toMatchObject({ ok: true });
+    const body = (fetch.mock.calls[0] as unknown as [URL, RequestInit])[1].body as URLSearchParams;
+    expect(body.getAll('extras')).toEqual(['bread', 'olives']);
+    expect(body.getAll('dishes')).toEqual(['cod']);
+  });
+
+  it('refuses a single value where a list is expected', async () => {
+    document.body.innerHTML = lists;
+    const fetch = vi.fn();
+    const result = await callTool('order', { extras: 'bread', dishes: ['cod'] }, { fetch });
+    expect(result).toMatchObject({ ok: false, reason: 'invalid', errors: { extras: 'Send a list of values.' } });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

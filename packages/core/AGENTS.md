@@ -257,9 +257,10 @@ By default a submitted form loads a new page: a simple page with the action's `m
 | `field.integer`, `field.number` | `min`, `max` |
 | `field.date` | `min`, `max` as `YYYY-MM-DD` |
 | `field.choice` | `options: [{ value, label }]`; agents send the value |
+| `field.choices` | any number of `options: [{ value, label }]`, as checkboxes; the value is a list of the checked values, `[]` when none is checked, so it is never required |
 | `field.boolean` | a checkbox: unchecked is `false`, so it is never required |
 
-Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json`, the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `boolean`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords or files in an action.
+Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json` (which every page names in a `Link` header, so agents find it without reading a page), the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. An action with `input: {}` is a single button. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords or files in an action.
 
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
 

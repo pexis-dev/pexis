@@ -225,6 +225,8 @@ function describeField(f: Field): string {
     if (f.max !== undefined) parts.push(`to ${f.max}`);
   } else if (f.kind === 'choice') {
     parts.push(`one of: ${f.options.map((o) => o.value).join(', ')}`);
+  } else if (f.kind === 'choices') {
+    parts.push(`any of: ${f.options.map((o) => o.value).join(', ')}`);
   } else if (f.kind === 'custom') {
     parts.push(f.fieldKind.describe?.(f) ?? f.fieldKind.name);
   } else {
@@ -261,7 +263,7 @@ function actionSection(action: Action): SafeHtml {
 <caption>Inputs</caption>
 <thead><tr><th scope="col">Field</th><th scope="col">Label</th><th scope="col">Required</th><th scope="col">Accepts</th></tr></thead>
 <tbody>${Object.entries(action.input).map(
-    ([name, f]) => html`<tr><td><code>${name}</code></td><td>${f.label}</td><td>${f.kind === 'boolean' || f.optional ? 'No' : 'Yes'}</td><td>${describeField(f)}</td></tr>`,
+    ([name, f]) => html`<tr><td><code>${name}</code></td><td>${f.label}</td><td>${f.kind === 'boolean' || f.kind === 'choices' || f.optional ? 'No' : 'Yes'}</td><td>${describeField(f)}</td></tr>`,
   )}</tbody>
 </table>
 </section>`;
