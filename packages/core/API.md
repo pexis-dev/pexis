@@ -112,6 +112,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `Plugin`, `PluginApi` | The types of a plugin and the API its `setup` receives: routes, pages, actions, middleware, head and body contributions, rules, admin panels, `fetch`, `maxBodyBytes`, `noPrefetch`. |
 | `Middleware`, `RouteHandler`, `HeadContribution`, `Rewrite` | The functions a plugin registers. |
 | `ActionEvent` | What `api.onAction` listeners receive: field names, never values. |
+| `setNotice(ctx, { message, link?, error? })` | From a plugin route that answers a form and redirects: shows the message once on the next page, as after a people-only action. Throws anywhere else, since actions return their message. |
 | `AdminPanel` | A page a plugin adds to the admin. |
 | `CheckRuleLike` | The shape of a build check rule; see `@pexis/checks`. |
 

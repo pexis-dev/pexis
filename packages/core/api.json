@@ -5349,6 +5349,82 @@
           ]
         },
         {
+          "name": "setNotice",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Shows a message on the next page the person sees, once, as an action's result is shown after a people-only form: for plugin routes that answer a form themselves, such as an upload, and then redirect.",
+          "description": "Actions return their\nmessage instead, so this throws anywhere but a plugin route. The message is\ncarried in a short-lived cookie, never the URL.",
+          "signatures": [
+            {
+              "text": "setNotice(ctx: Context, notice: {\n    message: string;\n    link?: ResultLink;\n    error?: boolean;\n}): void",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The plugin route's request context.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "notice",
+                  "type": "{\n    message: string;\n    link?: ResultLink;\n    error?: boolean;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The message, an optional link on this site (stored as a path), and `error: true` when the request did not do what was asked.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "message",
+                      "type": "string",
+                      "required": true,
+                      "default": null,
+                      "description": "The message, shown escaped.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "link",
+                      "type": "ResultLink",
+                      "required": false,
+                      "default": null,
+                      "description": "One link to show with it: a path or URL on this site, stored as a path.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "error",
+                      "type": "boolean",
+                      "required": false,
+                      "default": null,
+                      "description": "True when the request did not do what was asked: shown as an error.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "void",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "api.route('POST', '/photos', async (ctx) => {\n  // ...save the photos...\n  setNotice(ctx, { message: `Added ${count} photos.` });\n  return new Response(null, { status: 303, headers: { location: '/listing' } });\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Context",
+            "ResultLink"
+          ]
+        },
+        {
           "name": "Signal",
           "kind": "type",
           "stability": "stable",

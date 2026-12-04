@@ -378,6 +378,50 @@ function encodeNotice(notice: Notice): string {
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
+/**
+ * Shows a message on the next page the person sees, once, as an action's
+ * result is shown after a people-only form: for plugin routes that answer a
+ * form themselves, such as an upload, and then redirect. Actions return their
+ * message instead, so this throws anywhere but a plugin route. The message is
+ * carried in a short-lived cookie, never the URL.
+ *
+ * @category plugins
+ * @param ctx The plugin route's request context.
+ * @param notice The message, an optional link on this site (stored as a path), and `error: true` when the request did not do what was asked.
+ * @example
+ * ```ts
+ * api.route('POST', '/photos', async (ctx) => {
+ *   // ...save the photos...
+ *   setNotice(ctx, { message: `Added ${count} photos.` });
+ *   return new Response(null, { status: 303, headers: { location: '/listing' } });
+ * });
+ * ```
+ */
+export function setNotice(
+  ctx: Context,
+  notice: {
+    /** The message, shown escaped. */
+    message: string;
+    /** One link to show with it: a path or URL on this site, stored as a path. */
+    link?: ResultLink;
+    /** True when the request did not do what was asked: shown as an error. */
+    error?: boolean;
+  },
+): void {
+  if (ctx.route.kind !== 'route') throw new Error('setNotice() is for plugin routes. An action returns its message, and Pexis shows it.');
+  const message = typeof notice.message === 'string' ? notice.message.trim() : '';
+  if (!message) throw new Error('setNotice() needs a message.');
+  let link: ResultLink | undefined;
+  if (notice.link !== undefined) {
+    const { href, text } = notice.link;
+    const url = typeof href === 'string' && !href.startsWith('//') && !href.includes('\\') && URL.canParse(href, ctx.url) ? new URL(href, ctx.url) : null;
+    if (!url || url.origin !== ctx.url.origin || typeof text !== 'string' || !text.trim()) throw new Error('setNotice(): a link must be a path or URL on this site, with text.');
+    link = { href: url.pathname + url.search + url.hash, text: text.trim().slice(0, 200) };
+  }
+  const value = encodeNotice({ message: message.slice(0, NOTICE_MAX), ...(link ? { link } : {}), ...(notice.error ? { error: true as const } : {}) });
+  ctx.response.headers.append('set-cookie', noticeCookie(ctx.app.origin, value, 60));
+}
+
 function decodeNotice(value: string | undefined): Notice | null {
   if (!value || value.length > NOTICE_MAX * 2 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   try {

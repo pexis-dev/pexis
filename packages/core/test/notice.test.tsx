@@ -1,7 +1,7 @@
 // People-only actions cannot update in place, so after one the person goes
 // back to the page they were on and sees the outcome there once (PEX-83).
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
+import { createApp, definePlugin, setNotice } from '../src/app.js';
 import { ActionForm } from '../src/components.js';
 import { definePage } from '../src/page.js';
 import { defineAction, invalid } from '../src/registry.js';
@@ -136,5 +136,39 @@ describe('after a people-only action', () => {
     expect(html).not.toContain('javascript:');
     expect(await page(forged({ message: 'Hi', link: { href: '//evil.example/', text: 'x' } }))).not.toContain('evil.example');
     expect(await page('!!not-base64!!')).not.toContain('px-notice');
+  });
+});
+
+describe('setNotice() in a plugin route (PEX-122)', () => {
+  const upload = definePlugin({
+    name: 'upload',
+    setup(api) {
+      api.route('POST', '/photos', (ctx) => {
+        setNotice(ctx, { message: 'Added 3 photos.', link: { href: `${origin}/crew?tab=photos`, text: 'See them' } });
+        return new Response(null, { status: 303, headers: { location: '/demo' } });
+      });
+      api.route('POST', '/bad-link', (ctx) => {
+        setNotice(ctx, { message: 'Hi', link: { href: 'https://evil.example/', text: 'Go' } });
+        return new Response('never');
+      });
+    },
+  });
+  const withUpload = createApp({ origin, pages: [demo], actions: [join], plugins: [upload] });
+  const post = (path: string) => withUpload.fetch(new Request(`${origin}${path}`, { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin' } }));
+
+  it('shows the message on the next page, once, with its link as a path', async () => {
+    const res = await post('/photos');
+    expect(res.status).toBe(303);
+    expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-pexis_notice=[A-Za-z0-9_-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=60; Secure$/);
+    const html = await (await withUpload.fetch(new Request(`${origin}/demo`, { headers: { cookie: cookieOf(res) } }))).text();
+    expect(html).toContain('<p class="px-notice" tabindex="-1" autofocus>Added 3 photos. <a href="/crew?tab=photos">See them</a></p>');
+  });
+
+  it('refuses a link off the site, and anywhere but a plugin route', async () => {
+    expect((await post('/bad-link')).status).toBe(500);
+    const inAction = defineAction({ name: 'shout', title: 'Shout', description: 'Shouts.', risk: 'write', public: true, input: {}, run: (_input, ctx) => (setNotice(ctx, { message: 'x' }), { message: 'y' }) });
+    const other = createApp({ origin, actions: [inAction] });
+    const res = await other.fetch(new Request(`${origin}/actions/shout`, { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin', accept: 'application/json' } }));
+    expect(res.status).toBe(500);
   });
 });
