@@ -1,6 +1,6 @@
 {
   "name": "@pexis/i18n",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Pexis translations: one URL per language, hreflang, t() with plurals, and locale-aware formatting.",
   "keywords": [
     "pexis",
@@ -42,7 +42,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/ai": "0.1.5",
-    "@pexis/core": "0.1.5"
+    "@pexis/ai": "0.1.6",
+    "@pexis/core": "0.1.6"
   }
 }

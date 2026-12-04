@@ -1,6 +1,6 @@
 {
   "name": "@pexis/auth",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Pexis plugin: sign in with Google, Microsoft, GitHub, Apple or any OpenID Connect provider.",
   "keywords": [
     "pexis",
@@ -46,10 +46,10 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.5",
-    "@pexis/sessions": "0.1.5"
+    "@pexis/core": "0.1.6",
+    "@pexis/sessions": "0.1.6"
   },
   "devDependencies": {
-    "@pexis/mail": "0.1.5"
+    "@pexis/mail": "0.1.6"
   }
 }

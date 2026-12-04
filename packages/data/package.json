@@ -1,6 +1,6 @@
 {
   "name": "@pexis/data",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Pexis data layer: SQLite next to the renderer, or Postgres, MySQL, libSQL/Turso or Cloudflare D1; injection-safe queries, migrations, ctx.db, and persistent sessions, rate limits, approvals and model usage.",
   "keywords": [
     "pexis",
@@ -71,13 +71,13 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/admin": "0.1.5",
-    "@pexis/ai": "0.1.5",
-    "@pexis/approvals": "0.1.5",
-    "@pexis/auth": "0.1.5",
-    "@pexis/core": "0.1.5",
-    "@pexis/models": "0.1.5",
-    "@pexis/sessions": "0.1.5"
+    "@pexis/admin": "0.1.6",
+    "@pexis/ai": "0.1.6",
+    "@pexis/approvals": "0.1.6",
+    "@pexis/auth": "0.1.6",
+    "@pexis/core": "0.1.6",
+    "@pexis/models": "0.1.6",
+    "@pexis/sessions": "0.1.6"
   },
   "peerDependencies": {
     "@libsql/client": ">=0.18.0",

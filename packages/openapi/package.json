@@ -1,6 +1,6 @@
 {
   "name": "@pexis/openapi",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Pexis plugin: an OpenAPI 3.1 description of the app's actions at /pexis/openapi.json.",
   "keywords": [
     "pexis",
@@ -38,6 +38,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.5"
+    "@pexis/core": "0.1.6"
   }
 }

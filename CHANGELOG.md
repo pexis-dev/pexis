@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.6 (2026-12-04)
+
 Email, file uploads, and what porting a real app (CloseIQ) asked for.
 
 - **Email (`@pexis/mail`, experimental):** `mail(mailer(configFromEnv(env)))` adds `ctx.mail`, which sends through SendGrid, Amazon SES, Resend, Postmark or SMTP, chosen by `PEXIS_MAIL_PROVIDER`. No vendor SDK is installed: each provider is one HTTPS request (SES signed in Web Crypto), and SMTP uses Node's own sockets, with TLS required. With no provider, development keeps an outbox at `/pexis/mail`; production refuses to start. Messages are never logged.
