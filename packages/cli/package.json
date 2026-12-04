@@ -32,11 +32,15 @@
     "./config": {
       "types": "./dist/config.d.ts",
       "default": "./dist/config.js"
+    },
+    "./raw": {
+      "types": "./raw.d.ts"
     }
   },
   "files": [
     "dist",
-    "api.json"
+    "api.json",
+    "raw.d.ts"
   ],
   "engines": {
     "node": ">=24"

@@ -40,7 +40,7 @@ const files = (name: string): Record<string, string> => ({
         jsx: 'react-jsx',
         jsxImportSource: '@pexis/core',
         lib: ['ES2023', 'DOM'],
-        types: ['node'],
+        types: ['node', '@pexis/cli/raw'],
         noEmit: true,
         skipLibCheck: true,
       },

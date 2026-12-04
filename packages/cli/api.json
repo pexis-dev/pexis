@@ -1494,6 +1494,10 @@
           ]
         }
       ]
+    },
+    {
+      "import": "@pexis/cli/raw",
+      "exports": []
     }
   ]
 }

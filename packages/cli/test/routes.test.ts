@@ -235,6 +235,33 @@ describe('build targets', () => {
   });
 });
 
+describe('text files with ?raw (PEX-128)', () => {
+  it('bundles the file as a string, and refuses a package path', async () => {
+    const esbuild = await import('esbuild');
+    const { rawTextPlugin } = await import('../src/project.js');
+    const root = temp();
+    mkdirSync(join(root, 'lib'), { recursive: true });
+    writeFileSync(join(root, 'lib', 'fill.js'), 'document.title = `filled`;\n');
+    writeFileSync(join(root, 'app.ts'), "import fill from './lib/fill.js?raw';\nexport default fill;\n");
+    const built = await esbuild.build({ entryPoints: [join(root, 'app.ts')], bundle: true, format: 'esm', write: false, logLevel: 'silent', plugins: [rawTextPlugin] });
+    const module = await import(`data:text/javascript,${encodeURIComponent(built.outputFiles[0]!.text)}`);
+    expect(module.default).toBe('document.title = `filled`;\n');
+
+    writeFileSync(join(root, 'bad.ts'), "import x from 'some-package/file.txt?raw';\nexport default x;\n");
+    await expect(esbuild.build({ entryPoints: [join(root, 'bad.ts')], bundle: true, write: false, logLevel: 'silent', plugins: [rawTextPlugin] })).rejects.toThrow(/relative to the importing file/);
+  });
+
+  it('is part of every build, and new apps get its types', async () => {
+    const { bundleOptions } = await import('../src/project.js');
+    const root = temp();
+    touch(root, 'app.tsx');
+    expect(bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' }).plugins!.map((p) => p.name)).toEqual(['pexis-raw']);
+    const app = join(temp(), 'app');
+    scaffold(app);
+    expect(JSON.parse(readFileSync(join(app, 'tsconfig.json'), 'utf8')).compilerOptions.types).toEqual(['node', '@pexis/cli/raw']);
+  });
+});
+
 describe('public/ in builds', () => {
   it('copies what is served and leaves out dotfiles and HTML', () => {
     const root = temp();

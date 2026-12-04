@@ -18,7 +18,7 @@ import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
 import { checkInBrowser, type BrowserPage } from '@pexis/checks/browser';
 import { createServer, type Server } from 'node:http';
-import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
+import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, rawTextPlugin, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
 import { AGENT_TOOLS, packageManager, runScript, scaffold, type AgentTool } from './scaffold.js';
 import { layerFindings } from './layers.js';
 import { formatSourcePaths, sourcePathFindings } from './source-paths.js';
@@ -81,6 +81,7 @@ async function dev(): Promise<void> {
     ...bundleOptions({ root, appFile, outDir, mode: 'development' }),
     metafile: true,
     plugins: [
+      rawTextPlugin,
       {
         name: 'pexis-restart',
         setup(b) {

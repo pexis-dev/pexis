@@ -18,7 +18,7 @@ export interface SourcePathFinding {
 const USE = /\bimport\.meta\.(?:url|dirname|filename)\b/;
 
 export const SOURCE_PATH_MESSAGE =
-  'Once built, import.meta points into .pexis/, not at this file, so a file read beside it is not found. Put files the app serves in public/ (a stylesheet linked from there works with the Content Security Policy), or styles in a globalCss template in a .ts module.';
+  'Once built, import.meta points into .pexis/, not at this file, so a file read beside it is not found. Put files the app serves in public/ (a stylesheet linked from there works with the Content Security Policy), styles in a globalCss template in a .ts module, and a file the server reads as text in the bundle with import text from \'./file.js?raw\'.';
 
 /**
  * Lines in the app's own files that use import.meta.url, dirname or

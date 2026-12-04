@@ -216,6 +216,8 @@ With Tailwind, build `public/app.css` with its command, in a second terminal bes
 
 Do not read a stylesheet, or any file, from beside your source with `import.meta.url`: `pexis dev`, `check` and `build` run the app from a bundle in `.pexis/`, so `new URL('./styles/app.css', import.meta.url)` looks in `.pexis/dev/styles/`, which does not exist. Serve the file from `public/` and link it as above, or keep the styles in a `.ts` module as a `globalCss` template. The commands warn where the app uses `import.meta` (`structure/source-paths`).
 
+A file the server reads rather than serves, such as a script it injects into another page or a long SQL query, goes into the bundle as text: `import fill from './fill.js?raw'` gives its contents as a string, in `pexis dev`, `check` and `build`, and in Vitest. Add `"@pexis/cli/raw"` to `compilerOptions.types` in `tsconfig.json` (new apps have it) so TypeScript knows the import.
+
 ## Actions
 
 ```tsx

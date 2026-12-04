@@ -1,7 +1,7 @@
 // Finding a project's app, generating its route list, and bundling it.
 
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join, relative, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
@@ -282,6 +282,28 @@ export interface BundleOptions {
 }
 
 /**
+ * `import text from './fill.js?raw'`: the file's contents as a string, bundled
+ * into the app. Vite and Vitest read the same suffix, so tests import it too.
+ * For files the server uses rather than serves (a script it injects, an SQL
+ * query); files people download go in public/.
+ */
+export const rawTextPlugin: esbuild.Plugin = {
+  name: 'pexis-raw',
+  setup(build) {
+    build.onResolve({ filter: /\?raw$/ }, (args) => {
+      const file = args.path.slice(0, -'?raw'.length);
+      if (!file.startsWith('.') && !isAbsolute(file)) return { errors: [{ text: `"${args.path}": ?raw takes a path relative to the importing file, such as ./fill.js?raw.` }] };
+      return { path: isAbsolute(file) ? file : join(args.resolveDir, file), namespace: 'pexis-raw' };
+    });
+    build.onLoad({ filter: /.*/, namespace: 'pexis-raw' }, (args) => {
+      if (!existsSync(args.path)) return { errors: [{ text: `No file at ${relative(process.cwd(), args.path)} to import with ?raw.` }] };
+      // Watched, so pexis dev rebuilds when the file changes.
+      return { contents: readFileSync(args.path, 'utf8'), loader: 'text', watchFiles: [args.path] };
+    });
+  },
+};
+
+/**
  * The esbuild options that bundle an app with a server entry for its host.
  * Writes that entry file beside the output folder.
  *
@@ -305,6 +327,7 @@ export function bundleOptions(options: BundleOptions): esbuild.BuildOptions {
     sourcemap: true,
     minify: options.minify ?? false,
     logLevel: 'silent',
+    plugins: [rawTextPlugin],
     // Production builds turn off development-only features such as the dev toolbar.
     define: production ? { 'process.env.NODE_ENV': '"production"' } : {},
   };
