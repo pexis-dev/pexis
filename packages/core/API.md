@@ -43,7 +43,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 |---|---|
 | `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission` (which gets the checked input too), `agents`, `errorsGoBack` (people-only actions with a hand-written form), `run`, and `undo` (experimental: how a person reverses this write when an agent made it). |
 | `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again), or the whole request with one message. |
-| `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, and `file` (people-only actions). |
+| `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, and `file` (people-only actions; `maxCount` for several). |
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
 | `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns. |
 | `ResultLink` | `{ href, text }`: the one link a result may carry, shown with the message. Only a path or a URL on the app's own origin is kept; anything else is dropped and logged. |

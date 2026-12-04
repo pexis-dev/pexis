@@ -219,12 +219,12 @@ const MAX_CALLS = 100;
 
 /** The inputs whose form data carries a list: groups of checkboxes. */
 function listFields(action: Action): Set<string> {
-  return new Set(Object.entries(action.input).filter(([, f]) => f.kind === 'choices').map(([name]) => name));
+  return new Set(Object.entries(action.input).filter(([, f]) => f.kind === 'choices' || (f.kind === 'file' && f.maxCount)).map(([name]) => name));
 }
 
 /** How much more than the body limit an action's files may add. */
 function fileBytes(action: Action): number {
-  return Object.values(action.input).reduce((sum, f) => sum + (f.kind === 'file' ? f.maxBytes : 0), 0);
+  return Object.values(action.input).reduce((sum, f) => sum + (f.kind === 'file' ? f.maxBytes * (f.maxCount ?? 1) : 0), 0);
 }
 
 function json(body: unknown, status = 200): Response {

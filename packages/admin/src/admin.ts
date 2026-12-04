@@ -259,7 +259,7 @@ function describeField(f: Field): string {
   } else if (f.kind === 'choices') {
     parts.push(typeof f.options === 'function' ? 'any of the options loaded for each request' : `any of: ${f.options.map((o) => o.value).join(', ')}`);
   } else if (f.kind === 'file') {
-    parts.push(`file: ${f.accept.join(', ')}, at most ${f.maxBytes} bytes`);
+    parts.push(`${f.maxCount ? `up to ${f.maxCount} files` : 'file'}: ${f.accept.join(', ')}, at most ${f.maxBytes} bytes${f.maxCount ? ' each' : ''}`);
   } else if (f.kind === 'custom') {
     parts.push(f.fieldKind.describe?.(f) ?? f.fieldKind.name);
   } else {

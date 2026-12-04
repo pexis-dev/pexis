@@ -2521,7 +2521,7 @@
               "type": "<const O extends Without<FileField, 'kind'>>(options: O): O & {\n        kind: 'file';\n    }",
               "required": true,
               "default": null,
-              "description": "A file, for people-only actions (`agents: false`) only. The form is sent\nas multipart/form-data.",
+              "description": "A file, for people-only actions (`agents: false`) only. The form is sent\nas multipart/form-data. With `maxCount`, several files, as a list.",
               "stability": "stable",
               "deprecated": null
             },
@@ -2764,7 +2764,16 @@
               "type": "number",
               "required": true,
               "default": null,
-              "description": "The largest file allowed, in bytes: at most 50 MB. The request may be this much larger than the app's body limit.",
+              "description": "The largest file allowed, in bytes: at most 50 MB. The request may be this much larger than the app's body limit (times maxCount).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "maxCount",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Takes several files, up to this many (2 to 20): the value is then a list\nof Files, empty when none is chosen and the field is optional.",
               "stability": "stable",
               "deprecated": null
             }

@@ -111,9 +111,17 @@ export interface FileField extends FieldBase {
   kind: 'file';
   /** The media types allowed, such as image/jpeg; `image/*` allows any image type. */
   accept: readonly string[];
-  /** The largest file allowed, in bytes: at most 50 MB. The request may be this much larger than the app's body limit. */
+  /** The largest file allowed, in bytes: at most 50 MB. The request may be this much larger than the app's body limit (times maxCount). */
   maxBytes: number;
+  /**
+   * Takes several files, up to this many (2 to 20): the value is then a list
+   * of Files, empty when none is chosen and the field is optional.
+   */
+  maxCount?: number;
 }
+
+/** The most files one file field may take. */
+const MAX_FILE_COUNT = 20;
 
 // A boolean is a checkbox: absent means false, so it is never "required".
 /** A checkbox. The value is true when checked and false otherwise, so it is never required. */
@@ -221,7 +229,9 @@ type ValueOf<F> = F extends CustomField<any, infer V>
     : F extends BooleanField
       ? boolean
       : F extends FileField
-      ? File
+      ? F extends { maxCount: number }
+        ? File[]
+        : File
       : F extends ChoiceField<infer V>
         ? V
         : F extends ChoicesField<infer V>
@@ -300,11 +310,12 @@ export const field = {
   },
   /**
    * A file, for people-only actions (`agents: false`) only. The form is sent
-   * as multipart/form-data.
+   * as multipart/form-data. With `maxCount`, several files, as a list.
    *
    * @example
    * ```ts
    * photo: field.file({ label: 'Photo', accept: ['image/jpeg', 'image/png'], maxBytes: 5_000_000 }),
+   * photos: field.file({ label: 'Photos', accept: ['image/jpeg'], maxBytes: 5_000_000, maxCount: 10 }),
    * ```
    */
   file<const O extends Without<FileField, 'kind'>>(options: O): O & { kind: 'file' } {
@@ -313,6 +324,9 @@ export const field = {
     }
     if (!Number.isInteger(options.maxBytes) || options.maxBytes < 1 || options.maxBytes > MAX_FILE_BYTES) {
       throw new Error(`field.file "${options.label}": maxBytes must be a whole number of bytes from 1 to ${MAX_FILE_BYTES} (50 MB).`);
+    }
+    if (options.maxCount !== undefined && (!Number.isInteger(options.maxCount) || options.maxCount < 2 || options.maxCount > MAX_FILE_COUNT)) {
+      throw new Error(`field.file "${options.label}": maxCount must be a whole number from 2 to ${MAX_FILE_COUNT}; leave it out for one file.`);
     }
     return { ...options, kind: 'file' };
   },
@@ -390,7 +404,7 @@ export function fieldSchema(f: Field): JsonSchemaProperty {
       return compact({ ...base, type: 'boolean' });
     // Never offered to agents; described for completeness, as OpenAPI would.
     case 'file':
-      return compact({ ...base, type: 'string', format: 'binary' });
+      return f.maxCount ? compact({ ...base, type: 'array', items: { type: 'string', format: 'binary' }, maxItems: f.maxCount }) : compact({ ...base, type: 'string', format: 'binary' });
     case 'custom':
       return compact({ ...base, ...f.fieldKind.schema(f) });
   }
@@ -442,6 +456,22 @@ function isMissing(v: unknown): boolean {
   return v === undefined || v === null || v === '';
 }
 
+// A file input left empty still sends a part: a file with no name and no bytes.
+function isEmptyFilePart(v: unknown): boolean {
+  return v instanceof Blob && v.size === 0 && !(v as File).name;
+}
+
+/** Why a sent file does not fit its field, or null. */
+function checkFile(f: FileField, raw: unknown): string | null {
+  if (!(raw instanceof File)) return `${f.label} must be a file sent with the form.`;
+  // Named, since a person may have sent several.
+  const which = f.maxCount ? `${f.label}: ${raw.name}` : f.label;
+  if (raw.size > f.maxBytes) return `${which} must be at most ${readableBytes(f.maxBytes)}.`;
+  const type = raw.type.toLowerCase();
+  if (!f.accept.some((t) => t === type || (t.endsWith('/*') && type.startsWith(t.slice(0, -1))))) return `${which} must be one of: ${f.accept.join(', ')}.`;
+  return null;
+}
+
 function checkField(f: Field, raw: unknown): { value?: unknown; error?: string } {
   if (f.kind === 'boolean') {
     if (isMissing(raw) || raw === false || raw === 'false') return { value: false };
@@ -460,18 +490,26 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
     return { value: list };
   }
 
-  // A file input left empty still sends a part: a file with no name and no bytes.
-  if (isMissing(raw) || (f.kind === 'file' && raw instanceof Blob && raw.size === 0 && !(raw as File).name)) {
+  if (f.kind === 'file' && f.maxCount) {
+    const sent = isMissing(raw) ? [] : Array.isArray(raw) ? raw : [raw];
+    const files = sent.filter((v) => !isMissing(v) && !isEmptyFilePart(v));
+    if (files.length === 0) return f.optional ? { value: [] } : { error: `${f.label} is required.` };
+    if (files.length > f.maxCount) return { error: `${f.label} takes at most ${f.maxCount} files.` };
+    for (const file of files) {
+      const one = checkFile(f, file);
+      if (one) return { error: one };
+    }
+    return { value: files };
+  }
+
+  if (isMissing(raw) || (f.kind === 'file' && isEmptyFilePart(raw))) {
     return f.optional ? {} : { error: `${f.label} is required.` };
   }
 
   switch (f.kind) {
     case 'file': {
-      if (!(raw instanceof File)) return { error: `${f.label} must be a file sent with the form.` };
-      if (raw.size > f.maxBytes) return { error: `${f.label} must be at most ${readableBytes(f.maxBytes)}.` };
-      const type = raw.type.toLowerCase();
-      if (!f.accept.some((t) => t === type || (t.endsWith('/*') && type.startsWith(t.slice(0, -1))))) return { error: `${f.label} must be one of: ${f.accept.join(', ')}.` };
-      return { value: raw };
+      const error = checkFile(f, raw);
+      return error ? { error } : { value: raw };
     }
     case 'text': {
       if (typeof raw !== 'string') return { error: `${f.label} must be text.` };
@@ -619,10 +657,16 @@ const SIGNATURES: Record<string, (b: Uint8Array) => boolean> = {
 export async function checkFileContents(fields: Fields, values: Record<string, unknown>): Promise<Record<string, string>> {
   const errors: Record<string, string> = {};
   for (const [name, f] of Object.entries(fields)) {
-    const file = values[name];
-    if (f.kind !== 'file' || !(file instanceof File)) continue;
-    const check = SIGNATURES[file.type.toLowerCase()];
-    if (check && !check(new Uint8Array(await file.slice(0, 16).arrayBuffer()))) errors[name] = `${f.label} is not a ${file.type.split('/')[1]!.toUpperCase()} file.`;
+    if (f.kind !== 'file') continue;
+    const value = values[name];
+    for (const file of Array.isArray(value) ? value : [value]) {
+      if (!(file instanceof File)) continue;
+      const check = SIGNATURES[file.type.toLowerCase()];
+      if (check && !check(new Uint8Array(await file.slice(0, 16).arrayBuffer()))) {
+        errors[name] = `${f.maxCount ? `${f.label}: ${file.name}` : f.label} is not a ${file.type.split('/')[1]!.toUpperCase()} file.`;
+        break;
+      }
+    }
   }
   return errors;
 }

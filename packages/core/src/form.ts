@@ -96,7 +96,7 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
       return html`<input type="checkbox" value="on"${common}${flag('checked', value === true || value === 'on')}>`;
     // Never refilled: browsers do not let a page choose a file for someone.
     case 'file':
-      return html`<input type="file"${common} accept="${f.accept.join(',')}">`;
+      return html`<input type="file"${common}${flag('multiple', f.maxCount !== undefined)} accept="${f.accept.join(',')}">`;
     case 'custom':
       return f.fieldKind.control(f, { id, name, value, required: isRequired(f), invalid, attributes: common });
   }

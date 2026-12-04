@@ -72,3 +72,48 @@ describe('file fields', () => {
     expect(res.status).toBe(415);
   });
 });
+
+describe('several files in one field (PEX-123)', () => {
+  const got: File[][] = [];
+  const photos = defineAction({
+    name: 'add_photos',
+    title: 'Add photos',
+    description: 'Adds photos of a car.',
+    risk: 'write',
+    public: true,
+    agents: false,
+    input: { photos: field.file({ label: 'Photos', accept: ['image/jpeg'], maxBytes: 1000, maxCount: 3 }) },
+    run: (input) => {
+      got.push(input.photos);
+      return { message: `Added ${input.photos.length} photos.` };
+    },
+  });
+  const many = createApp({ origin, actions: [photos], security: { maxBodyBytes: 1000 } });
+  const sendAll = (files: [Blob, string][]) => {
+    const form = new FormData();
+    for (const [blob, name] of files) form.append('photos', blob, name);
+    return many.fetch(new Request(`${origin}/actions/add_photos`, { method: 'POST', body: form, headers: { origin, 'sec-fetch-site': 'same-origin' } }));
+  };
+  const jpeg = () => new Blob([JPEG], { type: 'image/jpeg' });
+
+  it('renders one input that takes several files', () => {
+    expect(renderForm(photos).value).toMatch(/<input type="file" id="add_photos-photos" name="photos"[^>]* required multiple accept="image\/jpeg">/);
+  });
+
+  it('takes up to maxCount files as a list, the body limit growing with them', async () => {
+    const res = await sendAll([[jpeg(), 'a.jpg'], [jpeg(), 'b.jpg'], [jpeg(), 'c.jpg']]);
+    expect(await res.text()).toContain('Added 3 photos.');
+    expect(got.at(-1)!.map((f) => f.name)).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
+  });
+
+  it('refuses too many files, none, and names the file that does not fit', async () => {
+    expect(await (await sendAll([[jpeg(), 'a.jpg'], [jpeg(), 'b.jpg'], [jpeg(), 'c.jpg'], [jpeg(), 'd.jpg']])).text()).toContain('Photos takes at most 3 files.');
+    expect(await (await sendAll([[new Blob([]), '']])).text()).toContain('Photos is required.');
+    expect(await (await sendAll([[jpeg(), 'a.jpg'], [new Blob(['<svg>'], { type: 'image/jpeg' }), 'fake.jpg']])).text()).toContain('Photos: fake.jpg is not a JPEG file.');
+  });
+
+  it('checks maxCount when the field is defined', () => {
+    expect(() => field.file({ label: 'P', accept: ['image/jpeg'], maxBytes: 10, maxCount: 1 })).toThrow(/from 2 to 20/);
+    expect(() => field.file({ label: 'P', accept: ['image/jpeg'], maxBytes: 10, maxCount: 21 })).toThrow(/from 2 to 20/);
+  });
+});
