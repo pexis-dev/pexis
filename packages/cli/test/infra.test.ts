@@ -51,6 +51,12 @@ describe('the container', () => {
     expect(nextSteps('docker', 'docker', project({ context: '../..', app: 'apps/web' }))[0]).toBe('docker build -f apps/web/Dockerfile -t my-site ../..');
   });
 
+  it.each(['aws-ec2', 'aws-lambda'] as const)('%s with the CDK leaves cdk.out out of the image, or the CDK copies its output into itself', (target) => {
+    // The CDK copies the build folder before building and reads only a plain .dockerignore.
+    const program = infraFiles(target, 'cdk', project()).find((f) => f.path === 'infra/app.ts')!.content;
+    expect(program).toMatch(/exclude: \[[^\]]*'\*\*\/cdk\.out'[^\]]*'\*\*\/node_modules'|exclude: \[[^\]]*'\*\*\/node_modules'[^\]]*'\*\*\/cdk\.out'/);
+  });
+
   it('adds Lambda Web Adapter only for Lambda', () => {
     const dockerfile = infraFiles('aws-lambda', 'terraform', project())[0]!.content;
     expect(dockerfile).toContain('aws-lambda-adapter:1.0.0');

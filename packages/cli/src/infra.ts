@@ -127,20 +127,10 @@ function dockerfile(target: InfraTarget, p: InfraProject): string {
 
 // Named after the Dockerfile, so Docker reads it beside the Dockerfile even
 // when a workspace builds from the repository root.
+const IGNORED = ['**/node_modules', '**/.pexis', '.git', '**/.env', '**/.env.*', '**/*.pem', '**/infra', '**/.terraform', '**/cdk.out', '**/*.tfstate*'];
+
 function dockerignore(): string {
-  return wrapped('#', [
-    '# Never in the image: dependencies are installed fresh, and secrets stay out.',
-    '**/node_modules',
-    '**/.pexis',
-    '.git',
-    '**/.env',
-    '**/.env.*',
-    '**/*.pem',
-    '**/infra',
-    '**/.terraform',
-    '**/cdk.out',
-    '**/*.tfstate*',
-  ]);
+  return wrapped('#', ['# Never in the image: dependencies are installed fresh, and secrets stay out.', ...IGNORED]);
 }
 
 // --- Cloudflare ----------------------------------------------------------------
@@ -1175,11 +1165,15 @@ function cdk(p: InfraProject, program: string): ManagedFile[] {
   ];
 }
 
+// The CDK builds the image from the Dockerfile and pushes it itself. It
+// copies the build folder first and reads only a plain .dockerignore, so the
+// same list goes in `exclude`; without it the copy would include cdk.out itself.
+const assetDirectory = (p: InfraProject) => `new URL(${JSON.stringify(`${p.context === '.' ? '..' : `../${p.context}`}/`)}, import.meta.url).pathname`;
+const assetOptions = (p: InfraProject, platform: 'LINUX_ARM64' | 'LINUX_AMD64') =>
+  `file: ${JSON.stringify(p.app === '.' ? 'Dockerfile' : `${p.app}/Dockerfile`)}, platform: assets.Platform.${platform}, exclude: ${JSON.stringify(IGNORED).replace(/"/g, "'").replace(/,/g, ', ')}`;
+
 function imageAsset(p: InfraProject, platform: 'LINUX_ARM64' | 'LINUX_AMD64'): string {
-  // The CDK builds the image from the Dockerfile and pushes it itself.
-  const context = p.context === '.' ? '..' : `../${p.context}`;
-  const file = p.app === '.' ? 'Dockerfile' : `${p.app}/Dockerfile`;
-  return `{ directory: new URL(${JSON.stringify(`${context}/`)}, import.meta.url).pathname, file: ${JSON.stringify(file)}, platform: assets.Platform.${platform} }`;
+  return `{ directory: ${assetDirectory(p)}, ${assetOptions(p, platform)} }`;
 }
 
 function ec2Cdk(p: InfraProject): string {
@@ -1245,7 +1239,7 @@ function lambdaCdk(p: InfraProject): string {
     "const siteOrigin: string | undefined = app.node.tryGetContext('siteOrigin');",
     '',
     "const fn = new lambda.DockerImageFunction(stack, 'Function', {",
-    `  code: lambda.DockerImageCode.fromImageAsset(new URL(${JSON.stringify(`${p.context === '.' ? '..' : `../${p.context}`}/`)}, import.meta.url).pathname, { file: ${JSON.stringify(p.app === '.' ? 'Dockerfile' : `${p.app}/Dockerfile`)}, platform: assets.Platform.LINUX_AMD64 }),`,
+    `  code: lambda.DockerImageCode.fromImageAsset(${assetDirectory(p)}, { ${assetOptions(p, 'LINUX_AMD64')} }),`,
     '  architecture: lambda.Architecture.X86_64,',
     '  memorySize: 512,',
     '  timeout: cdk.Duration.seconds(30),',
