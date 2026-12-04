@@ -5,6 +5,7 @@ What was built, in order, with the decisions made at the time. The first publish
 ## Unreleased
 
 - **SES with the host's role (PEX-130):** with `PEXIS_MAIL_PROVIDER=ses` and no `AWS_ACCESS_KEY_ID`, `@pexis/mail` gets short-lived credentials from the ECS container endpoint or EC2 instance metadata (IMDSv2), as the AWS SDKs do, and fetches new ones five minutes before they expire, so a server on AWS needs no long-lived key. A container on EC2 needs the instance's metadata hop limit at 2 or more. `MailConfig.credentials` may be a function returning current credentials; `AwsCredentials` is exported.
+- **`pexis ci` (PEX-131):** asks which CI service runs the app's checks (GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure Pipelines, CircleCI, Jenkins or Travis CI, offering one already set up) and writes its workflow with free best practices: install exactly what the lockfile says with a cache, type-check, test, `pexis check`, a production build and a dependency audit; on GitHub also read-only permissions, canceling outdated runs, a time limit and Dependabot. It reads npm, pnpm, yarn or bun from the lockfile and works for an app inside a larger repository. Its steps sit between marker lines, so running it again replaces only them; a file it did not write is replaced only after asking, with the original kept as `.bak`. `--platform` skips the question.
 - **Mail outside a request:** the guide shows sending from a background job with the mailer itself.
 
 ## 0.1.6 (2026-12-04)

@@ -11,8 +11,8 @@
 // Options: --app <file> picks the app file (default: app.tsx, app.ts, ...).
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { watch } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
@@ -26,6 +26,7 @@ import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { translateFolder } from './translate.js';
 import { describeEnvFiles, ENV_FILES, readEnvFiles } from './env.js';
+import { CI_PLATFORMS, existingCi, readCiProject, writeCi, type CiPlatform } from './ci.js';
 
 const [command, ...rest] = process.argv.slice(2);
 const flag = (name: string): boolean => rest.includes(`--${name}`);
@@ -166,6 +167,48 @@ async function whichAgent(): Promise<AgentTool | null> {
   }
 }
 
+/** `pexis ci`: asks which CI service (or takes --platform), then writes its workflow. */
+async function ci(): Promise<void> {
+  const git = (...args: string[]) => {
+    const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    return r.status === 0 ? r.stdout.trim() : '';
+  };
+  const repoRoot = git('rev-parse', '--show-toplevel') || root;
+  const branch = git('symbolic-ref', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '') || git('branch', '--show-current') || 'main';
+  const names = Object.keys(CI_PLATFORMS) as CiPlatform[];
+  const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
+  try {
+    let platform = option('platform') as CiPlatform | undefined;
+    if (platform !== undefined && !names.includes(platform)) fail(`Unknown --platform "${platform}". Use ${names.join(', ')}.`, 2);
+    if (!platform) {
+      if (!rl) fail(`Usage: pexis ci --platform <${names.join('|')}> (or run it in a terminal to choose)`, 2);
+      const found = existingCi(repoRoot);
+      const fallback = found[0] ?? 'github';
+      const list = names.map((n, i) => `  ${i + 1}. ${CI_PLATFORMS[n].name}${found.includes(n) ? ' (already set up here)' : ''}`).join('\n');
+      const answer = (await rl.question(`Which CI service runs this app's checks?\n${list}\nNumber [${names.indexOf(fallback) + 1}]: `)).trim();
+      const picked = Number(answer || names.indexOf(fallback) + 1);
+      if (!(picked >= 1 && picked <= names.length)) fail(`Choose a number from 1 to ${names.length}.`, 2);
+      platform = names[picked - 1]!;
+    }
+    const { lines, ok } = await writeCi({
+      repoRoot,
+      platform,
+      project: readCiProject(root, repoRoot, branch),
+      ask: rl ? (q) => rl.question(q) : null,
+      read: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
+      write: (path, content) => {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, content);
+      },
+    });
+    console.log(lines.join('\n'));
+    if (ok) console.log(`\nCommit the file${platform === 'github' ? 's' : ''} and push: ${CI_PLATFORMS[platform].name} runs the checks on every push to ${branch} and on every pull request.`);
+    else process.exitCode = 1;
+  } finally {
+    rl?.close();
+  }
+}
+
 interface AppLike {
   fetch(request: Request): Promise<Response>;
   entries(): Promise<string[]>;
@@ -268,6 +311,11 @@ const help = `Usage: pexis <command>
                       Build, then check every page; exits 1 on errors. With
                       --browser, also loads each page in Chromium (Playwright,
                       installed by the app) for Core Web Vitals and contrast
+  ci [--platform <name>]
+                      Write a CI workflow that installs, type-checks, tests,
+                      runs pexis check, builds and audits on every push: github,
+                      gitlab, bitbucket, azure, circleci, jenkins or travis. Asks
+                      before replacing a file it did not write
   routes              List the pages and actions in pages/, actions/ and
                       controllers/, and write pexis.gen.ts
   translate --from <lang> [--dir messages]
@@ -368,6 +416,9 @@ try {
       console.log(run.lines.join('\n'));
       break;
     }
+    case 'ci':
+      await ci();
+      break;
     case undefined:
     case 'help':
     case '--help':
