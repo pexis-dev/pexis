@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/markdown",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "entries": [
     {
       "import": "@pexis/markdown",

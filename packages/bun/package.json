@@ -1,6 +1,6 @@
 {
   "name": "@pexis/bun",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Pexis adapter for Bun.",
   "keywords": [
     "pexis",
@@ -37,7 +37,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.6",
-    "@pexis/node": "0.1.6"
+    "@pexis/core": "0.1.7",
+    "@pexis/node": "0.1.7"
   }
 }

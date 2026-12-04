@@ -1,6 +1,6 @@
 {
   "name": "@pexis/sessions",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Pexis plugin: secure cookie sessions with a server-side store, ctx.session and ctx.user.",
   "keywords": [
     "pexis",
@@ -38,6 +38,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.6"
+    "@pexis/core": "0.1.7"
   }
 }
