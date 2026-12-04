@@ -4,6 +4,7 @@ import { createServer, type Socket } from 'node:net';
 import { createApp } from '@pexis/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configFromEnv, mail, mailer, MailError, outbox } from '../src/index.js';
+import { hostCredentials } from '../src/aws-credentials.js';
 import { signV4 } from '../src/ses.js';
 import { mimeMessage, smtp } from '../src/smtp.js';
 
@@ -112,6 +113,103 @@ describe('Amazon SES', () => {
     expect(headers['x-amz-security-token']).toBe('TOKEN');
     expect(bodyOf(calls[0]!)).toMatchObject({ FromEmailAddress: 'desk@example.com', Destination: { ToAddresses: ['a@example.com'] }, Content: { Simple: { Body: { Text: { Data: 'Hello' } } } } });
     expect(() => mailer({ provider: 'ses', from: 'a@example.com', region: 'evil.example/x', credentials: { accessKeyId: 'a', secretAccessKey: 'b' } })).toThrow(/not an AWS region/);
+  });
+});
+
+describe("Amazon SES with the host's role", () => {
+  const SES = 'https://email.us-east-2.amazonaws.com/v2/email/outbound-emails';
+  const creds = (id: string, expiration: string) => JSON.stringify({ Code: 'Success', AccessKeyId: id, SecretAccessKey: 'secret', Token: `token-${id}`, Expiration: expiration });
+
+  /** A fake AWS host: answers metadata and container requests, records every call. */
+  function fakeHost(routes: Record<string, (init: RequestInit) => Response | Promise<Response>>) {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, init });
+      const route = routes[`${init.method ?? 'GET'} ${url}`];
+      if (route) return route(init);
+      if (url === SES) return new Response(null, { status: 200 });
+      throw new TypeError('fetch failed');
+    });
+    return calls;
+  }
+  const sesConfig = (env: Record<string, string>) => configFromEnv({ PEXIS_MAIL_PROVIDER: 'ses', PEXIS_MAIL_FROM: 'desk@example.com', AWS_REGION: 'us-east-2', ...env });
+
+  it('uses the role when no key is set, and names half a key pair', () => {
+    const config = sesConfig({});
+    expect(config).toMatchObject({ provider: 'ses', region: 'us-east-2' });
+    expect(typeof config!.credentials).toBe('function');
+    expect(() => sesConfig({ AWS_SECRET_ACCESS_KEY: 'S' })).toThrow(/AWS_ACCESS_KEY_ID must be set/);
+    expect(() => sesConfig({ AWS_ACCESS_KEY_ID: 'AK' })).toThrow(/AWS_SECRET_ACCESS_KEY must be set/);
+  });
+
+  it('gets credentials from EC2 instance metadata with an IMDSv2 token, and signs with them', async () => {
+    const calls = fakeHost({
+      'PUT http://169.254.169.254/latest/api/token': (init) => {
+        expect((init.headers as Record<string, string>)['x-aws-ec2-metadata-token-ttl-seconds']).toBe('21600');
+        return new Response('imds-token');
+      },
+      'GET http://169.254.169.254/latest/meta-data/iam/security-credentials/': () => new Response('closeiq-web\n'),
+      'GET http://169.254.169.254/latest/meta-data/iam/security-credentials/closeiq-web': () => new Response(creds('ASIA1', '2099-01-01T00:00:00Z')),
+    });
+    await mailer(sesConfig({}))!.send({ to: 'a@example.com', subject: 'Hi', text: 'Hello' });
+    const reads = calls.filter((c) => c.url.includes('security-credentials'));
+    expect(reads.map((c) => (c.init.headers as Record<string, string>)['x-aws-ec2-metadata-token'])).toEqual(['imds-token', 'imds-token']);
+    const send = calls.find((c) => c.url === SES)!;
+    expect(headersOf(send).authorization).toMatch(/Credential=ASIA1\//);
+    expect(headersOf(send)['x-amz-security-token']).toBe('token-ASIA1');
+  });
+
+  it('uses the container endpoint first, with its authorization token', async () => {
+    const calls = fakeHost({
+      'GET http://169.254.170.2/v2/credentials/abc': (init) => {
+        expect((init.headers as Record<string, string>).authorization).toBe('container-token');
+        return new Response(creds('ASIA2', '2099-01-01T00:00:00Z'));
+      },
+    });
+    await mailer(sesConfig({ AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '/v2/credentials/abc', AWS_CONTAINER_AUTHORIZATION_TOKEN: 'container-token' }))!.send({ to: 'a@example.com', subject: 'Hi', text: 'Hello' });
+    expect(calls.some((c) => c.url.includes('169.254.169.254'))).toBe(false);
+    expect(headersOf(calls.find((c) => c.url === SES)!).authorization).toMatch(/Credential=ASIA2\//);
+  });
+
+  it('keeps credentials until five minutes before they expire, then fetches new ones once for emails sent together', async () => {
+    let clock = Date.parse('2026-12-04T12:00:00Z');
+    let issued = 0;
+    const calls = fakeHost({
+      'GET http://169.254.170.2/creds': () => new Response(creds(`ASIA${++issued}`, new Date(clock + 60 * 60_000).toISOString())),
+    });
+    const get = hostCredentials({ AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '/creds' }, () => clock);
+    expect((await get()).accessKeyId).toBe('ASIA1');
+    clock += 50 * 60_000;
+    expect((await get()).accessKeyId).toBe('ASIA1');
+    clock += 6 * 60_000;
+    const [a, b] = await Promise.all([get(), get()]);
+    expect([a.accessKeyId, b.accessKeyId]).toEqual(['ASIA2', 'ASIA2']);
+    expect(calls).toHaveLength(2);
+    expect(a).toEqual({ accessKeyId: 'ASIA2', secretAccessKey: 'secret', sessionToken: 'token-ASIA2' });
+  });
+
+  it('refuses a plain-HTTP full URI to another host, so the token never crosses a network in the clear', async () => {
+    fakeHost({});
+    await expect(hostCredentials({ AWS_CONTAINER_CREDENTIALS_FULL_URI: 'http://evil.example/creds', AWS_CONTAINER_AUTHORIZATION_TOKEN: 't' })()).rejects.toThrow(/must use https/);
+    fakeHost({ 'GET http://127.0.0.1:9911/creds': () => new Response(creds('ASIA3', '2099-01-01T00:00:00Z')) });
+    expect((await hostCredentials({ AWS_CONTAINER_CREDENTIALS_FULL_URI: 'http://127.0.0.1:9911/creds' })()).accessKeyId).toBe('ASIA3');
+  });
+
+  it('says what to do when there is no role, and never puts credentials in an error', async () => {
+    fakeHost({});
+    const send = mailer(sesConfig({}))!.send({ to: 'a@example.com', subject: 'Hi', text: 'Hello' });
+    await expect(send).rejects.toThrow(MailError);
+    await expect(send).rejects.toThrow(/hop limit must be 2 or more/);
+    await expect(hostCredentials({ AWS_EC2_METADATA_DISABLED: 'true' })()).rejects.toThrow(/AWS_EC2_METADATA_DISABLED is true/);
+    fakeHost({
+      'PUT http://169.254.169.254/latest/api/token': () => new Response('t'),
+      'GET http://169.254.169.254/latest/meta-data/iam/security-credentials/': () => new Response('', { status: 404 }),
+    });
+    await expect(hostCredentials({})()).rejects.toThrow(/HTTP 404\). Does the instance have an IAM role/);
+    fakeHost({ 'GET http://169.254.170.2/c': () => new Response(JSON.stringify({ AccessKeyId: 'ASIA4' })) });
+    const error = await hostCredentials({ AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '/c' })().catch((e: Error) => e);
+    expect(String(error)).toMatch(/gave no usable credentials/);
+    expect(String(error)).not.toContain('ASIA4');
   });
 });
 

@@ -7,11 +7,51 @@
       "import": "@pexis/mail",
       "exports": [
         {
+          "name": "AwsCredentials",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "AWS credentials: a key pair, and a session token for temporary ones.",
+          "description": "",
+          "members": [
+            {
+              "name": "accessKeyId",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The access key ID, such as AWS_ACCESS_KEY_ID.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "secretAccessKey",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The secret access key, such as AWS_SECRET_ACCESS_KEY.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "sessionToken",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The session token that temporary credentials come with, such as AWS_SESSION_TOKEN.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "configFromEnv",
           "kind": "function",
           "stability": "stable",
           "deprecated": null,
-          "summary": "Reads the mail configuration from environment variables: PEXIS_MAIL_PROVIDER (sendgrid, ses, resend, postmark, smtp or outbox) and PEXIS_MAIL_FROM, plus each provider's own secret under its usual name: SENDGRID_API_KEY, RESEND_API_KEY, POSTMARK_SERVER_TOKEN; for ses AWS_REGION (or PEXIS_MAIL_REGION), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN, which AWS Lambda sets; for smtp PEXIS_MAIL_SMTP_URL.",
+          "summary": "Reads the mail configuration from environment variables: PEXIS_MAIL_PROVIDER (sendgrid, ses, resend, postmark, smtp or outbox) and PEXIS_MAIL_FROM, plus each provider's own secret under its usual name: SENDGRID_API_KEY, RESEND_API_KEY, POSTMARK_SERVER_TOKEN; for ses AWS_REGION (or PEXIS_MAIL_REGION), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN, which AWS Lambda sets, or with no key the host's role (the ECS container endpoint, or EC2 instance metadata), fetched at the first email and again before it expires; for smtp PEXIS_MAIL_SMTP_URL.",
           "description": "Returns null when PEXIS_MAIL_PROVIDER is unset. Throws, naming the missing\nvariable, when a provider is set without what it needs.",
           "signatures": [
             {
@@ -187,41 +227,12 @@
             },
             {
               "name": "credentials",
-              "type": "{\n        accessKeyId: string;\n        secretAccessKey: string;\n        sessionToken?: string;\n    }",
+              "type": "AwsCredentials | (() => Promise<AwsCredentials>)",
               "required": false,
               "default": null,
-              "description": "AWS credentials, for ses.",
+              "description": "AWS credentials, for ses: a key pair, or a function called before each\nemail that returns current ones, for credentials that expire.\nconfigFromEnv() gives such a function for the host's role when no key is set.",
               "stability": "stable",
-              "deprecated": null,
-              "members": [
-                {
-                  "name": "accessKeyId",
-                  "type": "string",
-                  "required": true,
-                  "default": null,
-                  "description": "AWS_ACCESS_KEY_ID.",
-                  "stability": "stable",
-                  "deprecated": null
-                },
-                {
-                  "name": "secretAccessKey",
-                  "type": "string",
-                  "required": true,
-                  "default": null,
-                  "description": "AWS_SECRET_ACCESS_KEY.",
-                  "stability": "stable",
-                  "deprecated": null
-                },
-                {
-                  "name": "sessionToken",
-                  "type": "string",
-                  "required": false,
-                  "default": null,
-                  "description": "AWS_SESSION_TOKEN, for temporary credentials such as AWS Lambda's.",
-                  "stability": "stable",
-                  "deprecated": null
-                }
-              ]
+              "deprecated": null
             },
             {
               "name": "url",
@@ -236,6 +247,7 @@
           "examples": [],
           "see": [],
           "references": [
+            "AwsCredentials",
             "MailProvider"
           ]
         },

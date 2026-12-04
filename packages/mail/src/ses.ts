@@ -1,13 +1,17 @@
 // Amazon SES through its v2 HTTPS API, signed with AWS Signature Version 4 in
 // Web Crypto, so no AWS SDK is needed and it runs on every host. Credentials
-// come from the environment, as AWS Lambda provides them.
+// come from the environment, as AWS Lambda provides them, or from the host's
+// role (aws-credentials.ts).
 
 import { MailError, type OutgoingEmail } from './shared.js';
 
 /** AWS credentials: a key pair, and a session token for temporary ones. */
 export interface AwsCredentials {
+  /** The access key ID, such as AWS_ACCESS_KEY_ID. */
   accessKeyId: string;
+  /** The secret access key, such as AWS_SECRET_ACCESS_KEY. */
   secretAccessKey: string;
+  /** The session token that temporary credentials come with, such as AWS_SESSION_TOKEN. */
   sessionToken?: string;
 }
 
@@ -57,8 +61,12 @@ export async function signV4(
   return { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}` };
 }
 
-/** SES v2 SendEmail with a simple message: SES builds the MIME parts. */
-export function ses(region: string, credentials: AwsCredentials) {
+/**
+ * SES v2 SendEmail with a simple message: SES builds the MIME parts.
+ * Credentials are a key pair, or a function asked before each email, for ones
+ * that expire.
+ */
+export function ses(region: string, credentials: AwsCredentials | (() => Promise<AwsCredentials>)) {
   if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) throw new Error(`Mail: "${region}" is not an AWS region, such as us-east-1.`);
   const url = `https://email.${region}.amazonaws.com/v2/email/outbound-emails`;
   return async (email: OutgoingEmail) => {
@@ -73,7 +81,8 @@ export function ses(region: string, credentials: AwsCredentials) {
         },
       },
     });
-    const headers = await signV4({ method: 'POST', url, headers: { 'content-type': 'application/json' }, body }, { region, service: 'ses' }, credentials);
+    const current = typeof credentials === 'function' ? await credentials() : credentials;
+    const headers = await signV4({ method: 'POST', url, headers: { 'content-type': 'application/json' }, body }, { region, service: 'ses' }, current);
     // Host is set by fetch itself.
     delete headers.host;
     let response: Response;

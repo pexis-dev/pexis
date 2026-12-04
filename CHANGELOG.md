@@ -4,6 +4,9 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **SES with the host's role (PEX-130):** with `PEXIS_MAIL_PROVIDER=ses` and no `AWS_ACCESS_KEY_ID`, `@pexis/mail` gets short-lived credentials from the ECS container endpoint or EC2 instance metadata (IMDSv2), as the AWS SDKs do, and fetches new ones five minutes before they expire, so a server on AWS needs no long-lived key. A container on EC2 needs the instance's metadata hop limit at 2 or more. `MailConfig.credentials` may be a function returning current credentials; `AwsCredentials` is exported.
+- **Mail outside a request:** the guide shows sending from a background job with the mailer itself.
+
 ## 0.1.6 (2026-12-04)
 
 Email, file uploads, and what porting a real app (CloseIQ) asked for, in two rounds.

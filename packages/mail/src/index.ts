@@ -9,10 +9,11 @@
 import { definePlugin, escapeHtml, html, raw, renderToString, type Context, type Markup, type Plugin } from '@pexis/core';
 import { postmark, resend, sendgrid } from './http.js';
 import { MailError, parseSender, type OutgoingEmail } from './shared.js';
-import { ses } from './ses.js';
+import { hostCredentials } from './aws-credentials.js';
+import { ses, type AwsCredentials } from './ses.js';
 import { smtp } from './smtp.js';
 
-export { MailError, parseSender, type OutgoingEmail };
+export { MailError, parseSender, type AwsCredentials, type OutgoingEmail };
 
 /** One email to send. */
 export interface Email {
@@ -55,15 +56,12 @@ export interface MailConfig {
   key?: string;
   /** The AWS region, for ses. */
   region?: string;
-  /** AWS credentials, for ses. */
-  credentials?: {
-    /** AWS_ACCESS_KEY_ID. */
-    accessKeyId: string;
-    /** AWS_SECRET_ACCESS_KEY. */
-    secretAccessKey: string;
-    /** AWS_SESSION_TOKEN, for temporary credentials such as AWS Lambda's. */
-    sessionToken?: string;
-  };
+  /**
+   * AWS credentials, for ses: a key pair, or a function called before each
+   * email that returns current ones, for credentials that expire.
+   * configFromEnv() gives such a function for the host's role when no key is set.
+   */
+  credentials?: AwsCredentials | (() => Promise<AwsCredentials>);
   /** The SMTP server, for smtp: `smtps://user:password@host:465`, or `smtp://…:587` with STARTTLS. */
   url?: string;
 }
@@ -77,7 +75,9 @@ const KEYS: Partial<Record<MailProvider, string>> = { sendgrid: 'SENDGRID_API_KE
  * PEXIS_MAIL_FROM, plus each provider's own secret under its usual name:
  * SENDGRID_API_KEY, RESEND_API_KEY, POSTMARK_SERVER_TOKEN; for ses
  * AWS_REGION (or PEXIS_MAIL_REGION), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
- * and AWS_SESSION_TOKEN, which AWS Lambda sets; for smtp PEXIS_MAIL_SMTP_URL.
+ * and AWS_SESSION_TOKEN, which AWS Lambda sets, or with no key the host's role
+ * (the ECS container endpoint, or EC2 instance metadata), fetched at the first
+ * email and again before it expires; for smtp PEXIS_MAIL_SMTP_URL.
  * Returns null when PEXIS_MAIL_PROVIDER is unset. Throws, naming the missing
  * variable, when a provider is set without what it needs.
  *
@@ -104,6 +104,8 @@ export function configFromEnv(env: Record<string, string | undefined>): MailConf
   if (keyName) return { provider: p, from, key: need(keyName) };
   if (p === 'ses') {
     const region = env.PEXIS_MAIL_REGION?.trim() || need('AWS_REGION');
+    // No key at all means the host's role; half a key pair is a mistake to name.
+    if (!env.AWS_ACCESS_KEY_ID?.trim() && !env.AWS_SECRET_ACCESS_KEY?.trim()) return { provider: p, from, region, credentials: hostCredentials(env) };
     const sessionToken = env.AWS_SESSION_TOKEN?.trim();
     return { provider: p, from, region, credentials: { accessKeyId: need('AWS_ACCESS_KEY_ID'), secretAccessKey: need('AWS_SECRET_ACCESS_KEY'), ...(sessionToken ? { sessionToken } : {}) } };
   }
