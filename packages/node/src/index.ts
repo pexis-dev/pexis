@@ -68,6 +68,12 @@ export interface ServeOptions {
 }
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+/** How often serve() runs the app's background work (app.tick()). */
+const TICK_MS = 30_000;
+const isLoopback = (host: string | undefined): boolean => {
+  const name = hostFromHeader(host);
+  return name !== null && LOOPBACK.includes(name);
+};
 
 /**
  * The host name from a Host header, without the port, lowercased; null if the
@@ -95,7 +101,7 @@ function toRequest(req: IncomingMessage, base: string): Request {
   return new Request(new URL(`${base}${req.url}`), init);
 }
 
-type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; matches?: (request: Request) => boolean };
+type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; matches?: (request: Request) => boolean; tick?: () => Promise<void> };
 
 /**
  * Answers one Node request with the app: the Host check, the public origin,
@@ -175,7 +181,9 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
  *
  * Requests for a host name the server does not answer to are refused with
  * 403, and files in publicDir are answered before the app. Errors are logged
- * and answered with 500.
+ * and answered with 500. The app's background work (`app.tick()`, such as
+ * due jobs) runs every 30 seconds; on AWS Lambda it runs when Lambda Web
+ * Adapter passes a scheduled event to `AWS_LWA_PASS_THROUGH_PATH` instead.
  *
  * @example
  * ```ts
@@ -193,11 +201,29 @@ export function serve(app: Servable, options: ServeOptions = {}): Server {
   const port = options.port ?? 3000;
   const hostname = options.hostname ?? 'localhost';
   const node = nodeResponder(app, { ...options, listening: hostname });
+  const tick = typeof app === 'function' || !app.tick ? null : app.tick.bind(app);
+  // On AWS Lambda the sandbox is frozen between requests, so a timer would
+  // fire at random. Lambda Web Adapter passes events that are not web
+  // requests (a schedule) to this path on the loopback address instead.
+  const lambdaEvents = process.env.AWS_LAMBDA_FUNCTION_NAME ? (process.env.AWS_LWA_PASS_THROUGH_PATH ?? '/events') : null;
   const server = createServer((req, res) => {
+    if (tick && lambdaEvents && req.method === 'POST' && req.url === lambdaEvents && isLoopback(req.headers.host)) {
+      // Ticks only run work that is due, so a stray call does no harm.
+      req.resume();
+      void tick().finally(() => res.writeHead(204).end());
+      return;
+    }
     const at = node.baseOf(req);
     if ('refuse' in at) return node.refuse(res, at.refuse, at.message);
     void node.respond(req, res, at.base);
   });
+  if (tick && !lambdaEvents) {
+    // Background work for a long-running server. unref() lets the process
+    // exit when nothing else keeps it alive.
+    const timer = setInterval(() => void tick(), TICK_MS);
+    timer.unref();
+    server.on('close', () => clearInterval(timer));
+  }
   server.listen(port, hostname);
   return server;
 }

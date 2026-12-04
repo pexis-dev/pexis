@@ -481,10 +481,42 @@ await ctx.mail.send({ to: input.email, subject: 'Your booking', text: `See you o
 ```
 
 - **Which provider:** `PEXIS_MAIL_PROVIDER` is `sendgrid`, `ses`, `resend`, `postmark` or `smtp`, and `PEXIS_MAIL_FROM` the sender (`Desk <desk@example.com>`), which the provider must allow. Each reads its secret under its usual name: `SENDGRID_API_KEY`, `RESEND_API_KEY`, `POSTMARK_SERVER_TOKEN`; for SES, `AWS_REGION` and the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` that AWS Lambda sets, or no key at all on a server whose role allows `ses:SendEmail` (ECS, or EC2 through IMDSv2; a container on EC2 needs the instance's metadata hop limit at 2 or more); for SMTP, `PEXIS_MAIL_SMTP_URL` (`smtps://user:password@host:465`). Changing provider changes no code, and no vendor SDK is installed.
-- **Outside a request** (a background job): keep the mailer, `const sender = mailer(configFromEnv(process.env))`, give the app `mail(sender)`, and call `await sender.send(...)` from the job. It is `null` when no provider is set, so check.
+- **In a background job** (`@pexis/jobs`), `ctx.mail` works as in an action. **Outside any request** (a script): keep the mailer, `const sender = mailer(configFromEnv(process.env))`, give the app `mail(sender)`, and call `await sender.send(...)`. It is `null` when no provider is set, so check.
 - **In development:** with no provider set, nothing is sent: each email is shown at `/pexis/mail`, where its links work. In production, no provider is an error at startup.
 - **What is checked:** addresses, a one-line subject, and a plain-text body, which every email has. The HTML body is JSX, escaped like a page. SMTP needs TLS except to a server on the same machine, and runs on Node and Bun; on Workers use an HTTPS provider.
 - **Failures:** `send` throws `MailError`, whose message names the provider and status, never an address or the content, so it is safe to log. Sending to someone is an outside effect: an action that does it cannot be undone.
+
+### Background jobs
+
+Experimental. Work that should not hold up the response, or that runs on a schedule:
+
+```ts
+// jobs/send-receipt.ts
+import { field } from '@pexis/core';
+import { defineJob } from '@pexis/jobs';
+
+export const sendReceipt = defineJob({
+  name: 'send_receipt',
+  input: { booking: field.text({ label: 'Booking' }) },
+  async run(ctx, input) {
+    const to = ctx.user?.email; // the person who enqueued it
+    if (!to) return;
+    await ctx.mail.send({ to, subject: 'Your booking', text: `Reference ${input.booking}.` });
+  },
+});
+
+// app.tsx: plugins: [..., jobs({ jobs: [sendReceipt], store: jobStore(db) })]
+// In an action's run():
+await ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });
+```
+
+- **Who it acts for:** the person who enqueued it. In `run`, `ctx.user` is that person as they were when it was enqueued, and `ctx.agent` is set (`clientId` `job:send_receipt`), so a job is treated like an app acting with their permission: actions that need approval, people-only actions and staff actions refuse it. Change the person's things through `ctx.call(action, input)`, so the action's permission check runs as them. A scheduled job acts for no one.
+- **Schedules:** `everySeconds: 3600` runs the job every hour with an empty input, the first time one interval after the app first starts with it. Its fields must all be optional.
+- **At least once:** a failed attempt is tried again 30 seconds later, then 1, 2 and 4 minutes, up to an hour apart (`attempts`, 5 by default). An attempt that runs past `timeoutSeconds` (60 by default) or whose server stops runs again, so make the work safe to repeat: check whether it is already done. `key` stops the same work being enqueued twice for 7 days after it finishes.
+- **Enqueue from actions,** never from a page load: a GET request throws, since browsers prefetch pages. The input is checked against the job's fields, and checked again when it runs.
+- **Values:** the input is kept only until the job finishes. Errors are stored with the input's values removed, and the admin shows counts and the latest failures, never values.
+- **Where it runs:** every 30 seconds in each Node or Bun server. On Workers, add a Cron Trigger (`[triggers] crons = ["* * * * *"]`). On AWS Lambda behind Lambda Web Adapter, schedule an EventBridge rule every minute to invoke the function; the adapter passes it to `/events`, where the app runs due jobs. Keep the function's timeout above the longest job's. An app mounted inside another server with `toNodeHandler` calls `app.tick()` on its own timer.
+- **Several servers:** `jobStore(db)` from `@pexis/data` shares the jobs, and each is claimed by one server at a time. Without it, jobs are kept in one server's memory and lost on restart.
 
 ### Staff changes and the audit log
 
@@ -677,7 +709,7 @@ npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 - The built server reads `PORT` (default 3000) and `HOST` (default localhost; use `0.0.0.0` in a container). It says it is running only once the port is open, and stops with a clear message if the port is taken.
 - Set `SITE_ORIGIN` (or `origin` in `createApp`) to the public address, including the port when it is not the default: canonical links, the sitemap and the CSRF check use it.
 - Behind a load balancer, set `PEXIS_TRUSTED_PROXIES` to the number of proxies, or rate limits see the proxy's address.
-- Several servers share sessions, rate limits, approvals, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others). Lambda, Cloud Run, Workers and most containers run several servers, or replace them often. In production, the app warns at startup about anything still kept in one server's memory, and says which store to add. An app that really runs as one long-lived server can set `PEXIS_SINGLE_INSTANCE=1` to turn the warning off.
+- Several servers share sessions, rate limits, approvals, background jobs, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others). Lambda, Cloud Run, Workers and most containers run several servers, or replace them often. In production, the app warns at startup about anything still kept in one server's memory, and says which store to add. An app that really runs as one long-lived server can set `PEXIS_SINGLE_INSTANCE=1` to turn the warning off.
 - Sign-in with `auth()` works on any number of servers: the sign-in in progress is kept in the browser's own cookie, not in a server's memory.
 - Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) and the staff list (`PEXIS_ADMIN_STAFF`) come from the environment, never the code. In development, `pexis dev` and `pexis check` read `.env` and then `.env.local` from the app's folder (both are in the starter's `.gitignore`; a variable set in your shell wins). In production the host sets them; no file is read.
 

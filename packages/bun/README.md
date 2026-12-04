@@ -20,7 +20,7 @@ import app from './app.js';
 serve(app, { port: 3000 });
 ```
 
-Bun speaks the Fetch API natively; this adds the same Host checking, client addresses and public files as `@pexis/node`. `pexis build --target bun` writes a server for you.
+Bun speaks the Fetch API natively; this adds the same Host checking, client addresses and public files as `@pexis/node`. It also runs the app's background work (`app.tick()`, such as due jobs) every 30 seconds. `pexis build --target bun` writes a server for you.
 
 ## More
 

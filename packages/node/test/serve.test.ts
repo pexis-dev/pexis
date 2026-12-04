@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
-import { createApp, definePage, redirect } from '@pexis/core';
-import { describe, expect, it } from 'vitest';
+import { createApp, definePage, definePlugin, redirect } from '@pexis/core';
+import { describe, expect, it, vi } from 'vitest';
 import { hostName, serve } from '../src/index.js';
 
 // A raw request, so the Host header is exactly what we send.
@@ -132,6 +132,64 @@ describe('serve: streamed responses', () => {
       expect(canceled).toBe(true);
     } finally {
       server.close();
+    }
+  });
+});
+
+// A raw POST, so the Host header is exactly what we send.
+function rawPost(port: number, path: string, host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => {
+      socket.write(`POST ${path} HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}`);
+    });
+    let data = '';
+    socket.on('data', (chunk) => (data += chunk));
+    socket.on('end', () => resolve(Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0)));
+    socket.on('error', reject);
+  });
+}
+
+describe('serve: background work', () => {
+  const tickingApp = () => {
+    let ticks = 0;
+    const app = createApp({ origin: 'https://shop.example', plugins: [definePlugin({ name: 'count', setup: (api) => api.tick(async () => void ticks++) })] });
+    return { app, ticks: () => ticks };
+  };
+
+  it('runs the app’s tick on a timer that does not keep the process alive', async () => {
+    const spy = vi.spyOn(globalThis, 'setInterval');
+    const { app } = tickingApp();
+    const server = serve(app, { port: 0, hostname: '127.0.0.1' });
+    await new Promise((r) => server.once('listening', r));
+    try {
+      expect(spy).toHaveBeenCalledWith(expect.any(Function), 30_000);
+      const timer = spy.mock.results[0]!.value as NodeJS.Timeout;
+      expect(timer.hasRef()).toBe(false);
+    } finally {
+      server.close();
+      spy.mockRestore();
+    }
+  });
+
+  it('on AWS Lambda, runs it for events Lambda Web Adapter passes to the loopback address, and sets no timer', async () => {
+    vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'shop');
+    const spy = vi.spyOn(globalThis, 'setInterval');
+    const { app, ticks } = tickingApp();
+    const server = serve(app, { port: 0, hostname: '127.0.0.1' });
+    await new Promise((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      expect(spy).not.toHaveBeenCalled();
+      expect(await rawPost(port, '/events', `127.0.0.1:${port}`)).toBe(204);
+      expect(ticks()).toBe(1);
+      // Only from the adapter on the same machine, and only on that path.
+      expect(await rawPost(port, '/events', 'shop.example')).not.toBe(204);
+      expect(await rawPost(port, '/other', `127.0.0.1:${port}`)).not.toBe(204);
+      expect(ticks()).toBe(1);
+    } finally {
+      server.close();
+      spy.mockRestore();
+      vi.unstubAllEnvs();
     }
   });
 });

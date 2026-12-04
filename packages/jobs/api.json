@@ -1,0 +1,700 @@
+{
+  "format": 1,
+  "package": "@pexis/jobs",
+  "version": "0.1.7",
+  "entries": [
+    {
+      "import": "@pexis/jobs",
+      "exports": [
+        {
+          "name": "backoffMs",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "How long to wait after a failed attempt before the next: 30 seconds, doubling each time, at most an hour.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "backoffMs(attempt: number): number",
+              "parameters": [
+                {
+                  "name": "attempt",
+                  "type": "number",
+                  "required": true,
+                  "default": null,
+                  "description": "The attempt that failed, from 1.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "number",
+                "description": "The wait in milliseconds."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "defineJob",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Declares a background job.",
+          "description": "Throws when the definition is not valid.",
+          "signatures": [
+            {
+              "text": "defineJob<F extends Fields>(def: JobDefinition<F>): Job<F>",
+              "parameters": [
+                {
+                  "name": "def",
+                  "type": "JobDefinition<F>",
+                  "required": true,
+                  "default": null,
+                  "description": "Its name, input fields, the work, and how to retry or schedule it.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Job<F>",
+                "description": "The job, for jobs({ jobs }) and ctx.enqueue()."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { field } from '@pexis/core';\nimport { defineJob } from '@pexis/jobs';\n\nexport const sendReceipt = defineJob({\n  name: 'send_receipt',\n  input: { booking: field.text({ label: 'Booking' }) },\n  async run(ctx, input) {\n    await ctx.call(emailReceipt, { booking: input.booking });\n  },\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Fields",
+            "Job",
+            "JobDefinition"
+          ]
+        },
+        {
+          "name": "DONE_RETENTION_MS",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How long finished jobs are kept, so their keys still stop repeats.",
+          "description": "",
+          "type": "number",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Enqueued",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What ctx.enqueue() returns.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "The new job's id, or null when a job with the same key was already kept.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "added",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether a job was added.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "EnqueueOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Options for ctx.enqueue().",
+          "description": "",
+          "members": [
+            {
+              "name": "key",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Stops the same work being enqueued twice: a second job with this name\nand key is not added while the first is kept (until 7 days after it\nfinishes). Use something the work is about, such as a booking reference.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "delaySeconds",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Waits this many seconds before the first attempt.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "FAILED_RETENTION_MS",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How long failed jobs are kept, for the admin.",
+          "description": "",
+          "type": "number",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Job",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A job from defineJob(): pass it to jobs({ jobs }) and to ctx.enqueue().",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Its name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "input",
+              "type": "F",
+              "required": true,
+              "default": null,
+              "description": "Its input fields.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "run",
+              "type": "(ctx: Context, input: Infer<F>, run: JobRun) => void | Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Does the work.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "attempts",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How many times to try.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "timeoutSeconds",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How long one attempt may take, in seconds.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "everySeconds",
+              "type": "number | null",
+              "required": true,
+              "default": null,
+              "description": "The schedule, in seconds, or null for jobs that only run when enqueued.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "Infer",
+            "JobRun"
+          ]
+        },
+        {
+          "name": "JobDefinition",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A job, as defineJob() takes it.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A unique name: a lowercase letter, then lowercase letters, digits and underscores (64 characters at most).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "input",
+              "type": "F",
+              "required": true,
+              "default": null,
+              "description": "The job's input fields, checked when it is enqueued and again when it runs. Files are not allowed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "run",
+              "type": "(ctx: Context, input: Infer<F>, run: JobRun): void | Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Does the work, inside a request the app makes to itself: ctx.db,\nctx.call and ctx.user work as in an action, with ctx.user the person who\nenqueued the job (null for a scheduled one). Throw to fail the attempt.\nIt may run more than once, so make repeating it safe.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "attempts",
+              "type": "number",
+              "required": false,
+              "default": "5",
+              "description": "How many times to try before giving up. Attempts are spaced 30 seconds,\n1, 2, 4 minutes apart and so on, up to an hour.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "timeoutSeconds",
+              "type": "number",
+              "required": false,
+              "default": "60",
+              "description": "How long one attempt may take. Past it, ctx.signal is aborted and the\nattempt counts as failed. On AWS Lambda, keep the function's timeout above it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "everySeconds",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Runs the job on its own every this many seconds (60 or more), with an\nempty input, acting for no one. The first run is one interval after the\napp first starts with it. Its fields must all be optional.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "Infer",
+            "JobRun"
+          ]
+        },
+        {
+          "name": "JobOutcome",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "How an attempt ended, for JobStore.settle().",
+          "description": "",
+          "type": "{\n    status: 'done';\n} | {\n    status: 'pending';\n    runAt: number;\n    error: string;\n} | {\n    status: 'failed';\n    error: string;\n}",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "JobRun",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What a job's run() receives besides its input.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The job's id, the same on every attempt.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "attempt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Which attempt this is, from 1.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "jobs",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Runs background jobs: adds ctx.enqueue(), runs due jobs on the app's tick, runs scheduled ones, and adds a Jobs page to the admin.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "jobs(options: JobsOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "JobsOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's jobs, and where they live.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { jobs } from '@pexis/jobs';\nimport { jobStore } from '@pexis/data';\nimport { sendReceipt } from './jobs/send-receipt.js';\n\ncreateApp({ plugins: [data({ db }), sessions(), jobs({ jobs: [sendReceipt], store: jobStore(db) })] });\n\n// In an action's run():\nawait ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "JobsOptions",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "JobsOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Options for the jobs plugin.",
+          "description": "",
+          "members": [
+            {
+              "name": "jobs",
+              "type": "readonly Job<any>[]",
+              "required": true,
+              "default": null,
+              "description": "Every job the app runs, from defineJob(). A job not listed cannot be enqueued.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "store",
+              "type": "JobStore",
+              "required": false,
+              "default": "memoryJobStore()",
+              "description": "Where jobs live. Use jobStore(db) from @pexis/data for several servers or\nto keep jobs across restarts.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Job",
+            "JobStore"
+          ]
+        },
+        {
+          "name": "JobStatus",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where a job is: waiting (pending, including between attempts), running, done, or failed after its last attempt.",
+          "description": "",
+          "type": "'pending' | 'running' | 'done' | 'failed'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "JobStore",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where jobs live.",
+          "description": "Use jobStore(db) from @pexis/data when several servers\nshare the work, or when jobs must survive a restart.",
+          "members": [
+            {
+              "name": "add",
+              "type": "(job: StoredJob): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Adds a job. Returns false, adding nothing, when a job with the same name and key is already kept.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "get",
+              "type": "(id: string): Promise<StoredJob | undefined>",
+              "required": true,
+              "default": null,
+              "description": "The job with this id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "claim",
+              "type": "(now: number, leases: Readonly<Record<string, number>>, limit: number): Promise<StoredJob[]>",
+              "required": true,
+              "default": null,
+              "description": "Claims up to `limit` due jobs with these names, oldest due first: pending\nones whose time has come, and running ones whose lease has ended. Each\nclaim sets status \"running\", adds one to attempts and sets lockedUntil to\nnow plus the name's lease. A job is claimed by one caller only, even\nwhen several servers ask at once.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "settle",
+              "type": "(id: string, attempt: number, outcome: JobOutcome, now: number): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Records how an attempt ended, only if the job is still running that\nattempt (a lease that ended may have passed it to another server).\nDone and failed jobs lose their input and user. Returns whether it was recorded.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "schedule",
+              "type": "(name: string, now: number, everyMs: number): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Whether a scheduled job is due, claiming this run if so: the first call\nfor a name only starts its clock, due one interval later. One caller wins\neach run, even when several servers ask at once.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "summary",
+              "type": "(limit: number): Promise<JobSummary>",
+              "required": true,
+              "default": null,
+              "description": "Counts and the latest failures, for the admin.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "JobOutcome",
+            "JobSummary",
+            "StoredJob"
+          ]
+        },
+        {
+          "name": "JobSummary",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What the admin shows: how many jobs are in each state, and the latest failures.",
+          "description": "",
+          "members": [
+            {
+              "name": "counts",
+              "type": "Record<JobStatus, number>",
+              "required": true,
+              "default": null,
+              "description": "Jobs per status.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "failures",
+              "type": "{\n        id: string;\n        name: string;\n        attempts: number;\n        error: string | null;\n        updatedAt: number;\n    }[]",
+              "required": true,
+              "default": null,
+              "description": "The latest failed jobs, newest first.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "JobStatus"
+          ]
+        },
+        {
+          "name": "JobUser",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The person a job acts for, as the app's sign-in knew them when it was enqueued.",
+          "description": "",
+          "type": "{\n    readonly id: string;\n} & Readonly<Record<string, unknown>>",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "memoryJobStore",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A JobStore in this process's memory: lost on restart and not shared between servers.",
+          "description": "The default, for development and single servers.",
+          "signatures": [
+            {
+              "text": "memoryJobStore(): JobStore",
+              "parameters": [],
+              "returns": {
+                "type": "JobStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "JobStore"
+          ]
+        },
+        {
+          "name": "StoredJob",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A job as a store keeps it.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A random id.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The job's name.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "input",
+              "type": "Record<string, unknown>",
+              "required": true,
+              "default": null,
+              "description": "Its checked input. Emptied when the job finishes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "user",
+              "type": "JobUser | null",
+              "required": true,
+              "default": null,
+              "description": "Who it acts for, or null. Cleared when the job finishes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "key",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "The key that stops it being enqueued twice, or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "status",
+              "type": "JobStatus",
+              "required": true,
+              "default": null,
+              "description": "Where it is.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "attempts",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "Attempts started so far.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "runAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When it is due, in milliseconds since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "lockedUntil",
+              "type": "number | null",
+              "required": true,
+              "default": null,
+              "description": "While running: when its lease ends and another server may claim it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "error",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "Why the last attempt failed, with input values removed, or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "createdAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When it was enqueued.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "updatedAt",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When it last changed.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "JobStatus",
+            "JobUser"
+          ]
+        }
+      ]
+    }
+  ]
+}

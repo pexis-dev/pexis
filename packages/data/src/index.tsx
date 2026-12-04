@@ -17,6 +17,7 @@ import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@p
 import type { AuditEntry, AuditOutcome, AuditStore } from '@pexis/admin';
 import { APPROVAL_RETENTION_MS, STUCK_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval, type StoredWrite, type UndoStatus, type UndoStore } from '@pexis/approvals';
 import { dayOf, type AnswerSource, type AnswerStore, type CallRecord, type KeptAnswer, type UsageRecord, type UsageStore } from '@pexis/models';
+import { DONE_RETENTION_MS, FAILED_RETENTION_MS, type JobStatus, type JobStore, type JobUser, type StoredJob } from '@pexis/jobs';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import type { CodeDetails, OAuthGrant, OAuthStore, SecretKind, StoredSecret } from '@pexis/auth/server';
 import type { Account, AccountStore } from '@pexis/auth';
@@ -873,6 +874,128 @@ export function oauthStore(db: Database): OAuthStore {
       await init();
       const rows = await db.all<GrantRow>(sql`SELECT * FROM pexis_oauth_grants WHERE revoked_at IS NULL AND expires_at > ${now} ORDER BY created_at DESC LIMIT ${limit}`);
       return rows.map(toGrant);
+    },
+  };
+}
+
+// --- Background jobs ---------------------------------------------------------------
+
+/**
+ * Keeps background jobs in the database, so every server shares the work and
+ * jobs survive restarts: jobs({ store: jobStore(db) }). Each job's input is
+ * kept until it finishes, then deleted; finished jobs are kept 7 days and
+ * failed ones 30. Experimental.
+ *
+ * @param db The database, from connect() or a driver.
+ */
+export function jobStore(db: Database): JobStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-jobs-001',
+          sql: `CREATE TABLE pexis_jobs (id VARCHAR(36) PRIMARY KEY, name VARCHAR(64) NOT NULL, dedupe_key VARCHAR(191), input TEXT NOT NULL, user_json TEXT, status VARCHAR(16) NOT NULL, attempts INTEGER NOT NULL, run_at BIGINT NOT NULL, locked_until BIGINT, error TEXT, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL); CREATE UNIQUE INDEX pexis_jobs_key ON pexis_jobs (name, dedupe_key); CREATE INDEX pexis_jobs_due ON pexis_jobs (status, run_at); CREATE TABLE pexis_job_schedules (name VARCHAR(64) PRIMARY KEY, next_at BIGINT NOT NULL);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  type Row = { id: string; name: string; dedupe_key: string | null; input: string; user_json: string | null; status: string; attempts: number; run_at: number; locked_until: number | null; error: string | null; created_at: number; updated_at: number };
+  const toJob = (r: Row): StoredJob => ({
+    id: r.id,
+    name: r.name,
+    input: JSON.parse(r.input) as Record<string, unknown>,
+    user: r.user_json === null ? null : (JSON.parse(r.user_json) as JobUser),
+    key: r.dedupe_key,
+    status: r.status as JobStatus,
+    attempts: Number(r.attempts),
+    runAt: Number(r.run_at),
+    lockedUntil: r.locked_until === null ? null : Number(r.locked_until),
+    error: r.error,
+    createdAt: Number(r.created_at),
+    updatedAt: Number(r.updated_at),
+  });
+  const due = (now: number) => sql`((status = 'pending' AND run_at <= ${now}) OR (status = 'running' AND locked_until <= ${now}))`;
+  let lastSweep = 0;
+  return {
+    async add(job) {
+      await init();
+      try {
+        await db.run(
+          sql`INSERT INTO pexis_jobs (id, name, dedupe_key, input, user_json, status, attempts, run_at, locked_until, error, created_at, updated_at)
+              VALUES (${job.id}, ${job.name}, ${job.key}, ${JSON.stringify(job.input)}, ${job.user === null ? null : JSON.stringify(job.user)}, ${job.status}, ${job.attempts}, ${job.runAt}, ${job.lockedUntil}, ${job.error}, ${job.createdAt}, ${job.updatedAt})`,
+        );
+        return true;
+      } catch (error) {
+        // Every database refuses a second (name, key) through the unique index,
+        // each with its own error; a kept job with that key is the answer.
+        if (job.key !== null && (await db.get(sql`SELECT id FROM pexis_jobs WHERE name = ${job.name} AND dedupe_key = ${job.key}`))) return false;
+        throw error;
+      }
+    },
+    async get(id) {
+      await init();
+      const row = await db.get<Row>(sql`SELECT * FROM pexis_jobs WHERE id = ${id}`);
+      return row ? toJob(row) : undefined;
+    },
+    async claim(now, leases, limit) {
+      await init();
+      const names = Object.keys(leases);
+      if (names.length === 0) return [];
+      if (now - lastSweep > 10 * 60 * 1000) {
+        lastSweep = now;
+        await db.run(sql`DELETE FROM pexis_jobs WHERE (status = 'done' AND updated_at <= ${now - DONE_RETENTION_MS}) OR (status = 'failed' AND updated_at <= ${now - FAILED_RETENTION_MS})`);
+      }
+      const candidates = await db.all<{ id: string; name: string; attempts: number }>(
+        sql`SELECT id, name, attempts FROM pexis_jobs WHERE name IN (${sql.list(names)}) AND ${due(now)} ORDER BY run_at LIMIT ${limit}`,
+      );
+      const claimed: StoredJob[] = [];
+      for (const c of candidates) {
+        // Only the server whose update changes the row has the job: the
+        // attempts count it read must still be there.
+        const result = await db.run(
+          sql`UPDATE pexis_jobs SET status = 'running', attempts = attempts + 1, locked_until = ${now + leases[c.name]!}, updated_at = ${now}
+              WHERE id = ${c.id} AND attempts = ${Number(c.attempts)} AND ${due(now)}`,
+        );
+        if (result.changes !== 1) continue;
+        const row = await db.get<Row>(sql`SELECT * FROM pexis_jobs WHERE id = ${c.id}`);
+        if (row) claimed.push(toJob(row));
+      }
+      return claimed;
+    },
+    async settle(id, attempt, outcome, now) {
+      await init();
+      const sets =
+        outcome.status === 'done'
+          ? sql`status = 'done', input = '{}', user_json = NULL`
+          : outcome.status === 'failed'
+            ? sql`status = 'failed', input = '{}', user_json = NULL, error = ${outcome.error}`
+            : sql`status = 'pending', run_at = ${outcome.runAt}, error = ${outcome.error}`;
+      const result = await db.run(sql`UPDATE pexis_jobs SET ${sets}, locked_until = NULL, updated_at = ${now} WHERE id = ${id} AND status = 'running' AND attempts = ${attempt}`);
+      return result.changes === 1;
+    },
+    async schedule(name, now, everyMs) {
+      await init();
+      try {
+        await db.run(sql`INSERT INTO pexis_job_schedules (name, next_at) VALUES (${name}, ${now + everyMs})`);
+        // The first call starts the clock.
+        return false;
+      } catch (error) {
+        if (!(await db.get(sql`SELECT name FROM pexis_job_schedules WHERE name = ${name}`))) throw error;
+      }
+      const result = await db.run(sql`UPDATE pexis_job_schedules SET next_at = ${now + everyMs} WHERE name = ${name} AND next_at <= ${now}`);
+      return result.changes === 1;
+    },
+    async summary(limit) {
+      await init();
+      const counts: Record<JobStatus, number> = { pending: 0, running: 0, done: 0, failed: 0 };
+      for (const r of await db.all<{ status: string; n: number }>(sql`SELECT status, COUNT(*) AS n FROM pexis_jobs GROUP BY status`)) {
+        if (Object.hasOwn(counts, r.status)) counts[r.status as JobStatus] = Number(r.n);
+      }
+      const rows = await db.all<{ id: string; name: string; attempts: number; error: string | null; updated_at: number }>(
+        sql`SELECT id, name, attempts, error, updated_at FROM pexis_jobs WHERE status = 'failed' ORDER BY updated_at DESC LIMIT ${limit}`,
+      );
+      return { counts, failures: rows.map((r) => ({ id: r.id, name: r.name, attempts: Number(r.attempts), error: r.error, updatedAt: Number(r.updated_at) })) };
     },
   };
 }

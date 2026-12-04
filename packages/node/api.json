@@ -142,7 +142,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Serves an app (anything with a fetch method) or a plain fetch handler with node:http.",
-          "description": "Requests for a host name the server does not answer to are refused with\n403, and files in publicDir are answered before the app. Errors are logged\nand answered with 500.",
+          "description": "Requests for a host name the server does not answer to are refused with\n403, and files in publicDir are answered before the app. Errors are logged\nand answered with 500. The app's background work (`app.tick()`, such as\ndue jobs) runs every 30 seconds; on AWS Lambda it runs when Lambda Web\nAdapter passes a scheduled event to `AWS_LWA_PASS_THROUGH_PATH` instead.",
           "signatures": [
             {
               "text": "serve(app: Servable, options?: ServeOptions): Server",

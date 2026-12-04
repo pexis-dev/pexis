@@ -76,6 +76,7 @@
     "@pexis/approvals": "0.1.7",
     "@pexis/auth": "0.1.7",
     "@pexis/core": "0.1.7",
+    "@pexis/jobs": "0.1.7",
     "@pexis/models": "0.1.7",
     "@pexis/sessions": "0.1.7"
   },

@@ -21,7 +21,7 @@ import app from './app.js';
 export default worker(app);
 ```
 
-Needs the `nodejs_compat` flag (for `AsyncLocalStorage`). Add the `cloudflare()` plugin to read bindings as `ctx.cloudflare.env`. `pexis build --target cloudflare` bundles everything into one file and prints the `wrangler.toml` lines, including `public/` as Workers static assets. D1 works through `@pexis/data/d1`.
+Needs the `nodejs_compat` flag (for `AsyncLocalStorage`). Add the `cloudflare()` plugin to read bindings as `ctx.cloudflare.env`. `pexis build --target cloudflare` bundles everything into one file and prints the `wrangler.toml` lines, including `public/` as Workers static assets. D1 works through `@pexis/data/d1`. The app's background work (`app.tick()`, such as due jobs) runs on a Cron Trigger: add `[triggers] crons = ["* * * * *"]`.
 
 ## More
 

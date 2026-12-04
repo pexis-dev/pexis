@@ -97,10 +97,10 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Turns an app into a Worker's default export.",
-          "description": "Each request's bindings are kept for the `cloudflare` plugin, and the\nclient's address is taken from the CF-Connecting-IP header, which\nCloudflare sets at its edge. Needs the `nodejs_compat` compatibility flag.",
+          "description": "Each request's bindings are kept for the `cloudflare` plugin, and the\nclient's address is taken from the CF-Connecting-IP header, which\nCloudflare sets at its edge. Needs the `nodejs_compat` compatibility flag.\n\nWorkers have no timers between requests, so the app's background work\n(`app.tick()`, such as due jobs) runs on a Cron Trigger: add\n`[triggers] crons = [\"* * * * *\"]` to the Wrangler configuration.",
           "signatures": [
             {
-              "text": "worker<Env = Record<string, unknown>>(app: AppLike): {\n    fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response>;\n}",
+              "text": "worker<Env = Record<string, unknown>>(app: AppLike): WorkerHandlers<Env>",
               "parameters": [
                 {
                   "name": "app",
@@ -113,8 +113,8 @@
                 }
               ],
               "returns": {
-                "type": "{\n    fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response>;\n}",
-                "description": "An object with the `fetch(request, env, ctx)` method Workers call."
+                "type": "WorkerHandlers<Env>",
+                "description": "The `fetch(request, env, ctx)` and `scheduled(controller, env, ctx)` handlers Workers call."
               }
             }
           ],
@@ -123,6 +123,39 @@
               "code": "import { worker } from '@pexis/cloudflare';\nimport app from './app.js';\n\nexport default worker(app);"
             }
           ],
+          "see": [],
+          "references": [
+            "WorkerHandlers"
+          ]
+        },
+        {
+          "name": "WorkerHandlers",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A Worker's handlers, as `worker()` returns them.",
+          "description": "",
+          "members": [
+            {
+              "name": "fetch",
+              "type": "(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response>",
+              "required": true,
+              "default": null,
+              "description": "Answers each request.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "scheduled",
+              "type": "(controller: unknown, env: Env, ctx: ExecutionContextLike): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Runs the app's background work on each Cron Trigger.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
           "see": [],
           "references": [
             "ExecutionContextLike"

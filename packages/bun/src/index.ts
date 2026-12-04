@@ -51,6 +51,10 @@ interface BunGlobal {
 }
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+/** How often serve() runs the app's background work (app.tick()). */
+const TICK_MS = 30_000;
+
+type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; tick?: () => Promise<void> };
 
 /**
  * Whether a request's Host header names one of the allowed host names.
@@ -79,7 +83,7 @@ export function hostAllowed(request: Request, allowed: ReadonlySet<string>): boo
  * @param options The same settings `serve` takes; only `hostname`, `allowedHosts` and `publicDir` matter here. Default: `{}`.
  * @returns A fetch handler that checks the host first.
  */
-export function guarded(app: FetchHandler | { fetch: FetchHandler; config?: { origin: string } }, options: ServeOptions = {}): FetchHandler {
+export function guarded(app: Servable, options: ServeOptions = {}): FetchHandler {
   const handler: FetchHandler = typeof app === 'function' ? app : (request, connection) => app.fetch(request, connection);
   const appHost = typeof app === 'function' ? undefined : app.config?.origin ? new URL(app.config.origin).hostname : undefined;
   const allowed = new Set([...LOOPBACK, options.hostname ?? 'localhost', ...(appHost ? [appHost] : []), ...(options.allowedHosts ?? [])].map((h) => h.toLowerCase()));
@@ -101,7 +105,8 @@ export function guarded(app: FetchHandler | { fetch: FetchHandler; config?: { or
  * Starts a Bun web server for an app, with Host checking, the client's address
  * and public files, as `@pexis/node` does on Node.
  *
- * Throws when not run under Bun.
+ * The app's background work (`app.tick()`, such as due jobs) runs every 30
+ * seconds while the server is up. Throws when not run under Bun.
  *
  * @param app The app from `createApp()`, or a bare fetch handler.
  * @param options Where to listen and which requests to accept. Default: `{}`.
@@ -114,11 +119,11 @@ export function guarded(app: FetchHandler | { fetch: FetchHandler; config?: { or
  * serve(app, { port: 3000 });
  * ```
  */
-export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { origin: string } }, options: ServeOptions = {}): BunServer {
+export function serve(app: Servable, options: ServeOptions = {}): BunServer {
   const bun = (globalThis as { Bun?: BunGlobal }).Bun;
   if (!bun) throw new Error('@pexis/bun: run this with Bun. On Node, use @pexis/node.');
   const handler = guarded(app, options);
-  return bun.serve({
+  const server = bun.serve({
     port: options.port ?? 3000,
     hostname: options.hostname ?? 'localhost',
     fetch: (request, server) => {
@@ -126,4 +131,15 @@ export function serve(app: FetchHandler | { fetch: FetchHandler; config?: { orig
       return handler(request, clientAddress ? { clientAddress } : {});
     },
   });
+  const tick = typeof app === 'function' || !app.tick ? null : app.tick.bind(app);
+  if (!tick) return server;
+  // unref() lets the process exit when nothing else keeps it alive.
+  const timer = setInterval(() => void tick(), TICK_MS);
+  (timer as { unref?: () => void }).unref?.();
+  const stop = server.stop.bind(server);
+  server.stop = (closeActiveConnections) => {
+    clearInterval(timer);
+    stop(closeActiveConnections);
+  };
+  return server;
 }

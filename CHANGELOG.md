@@ -10,6 +10,12 @@ What was built, in order, with the decisions made at the time. The first publish
   - SQLite now sets its lock wait before switching to WAL.
   - `Driver.lock` is the optional hook for other engines.
   - The guide explains how to change tables while old and new code share the database: add, switch, then remove.
+- **Background jobs (`@pexis/jobs`, experimental, PEX-88):** `defineJob({ name, input, run })` and `ctx.enqueue(job, input, { key, delaySeconds })` from an action. A job runs after the response, inside a request the app makes to itself, so `ctx.db`, `ctx.call` and `ctx.mail` work as in an action.
+  - It acts for the person who enqueued it: `ctx.user` is that person, and `ctx.agent` marks it as a job, so the core refuses actions that need approval, people-only actions and staff actions. `everySeconds` runs a job on a schedule, acting for no one.
+  - Delivery is at least once. Each attempt holds a lease, so one server runs a job at a time, and a job whose server stops runs again. Failures retry with backoff from 30 seconds to an hour, five attempts by default, and `timeoutSeconds` limits each. `key` stops the same work being enqueued twice.
+  - Input is deleted when a job finishes, and never logged; stored errors have the input's values removed. The admin shows counts and the latest failures.
+  - `jobStore(db)` in `@pexis/data` shares jobs between servers on every database, with a contract test run against each.
+- **Work outside requests (`app.tick()`, `api.tick(work)`, experimental):** a plugin registers work, and the adapter runs it. `@pexis/node` and `@pexis/bun` run it every 30 seconds without keeping the process alive. On AWS Lambda behind Lambda Web Adapter, `@pexis/node` sets no timer and runs it when a scheduled event reaches `AWS_LWA_PASS_THROUGH_PATH` (`/events`) on the loopback address. `worker()` in `@pexis/cloudflare` now also returns a `scheduled` handler for Cron Triggers, and `ctx.cloudflare` has the bindings during that work. Ticks run one at a time per process and do only what is due, so an extra one is harmless.
 - **pexis.dev:** the docs site moves to https://pexis.dev; `pexis.intelligant.ai` redirects there. Each package's npm homepage and README now link to its page in the docs on pexis.dev, and the release check requires that homepage. Every README opens with the violet Pexis logo, served from pexis.dev, with a dark-mode version.
 
 ## 0.1.7 (2026-12-04)

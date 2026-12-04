@@ -17,6 +17,7 @@
     { "path": "packages/openapi" },
     { "path": "packages/mcp" },
     { "path": "packages/approvals" },
+    { "path": "packages/jobs" },
     { "path": "packages/i18n" },
     { "path": "packages/components" },
     { "path": "packages/ai" },

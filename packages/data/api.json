@@ -453,6 +453,40 @@
           ]
         },
         {
+          "name": "jobStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Keeps background jobs in the database, so every server shares the work and jobs survive restarts: jobs({ store: jobStore(db) }).",
+          "description": "Each job's input is\nkept until it finishes, then deleted; finished jobs are kept 7 days and\nfailed ones 30. Experimental.",
+          "signatures": [
+            {
+              "text": "jobStore(db: Database): JobStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "JobStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "JobStore"
+          ]
+        },
+        {
           "name": "Migration",
           "kind": "interface",
           "stability": "stable",

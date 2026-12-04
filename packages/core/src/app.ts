@@ -174,6 +174,16 @@ export interface App {
    * For mounting Pexis inside another server, which handles everything else.
    */
   matches(request: Request): boolean;
+  /**
+   * Runs the work plugins do outside requests, such as background jobs that
+   * are due. The adapters call it: every 30 seconds on a long-running Node or
+   * Bun server, from a Worker's Cron Trigger, and from a scheduled event on
+   * AWS Lambda. Another host calls it about once a minute. Calling it more
+   * often, or twice at once, is safe: it only runs work that is already due.
+   *
+   * @experimental
+   */
+  tick(): Promise<void>;
 }
 
 /** Where agents read the site's tools: `/pexis/actions.json`. Every page names it in a `Link` header. */
@@ -517,6 +527,7 @@ export function createApp(options: AppOptions): App {
   };
   for (const rule of options.checks?.rules ?? []) addRule(rule);
   const adminPanels: AdminPanel[] = [];
+  const ticks: (() => Promise<void>)[] = [];
   const rewrites: Rewrite[] = [];
   const entryTransforms: ((paths: string[]) => string[] | Promise<string[]>)[] = [];
   const applyRewrites = (url: URL): { pathname: string; context: Record<string, unknown> } => {
@@ -582,6 +593,9 @@ export function createApp(options: AppOptions): App {
     },
     entries: () => entries(),
     fetch: (request, connection) => app!.fetch(request, connection),
+    tick: (work) => {
+      ticks.push(work);
+    },
   };
 
   for (const plugin of options.plugins ?? []) {
@@ -1446,7 +1460,19 @@ export function createApp(options: AppOptions): App {
     return method === 'GET' && pathname.length > 1 && pathname.endsWith('/') && Boolean(matchPage(pathname.replace(/\/+$/, '')));
   }
 
-  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules, matches });
+  // One tick at a time in this process: a slow one is not joined by the next.
+  let ticking: Promise<void> | undefined;
+  const tick = (): Promise<void> =>
+    (ticking ??= Promise.all(
+      ticks.map((work) =>
+        work().catch((error: unknown) => {
+          console.error('[pexis] Work outside requests failed:', error instanceof Error ? error.message : error);
+        }),
+      ),
+    ).then(() => {
+      ticking = undefined;
+    }));
+  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules, matches, tick });
   return app;
 }
 

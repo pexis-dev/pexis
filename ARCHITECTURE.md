@@ -101,6 +101,7 @@ Also built: reload on save. Decided while building:
 | `@pexis/cli` | `pexis new`, `dev`, `build`, `check` | `core`, `checks` |
 | `@pexis/mcp` | The actions as Model Context Protocol tools (plugin) | `core` |
 | `@pexis/approvals` | Agents stage actions that need approval; the person approves on the site (plugin) | `core` |
+| `@pexis/jobs` | Background jobs: retries, schedules, acting for the person who enqueued them (plugin) | `core` |
 | `@pexis/models` | `ctx.ai.answer()`: rules, then models, then a fallback; budget and spend reports (plugin) | `core`, `ai` |
 
 ### Rules that keep it modular without fragmenting
@@ -466,6 +467,7 @@ The plugin API:
 | `api.adminPanel(panel)` | Add a page to the admin | data (tables), approvals |
 | `api.onAction(listener)` | Listen to action events (no input values) | admin activity, analytics |
 | `api.fetch(request)` | Send a request through the whole app, middleware included | markdown, mcp |
+| `api.tick(work)` | Run work outside requests when the adapter ticks: a timer on Node and Bun, a Cron Trigger on Workers, a scheduled event on Lambda. Work must only do what is due | jobs |
 | `api.config`, `api.pages()`, `api.actions()` | Read the app | site-files (sitemap), checks |
 
 Plugins run `setup` once, in the order listed, when the app is created. Plugin names must be unique. A plugin that needs another declares it (`requires: ['sessions']`) and app creation fails with a clear message if it is missing.
@@ -660,6 +662,7 @@ Made 1 December 2026:
 | 13 | The plugin boundary (3 December 2026) | Core holds what every app needs and what must be impossible to bypass; every option and every other presentation of the registry is a plugin. Plugin routes change only the plugin's own state, never the app's data. Middleware declares the paths it answers. Next: plugin permissions (PEX-108), provenance (PEX-109), a plugin test kit (PEX-110); no central gate on installs (PEX-111). See "Rules that keep it modular" |
 | 14 | Email (3 December 2026) | Email is configuration, like databases and models: `@pexis/mail` reads `PEXIS_MAIL_PROVIDER`, and each provider is one HTTPS request built in the package (SES signed with SigV4 in Web Crypto) or SMTP over Node's sockets, so no vendor SDK is a dependency, even an optional one. No provider in development means an outbox shown at `/pexis/mail`; in production it is an error at startup. Messages are never logged. `@pexis/auth` sends reset links through `ctx.mail` without depending on the package |
 | 15 | Files and refusals in actions (3 December 2026) | Files are allowed only in people-only write actions (`field.file`), which agents never see, so rule 1 of the attribute spec stands: agents are never handed files. `invalid()` takes one message for a refusal no field explains, and people-only actions send every outcome back to the page as a notice. `permission` gets the checked input. Choice options may be loaded per request; `/pexis/actions.json` then lists each person's own and is never cached for others |
+| 16 | Background jobs (4 December 2026) | A plugin, `@pexis/jobs`, on a new core hook: `api.tick(work)` for plugins and `app.tick()` for adapters, single-flight per process, since the core has no timers and Lambda and Workers have none between requests. A job runs inside a request the app makes to itself through `api.fetch`, so it gets a full context and the app's middleware. It acts for the person who enqueued it, as an agent identity (`clientId` `job:<name>`), so the core's existing refusals apply: no approval-needing, people-only or staff actions, and nothing a person must confirm. A snapshot of the person is kept with the job until it finishes. Jobs are not capabilities: nothing outside the app can start one (its run route answers only requests the plugin made, matched by the Request object), so the registry stays the one way in. Delivery is at least once, with leases, attempt-fenced updates, a per-name key, backoff to an hour, and input deleted when a job finishes. Lambda first among serverless hosts, through Lambda Web Adapter's pass-through path |
 
 Still open:
 

@@ -20,7 +20,7 @@ import app from './app.js';
 serve(app, { port: 3000, trustedProxies: 1, publicDir: './public' });
 ```
 
-Answers only the app's own host and loopback names (stops DNS rebinding). `trustedProxies` reads the client address from that many `X-Forwarded-For` entries from the right, for rate limiting. `publicDir` serves files as they are, never HTML or dotfiles. `pexis build` writes a server that sets all of this.
+Answers only the app's own host and loopback names (stops DNS rebinding). `trustedProxies` reads the client address from that many `X-Forwarded-For` entries from the right, for rate limiting. `publicDir` serves files as they are, never HTML or dotfiles. `pexis build` writes a server that sets all of this. It also runs the app's background work (`app.tick()`, such as due jobs) every 30 seconds; on AWS Lambda behind Lambda Web Adapter, it runs it when a scheduled event arrives at `AWS_LWA_PASS_THROUGH_PATH` (`/events`) instead.
 
 To add Pexis to a site you already run, mount it as middleware instead. It answers its own pages, actions and files, and passes everything else on:
 

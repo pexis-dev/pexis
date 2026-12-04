@@ -1,4 +1,4 @@
-import { createApp, definePage } from '@pexis/core';
+import { createApp, definePage, definePlugin } from '@pexis/core';
 import { describe, expect, it } from 'vitest';
 import { cloudflare, worker } from '../src/index.js';
 
@@ -31,5 +31,25 @@ describe('@pexis/cloudflare', () => {
     const w = worker(createApp({ origin: 'https://site.example', pages: [page], plugins: [cloudflare()] }));
     const bodies = await Promise.all([1, 2, 3].map(async (n) => (await w.fetch(new Request('https://site.example/'), { N: n }, { waitUntil() {} })).text()));
     bodies.forEach((body, i) => expect(body).toContain(`<p>${i + 1}</p>`));
+  });
+
+  it('runs the app’s background work on a Cron Trigger, with the bindings', async () => {
+    const seen: unknown[] = [];
+    const app = createApp({
+      origin: 'https://site.example',
+      plugins: [
+        cloudflare(),
+        definePlugin({
+          name: 'work',
+          setup(api) {
+            api.route('POST', '/work', (ctx) => (seen.push(ctx.cloudflare?.env.N), new Response(null, { status: 204 })));
+            // Work outside requests reaches the app through requests it makes to itself.
+            api.tick(async () => void (await api.fetch(new Request('https://site.example/work', { method: 'POST', headers: { origin: 'https://site.example' } }))));
+          },
+        }),
+      ],
+    });
+    await worker(app).scheduled({}, { N: 7 }, { waitUntil() {} });
+    expect(seen).toEqual([7]);
   });
 });

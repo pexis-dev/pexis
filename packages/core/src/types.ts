@@ -512,6 +512,15 @@ export interface PluginApi {
    * so the inner request is rate-limited as the same client.
    */
   fetch(request: Request, connection?: Connection): Promise<Response>;
+  /**
+   * Adds work to do outside requests, run each time the host calls
+   * `app.tick()`: about every 30 seconds, or a minute on serverless hosts.
+   * It must only do work that is due, since a tick can come early, late or
+   * twice at once. A tick that fails is logged and the next one runs as usual.
+   *
+   * @experimental
+   */
+  tick(work: () => Promise<void>): void;
 }
 
 /** A plugin, from definePlugin(): adds features to an app through the plugin API. */

@@ -848,6 +848,15 @@
               "description": "Whether this app has something to say about the request: one of its pages,\nactions or plugin routes (including the right path with the wrong method).\nFor mounting Pexis inside another server, which handles everything else.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "tick",
+              "type": "(): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Runs the work plugins do outside requests, such as background jobs that\nare due. The adapters call it: every 30 seconds on a long-running Node or\nBun server, from a Worker's Cron Trigger, and from a scheduled event on\nAWS Lambda. Another host calls it about once a minute. Calling it more\noften, or twice at once, is safe: it only runs work that is already due.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
@@ -4497,6 +4506,15 @@
               "default": null,
               "description": "The whole app as a request handler, for plugins that call the site itself.\nPass on the current request's connection (`{ clientAddress: ctx.clientAddress }`)\nso the inner request is rate-limited as the same client.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "tick",
+              "type": "(work: () => Promise<void>): void",
+              "required": true,
+              "default": null,
+              "description": "Adds work to do outside requests, run each time the host calls\n`app.tick()`: about every 30 seconds, or a minute on serverless hosts.\nIt must only do work that is due, since a tick can come early, late or\ntwice at once. A tick that fails is logged and the next one runs as usual.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],

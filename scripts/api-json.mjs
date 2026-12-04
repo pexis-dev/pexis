@@ -21,7 +21,7 @@ import { API } from 'typescript/unstable/sync';
 import { SyntaxKind } from 'typescript/unstable/ast';
 
 /** Packages whose every public export and member has a comment. Only these ship api.json. @pexis/spec has no code exports. */
-export const DOCUMENTED = ['admin', 'ai', 'approvals', 'auth', 'bun', 'checks', 'cli', 'client', 'cloudflare', 'components', 'core', 'data', 'decorators', 'devtools', 'i18n', 'mail', 'markdown', 'mcp', 'models', 'node', 'openapi', 'sessions', 'site-files', 'telemetry'];
+export const DOCUMENTED = ['admin', 'ai', 'approvals', 'auth', 'bun', 'checks', 'cli', 'client', 'cloudflare', 'components', 'core', 'data', 'decorators', 'devtools', 'i18n', 'jobs', 'mail', 'markdown', 'mcp', 'models', 'node', 'openapi', 'sessions', 'site-files', 'telemetry'];
 
 const root = resolve(import.meta.dirname, '..');
 

@@ -29,11 +29,11 @@
           "description": "Exported for tests and custom servers.\n\nRequests for other hosts get a 403. When `publicDir` is set, files from that\nfolder are answered after the host check and before the app.",
           "signatures": [
             {
-              "text": "guarded(app: FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}, options?: ServeOptions): FetchHandler",
+              "text": "guarded(app: Servable, options?: ServeOptions): FetchHandler",
               "parameters": [
                 {
                   "name": "app",
-                  "type": "FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}",
+                  "type": "Servable",
                   "required": true,
                   "default": null,
                   "description": "The app from `createApp()`, or a bare fetch handler.",
@@ -109,14 +109,14 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Starts a Bun web server for an app, with Host checking, the client's address and public files, as `@pexis/node` does on Node.",
-          "description": "Throws when not run under Bun.",
+          "description": "The app's background work (`app.tick()`, such as due jobs) runs every 30\nseconds while the server is up. Throws when not run under Bun.",
           "signatures": [
             {
-              "text": "serve(app: FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}, options?: ServeOptions): BunServer",
+              "text": "serve(app: Servable, options?: ServeOptions): BunServer",
               "parameters": [
                 {
                   "name": "app",
-                  "type": "FetchHandler | {\n    fetch: FetchHandler;\n    config?: {\n        origin: string;\n    };\n}",
+                  "type": "Servable",
                   "required": true,
                   "default": null,
                   "description": "The app from `createApp()`, or a bare fetch handler.",
@@ -146,7 +146,6 @@
           ],
           "see": [],
           "references": [
-            "FetchHandler",
             "ServeOptions"
           ]
         },

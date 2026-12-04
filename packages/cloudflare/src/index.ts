@@ -49,8 +49,20 @@ declare module '@pexis/core' {
 
 // Bindings for each request, looked up by the Request object itself.
 const bindings = new WeakMap<Request, CloudflareBindings>();
+// The bindings of the latest scheduled event, for requests the app makes to
+// itself while running background work (a job). A Worker's bindings are the
+// same for every event, so these are the right ones.
+let scheduledBindings: CloudflareBindings | undefined;
 
-type AppLike = { fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response> };
+type AppLike = { fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response>; tick?: () => Promise<void> };
+
+/** A Worker's handlers, as `worker()` returns them. */
+export interface WorkerHandlers<Env> {
+  /** Answers each request. */
+  fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response>;
+  /** Runs the app's background work on each Cron Trigger. */
+  scheduled(controller: unknown, env: Env, ctx: ExecutionContextLike): Promise<void>;
+}
 
 /**
  * Turns an app into a Worker's default export.
@@ -59,8 +71,12 @@ type AppLike = { fetch(request: Request, connection?: { clientAddress?: string }
  * client's address is taken from the CF-Connecting-IP header, which
  * Cloudflare sets at its edge. Needs the `nodejs_compat` compatibility flag.
  *
+ * Workers have no timers between requests, so the app's background work
+ * (`app.tick()`, such as due jobs) runs on a Cron Trigger: add
+ * `[triggers] crons = ["* * * * *"]` to the Wrangler configuration.
+ *
  * @param app The app from `createApp()`.
- * @returns An object with the `fetch(request, env, ctx)` method Workers call.
+ * @returns The `fetch(request, env, ctx)` and `scheduled(controller, env, ctx)` handlers Workers call.
  * @example
  * ```ts
  * import { worker } from '@pexis/cloudflare';
@@ -69,7 +85,7 @@ type AppLike = { fetch(request: Request, connection?: { clientAddress?: string }
  * export default worker(app);
  * ```
  */
-export function worker<Env = Record<string, unknown>>(app: AppLike): { fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> } {
+export function worker<Env = Record<string, unknown>>(app: AppLike): WorkerHandlers<Env> {
   return {
     fetch(request, env, ctx) {
       bindings.set(request, { env: env as Record<string, unknown>, waitUntil: (p) => ctx.waitUntil(p) });
@@ -77,6 +93,10 @@ export function worker<Env = Record<string, unknown>>(app: AppLike): { fetch(req
       // client sends, so on Workers it is the real client address.
       const clientAddress = request.headers.get('cf-connecting-ip');
       return app.fetch(request, clientAddress ? { clientAddress } : {});
+    },
+    async scheduled(_controller, env, ctx) {
+      scheduledBindings = { env: env as Record<string, unknown>, waitUntil: (p) => ctx.waitUntil(p) };
+      if (app.tick) await app.tick();
     },
   };
 }
@@ -87,7 +107,7 @@ export function cloudflare(): Plugin {
     name: 'cloudflare',
     setup(api) {
       api.use(async (ctx: Context, next) => {
-        const found = bindings.get(ctx.request);
+        const found = bindings.get(ctx.request) ?? scheduledBindings;
         if (found) ctx.cloudflare = found;
         return next();
       });

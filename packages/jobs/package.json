@@ -1,0 +1,44 @@
+{
+  "name": "@pexis/jobs",
+  "version": "0.1.7",
+  "description": "Pexis plugin: background jobs that run after the response, retry with backoff, run on a schedule and act for the person who enqueued them.",
+  "keywords": [
+    "pexis",
+    "background-jobs",
+    "queue",
+    "cron",
+    "scheduled-tasks",
+    "serverless"
+  ],
+  "license": "MIT",
+  "homepage": "https://pexis.dev/docs/packages/jobs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/jobs"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "api.json"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@pexis/core": "0.1.7"
+  }
+}

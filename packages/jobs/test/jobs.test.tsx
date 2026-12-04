@@ -1,0 +1,253 @@
+import { createApp, defineAction, definePage, definePlugin, field, renderToString, type Context, type PluginApi } from '@pexis/core';
+import { sessions } from '@pexis/sessions';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { backoffMs, defineJob, jobs, memoryJobStore } from '../src/index.js';
+import { checkJobStore } from './store-contract.js';
+
+const ORIGIN = 'https://shop.example';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+type Seen = { user: unknown; agent: Context['agent']; input: unknown; attempt: number };
+
+function makeApp(opts: { memory?: boolean; fail?: (attempt: number) => Error | null; slow?: boolean } = {}) {
+  const seen: Seen[] = [];
+  const results: unknown[] = [];
+  const peopleOnly = defineAction({ name: 'people_only', title: 'People only', description: 'Only people.', risk: 'write', public: true, agents: false, input: {}, run: () => ({ message: 'ok' }) });
+  const sendReceipt = defineJob({
+    name: 'send_receipt',
+    input: { booking: field.text({ label: 'Booking' }), guests: field.integer({ label: 'Guests', min: 1, max: 8 }) },
+    attempts: 2,
+    async run(ctx, input, run) {
+      seen.push({ user: (ctx as Context & { user?: unknown }).user ?? null, agent: ctx.agent, input, attempt: run.attempt });
+      results.push(await ctx.call(peopleOnly, {}));
+      if (opts.slow) await new Promise((resolve) => setTimeout(resolve, 2_000));
+      const error = opts.fail?.(run.attempt);
+      if (error) throw error;
+    },
+    timeoutSeconds: opts.slow ? 0.05 : 60,
+  });
+  const nightly = defineJob({
+    name: 'nightly',
+    input: { note: field.text({ label: 'Note', optional: true }) },
+    everySeconds: 3600,
+    run(ctx, input, run) {
+      seen.push({ user: (ctx as Context & { user?: unknown }).user ?? null, agent: ctx.agent, input, attempt: run.attempt });
+    },
+  });
+  const login = defineAction({
+    name: 'login',
+    title: 'Log in',
+    description: 'Signs in a test user.',
+    risk: 'write',
+    public: true,
+    input: { id: field.text({ label: 'Id' }) },
+    run: ({ id }, ctx) => {
+      ctx.session.signIn({ id, name: 'Ada' });
+      return { message: 'in' };
+    },
+  });
+  const book = defineAction({
+    name: 'book',
+    title: 'Book',
+    description: 'Books, and sends the receipt later.',
+    risk: 'write',
+    public: true,
+    input: { booking: field.text({ label: 'Booking' }), guests: field.text({ label: 'Guests' }) },
+    async run(input, ctx) {
+      const queued = await ctx.enqueue(sendReceipt, { booking: input.booking, guests: Number(input.guests) }, { key: input.booking });
+      return { message: queued.added ? 'queued' : 'already queued' };
+    },
+  });
+  const page = definePage({
+    path: '/',
+    head: { title: 'Home', description: 'Home.' },
+    async render({ ctx }) {
+      try {
+        await ctx.enqueue(sendReceipt, { booking: 'AST-9', guests: 2 });
+        return <p>queued</p>;
+      } catch (error) {
+        return <p>{(error as Error).message}</p>;
+      }
+    },
+  });
+  let api!: PluginApi;
+  const peek = definePlugin({ name: 'peek', setup: (a) => void (api = a) });
+  const store = memoryJobStore();
+  const app = createApp({ origin: ORIGIN, pages: [page], actions: [login, book, peopleOnly], plugins: [sessions(), jobs({ jobs: [sendReceipt, nightly], ...(opts.memory ? {} : { store }) }), peek] });
+  return { app, seen, results, store, api: () => api, sendReceipt };
+}
+
+const post = (app: ReturnType<typeof makeApp>['app'], action: string, body: Record<string, string>, cookie = '') =>
+  app.fetch(
+    new Request(`${ORIGIN}/actions/${action}`, {
+      method: 'POST',
+      body: new URLSearchParams(body),
+      headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
+    }),
+  );
+
+async function signedIn(app: ReturnType<typeof makeApp>['app']): Promise<string> {
+  const res = await post(app, 'login', { id: 'ada' });
+  return res.headers.getSetCookie()[0]!.split(';')[0]!;
+}
+
+describe('a job store', () => {
+  it('in memory, keeps the store contract', async () => {
+    await checkJobStore(memoryJobStore());
+  });
+});
+
+describe('defineJob', () => {
+  const run = () => {};
+  it('refuses names, fields and settings it cannot run', () => {
+    expect(() => defineJob({ name: 'Send', input: {}, run })).toThrow(/must start with a lowercase letter/);
+    expect(() => defineJob({ name: 'x', input: { photo: field.file({ label: 'Photo', accept: ['image/png'], maxBytes: 1000 }) }, run })).toThrow(/is a file/);
+    expect(() => defineJob({ name: 'x', input: { pick: field.choice({ label: 'Pick', options: () => [] }) }, run })).toThrow(/loads its options/);
+    expect(() => defineJob({ name: 'x', input: {}, attempts: 0, run })).toThrow(/attempts/);
+    expect(() => defineJob({ name: 'x', input: {}, timeoutSeconds: 0, run })).toThrow(/timeoutSeconds/);
+    expect(() => defineJob({ name: 'x', input: {}, everySeconds: 30, run })).toThrow(/60 or more/);
+    expect(() => defineJob({ name: 'x', input: { to: field.text({ label: 'To' }) }, everySeconds: 60, run })).toThrow(/must all be optional/);
+  });
+
+  it('fills in the defaults', () => {
+    expect(defineJob({ name: 'x', input: {}, run })).toMatchObject({ attempts: 5, timeoutSeconds: 60, everySeconds: null });
+  });
+
+  it('spaces attempts 30 seconds apart, doubling, up to an hour', () => {
+    expect([1, 2, 3, 4, 8, 20].map(backoffMs)).toEqual([30_000, 60_000, 120_000, 240_000, 3_600_000, 3_600_000]);
+  });
+});
+
+describe('jobs', () => {
+  it('runs a job on the next tick, acting for the person who enqueued it', async () => {
+    const { app, seen, results, store } = makeApp();
+    const cookie = await signedIn(app);
+    const res = await post(app, 'book', { booking: 'AST-1', guests: '2' }, cookie);
+    expect(await res.json()).toMatchObject({ ok: true, message: 'queued' });
+    expect(seen).toEqual([]);
+
+    await app.tick();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ user: { id: 'ada', name: 'Ada' }, input: { booking: 'AST-1', guests: 2 }, attempt: 1 });
+    expect(seen[0]!.agent).toMatchObject({ user: { id: 'ada' }, clientId: 'job:send_receipt', scopes: ['actions:write'] });
+    // The core treats the job as an agent: people-only actions are refused.
+    expect(results[0]).toMatchObject({ ok: false, outcome: 'refused' });
+
+    const { failures, counts } = await store.summary(5);
+    expect(counts).toEqual({ pending: 0, running: 0, done: 1, failed: 0 });
+    expect(failures).toEqual([]);
+    // Ran once: the next tick finds nothing due.
+    await app.tick();
+    expect(seen).toHaveLength(1);
+  });
+
+  it('adds a job with the same key once', async () => {
+    const { app } = makeApp();
+    const cookie = await signedIn(app);
+    expect(await (await post(app, 'book', { booking: 'AST-1', guests: '2' }, cookie)).json()).toMatchObject({ message: 'queued' });
+    expect(await (await post(app, 'book', { booking: 'AST-1', guests: '2' }, cookie)).json()).toMatchObject({ message: 'already queued' });
+  });
+
+  it('acts for no one when enqueued by a visitor who is not signed in', async () => {
+    const { app, seen } = makeApp();
+    await post(app, 'book', { booking: 'AST-1', guests: '2' });
+    await app.tick();
+    expect(seen[0]).toMatchObject({ user: null, agent: undefined });
+  });
+
+  it('refuses to enqueue from a page load, or with input that does not fit, naming fields and never values', async () => {
+    const { app } = makeApp();
+    expect(await (await app.fetch(new Request(`${ORIGIN}/`))).text()).toContain('a GET request cannot enqueue a job');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await post(app, 'book', { booking: 'AST-secret-value', guests: '99' });
+    expect(res.status).toBe(500);
+    const logged = vi.mocked(console.error).mock.calls.flat().map(String).join(' ');
+    expect(logged).toContain('guests');
+    expect(logged).not.toContain('AST-secret-value');
+  });
+
+  it('retries with backoff, then gives up, keeping errors without the input values', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { app, seen, store } = makeApp({ fail: (attempt) => new Error(`could not send AST-1234 (try ${attempt})`) });
+    await post(app, 'book', { booking: 'AST-1234', guests: '2' });
+
+    await app.tick();
+    expect(seen).toHaveLength(1);
+    let summary = await store.summary(5);
+    expect(summary.counts.pending).toBe(1);
+    // Not due again until the backoff has passed.
+    vi.setSystemTime(1_800_000_000_000 + 29_000);
+    await app.tick();
+    expect(seen).toHaveLength(1);
+    vi.setSystemTime(1_800_000_000_000 + 31_000);
+    await app.tick();
+    expect(seen.map((s) => s.attempt)).toEqual([1, 2]);
+
+    summary = await store.summary(5);
+    expect(summary.counts.failed).toBe(1);
+    expect(summary.failures[0]).toMatchObject({ name: 'send_receipt', attempts: 2, error: 'Error: could not send [value removed] (try 2)' });
+    const logged = error.mock.calls.flat().map(String).join(' ');
+    expect(logged).toContain('Job "send_receipt"');
+    expect(logged).not.toContain('AST-1234');
+  });
+
+  it('counts an attempt that runs out of time as failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { app, store } = makeApp({ slow: true });
+    await post(app, 'book', { booking: 'AST-1', guests: '2' });
+    await app.tick();
+    const job = (await store.claim(Date.now() + 60_000, { send_receipt: 1 }, 1))[0];
+    expect(job).toMatchObject({ attempts: 2, error: 'Timed out after 0.05 seconds.' });
+  });
+
+  it('runs scheduled jobs one interval after first seeing them, acting for no one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    const { app, seen } = makeApp();
+    await app.tick();
+    expect(seen).toEqual([]);
+    vi.setSystemTime(1_800_000_000_000 + 3_600_000);
+    await app.tick();
+    expect(seen).toEqual([{ user: null, agent: undefined, input: {}, attempt: 1 }]);
+    await app.tick();
+    expect(seen).toHaveLength(1);
+  });
+
+  it('never runs a job for a request from outside', async () => {
+    const { app, seen } = makeApp();
+    const res = await app.fetch(new Request(`${ORIGIN}/pexis/jobs/run/send_receipt`, { method: 'POST', headers: { origin: ORIGIN, 'sec-fetch-site': 'same-origin' } }));
+    expect(res.status).toBe(404);
+    expect(seen).toEqual([]);
+  });
+
+  it('shows counts and failures in the admin, never input values', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    const { app, api } = makeApp({ fail: () => new Error('nope') });
+    await post(app, 'book', { booking: 'AST-777', guests: '2' });
+    await app.tick();
+    vi.setSystemTime(1_800_000_000_000 + 60_000);
+    await app.tick();
+    const panel = api().adminPanels().find((p) => p.path === 'jobs')!;
+    const text = await renderToString(await panel.render({} as Context));
+    expect(panel.title).toBe('Background jobs');
+    expect(text).toContain('<caption>Jobs that failed after their last attempt</caption>');
+    expect(text).toContain('Error: nope');
+    expect(text).not.toContain('AST-777');
+  });
+
+  it('warns that jobs are kept in memory without a store', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'production');
+    makeApp({ memory: true });
+    vi.unstubAllEnvs();
+    expect(warn.mock.calls.flat().join(' ')).toMatch(/background jobs/);
+  });
+});
