@@ -10,7 +10,7 @@
     "staff"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/admin#readme",
+  "homepage": "https://pexis.dev/docs/packages/admin",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

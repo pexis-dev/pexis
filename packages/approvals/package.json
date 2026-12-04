@@ -11,7 +11,7 @@
     "undo"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/approvals#readme",
+  "homepage": "https://pexis.dev/docs/packages/approvals",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

@@ -39,7 +39,7 @@ With `@pexis/auth`'s password sign-in, the plugin also sends password-reset link
 
 ## More
 
-- The API reference, every export with its options, defaults and examples: https://pexis.intelligant.ai/docs/packages/mail
+- The API reference, every export with its options, defaults and examples: https://pexis.dev/docs/packages/mail
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 

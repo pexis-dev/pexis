@@ -10,7 +10,7 @@
     "rest"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/openapi#readme",
+  "homepage": "https://pexis.dev/docs/packages/openapi",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

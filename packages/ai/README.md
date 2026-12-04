@@ -19,7 +19,7 @@ Embeddings, experimental: `loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMB
 
 ## More
 
-- The API reference, every export with its options, defaults and examples: https://pexis.intelligant.ai/docs/packages/ai
+- The API reference, every export with its options, defaults and examples: https://pexis.dev/docs/packages/ai
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 

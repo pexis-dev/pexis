@@ -11,7 +11,7 @@
     "middleware"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/node#readme",
+  "homepage": "https://pexis.dev/docs/packages/node",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

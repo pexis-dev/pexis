@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **pexis.dev:** the docs site moves to https://pexis.dev; `pexis.intelligant.ai` redirects there. Each package's npm homepage and README now link to its page in the docs on pexis.dev, and the release check requires that homepage.
+
 ## 0.1.7 (2026-12-04)
 
 SES without a stored key on AWS, and two generators: `pexis ci` for a CI workflow and `pexis infra` for a Dockerfile and the infrastructure to run it.

@@ -193,7 +193,7 @@ This repository is open source, TypeScript, with npm workspaces. It is meant for
 
 Kept in Intelligant AI's private repositories instead:
 
-- The docs and marketing site, served at `pexis.intelligant.ai`. The source is private; the site is public.
+- The docs and marketing site, served at https://pexis.dev (the first address, `pexis.intelligant.ai`, redirects there). The source is private; the site is public.
 - The paid hosted app (monitoring), when it is built.
 
 Likely to split out later: a WordPress plugin (thin PHP adapter), and the spec if it moves to a W3C Community Group.
@@ -246,14 +246,14 @@ Proposed split, not yet decided:
 
 Default: host-neutral. The server is a standard web request-and-response handler that runs on Node, Bun and Cloudflare Workers. The docs site can be static. Anything with form submissions, the agent endpoint, live pages or the admin needs a running server. The in-process data layer needs a host with a persistent disk or an equivalent.
 
-Site: `pexis.intelligant.ai` for now.
+Site: https://pexis.dev, registered by Intelligant AI on 4 December 2026.
 
 ## Open items
 
 - npm: the organization `pexis` exists (created 1 December 2026), so every `@pexis/*` name is ours. npm refused the unscoped `pexis` as too similar to existing names (2 December 2026), so every package is scoped.
 - GitHub: the organization `pexis-dev` exists, owned by Intelligant AI. The code is at github.com/pexis-dev/pexis.
 - Trademark: nothing is filed yet (2 December 2026); Pexis is a prototype with its logo. Only US records for the exact spelling were searched (none found, 1 December 2026). Filing can come later: the license (MIT, decided 2 December 2026) grants no rights to the name or logo, so a trademark needs no license change.
-- The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` and `pexis.io` were unregistered on 1 December 2026.
+- The GitHub username `pexis`, and the domains `pexis.com`, `.ai`, `.org` and `.app`, are held by others. `pexis.dev` is Pexis's (registered 4 December 2026); `pexis.io` was still unregistered then.
 - The name is taken from an ancient Greek word for fastening together or construction. That meaning should be confirmed by someone who reads Greek.
 - Hosting target for the reference deployment.
 - The paid split above.

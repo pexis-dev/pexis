@@ -39,7 +39,7 @@ PKCE, single-use state bound to the browser, nonces, and verified ID tokens. Sec
 
 ## More
 
-- The API reference, every export with its options, defaults and examples: https://pexis.intelligant.ai/docs/packages/auth
+- The API reference, every export with its options, defaults and examples: https://pexis.dev/docs/packages/auth
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 

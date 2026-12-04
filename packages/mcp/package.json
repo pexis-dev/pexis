@@ -11,7 +11,7 @@
     "llm"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/mcp#readme",
+  "homepage": "https://pexis.dev/docs/packages/mcp",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

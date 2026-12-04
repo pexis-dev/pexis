@@ -11,7 +11,7 @@
     "build"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/cli#readme",
+  "homepage": "https://pexis.dev/docs/packages/cli",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

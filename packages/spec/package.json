@@ -11,7 +11,7 @@
     "conformance"
   ],
   "license": "CC-BY-4.0",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/spec#readme",
+  "homepage": "https://pexis.dev/docs/packages/spec",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

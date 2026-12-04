@@ -25,7 +25,7 @@ Each request is a span with its route pattern, status and action outcome. Each q
 
 ## More
 
-- The API reference, every export with its options, defaults and examples: https://pexis.intelligant.ai/docs/packages/telemetry
+- The API reference, every export with its options, defaults and examples: https://pexis.dev/docs/packages/telemetry
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 

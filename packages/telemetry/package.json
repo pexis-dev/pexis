@@ -11,7 +11,7 @@
     "tracing"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/telemetry#readme",
+  "homepage": "https://pexis.dev/docs/packages/telemetry",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

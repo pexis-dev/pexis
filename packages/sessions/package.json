@@ -10,7 +10,7 @@
     "server-side"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/sessions#readme",
+  "homepage": "https://pexis.dev/docs/packages/sessions",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

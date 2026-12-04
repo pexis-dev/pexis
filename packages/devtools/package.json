@@ -10,7 +10,7 @@
     "accessibility"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/devtools#readme",
+  "homepage": "https://pexis.dev/docs/packages/devtools",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

@@ -10,7 +10,7 @@
     "edge"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/cloudflare#readme",
+  "homepage": "https://pexis.dev/docs/packages/cloudflare",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

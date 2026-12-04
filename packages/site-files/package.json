@@ -10,7 +10,7 @@
     "content-signals"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/site-files#readme",
+  "homepage": "https://pexis.dev/docs/packages/site-files",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pexis-dev/pexis.git",

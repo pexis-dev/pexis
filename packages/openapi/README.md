@@ -15,7 +15,7 @@ Generated from the same action definitions as the forms and agent tools, so the 
 
 ## More
 
-- The API reference, every export with its options, defaults and examples: https://pexis.intelligant.ai/docs/packages/openapi
+- The API reference, every export with its options, defaults and examples: https://pexis.dev/docs/packages/openapi
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 

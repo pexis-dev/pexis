@@ -20,6 +20,7 @@ Spec text is CC BY 4.0. Attributes use the `px-` prefix, and readers accept the 
 
 ## More
 
+- The API reference, every export with its options, defaults and examples: https://pexis.dev/docs/packages/spec
 - The guide for building with Pexis: [`AGENTS.md` in the `@pexis/core` package](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md)
 - Source, issues and the other packages: https://github.com/pexis-dev/pexis
 
