@@ -114,6 +114,7 @@ Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever
 | `npx pexis build` | Production build in `.pexis/build` (`--target bun` or `--target cloudflare` for other hosts) |
 | `npx pexis routes` | Lists the pages and actions found, and writes `pexis.gen.ts` |
 | `npx pexis ci` | Writes a CI workflow for GitHub Actions, GitLab CI, Bitbucket, Azure Pipelines, CircleCI, Jenkins or Travis CI that installs from the lockfile, type-checks, tests, runs `pexis check`, builds and audits on every push. Asks before replacing a file it did not write; running it again updates only its own steps. `--platform github` skips the question |
+| `npx pexis infra` | Writes what it takes to run the app on a host: a Dockerfile, plus Terraform or OpenTofu, AWS CDK, Pulumi, CloudFormation, SAM or Bicep for AWS EC2, AWS Lambda, Google Cloud Run or Azure Container Apps (or `wrangler.toml` for Cloudflare Workers). Least-privilege roles, encrypted disks, image scanning, secrets in the cloud's secret store, nothing public but the app. Prints the deploy steps. Same rules as `pexis ci` for files it did not write. `--target aws-ec2 --tool terraform` skips the questions |
 
 ## Pages
 

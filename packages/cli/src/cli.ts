@@ -12,7 +12,7 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkSite, formatReport } from '@pexis/checks';
@@ -27,6 +27,8 @@ import { configFromEnv, loadModel } from '@pexis/ai';
 import { translateFolder } from './translate.js';
 import { describeEnvFiles, ENV_FILES, readEnvFiles } from './env.js';
 import { CI_PLATFORMS, existingCi, readCiProject, writeCi, type CiPlatform } from './ci.js';
+import { defaultRegion, devDependencies, INFRA_TARGETS, INFRA_TOOLS, infraFiles, nextSteps, resourceName, type InfraTarget, type InfraTool } from './infra.js';
+import { writeManaged } from './managed.js';
 
 const [command, ...rest] = process.argv.slice(2);
 const flag = (name: string): boolean => rest.includes(`--${name}`);
@@ -209,6 +211,81 @@ async function ci(): Promise<void> {
   }
 }
 
+/** `pexis infra`: asks where the app runs and with which IaC tool, then writes the files. */
+async function infra(): Promise<void> {
+  const git = (...args: string[]) => {
+    const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    return r.status === 0 ? r.stdout.trim() : '';
+  };
+  const repoRoot = git('rev-parse', '--show-toplevel') || root;
+  const found = readCiProject(root, repoRoot);
+  const lockDir = dirname(join(repoRoot, found.lockfile));
+  const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
+  const choose = async <T extends string>(question: string, options: readonly T[], label: (o: T) => string): Promise<T> => {
+    if (options.length === 1) return options[0]!;
+    const answer = (await rl!.question(`${question}\n${options.map((o, i) => `  ${i + 1}. ${label(o)}`).join('\n')}\nNumber [1]: `)).trim();
+    const picked = Number(answer || 1);
+    if (!(picked >= 1 && picked <= options.length)) fail(`Choose a number from 1 to ${options.length}.`, 2);
+    return options[picked - 1]!;
+  };
+  try {
+    const targets = Object.keys(INFRA_TARGETS) as InfraTarget[];
+    let target = option('target') as InfraTarget | undefined;
+    if (target !== undefined && !targets.includes(target)) fail(`Unknown --target "${target}". Use ${targets.join(', ')}.`, 2);
+    if (!target && !rl) fail(`Usage: pexis infra --target <${targets.join('|')}> [--tool <name>] (or run it in a terminal to choose)`, 2);
+    target ??= await choose('Where will the app run?', targets, (t) => INFRA_TARGETS[t].name);
+    const tools = INFRA_TARGETS[target].tools as readonly InfraTool[];
+    let tool = option('tool') as InfraTool | undefined;
+    if (tool !== undefined && !tools.includes(tool)) fail(`--tool "${tool}" is not offered for ${target}. Use ${tools.join(', ')}.`, 2);
+    if (!tool && !rl && tools.length > 1) fail(`Usage: pexis infra --target ${target} --tool <${tools.join('|')}>`, 2);
+    tool ??= await choose('Which tool describes the infrastructure?', tools, (t) => INFRA_TOOLS[t].name);
+    let pkgName: string | undefined;
+    try {
+      pkgName = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name?: string }).name;
+    } catch {
+      // No package.json: the name falls back to a generic one.
+    }
+    let name = resourceName(pkgName);
+    let region = defaultRegion(target);
+    let ses = false;
+    if (rl) {
+      name = resourceName((await rl.question(`Name for its cloud resources [${name}]: `)).trim() || name);
+      if (target !== 'docker' && target !== 'cloudflare') region = (await rl.question(`Region [${region}]: `)).trim() || region;
+      if (target.startsWith('aws')) ses = /^y/i.test((await rl.question('Will it send email through Amazon SES, so its role may? [y/N] ')).trim());
+    }
+    const project = { name, region, ses, manager: found.manager, context: posixPath(relative(root, lockDir)) || '.', app: posixPath(relative(lockDir, root)) || '.' };
+    const { lines, ok } = await writeManaged({
+      command: 'infra',
+      base: root,
+      files: infraFiles(target, tool, project),
+      ask: rl ? (q) => rl.question(q) : null,
+      read: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
+      write: (path, content) => {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, content);
+      },
+    });
+    console.log(lines.join('\n'));
+    const packages = devDependencies(target, tool);
+    if (packages.length) {
+      const add = { npm: ['install', '--save-dev'], pnpm: ['add', '--save-dev'], yarn: ['add', '--dev'], bun: ['add', '--dev'] }[found.manager];
+      const command = `${found.manager} ${[...add, ...packages].join(' ')}`;
+      const install = rl ? !/^n/i.test((await rl.question(`\n${INFRA_TOOLS[tool].name} needs ${packages.join(', ')} as dev dependencies. Install them now with ${found.manager}? [Y/n] `)).trim()) : false;
+      if (install) {
+        const run = spawnSync(found.manager, [...add, ...packages], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+        if (run.status !== 0) fail(`Installing failed. Run it yourself: ${command}`);
+      } else console.log(`\nInstall the dev dependencies it needs: ${command}`);
+    }
+    if (tool !== 'cdk' && tool !== 'wrangler') console.log(`\nNeeds ${INFRA_TOOLS[tool].install}.`);
+    console.log(`\nNext:\n${nextSteps(target, tool, project).map((l) => `  ${l}`).join('\n')}`);
+    if (!ok) process.exitCode = 1;
+  } finally {
+    rl?.close();
+  }
+}
+
+const posixPath = (path: string) => path.split('\\').join('/');
+
 interface AppLike {
   fetch(request: Request): Promise<Response>;
   entries(): Promise<string[]>;
@@ -311,6 +388,12 @@ const help = `Usage: pexis <command>
                       Build, then check every page; exits 1 on errors. With
                       --browser, also loads each page in Chromium (Playwright,
                       installed by the app) for Core Web Vitals and contrast
+  infra [--target <host>] [--tool <iac>]
+                      Write the files to run the app on a host: a Dockerfile,
+                      and its infrastructure in Terraform/OpenTofu, AWS CDK,
+                      Pulumi, CloudFormation, SAM or Bicep (or wrangler.toml for
+                      Cloudflare). Targets: docker, cloudflare, aws-ec2,
+                      aws-lambda, cloud-run, azure-container-apps
   ci [--platform <name>]
                       Write a CI workflow that installs, type-checks, tests,
                       runs pexis check, builds and audits on every push: github,
@@ -418,6 +501,9 @@ try {
     }
     case 'ci':
       await ci();
+      break;
+    case 'infra':
+      await infra();
       break;
     case undefined:
     case 'help':

@@ -6,6 +6,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { begin, END, merge, writeManaged, type Ask, type Merge } from './managed.js';
 
 /** The CI services `pexis ci` writes for. */
 export const CI_PLATFORMS = {
@@ -155,9 +156,9 @@ function gitlabCache(p: CiProject): { variables: Record<string, string>; setup: 
   }[p.manager];
 }
 
-/** The first line inside a file Pexis manages: what follows up to END is replaced on the next run. */
-export const BEGIN = '>>> pexis: steps written by `pexis ci`; run it again to update them, and add your own outside these lines';
-export const END = '<<< pexis';
+/** The marker line that opens Pexis's steps. */
+export const BEGIN = begin('ci');
+export { END, merge, type Ask, type Merge };
 
 const HEADER = 'Written by `npx pexis ci`. The steps between the pexis lines are replaced when it runs again; everything else is yours.';
 
@@ -398,76 +399,12 @@ export function ciFiles(platform: CiPlatform, p: CiProject): { path: string; con
   }
 }
 
-/** How a file already on disk relates to what `pexis ci` would write. */
-export type Merge =
-  | { kind: 'new' }
-  | { kind: 'same' }
-  | { kind: 'update'; content: string }
-  | { kind: 'foreign' };
-
 /**
- * Compares a file on disk with the generated one. With the marker lines in
- * both, only the lines between them change; a file without them was written
- * by someone else and is replaced only when the person agrees.
- *
- * @param existing The file on disk, or undefined when there is none.
- * @param generated What `pexis ci` would write.
- */
-export function merge(existing: string | undefined, generated: string): Merge {
-  if (existing === undefined) return { kind: 'new' };
-  const region = (text: string) => {
-    const lines = text.split('\n');
-    const start = lines.findIndex((l) => l.includes(BEGIN));
-    const end = lines.findIndex((l, i) => i > start && l.trim().endsWith(END));
-    return start >= 0 && end > start ? { lines, start, end } : null;
-  };
-  const old = region(existing);
-  const next = region(generated);
-  if (!old || !next) return existing === generated ? { kind: 'same' } : { kind: 'foreign' };
-  const content = [...old.lines.slice(0, old.start), ...next.lines.slice(next.start, next.end + 1), ...old.lines.slice(old.end + 1)].join('\n');
-  return content === existing ? { kind: 'same' } : { kind: 'update', content };
-}
-
-/** The questions `pexis ci` asks; replaced in tests. Null means no one can answer. */
-export type Ask = ((question: string) => Promise<string>) | null;
-
-/**
- * Writes the workflow for a platform into the repository: new files as they
- * are, Pexis's steps in files it wrote before, and a file someone else wrote
- * only after asking (keeping the original as .bak).
+ * Writes the workflow for a platform into the repository, through writeManaged.
  *
  * @returns Lines to print, and whether every file was written.
  */
-export async function writeCi(options: { repoRoot: string; platform: CiPlatform; project: CiProject; ask: Ask; write: (path: string, content: string) => void; read: (path: string) => string | undefined }): Promise<{ lines: string[]; ok: boolean }> {
-  const { repoRoot, platform, project, ask, write, read } = options;
-  const lines: string[] = [];
-  let ok = true;
-  for (const file of ciFiles(platform, project)) {
-    const full = join(repoRoot, file.path);
-    const existing = read(full);
-    const result = merge(existing, file.content);
-    if (result.kind === 'new') {
-      write(full, file.content);
-      lines.push(`Wrote ${file.path}.`);
-    } else if (result.kind === 'same') {
-      lines.push(`${file.path} is up to date.`);
-    } else if (result.kind === 'update') {
-      const yes = ask ? !/^n/i.test((await ask(`Update Pexis's steps in ${file.path}? Everything outside the pexis lines stays. [Y/n] `)).trim()) : true;
-      if (yes) {
-        write(full, result.content);
-        lines.push(`Updated Pexis's steps in ${file.path}.`);
-      } else lines.push(`Left ${file.path} as it was.`);
-    } else {
-      const yes = ask ? /^y/i.test((await ask(`${file.path} exists and was not written by pexis ci. Replace it? The current file is kept as ${file.path}.bak [y/N] `)).trim()) : false;
-      if (yes) {
-        write(`${full}.bak`, existing!);
-        write(full, file.content);
-        lines.push(`Replaced ${file.path}; the old one is ${file.path}.bak. Copy anything you still need from it outside the pexis lines.`);
-      } else {
-        ok = false;
-        lines.push(`Left ${file.path} as it was. To add Pexis's steps by hand, these are the ones it would write:\n\n${file.content}`);
-      }
-    }
-  }
-  return { lines, ok };
+export function writeCi(options: { repoRoot: string; platform: CiPlatform; project: CiProject; ask: Ask; write: (path: string, content: string) => void; read: (path: string) => string | undefined }): Promise<{ lines: string[]; ok: boolean }> {
+  const { repoRoot, platform, project, ...io } = options;
+  return writeManaged({ command: 'ci', base: repoRoot, files: ciFiles(platform, project), ...io });
 }

@@ -13,6 +13,7 @@ npx pexis check           # every check on every page; exits 1 on errors
 npx pexis build           # production build (--target bun or cloudflare)
 npx pexis routes          # the pages and actions found in pages/, actions/ and controllers/
 npx pexis ci              # a CI workflow that type-checks, tests, runs pexis check, builds and audits (GitHub, GitLab, Bitbucket, Azure, CircleCI, Jenkins or Travis)
+npx pexis infra           # a Dockerfile and the infrastructure to run it (Terraform, CDK, Pulumi, CloudFormation, SAM or Bicep; EC2, Lambda, Cloud Run, Azure or Workers)
 ```
 
 Pages are files in `pages/` (the file name is the URL) and actions are files in `actions/` (named like the action). An optional `pexis.config.ts`, with `files()` and `controllers()` from `@pexis/cli/config`, lets areas of an app keep them elsewhere, and `module()` gives a team its own folder with pages, actions and migrations (experimental). Compiles with esbuild.
