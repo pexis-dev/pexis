@@ -350,6 +350,16 @@ export interface Page {
  */
 export type Middleware = (ctx: Context, next: () => Promise<Response>) => Promise<Response>;
 /**
+ * Options for a plugin route added with api.route().
+ *
+ * @category plugins
+ */
+export interface RouteOptions {
+  /** How long the route may take before the visitor gets 503, in place of the app's limit. False for no limit. */
+  timeoutSeconds?: number | false;
+}
+
+/**
  * Answers a plugin route added with api.route().
  *
  * @category plugins
@@ -440,8 +450,13 @@ export interface PluginApi {
   readonly maxBodyBytes: number;
   /** Keeps browsers from prefetching paths under this prefix (with navigation.prefetch on), such as "/auth/", where a visit has an effect. */
   noPrefetch(prefix: string): void;
-  /** Add a route outside the page model, such as /robots.txt. */
-  route(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, handler: RouteHandler): void;
+  /**
+   * Add a route outside the page model, such as /robots.txt. `timeoutSeconds`
+   * replaces the app's `security.timeoutSeconds` for this route (false for no
+   * limit), for slow work done inside the request. A streamed response is not
+   * cut off once the handler has returned it.
+   */
+  route(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, handler: RouteHandler, options?: RouteOptions): void;
   /** Add a page. */
   page(page: Page): void;
   /** Add an action. */

@@ -41,7 +41,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 
 | Export | What it is |
 |---|---|
-| `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission` (which gets the checked input too), `agents`, `errorsGoBack` (people-only actions with a hand-written form), `run`, and `undo` (experimental: how a person reverses this write when an agent made it). |
+| `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission` (which gets the checked input too), `agents`, `errorsGoBack` (people-only actions with a hand-written form), `timeoutSeconds` (its own time limit), `run`, and `undo` (experimental: how a person reverses this write when an agent made it). |
 | `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again), or the whole request with one message. |
 | `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, and `file` (people-only actions; `maxCount` for several). |
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
@@ -111,6 +111,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `definePlugin(plugin)` | A plugin: a `name`, optional `requires`, and `setup(api)`. |
 | `Plugin`, `PluginApi` | The types of a plugin and the API its `setup` receives: routes, pages, actions, middleware, head and body contributions, rules, admin panels, `fetch`, `maxBodyBytes`, `noPrefetch`. |
 | `Middleware`, `RouteHandler`, `HeadContribution`, `Rewrite` | The functions a plugin registers. |
+| `RouteOptions` | Options for `api.route()`: `timeoutSeconds`, the route's own time limit. |
 | `ActionEvent` | What `api.onAction` listeners receive: field names, never values. |
 | `setNotice(ctx, { message, link?, error? })` | From a plugin route that answers a form and redirects: shows the message once on the next page, as after a people-only action. Throws anywhere else, since actions return their message. |
 | `AdminPanel` | A page a plugin adds to the admin. |

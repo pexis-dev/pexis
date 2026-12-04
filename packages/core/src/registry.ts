@@ -122,6 +122,14 @@ export interface ActionDefinition<F extends Fields> {
    */
   errorsGoBack?: boolean;
   /**
+   * How long a request to this action may take before the caller gets 503
+   * "took too long", in place of the app's `security.timeoutSeconds`: for
+   * actions that do slow work inside the request, such as rendering a video.
+   * False for no limit. Calls through MCP or ctx.call keep their own
+   * request's limit.
+   */
+  timeoutSeconds?: number | false;
+  /**
    * How the person can reverse this write when an agent with a token made it
    * (see @pexis/approvals). The undo is another registered action, run as the
    * person. It must be idempotent, and should check the thing is still as this
@@ -268,6 +276,10 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
   if (def.description.trim() === '') throw new Error(`Action "${def.name}" needs a description.`);
   if (!RISKS.includes(def.risk)) {
     throw new Error(`Action "${def.name}" has risk "${String(def.risk)}"; use read, write or irreversible.`);
+  }
+  const limit = def.timeoutSeconds;
+  if (limit !== undefined && limit !== false && (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0)) {
+    throw new Error(`Action "${def.name}": timeoutSeconds must be a number of seconds above 0, or false.`);
   }
   if (def.errorsGoBack && def.agents !== false) {
     throw new Error(`Action "${def.name}" sets errorsGoBack, which is only for people-only actions (agents: false): agents and scripts get the errors as JSON.`);

@@ -146,6 +146,15 @@
               "deprecated": null
             },
             {
+              "name": "timeoutSeconds",
+              "type": "number | false",
+              "required": false,
+              "default": null,
+              "description": "How long a request to this action may take before the caller gets 503\n\"took too long\", in place of the app's `security.timeoutSeconds`: for\nactions that do slow work inside the request, such as rendering a video.\nFalse for no limit. Calls through MCP or ctx.call keep their own\nrequest's limit.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "undo",
               "type": "UndoDefinition<F>",
               "required": false,
@@ -4303,10 +4312,10 @@
             },
             {
               "name": "route",
-              "type": "(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, handler: RouteHandler): void",
+              "type": "(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, handler: RouteHandler, options?: RouteOptions): void",
               "required": true,
               "default": null,
-              "description": "Add a route outside the page model, such as /robots.txt.",
+              "description": "Add a route outside the page model, such as /robots.txt. `timeoutSeconds`\nreplaces the app's `security.timeoutSeconds` for this route (false for no\nlimit), for slow work done inside the request. A streamed response is not\ncut off once the handler has returned it.",
               "stability": "stable",
               "deprecated": null
             },
@@ -4496,7 +4505,8 @@
             "Middleware",
             "Page",
             "Rewrite",
-            "RouteHandler"
+            "RouteHandler",
+            "RouteOptions"
           ]
         },
         {
@@ -5222,6 +5232,28 @@
             "Action",
             "Page"
           ]
+        },
+        {
+          "name": "RouteOptions",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Options for a plugin route added with api.route().",
+          "description": "",
+          "members": [
+            {
+              "name": "timeoutSeconds",
+              "type": "number | false",
+              "required": false,
+              "default": null,
+              "description": "How long the route may take before the visitor gets 503, in place of the app's limit. False for no limit.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         },
         {
           "name": "runWithContext",

@@ -178,6 +178,54 @@ describe('time limits', () => {
   });
 });
 
+describe('time limits per action and per route (PEX-125)', () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const render = defineAction({ name: 'render_video', title: 'Render', description: 'Renders a video.', risk: 'write', public: true, timeoutSeconds: 1, input: {}, run: async () => (await wait(150), { message: 'Rendered.' }) });
+  const quick = defineAction({ name: 'quick', title: 'Quick', description: 'Should be quick.', risk: 'write', public: true, input: {}, run: async () => (await wait(150), { message: 'Done.' }) });
+  const streaming = definePlugin({
+    name: 'slow-routes',
+    setup(api) {
+      api.route('GET', '/read-site', async () => (await wait(150), new Response('read')), { timeoutSeconds: false });
+      api.route('GET', '/strict', async () => (await wait(150), new Response('late')));
+      // The limit stops at the returned Response: a stream keeps going after it.
+      api.route('GET', '/stream', () => {
+        let n = 0;
+        const body = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            await wait(40);
+            controller.enqueue(new TextEncoder().encode(`data: ${n}\n\n`));
+            if (++n === 4) controller.close();
+          },
+        });
+        return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+      });
+    },
+  });
+  const app = createApp({ origin, actions: [render, quick], plugins: [streaming], security: { timeoutSeconds: 0.05 } });
+  const post = (name: string) => app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin', accept: 'application/json' } }));
+
+  it("uses the action's or route's own limit in place of the app's", async () => {
+    const error = console.error;
+    console.error = () => {};
+    try {
+      expect(await (await post('render_video')).json()).toMatchObject({ ok: true, message: 'Rendered.' });
+      expect((await post('quick')).status).toBe(503);
+      expect(await (await get(app, '/read-site')).text()).toBe('read');
+      expect((await get(app, '/strict')).status).toBe(503);
+      // 160 ms of events, past the app's 50 ms limit.
+      expect(await (await get(app, '/stream')).text()).toBe('data: 0\n\ndata: 1\n\ndata: 2\n\ndata: 3\n\n');
+    } finally {
+      console.error = error;
+    }
+  });
+
+  it('checks the value when the action or route is defined', () => {
+    expect(() => defineAction({ name: 'bad', title: 'Bad', description: 'Bad.', risk: 'read', input: {}, timeoutSeconds: 0, run: () => ({ message: '' }) })).toThrow(/timeoutSeconds/);
+    const bad = definePlugin({ name: 'bad', setup: (api) => api.route('GET', '/x', () => new Response(''), { timeoutSeconds: -1 }) });
+    expect(() => createApp({ origin, plugins: [bad] })).toThrow(/timeoutSeconds/);
+  });
+});
+
 describe('refusing values', () => {
   const order = defineAction({
     name: 'order_cake',

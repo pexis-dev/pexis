@@ -84,6 +84,7 @@ export type {
   PluginApi,
   Redirect,
   RouteHandler,
+  RouteOptions,
   RouteMatch,
   Rewrite,
   Signal,

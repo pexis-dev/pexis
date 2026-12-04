@@ -185,6 +185,7 @@ interface PluginRoute {
   method: string;
   compiled: CompiledPath;
   handler: RouteHandler;
+  timeoutSeconds?: number | false;
 }
 
 type Outcome =
@@ -535,9 +536,13 @@ export function createApp(options: AppOptions): App {
       if (!/^\/[A-Za-z0-9._~/-]*\/$/.test(prefix)) throw new Error(`noPrefetch("${prefix}"): give a path prefix that starts and ends with /, such as "/auth/".`);
       prefetchExclusions.add(prefix);
     },
-    route: (method, path, handler) => {
+    route: (method, path, handler, routeOptions = {}) => {
       checkPath(path, `Plugin route ${method}`);
-      pluginRoutes.push({ method, compiled: compilePath(path), handler });
+      const limit = routeOptions.timeoutSeconds;
+      if (limit !== undefined && limit !== false && (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0)) {
+        throw new Error(`Plugin route ${method} ${path}: timeoutSeconds must be a number of seconds above 0, or false.`);
+      }
+      pluginRoutes.push({ method, compiled: compilePath(path), handler, ...(limit !== undefined ? { timeoutSeconds: limit } : {}) });
     },
     page: (page) => void pages.push(page),
     action: (action) => void actions.push(action),
@@ -1272,7 +1277,16 @@ export function createApp(options: AppOptions): App {
    * stopped from outside, so ctx.signal is aborted for code that listens, and
    * the work's eventual result or error is dropped.
    */
+  /** The time limit for this request: the action's or plugin route's own, or the app's. */
+  function limitFor(ctx: Context): number | false {
+    const route = ctx.route;
+    if (route.kind === 'action') return route.action.timeoutSeconds ?? timeout;
+    if (route.kind === 'route') return pluginRoutes.find((r) => r.method === route.method && r.compiled.path === route.path)?.timeoutSeconds ?? timeout;
+    return timeout;
+  }
+
   async function withinTime(ctx: Context, controller: AbortController, work: Promise<Response>): Promise<Response> {
+    const timeout = limitFor(ctx);
     if (timeout === false) return work;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<'expired'>((resolve) => {
