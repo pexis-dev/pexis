@@ -240,8 +240,13 @@ async function infra(): Promise<void> {
     if (!tool && !rl && tools.length > 1) fail(`Usage: pexis infra --target ${target} --tool <${tools.join('|')}>`, 2);
     tool ??= await choose('Which tool describes the infrastructure?', tools, (t) => INFRA_TOOLS[t].name);
     let pkgName: string | undefined;
+    let jobs = false;
     try {
-      pkgName = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name?: string }).name;
+      const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name?: string; dependencies?: Record<string, string> };
+      pkgName = pkg.name;
+      // Lambda and Workers have no timers between requests, so an app with
+      // jobs gets a schedule that wakes it.
+      jobs = Object.hasOwn(pkg.dependencies ?? {}, '@pexis/jobs');
     } catch {
       // No package.json: the name falls back to a generic one.
     }
@@ -253,7 +258,7 @@ async function infra(): Promise<void> {
       if (target !== 'docker' && target !== 'cloudflare') region = (await rl.question(`Region [${region}]: `)).trim() || region;
       if (target.startsWith('aws')) ses = /^y/i.test((await rl.question('Will it send email through Amazon SES, so its role may? [y/N] ')).trim());
     }
-    const project = { name, region, ses, manager: found.manager, context: posixPath(relative(root, lockDir)) || '.', app: posixPath(relative(lockDir, root)) || '.' };
+    const project = { name, region, ses, jobs, manager: found.manager, context: posixPath(relative(root, lockDir)) || '.', app: posixPath(relative(lockDir, root)) || '.' };
     const { lines, ok } = await writeManaged({
       command: 'infra',
       base: root,

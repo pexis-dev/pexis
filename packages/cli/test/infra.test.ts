@@ -2,11 +2,16 @@
 // the same free practices (least privilege, IMDSv2, encrypted disks, image
 // scanning, no secrets in files), a workspace app builds from the repository
 // root, and running it again replaces only Pexis's part.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { devDependencies, INFRA_TARGETS, infraFiles, nextSteps, resourceName, type InfraProject, type InfraTarget, type InfraTool } from '../src/infra.js';
 import { begin, END, writeManaged } from '../src/managed.js';
 
-const project = (over: Partial<InfraProject> = {}): InfraProject => ({ name: 'my-site', region: 'us-east-1', ses: false, manager: 'npm', context: '.', app: '.', ...over });
+const project = (over: Partial<InfraProject> = {}): InfraProject => ({ name: 'my-site', region: 'us-east-1', ses: false, jobs: false, manager: 'npm', context: '.', app: '.', ...over });
 const combinations = (Object.entries(INFRA_TARGETS) as [InfraTarget, { tools: readonly InfraTool[] }][]).flatMap(([target, { tools }]) => tools.map((tool) => [target, tool] as const));
 const text = (target: InfraTarget, tool: InfraTool, over: Partial<InfraProject> = {}) => infraFiles(target, tool, project(over)).map((f) => f.content).join('\n');
 const iacTools = (target: InfraTarget) => INFRA_TARGETS[target].tools as readonly InfraTool[];
@@ -89,6 +94,41 @@ describe('the practices each template keeps', () => {
   it.each(combinations.filter(([target]) => target.startsWith('aws-')))('%s with %s lets the app send email through SES only when asked', (target, tool) => {
     expect(text(target, tool)).not.toContain('ses:Send');
     expect(text(target, tool, { ses: true })).toContain('ses:SendRawEmail');
+  });
+
+  it.each(iacTools('aws-lambda'))('Lambda with %s wakes the app every minute for background jobs only when it has them', (tool) => {
+    const plain = text('aws-lambda', tool);
+    expect(plain).not.toMatch(/rate\(1 minute\)|minutes\(1\)/);
+    expect(plain).toMatch(/timeout\s*[=:] 30|Timeout: 30|seconds\(30\)/);
+    const withJobs = text('aws-lambda', tool, { jobs: true });
+    expect(withJobs).toMatch(/rate\(1 minute\)|Schedule\.rate\(cdk\.Duration\.minutes\(1\)\)/);
+    expect(withJobs).toContain('/events');
+    // Above one job's default limit of 60 seconds.
+    expect(withJobs).toMatch(/timeout\s*[=:] 90|Timeout: 90|seconds\(90\)/);
+    // The invoke permission names the schedule, so nothing else can use it.
+    if (tool === 'terraform') expect(withJobs).toMatch(/principal\s*= "events\.amazonaws\.com"\n\s*source_arn\s*= aws_cloudwatch_event_rule\.jobs\[0\]\.arn/);
+    if (tool === 'cloudformation') expect(withJobs).toMatch(/Principal: events\.amazonaws\.com\n\s*SourceArn: \{ 'Fn::GetAtt': \[JobsSchedule, Arn\] \}/);
+    if (tool === 'pulumi') expect(withJobs).toContain("principal: 'events.amazonaws.com', sourceArn: jobs.arn");
+    if (tool === 'sam') expect(withJobs).toMatch(/Events:\n\s*Jobs:\n\s*Type: Schedule/);
+    if (tool === 'cdk') expect(withJobs).toContain('targets: [new targets.LambdaFunction(fn)]');
+  });
+
+  it('finds background jobs in the app\'s dependencies when run', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pexis-infra-'));
+    try {
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'my-site', dependencies: { '@pexis/jobs': '0.1.7' } }));
+      writeFileSync(join(dir, 'package-lock.json'), '{}');
+      const out = execFileSync(process.execPath, [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), 'infra', '--target', 'aws-lambda', '--tool', 'terraform'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      expect(readFileSync(join(dir, 'infra/main.tf'), 'utf8')).toContain('schedule_expression = "rate(1 minute)"');
+      expect(out).toContain('background jobs (jobStore(db))');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('adds a Cron Trigger on Workers only for an app with background jobs', () => {
+    expect(text('cloudflare', 'wrangler')).not.toContain('crons');
+    expect(text('cloudflare', 'wrangler', { jobs: true })).toContain('triggers = { crons = ["* * * * *"] }');
   });
 
   it('tells hosts that run several servers to share state through @pexis/data, and leaves EC2 alone', () => {

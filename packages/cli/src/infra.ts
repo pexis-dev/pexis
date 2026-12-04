@@ -41,6 +41,11 @@ export interface InfraProject {
   region: string;
   /** Whether the app sends email through Amazon SES (PEX-130), so its role may. */
   ses: boolean;
+  /**
+   * Whether the app runs background jobs (@pexis/jobs), so a host without
+   * timers between requests (Lambda, Workers) is woken every minute to run them.
+   */
+  jobs: boolean;
   /** The package manager, from the lockfile. */
   manager: Manager;
   /** The folder holding the lockfile, relative to the app: '.' for a standalone app, '../..' in a workspace. */
@@ -146,6 +151,7 @@ function wrangler(p: InfraProject): string {
     'workers_dev = true',
     '# No public address for every version: only what is deployed is reachable.',
     'preview_urls = false',
+    ...(p.jobs ? ['# Runs due background jobs every minute (@pexis/jobs).', 'triggers = { crons = ["* * * * *"] }'] : []),
     '',
     '[vars]',
     '# The first deploy prints the address; put it here (or your own domain) and deploy again.',
@@ -226,6 +232,11 @@ function userData(v: { image: string; region: string; name: string; origin: stri
 const jsTemplate = (lines: string[]) => lines.join('\n').replace(/\\/g, '\\\\').replace(/`/g, '\\`');
 
 const AL2023_ARM = '/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64';
+// A scheduled event runs due jobs within the function's own time limit, so
+// with jobs it stays above one job's default limit (60 seconds).
+const lambdaTimeout = (p: InfraProject) => (p.jobs ? 90 : 30);
+const JOBS_NOTE = 'Runs due background jobs every minute: Lambda Web Adapter passes the event to the app at /events. Keep the timeout above the longest job.';
+
 const LWA_NOTE = 'Lambda needs both permissions on a public function URL: one for the URL, one for invoking through it.';
 
 function ec2Terraform(p: InfraProject): string {
@@ -491,7 +502,7 @@ function lambdaTerraform(p: InfraProject): string {
     '  architectures = ["x86_64"]',
     '  role          = aws_iam_role.function.arn',
     '  memory_size   = 512',
-    '  timeout       = 30',
+    `  timeout       = ${lambdaTimeout(p)}`,
     '  environment {',
     '    variables = merge(var.environment, { PEXIS_TRUSTED_PROXIES = "1" }, var.site_origin == "" ? {} : { SITE_ORIGIN = var.site_origin })',
     '  }',
@@ -524,6 +535,33 @@ function lambdaTerraform(p: InfraProject): string {
     '  principal                = "*"',
     '  invoked_via_function_url = true',
     '}',
+    ...(p.jobs
+      ? [
+          '',
+          `# ${JOBS_NOTE}`,
+          'resource "aws_cloudwatch_event_rule" "jobs" {',
+          '  count               = length(aws_lambda_function.app)',
+          '  name                = "${var.name}-jobs"',
+          '  schedule_expression = "rate(1 minute)"',
+          '}',
+          '',
+          'resource "aws_cloudwatch_event_target" "jobs" {',
+          '  count = length(aws_lambda_function.app)',
+          '  rule  = aws_cloudwatch_event_rule.jobs[0].name',
+          '  arn   = aws_lambda_function.app[0].arn',
+          '}',
+          '',
+          '# Only this schedule may invoke the function this way.',
+          'resource "aws_lambda_permission" "jobs" {',
+          '  count         = length(aws_lambda_function.app)',
+          '  statement_id  = "background-jobs"',
+          '  action        = "lambda:InvokeFunction"',
+          '  function_name = aws_lambda_function.app[0].function_name',
+          '  principal     = "events.amazonaws.com"',
+          '  source_arn    = aws_cloudwatch_event_rule.jobs[0].arn',
+          '}',
+        ]
+      : []),
     '',
     'output "registry" {',
     '  value = aws_ecr_repository.app.repository_url',
@@ -1067,7 +1105,7 @@ function lambdaCloudFormation(p: InfraProject): string {
     '      Architectures: [x86_64]',
     "      Role: { 'Fn::GetAtt': [Role, Arn] }",
     '      MemorySize: 512',
-    '      Timeout: 30',
+    `      Timeout: ${lambdaTimeout(p)}`,
     '      Environment:',
     '        Variables:',
     "          PEXIS_TRUSTED_PROXIES: '1'",
@@ -1097,6 +1135,27 @@ function lambdaCloudFormation(p: InfraProject): string {
     "      Action: 'lambda:InvokeFunction'",
     "      Principal: '*'",
     '      InvokedViaFunctionUrl: true',
+    ...(p.jobs
+      ? [
+          `  # ${JOBS_NOTE}`,
+          '  JobsSchedule:',
+          "    Type: 'AWS::Events::Rule'",
+          '    Condition: HasImage',
+          '    Properties:',
+          "      ScheduleExpression: 'rate(1 minute)'",
+          '      Targets:',
+          "        - { Id: app, Arn: { 'Fn::GetAtt': [Function, Arn] } }",
+          '  # Only this schedule may invoke the function this way.',
+          '  JobsPermission:',
+          "    Type: 'AWS::Lambda::Permission'",
+          '    Condition: HasImage',
+          '    Properties:',
+          '      FunctionName: { Ref: Function }',
+          "      Action: 'lambda:InvokeFunction'",
+          '      Principal: events.amazonaws.com',
+          "      SourceArn: { 'Fn::GetAtt': [JobsSchedule, Arn] }",
+        ]
+      : []),
     'Outputs:',
     '  Registry:',
     "    Value: { 'Fn::GetAtt': [Repository, RepositoryUri] }",
@@ -1129,7 +1188,7 @@ function lambdaSam(p: InfraProject): string {
     '      PackageType: Image',
     '      Architectures: [x86_64]',
     '      MemorySize: 512',
-    '      Timeout: 30',
+    `      Timeout: ${lambdaTimeout(p)}`,
     '      Environment:',
     '        Variables:',
     "          PEXIS_TRUSTED_PROXIES: '1'",
@@ -1139,6 +1198,16 @@ function lambdaSam(p: InfraProject): string {
     '        AuthType: NONE',
     '        InvokeMode: RESPONSE_STREAM',
     ...(p.ses ? ["      Policies:", "        - Statement: [{ Effect: Allow, Action: ['ses:SendEmail', 'ses:SendRawEmail'], Resource: '*' }]"] : []),
+    ...(p.jobs
+      ? [
+          `      # ${JOBS_NOTE} SAM limits the permission to this schedule.`,
+          '      Events:',
+          '        Jobs:',
+          '          Type: Schedule',
+          '          Properties:',
+          "            Schedule: 'rate(1 minute)'",
+        ]
+      : []),
     '    Metadata:',
     `      Dockerfile: ${dockerfile}`,
     `      DockerContext: ${context}`,
@@ -1231,7 +1300,7 @@ function ec2Cdk(p: InfraProject): string {
 function lambdaCdk(p: InfraProject): string {
   return wrapped('//', [
     "import * as cdk from 'aws-cdk-lib';",
-    "import { aws_ecr_assets as assets, aws_iam as iam, aws_lambda as lambda, aws_logs as logs } from 'aws-cdk-lib';",
+    `import { aws_ecr_assets as assets, ${p.jobs ? 'aws_events as events, aws_events_targets as targets, ' : ''}aws_iam as iam, aws_lambda as lambda, aws_logs as logs } from 'aws-cdk-lib';`,
     '',
     'const app = new cdk.App();',
     `const stack = new cdk.Stack(app, ${JSON.stringify(p.name)}, { env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION ?? ${JSON.stringify(p.region)} } });`,
@@ -1242,7 +1311,7 @@ function lambdaCdk(p: InfraProject): string {
     `  code: lambda.DockerImageCode.fromImageAsset(${assetDirectory(p)}, { ${assetOptions(p, 'LINUX_AMD64')} }),`,
     '  architecture: lambda.Architecture.X86_64,',
     '  memorySize: 512,',
-    '  timeout: cdk.Duration.seconds(30),',
+    `  timeout: cdk.Duration.seconds(${lambdaTimeout(p)}),`,
     "  environment: { PEXIS_TRUSTED_PROXIES: '1', ...(siteOrigin ? { SITE_ORIGIN: siteOrigin } : {}) },",
     '  // Logs kept for a month, not forever.',
     "  logGroup: new logs.LogGroup(stack, 'Logs', { retention: logs.RetentionDays.ONE_MONTH }),",
@@ -1252,6 +1321,9 @@ function lambdaCdk(p: InfraProject): string {
     '// A public address that streams responses; the CDK adds both permissions it needs.',
     'const url = fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE, invokeMode: lambda.InvokeMode.RESPONSE_STREAM });',
     "new cdk.CfnOutput(stack, 'Url', { value: url.url });",
+    ...(p.jobs
+      ? ['', `// ${JOBS_NOTE} The target limits the permission to this schedule.`, "new events.Rule(stack, 'Jobs', { schedule: events.Schedule.rate(cdk.Duration.minutes(1)), targets: [new targets.LambdaFunction(fn)] });"]
+      : []),
   ]);
 }
 
@@ -1371,7 +1443,7 @@ function lambdaPulumi(p: InfraProject): string {
     "    architectures: ['x86_64'],",
     '    role: role.arn,',
     '    memorySize: 512,',
-    '    timeout: 30,',
+    `    timeout: ${lambdaTimeout(p)},`,
     "    environment: { variables: { PEXIS_TRUSTED_PROXIES: '1', ...(siteOrigin ? { SITE_ORIGIN: siteOrigin } : {}) } },",
     '  });',
     '  // A public address that streams responses.',
@@ -1380,6 +1452,15 @@ function lambdaPulumi(p: InfraProject): string {
     "  new aws.lambda.Permission('url', { function: fn.name, action: 'lambda:InvokeFunctionUrl', principal: '*', functionUrlAuthType: 'NONE' });",
     "  new aws.lambda.Permission('invoke', { function: fn.name, action: 'lambda:InvokeFunction', principal: '*', invokedViaFunctionUrl: true });",
     '  url = functionUrl.functionUrl;',
+    ...(p.jobs
+      ? [
+          `  // ${JOBS_NOTE}`,
+          "  const jobs = new aws.cloudwatch.EventRule('jobs', { scheduleExpression: 'rate(1 minute)' });",
+          "  new aws.cloudwatch.EventTarget('jobs', { rule: jobs.name, arn: fn.arn });",
+          '  // Only this schedule may invoke the function this way.',
+          "  new aws.lambda.Permission('jobs', { function: fn.name, action: 'lambda:InvokeFunction', principal: 'events.amazonaws.com', sourceArn: jobs.arn });",
+        ]
+      : []),
     '}',
   ]);
 }
@@ -1490,7 +1571,7 @@ export function nextSteps(target: InfraTarget, tool: InfraTool, p: InfraProject)
   const push = (registry: string) => `docker buildx build --platform ${platform} --provenance=false --sbom=false${file} -t ${registry}:v1 --push ${buildFrom}`;
   // The app warns at startup about state kept in one server's memory; these
   // hosts run several servers or replace them, so say what fixes it up front.
-  const shared = 'More than one server may run: give sessions, rate limits and approvals a store from @pexis/data (connect(DATABASE_URL)), or the app warns at startup.';
+  const shared = `More than one server may run: give sessions, rate limits, approvals${p.jobs ? ' and background jobs (jobStore(db))' : ''} a store from @pexis/data (connect(DATABASE_URL)), or the app warns at startup.`;
   return [...steps(target, tool, p, push, buildFrom, file), ...(target === 'aws-ec2' ? [] : [shared])];
 }
 
