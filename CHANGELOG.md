@@ -4,6 +4,22 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+More of what the CloseIQ port asked for.
+
+- **Notices from plugin routes (PEX-122):** `setNotice(ctx, { message, link? })` shows a message on the next page, once, from a plugin route that answers a form and redirects, such as an upload. It throws anywhere else, since actions return their message.
+- **Form bodies with a limit in plugin routes (PEX-124):** `readFormData(request, max)` reads URL-encoded or multipart forms, files included, counting bytes as they arrive; `request.formData()` alone reads any size.
+- **Several files in one field (PEX-123):** `field.file({ ..., maxCount: 10 })` takes up to that many files as a list, each checked for type, size and contents.
+- **Time limits per action and per route (PEX-125):** an action's `timeoutSeconds`, or `api.route(method, path, handler, { timeoutSeconds })`, replaces the app's limit for slow work done inside the request. The limit ends when a response is returned, so a streamed response is never cut off.
+- **A result can send the person to its link (PEX-126):** `return { message, link, redirect: true }` takes a person who submitted the form to the link, in place too, with the message shown there once. Agents get the link as before.
+- **Text files in the bundle (PEX-128):** `import fill from './fill.js?raw'` gives a file's contents as a string in `pexis dev`, `check` and `build`, as Vite and Vitest read it. Add `"@pexis/cli/raw"` to `compilerOptions.types`; new apps have it.
+- **Checkboxes that send `1` (PEX-129):** `field.boolean` reads `1` as checked, as well as `on` and `true`.
+- **A page that answers 403 (PEX-127):** already possible with `ctx.response.status = 403` in `load`; the guide now shows it.
+
+### Upgrading from 0.1.6
+
+- A page shows the one-time notice only to a navigation (a request with `Sec-Fetch-Mode: navigate`, or none). A `fetch()` of a page from a script no longer uses it up.
+- To use `?raw` imports with TypeScript, add `"@pexis/cli/raw"` to `compilerOptions.types` in `tsconfig.json`.
+
 ## 0.1.6 (2026-12-04)
 
 Email, file uploads, and what porting a real app (CloseIQ) asked for.
