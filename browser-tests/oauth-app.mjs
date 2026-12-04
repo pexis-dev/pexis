@@ -49,10 +49,25 @@ const liveInPlace = definePage({
   render: async () => html`<h1>Live in place</h1>${Region({ id: 'box', children: [await counter.Region({ label: 'Counter' }), ActionForm({ action: touch, target: 'box' })] })}`,
 });
 
+// A result that sends the person to its link (PEX-126), from an in-place
+// form: the script's fetch follows the redirect, then loads the page, which
+// must still show the message.
+const postIt = defineAction({
+  name: 'post_it',
+  title: 'Post it for me',
+  description: 'Opens the browser page.',
+  risk: 'write',
+  public: true,
+  input: {},
+  run: () => ({ message: 'Your browser is ready.', link: { href: '/browser?id=7', text: 'Open your browser' }, redirect: true }),
+});
+const postPage = definePage({ path: '/post', head: { title: 'Post', description: 'Post a listing.' }, render: () => html`<h1>Post</h1>${Region({ id: 'post', children: ActionForm({ action: postIt, target: 'post' }) })}` });
+const browserPage = definePage({ path: '/browser', head: { title: 'Browser', description: 'Your browser.' }, render: () => html`<h1>Your browser</h1>` });
+
 const app = createApp({
   origin,
-  pages: [livePage, liveInPlace],
-  actions: [touch],
+  pages: [livePage, liveInPlace, postPage, browserPage],
+  actions: [touch, postIt],
   plugins: [live([counter]), inPlace(), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
