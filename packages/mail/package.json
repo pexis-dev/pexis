@@ -1,0 +1,45 @@
+{
+  "name": "@pexis/mail",
+  "version": "0.1.5",
+  "description": "Pexis plugin: sends email through SendGrid, Amazon SES, Resend, Postmark or SMTP, chosen by configuration, with no vendor SDKs; a development outbox sends nothing.",
+  "keywords": [
+    "pexis",
+    "email",
+    "mail",
+    "sendgrid",
+    "amazon-ses",
+    "smtp",
+    "transactional-email"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/pexis-dev/pexis/tree/main/packages/mail#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/mail"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "api.json"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@pexis/core": "0.1.5"
+  }
+}

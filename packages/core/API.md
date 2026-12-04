@@ -41,16 +41,20 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 
 | Export | What it is |
 |---|---|
-| `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission`, `agents`, `run`, and `undo` (experimental: how a person reverses this write when an agent made it). |
-| `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again). |
-| `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`. |
+| `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission` (which gets the checked input too), `agents`, `errorsGoBack` (people-only actions with a hand-written form), `run`, and `undo` (experimental: how a person reverses this write when an agent made it). |
+| `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again), or the whole request with one message. |
+| `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, and `file` (people-only actions). |
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
 | `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns. |
 | `ResultLink` | `{ href, text }`: the one link a result may carry, shown with the message. Only a path or a URL on the app's own origin is kept; anything else is dropped and logged. |
-| `Field`, `Fields`, `FieldBase`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoicesField`, `ChoiceOption`, `BooleanField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
+| `Field`, `Fields`, `FieldBase`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoicesField`, `ChoiceOption`, `LoadOptions`, `BooleanField`, `FileField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
 | `Infer` | The typed input an action's `run` receives, from its fields. |
 | `validate(fields, input)` | Checks input against fields, as the server does on every call. |
 | `ValidationResult` | What `validate` returns. |
+| `loadOptions(fields, ctx)` | The fields with choice options given as a function loaded for this request. For plugins. |
+| `optionsOf(field)` | A choice field's options, once loaded. For plugins. |
+| `checkFileContents(fields, values)` | Errors for files whose first bytes do not match the type they claim (JPEG, PNG, GIF, WebP, PDF). For plugins. |
+| `MAX_FILE_BYTES` | The largest file a file field may allow: 50 MB. |
 | `ActionForm` | The action as an accessible form people fill in and agents read. |
 | `ActionFormProps` | Its props: `action`, `values`, `errors`, `url`, `idPrefix`, and `target` (experimental: the id of the `<Region>` around the form; with JavaScript on and `inPlace()` from `@pexis/client/plugin`, the server renders the page again and the region is replaced with it). |
 | `Region` | A part of the page that updates in place: `<Region id>` around forms whose `target` names it. Experimental. |
@@ -129,5 +133,5 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 
 These may change or go without a deprecation period while they are designed:
 
-- In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/mcp`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
+- In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
 - In core: in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

@@ -103,7 +103,7 @@ To call an action, an agent or the reader acting for it:
 A server that receives `Accept: application/json` should reply with JSON:
 
 - Success: status 200, `{"ok": true, "message": "...", "data": {...}}`, and optionally `"link": {"href": "https://...", "text": "..."}`, an absolute URL on the same origin as the action, such as the page for what was just made.
-- Invalid input: status 422, `{"ok": false, "errors": {"field_name": "message"}}`.
+- Invalid input: status 422, `{"ok": false, "message": "...", "errors": {"field_name": "message"}}`. When no single field is at fault (the thing was already taken), `errors` is empty and `message` says why, for the agent to tell the person.
 - Not allowed: status 403, `{"ok": false, "message": "..."}`.
 
 Without that header the server replies with HTML for a person, as forms always have: a whole page, or a fragment for one region of the page when the request asks for one (see [Updating part of the page](#updating-part-of-the-page)).
@@ -210,6 +210,8 @@ An agent can learn what a site offers without loading and reading a page. A site
 ```
 
 Each entry is the descriptor from [Deriving a tool](#deriving-a-tool), plus `url` (resolved against the document's own URL) and `method`, so an agent can call the action as in [Calling a tool](#calling-a-tool) by sending the input to that URL, as form data or JSON, without the page. The list must hold only actions the site offers to agents, and each must match the form for it on any page that shows one.
+
+The document may differ by who asks, when an action's options depend on the person (a `select` of their own cars): it then lists the options that person is offered, as their page would, and must not be cached for anyone else (`Cache-Control: private, no-store`).
 
 Every page that offers actions should name the document in an HTTP `Link` header with the `service-desc` relation ([RFC 8631](https://www.rfc-editor.org/rfc/rfc8631)), so a `HEAD` request for any page finds it:
 

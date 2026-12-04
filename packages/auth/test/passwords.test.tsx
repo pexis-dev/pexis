@@ -2,6 +2,7 @@
 // through the app, plus the hashing and TOTP pieces against known values.
 import { scryptSync } from 'node:crypto';
 import { createApp, definePage } from '@pexis/core';
+import { mail, outbox } from '@pexis/mail';
 import { memoryStore, sessions } from '@pexis/sessions';
 import { describe, expect, it } from 'vitest';
 import { auth, hashPassword, memoryAccountStore, verifyPassword, type AccountStore } from '../src/index.js';
@@ -153,6 +154,57 @@ describe('signing up and in with a password', () => {
     const t = setup({ store });
     expect(at(await t.post('/auth/password/sign-in', { email: 'rep@dealer.example', password: 'moved password 1', returnTo: '/whoami' }))).toBe('/whoami');
     expect((await store.get('rep-1'))!.passwordHash).toMatch(/^scrypt\$32768\$/);
+  });
+
+  it('signs a new person in with the id their store gave them, such as a numeric users.id', async () => {
+    const inner = memoryAccountStore();
+    let next = 41;
+    // A store over a users table that numbers its own rows, ignoring the suggested id.
+    const store: AccountStore = { ...inner, create: (account) => inner.create({ ...account, id: String(++next) }) };
+    const t = setup({ store });
+    await t.post('/auth/password/sign-up', { email: 'new@dealer.example', password: 'a long enough password' });
+    expect((await store.byEmail('new@dealer.example'))!.id).toBe('42');
+    // The account page and password change look the person up by their signed-in id.
+    const change = await t.post('/auth/password/change', { current: 'a long enough password', password: 'a new long password' });
+    expect(at(change)).toBe('/auth/account?notice=changed');
+  });
+
+  it('hands staff a one-time link to choose a password, which does not verify the email', async () => {
+    const store = memoryAccountStore();
+    const signIn = auth({ providers: [], passwords: { store } });
+    const app = createApp({ origin, pages: [whoami], plugins: [sessions({ store: memoryStore() }), signIn] });
+    await expect(auth({ providers: [], passwords: { store } }).passwordLink('rep-2')).rejects.toThrow(/add this plugin to createApp/);
+    await store.create({ id: 'rep-2', email: 'rep2@dealer.example', emailVerified: false, passwordHash: '', createdAt: 0 });
+    const link = await signIn.passwordLink('rep-2', { hours: 24 });
+    expect(link.startsWith(`${origin}/auth/password/reset?token=s.`)).toBe(true);
+    await expect(signIn.passwordLink('nobody')).rejects.toThrow(/no account/);
+    await expect(signIn.passwordLink('rep-2', { hours: 500 })).rejects.toThrow(/1 to 168/);
+
+    const page = await (await app.fetch(new Request(link))).text();
+    expect(page).toContain('<h1>Choose your password</h1>');
+    // No mailer and no sendResetLink: no forgot-password page, and no link to one.
+    expect((await app.fetch(new Request(`${origin}/auth/password/forgot`))).status).toBe(404);
+    expect(await (await app.fetch(new Request(`${origin}/auth/sign-in`))).text()).not.toContain('/auth/password/forgot');
+
+    const save = (password: string) =>
+      app.fetch(new Request(`${origin}/auth/password/save`, { method: 'POST', body: new URLSearchParams({ token: new URL(link).searchParams.get('token')!, password }), headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }));
+    expect(at(await save('a long enough password'))).toBe('/auth/sign-in?notice=password-set');
+    expect(at(await save('a long enough password'))).toBe('/auth/sign-in?error=reset-expired');
+    expect(await store.get('rep-2')).toMatchObject({ emailVerified: false });
+    expect((await verifyPassword('a long enough password', (await store.get('rep-2'))!.passwordHash)).ok).toBe(true);
+  });
+
+  it('emails reset links through @pexis/mail when no sendResetLink is given', async () => {
+    const store = memoryAccountStore();
+    const box = outbox();
+    const app = createApp({ origin, pages: [whoami], plugins: [sessions({ store: memoryStore() }), mail(box), auth({ providers: [], passwords: { store } })] });
+    await store.create({ id: 'a1', email: 'ada@example.com', emailVerified: false, passwordHash: '', createdAt: 0 });
+    expect(await (await app.fetch(new Request(`${origin}/auth/sign-in`))).text()).toContain('href="/auth/password/forgot"');
+    const sent = await app.fetch(new Request(`${origin}/auth/password/send-reset`, { method: 'POST', body: new URLSearchParams({ email: 'ada@example.com' }), headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }));
+    expect(at(sent)).toBe('/auth/password/forgot?notice=reset-sent');
+    expect(box.sent).toHaveLength(1);
+    expect(box.sent[0]).toMatchObject({ to: ['ada@example.com'], subject: `Reset your password for ${new URL(origin).hostname}` });
+    expect(box.sent[0]!.text).toContain(`${origin}/auth/password/reset?token=`);
   });
 
   it('changes the password from the account page, needing the current one', async () => {

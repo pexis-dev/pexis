@@ -65,9 +65,12 @@ export async function readBodyText(request: Request, max: number): Promise<strin
  * data, a name in `lists` (a group of checkboxes) gives every value sent, and
  * any other name its first value.
  */
-export async function readActionInput(request: Request, url: URL, max: number, lists: ReadonlySet<string> = new Set()): Promise<Record<string, unknown>> {
+export async function readActionInput(request: Request, url: URL, max: number, lists: ReadonlySet<string> = new Set(), fileBytes = 0): Promise<Record<string, unknown>> {
   if (request.method === 'GET' || request.method === 'HEAD') return formValues(url.searchParams, lists);
   const type = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  // Only an action with a file field reads multipart bodies, and then only up
+  // to its files' sizes on top of the usual limit.
+  if (type === 'multipart/form-data' && fileBytes > 0) return readMultipart(request, max + fileBytes, lists);
   // Refuse unsupported types before reading anything.
   if (type !== '' && type !== 'application/x-www-form-urlencoded' && type !== 'application/json') {
     await request.body?.cancel();
@@ -94,6 +97,38 @@ export async function readActionInput(request: Request, url: URL, max: number, l
     return body as Record<string, unknown>;
   }
   throw new BodyError(415, 'Send application/x-www-form-urlencoded or application/json.');
+}
+
+async function readMultipart(request: Request, max: number, lists: ReadonlySet<string>): Promise<Record<string, unknown>> {
+  const length = Number(request.headers.get('content-length') ?? NaN);
+  if (length > max) {
+    await request.body?.cancel();
+    throw new BodyError(413, 'The request is too large.');
+  }
+  // Counted as it arrives too: a sender can leave out or misstate the length.
+  let seen = 0;
+  const limited = request.body?.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        seen += chunk.byteLength;
+        if (seen > max) controller.error(new BodyError(413, 'The request is too large.'));
+        else controller.enqueue(chunk);
+      },
+    }),
+  );
+  let form: FormData;
+  try {
+    form = await new Request(request.url, { method: 'POST', headers: { 'content-type': request.headers.get('content-type')! }, body: limited ?? null, duplex: 'half' } as RequestInit).formData();
+  } catch (error) {
+    if (seen > max) throw new BodyError(413, 'The request is too large.');
+    throw error instanceof BodyError ? error : new BodyError(400, 'The form could not be read.');
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of form) {
+    if (lists.has(key)) out[key] = form.getAll(key);
+    else if (!Object.hasOwn(out, key)) out[key] = value;
+  }
+  return out;
 }
 
 function formValues(params: URLSearchParams, lists: ReadonlySet<string>): Record<string, unknown> {

@@ -1,0 +1,496 @@
+{
+  "format": 1,
+  "package": "@pexis/mail",
+  "version": "0.1.5",
+  "entries": [
+    {
+      "import": "@pexis/mail",
+      "exports": [
+        {
+          "name": "configFromEnv",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Reads the mail configuration from environment variables: PEXIS_MAIL_PROVIDER (sendgrid, ses, resend, postmark, smtp or outbox) and PEXIS_MAIL_FROM, plus each provider's own secret under its usual name: SENDGRID_API_KEY, RESEND_API_KEY, POSTMARK_SERVER_TOKEN; for ses AWS_REGION (or PEXIS_MAIL_REGION), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN, which AWS Lambda sets; for smtp PEXIS_MAIL_SMTP_URL.",
+          "description": "Returns null when PEXIS_MAIL_PROVIDER is unset. Throws, naming the missing\nvariable, when a provider is set without what it needs.",
+          "signatures": [
+            {
+              "text": "configFromEnv(env: Record<string, string | undefined>): MailConfig | null",
+              "parameters": [
+                {
+                  "name": "env",
+                  "type": "Record<string, string | undefined>",
+                  "required": true,
+                  "default": null,
+                  "description": "The environment variables, usually process.env.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "MailConfig | null",
+                "description": "The configuration, or null when no provider is set."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "// PEXIS_MAIL_PROVIDER=sendgrid PEXIS_MAIL_FROM=\"Desk <desk@example.com>\" SENDGRID_API_KEY=…\nplugins: [mail(mailer(configFromEnv(process.env)))]"
+            }
+          ],
+          "see": [],
+          "references": [
+            "MailConfig"
+          ]
+        },
+        {
+          "name": "Email",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "One email to send.",
+          "description": "",
+          "members": [
+            {
+              "name": "to",
+              "type": "string | readonly string[]",
+              "required": true,
+              "default": null,
+              "description": "Who it goes to: one address, or up to 50.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "subject",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The subject line: one line, at most 200 characters.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The plain-text body. Always sent: some people read only text, and it is what spam filters expect.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "html",
+              "type": "Markup",
+              "required": false,
+              "default": null,
+              "description": "An HTML body as well, written with JSX or html``, so everything in it is\nescaped like a page. Keep it simple: mail programs support little CSS.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "replyTo",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Where replies go, when not to the sender.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Markup"
+          ]
+        },
+        {
+          "name": "mail",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Adds `ctx.mail` to every request, and sends @pexis/auth's sign-in email (password resets) when that plugin is installed too.",
+          "description": "With null (no PEXIS_MAIL_PROVIDER), development uses an outbox: nothing is\nsent, and each email is shown at /pexis/mail, so links in it can be\nfollowed. In production, null or an outbox is an error at startup, so mail\nis never silently dropped.",
+          "signatures": [
+            {
+              "text": "mail(sender: Mailer | null): Plugin",
+              "parameters": [
+                {
+                  "name": "sender",
+                  "type": "Mailer | null",
+                  "required": true,
+                  "default": null,
+                  "description": "From mailer(), or outbox() in tests.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { configFromEnv, mail, mailer } from '@pexis/mail';\n\ncreateApp({ plugins: [sessions(), mail(mailer(configFromEnv(process.env))), auth({ … })] });\n\n// In an action:\nawait ctx.mail.send({ to: input.email, subject: 'Your booking', text: `See you on ${input.date}.` });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Mailer",
+            "Plugin"
+          ]
+        },
+        {
+          "name": "MailConfig",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Which provider sends mail, and its settings.",
+          "description": "From configFromEnv(), so\nsecrets stay in the environment.",
+          "members": [
+            {
+              "name": "provider",
+              "type": "MailProvider",
+              "required": true,
+              "default": null,
+              "description": "The provider.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "from",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The sender: `desk@example.com` or `Example Desk <desk@example.com>`. The provider must allow this address.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The API key or server token, for sendgrid, resend and postmark.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "region",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The AWS region, for ses.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "credentials",
+              "type": "{\n        accessKeyId: string;\n        secretAccessKey: string;\n        sessionToken?: string;\n    }",
+              "required": false,
+              "default": null,
+              "description": "AWS credentials, for ses.",
+              "stability": "stable",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "accessKeyId",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "AWS_ACCESS_KEY_ID.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "secretAccessKey",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "AWS_SECRET_ACCESS_KEY.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "sessionToken",
+                  "type": "string",
+                  "required": false,
+                  "default": null,
+                  "description": "AWS_SESSION_TOKEN, for temporary credentials such as AWS Lambda's.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
+            },
+            {
+              "name": "url",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The SMTP server, for smtp: `smtps://user:password@host:465`, or `smtp://…:587` with STARTTLS.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "MailProvider"
+          ]
+        },
+        {
+          "name": "mailer",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The mailer for a configuration, or null for null, so an app without mail configured gets the development outbox from mail().",
+          "description": "",
+          "signatures": [
+            {
+              "text": "mailer(config: MailConfig | null): Mailer | null",
+              "parameters": [
+                {
+                  "name": "config",
+                  "type": "MailConfig | null",
+                  "required": true,
+                  "default": null,
+                  "description": "From configFromEnv(), or written out.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Mailer | null",
+                "description": "A mailer, or null."
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "MailConfig",
+            "Mailer"
+          ]
+        },
+        {
+          "name": "Mailer",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Sends email.",
+          "description": "From mailer(), or outbox() for development and tests.",
+          "members": [
+            {
+              "name": "provider",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The provider's name, such as \"sendgrid\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "send",
+              "type": "(email: Email): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Sends one email. Throws MailError when the provider refuses it or cannot be reached.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Email"
+          ]
+        },
+        {
+          "name": "MailError",
+          "kind": "class",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Why a provider did not send an email.",
+          "description": "Carries no address or content, so\nit is safe to log.",
+          "members": [
+            {
+              "name": "name",
+              "type": "unknown",
+              "required": false,
+              "default": null,
+              "description": "Always \"MailError\", so it can be told apart after crossing a boundary that loses the class.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "status",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "The provider's HTTP status or SMTP reply code, when it gave one.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "(constructor)",
+              "type": "(message: string, status?: number)",
+              "required": true,
+              "default": null,
+              "description": "A failed send, with a message safe to log.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "MailProvider",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The providers mailer() knows.",
+          "description": "",
+          "type": "'sendgrid' | 'ses' | 'resend' | 'postmark' | 'smtp' | 'outbox'",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "outbox",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A mailer that sends nothing and keeps each email in memory, newest last: for development, where mail() shows them at /pexis/mail, and for tests.",
+          "description": "Keeps the last 50.",
+          "signatures": [
+            {
+              "text": "outbox(from?: string): Mailer & {\n    readonly sent: OutgoingEmail[];\n}",
+              "parameters": [
+                {
+                  "name": "from",
+                  "type": "string",
+                  "required": false,
+                  "default": null,
+                  "description": "The sender to record.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Mailer & {\n    readonly sent: OutgoingEmail[];\n}",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Mailer",
+            "OutgoingEmail"
+          ]
+        },
+        {
+          "name": "OutgoingEmail",
+          "kind": "interface",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "An email after checks, as providers receive it.",
+          "description": "",
+          "members": [
+            {
+              "name": "from",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The sender, as configured: `desk@example.com` or `Example Desk <desk@example.com>`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "to",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "The recipients' addresses.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "subject",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The subject line.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The plain-text body.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "html",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The HTML body, rendered.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "replyTo",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Where replies go.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "parseSender",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The address and display name in `Name <address>` or `address`.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "parseSender(sender: string): {\n    name?: string;\n    email: string;\n}",
+              "parameters": [
+                {
+                  "name": "sender",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The sender as configured.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "{\n    name?: string;\n    email: string;\n}",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

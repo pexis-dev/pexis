@@ -42,8 +42,13 @@ export interface AccountStore {
   byEmail(email: string): Promise<Account | undefined>;
   /** The account with this id, or undefined. */
   get(id: string): Promise<Account | undefined>;
-  /** Adds an account. Returns false, adding nothing, when its email is taken. */
-  create(account: Account): Promise<boolean>;
+  /**
+   * Adds an account and returns it as stored, or null, adding nothing, when
+   * its email is taken. A store that gives accounts its own ids (a numeric
+   * users.id, say) returns the account with that id in place of the one
+   * suggested: the person is signed in with the id returned here.
+   */
+  create(account: Account): Promise<Account | null>;
   /** Changes some of an account's fields. */
   update(id: string, patch: Partial<Pick<Account, 'passwordHash' | 'twoFactor' | 'name' | 'emailVerified'>>): Promise<void>;
   /** Keeps a reset token's hash for an account until expiresAt (ms since the epoch). */
@@ -69,9 +74,9 @@ export function memoryAccountStore(): AccountStore {
       return copy(accounts.get(id));
     },
     async create(account) {
-      if ([...accounts.values()].some((a) => a.email === account.email) || accounts.has(account.id)) return false;
+      if ([...accounts.values()].some((a) => a.email === account.email) || accounts.has(account.id)) return null;
       accounts.set(account.id, structuredClone(account));
-      return true;
+      return structuredClone(account);
     },
     async update(id, patch) {
       const current = accounts.get(id);

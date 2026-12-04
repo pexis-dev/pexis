@@ -1,6 +1,7 @@
 import { peekContext } from './context.js';
 import { checkTarget, renderForm, TARGET_ID, type FormOptions, type FormState } from './form.js';
-import { html, type Markup } from './html.js';
+import { html, type Markup, type SafeHtml } from './html.js';
+import { loadOptions } from './schema.js';
 import { Fragment, jsx, type Child } from './jsx-runtime.js';
 import type { StyleSheet } from './styles.js';
 import type { Action } from './registry.js';
@@ -135,6 +136,18 @@ export function Region({ id, as = 'div', children, ...rest }: RegionProps): Mark
  * ```
  */
 export function ActionForm(props: ActionFormProps): Markup {
+  // Options loaded per request (one of your cars) are loaded first; a form
+  // without them renders at once.
+  const ctx = peekContext();
+  if (ctx && hasLoadedOptions(props.action)) return loadOptions(props.action.input, ctx).then((input) => actionForm({ ...props, action: { ...props.action, input } }));
+  return actionForm(props);
+}
+
+function hasLoadedOptions(action: Action): boolean {
+  return Object.values(action.input).some((f) => (f.kind === 'choice' || f.kind === 'choices') && typeof f.options === 'function');
+}
+
+function actionForm(props: ActionFormProps): SafeHtml {
   let state: FormState = {};
   if (props.values) state.values = props.values;
   if (props.errors) state.errors = props.errors;

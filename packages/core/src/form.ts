@@ -1,6 +1,6 @@
 import { html, raw, type SafeHtml } from './html.js';
 import type { Action } from './registry.js';
-import { isRequired, type Field } from './schema.js';
+import { isRequired, optionsOf, type Field } from './schema.js';
 
 /**
  * What a form shows besides its fields: the values sent and the errors, after a failed submission.
@@ -82,18 +82,21 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
     case 'date':
       return html`<input type="date"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
     case 'choice':
-      return html`<select${common}><option value="">Choose…</option>${f.options.map(
+      return html`<select${common}><option value="">Choose…</option>${optionsOf(f).map(
         (o) => html`<option value="${o.value}"${flag('selected', o.value === text)}>${o.label}</option>`,
       )}</select>`;
     case 'choices': {
       // One checkbox per option, each with its own label; the fieldset's legend names the group.
       const checked = Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [];
-      return html`${f.options.map(
+      return html`${optionsOf(f).map(
         (o, i) => html`<div class="px-choice"><input type="checkbox" id="${id}-${i}" name="${name}" value="${o.value}"${attr('px-description', f.description)}${flag('aria-invalid="true"', invalid)}${flag('checked', checked.includes(o.value))}> <label for="${id}-${i}">${o.label}</label></div>`,
       )}`;
     }
     case 'boolean':
       return html`<input type="checkbox" value="on"${common}${flag('checked', value === true || value === 'on')}>`;
+    // Never refilled: browsers do not let a page choose a file for someone.
+    case 'file':
+      return html`<input type="file"${common} accept="${f.accept.join(',')}">`;
     case 'custom':
       return f.fieldKind.control(f, { id, name, value, required: isRequired(f), invalid, attributes: common });
   }
@@ -165,7 +168,8 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   const target = options.target === undefined ? '' : html` px-target="${options.target}"`;
   if (action.agents === false) {
     // A people-only action: a plain form, marked so agent tooling leaves it alone.
-    return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-agent="exclude">
+    const files = Object.values(action.input).some((f) => f.kind === 'file') ? raw(' enctype="multipart/form-data"') : '';
+    return html`<form method="${action.method.toLowerCase()}" action="${url}"${files} aria-label="${action.title}" px-agent="exclude">
 ${fields}
 ${submitControls(action, prefix)}
 </form>`;

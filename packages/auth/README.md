@@ -27,7 +27,9 @@ import { accountStore } from '@pexis/data';
 auth({ providers: [], passwords: { store: accountStore(db), twoFactor: { key: process.env.PEXIS_TWO_FACTOR_KEY! } } });
 ```
 
-That adds sign-up, sign-in, password reset (with `sendResetLink`), an account page, and optional or required two-factor codes from an authenticator app, with recovery codes. Passwords are kept as scrypt hashes, two-factor secrets encrypted with AES-256-GCM, and reset tokens and recovery codes as SHA-256 hashes. Tries are rate-limited, and the answers never say whether an account exists.
+That adds sign-up, sign-in, password reset (emailed through `@pexis/mail` when it is installed, or by your own `sendResetLink`), an account page, and optional or required two-factor codes from an authenticator app, with recovery codes. Passwords are kept as scrypt hashes, two-factor secrets encrypted with AES-256-GCM, and reset tokens and recovery codes as SHA-256 hashes. Tries are rate-limited, and the answers never say whether an account exists.
+
+To invite someone without email, keep the plugin (`const signIn = auth({ … })`), create their account with an empty `passwordHash`, and hand them `await signIn.passwordLink(account.id)`: a one-time link to choose a password. An `AccountStore` over your own users table returns the stored account from `create`, with its own id if the table numbers its rows; `passwordProblem` gives the password rules for your own pages.
 
 Before something sensitive, `requireRecentSignIn(ctx, 300)` sends people whose sign-in is older than five minutes to sign in again; the provider is asked for credentials, and OpenID Connect providers must prove it with a recent `auth_time`. Guard the action itself with `signedInWithin` from `@pexis/sessions`.
 

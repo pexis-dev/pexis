@@ -213,10 +213,10 @@ export function staffAction<F extends Fields>(def: StaffActionDefinition<F>): Ac
   const action = defineAction<F>({
     ...rest,
     agents: false,
-    async permission(ctx) {
+    async permission(ctx, input) {
       if (!isStaff(ctx) || !fromBrowserForm(ctx.request)) return false;
       if (def.risk === 'irreversible' && !signedInWithin(ctx, RECENT_SIGN_IN_SECONDS)) return false;
-      return permission ? permission.call(def, ctx) : true;
+      return permission ? permission.call(def, ctx, input) : true;
     },
     async run(input, ctx) {
       const runtime = runtimes.get(ctx.app);

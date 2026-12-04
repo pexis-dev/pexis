@@ -8,8 +8,8 @@ const account = (id: string, email: string) => ({ id, email, emailVerified: fals
 describe('accountStore', () => {
   it('keeps accounts, one per email, and updates without losing other fields', async () => {
     const store = accountStore(sqlite({ file: ':memory:' }));
-    expect(await store.create(account('a', 'ada@example.com'))).toBe(true);
-    expect(await store.create(account('b', 'ada@example.com'))).toBe(false);
+    expect(await store.create(account('a', 'ada@example.com'))).toMatchObject({ id: 'a' });
+    expect(await store.create(account('b', 'ada@example.com'))).toBeNull();
     expect(await store.byEmail('ada@example.com')).toMatchObject({ id: 'a', emailVerified: false });
     await store.update('a', { emailVerified: true });
     await store.update('a', { twoFactor: { secret: 'v1.x.y', lastUsedStep: 5, recoveryCodes: ['h'], enabledAt: 2 } });

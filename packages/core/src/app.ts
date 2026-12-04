@@ -8,7 +8,7 @@ import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
 import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
-import { validate } from './schema.js';
+import { checkFileContents, loadOptions, validate } from './schema.js';
 import {
   BodyError,
   contentSecurityPolicy,
@@ -189,7 +189,7 @@ interface PluginRoute {
 
 type Outcome =
   | { kind: 'done'; result: ActionResult }
-  | { kind: 'invalid'; errors: Record<string, string>; values: Record<string, unknown> }
+  | { kind: 'invalid'; message: string; errors: Record<string, string>; values: Record<string, unknown> }
   | { kind: 'forbidden' }
   | { kind: 'failed' };
 
@@ -220,6 +220,11 @@ const MAX_CALLS = 100;
 /** The inputs whose form data carries a list: groups of checkboxes. */
 function listFields(action: Action): Set<string> {
   return new Set(Object.entries(action.input).filter(([, f]) => f.kind === 'choices').map(([name]) => name));
+}
+
+/** How much more than the body limit an action's files may add. */
+function fileBytes(action: Action): number {
+  return Object.values(action.input).reduce((sum, f) => sum + (f.kind === 'file' ? f.maxBytes : 0), 0);
 }
 
 function json(body: unknown, status = 200): Response {
@@ -319,6 +324,7 @@ function backLink(ctx: Context): string {
 // a short-lived HttpOnly cookie, never the URL, since it can hold personal
 // details. It is shown escaped, so even an edited cookie is only text.
 const NOTICE_MAX = 1000;
+const SOME_VALUES = 'Some values need fixing.';
 
 function noticeCookieName(origin: string): string {
   return origin.startsWith('https://') ? '__Host-pexis_notice' : 'pexis_notice';
@@ -348,6 +354,21 @@ function returnPage(ctx: Context): string | null {
 interface Notice {
   message: string;
   link?: ResultLink;
+  /** Set when the action did not do what was asked. */
+  error?: true;
+  /** The id of the element to show it before, from the form's px-near field. */
+  near?: string;
+}
+
+const NEAR = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
+
+/** The page's HTML with the notice before the element with this id, or null when there is none. */
+async function placeBefore(body: Markup | null | undefined, id: string, notice: SafeHtml): Promise<SafeHtml | null> {
+  const page = await renderToString(body);
+  // The id is letters, digits, - and _ only (NEAR), so it is safe in a pattern.
+  const at = new RegExp(`<[a-zA-Z][a-zA-Z0-9-]*\\s[^>]*?\\bid="${id}"`).exec(page);
+  if (!at) return null;
+  return raw(page.slice(0, at.index) + (await renderToString(notice)) + page.slice(at.index));
 }
 
 function encodeNotice(notice: Notice): string {
@@ -366,7 +387,12 @@ function decodeNotice(value: string | undefined): Notice | null {
     const link = parsed.link as Record<string, unknown> | undefined;
     // A link is rendered only as a path on this site, whatever the cookie says.
     const safe = link && typeof link.href === 'string' && typeof link.text === 'string' && link.href.startsWith('/') && !link.href.startsWith('//') && !link.href.includes('\\');
-    return { message: parsed.message.slice(0, NOTICE_MAX), ...(safe ? { link: { href: link.href as string, text: (link.text as string).slice(0, 200) } } : {}) };
+    return {
+      message: parsed.message.slice(0, NOTICE_MAX),
+      ...(safe ? { link: { href: link.href as string, text: (link.text as string).slice(0, 200) } } : {}),
+      ...(parsed.error === true ? { error: true as const } : {}),
+      ...(typeof parsed.near === 'string' && NEAR.test(parsed.near) ? { near: parsed.near } : {}),
+    };
   } catch {
     return null;
   }
@@ -754,11 +780,18 @@ export function createApp(options: AppOptions): App {
     // The outcome of a people-only action, shown once at the top of the page
     // it was sent from. Focused on load, with no role: a screen reader reads a
     // focused element in full (a focused role="status" is read by NVDA only
-    // as "status bar"), and the page works without script.
+    // as "status bar"), and the page works without script. A refusal is the
+    // same, marked data-kind="error" for styling; role="alert" on a focused
+    // element would be announced twice.
     const notice = ctx.request.method === 'GET' ? decodeNotice(readCookie(ctx.request.headers.get('cookie'), noticeCookieName(config.origin))) : null;
     if (notice) {
       const link = notice.link ? html` <a href="${notice.link.href}">${notice.link.text}</a>` : '';
-      body = jsx(Fragment, { children: [html`<p class="px-notice" tabindex="-1" autofocus>${notice.message}${link}</p>`, body] });
+      const shown = html`<p class="px-notice"${notice.error ? raw(' data-kind="error"') : ''} tabindex="-1" autofocus>${notice.message}${link}</p>`;
+      // Near the element the form named (px-near), so a long page opens where
+      // the person was: autofocus scrolls there. A #fragment would not do,
+      // since browsers skip autofocus when the address has one.
+      const near = notice.near ? await placeBefore(body, notice.near, shown) : null;
+      body = near ?? jsx(Fragment, { children: [shown, body] });
       ctx.response.headers.append('set-cookie', noticeCookie(config.origin, '', 0));
       ctx.response.headers.set('cache-control', 'private, no-store');
     }
@@ -835,13 +868,17 @@ export function createApp(options: AppOptions): App {
     // a throwing check, or a custom field's parser, fails the call the way the
     // caller asked for (JSON or a page) and is recorded as an action event.
     try {
-      if (action.permission && !(await action.permission(ctx))) return { kind: 'forbidden' };
-      const checked = validate(action.input, input);
+      const checked = validate(await loadOptions(action.input, ctx), input);
       const unknown = strict ? Object.keys(input).filter((key) => !Object.hasOwn(action.input, key)) : [];
-      if (!checked.ok || unknown.length > 0) {
-        const errors = { ...(checked.ok ? {} : checked.errors) };
+      const valid = checked.ok && unknown.length === 0;
+      // Before any field error is shown: someone who may not run the action
+      // learns nothing about which values would pass.
+      if (action.permission && !(await action.permission(ctx, valid ? checked.value : undefined))) return { kind: 'forbidden' };
+      const contents = checked.ok ? await checkFileContents(action.input, checked.value as Record<string, unknown>) : {};
+      if (!checked.ok || unknown.length > 0 || Object.keys(contents).length > 0) {
+        const errors = { ...(checked.ok ? contents : checked.errors) };
         for (const key of unknown) errors[key] = 'Not a field of this action.';
-        return { kind: 'invalid', errors, values: input };
+        return { kind: 'invalid', message: SOME_VALUES, errors, values: input };
       }
       const owns = Boolean(ctx.agent && action.undo && recorder && !undoOwners.has(ctx));
       if (owns) undoOwners.add(ctx);
@@ -859,7 +896,7 @@ export function createApp(options: AppOptions): App {
         for (const key of Object.keys(result.errors)) {
           if (!Object.hasOwn(action.input, key)) throw new Error(`Action "${action.name}" returned invalid() for "${key}", which is not one of its fields.`);
         }
-        return { kind: 'invalid', errors: { ...result.errors }, values: input };
+        return { kind: 'invalid', message: result.message ?? SOME_VALUES, errors: { ...result.errors }, values: input };
       }
       return { kind: 'done', result: withSafeLink(action, result, ctx) };
     } catch (error) {
@@ -918,12 +955,28 @@ export function createApp(options: AppOptions): App {
     }
   }
 
+  function noticeFor(action: Action, outcome: Outcome): Notice {
+    switch (outcome.kind) {
+      case 'done':
+        return { message: outcome.result.message.slice(0, NOTICE_MAX), ...(outcome.result.link ? { link: outcome.result.link } : {}) };
+      case 'invalid': {
+        // The page's own form shows no errors from here, so each is named in the notice.
+        const fields = Object.entries(outcome.errors).map(([name, problem]) => `${action.input[name]?.label ?? name}: ${problem}`);
+        return { message: [outcome.message, ...fields].join(' ').slice(0, NOTICE_MAX), error: true };
+      }
+      case 'forbidden':
+        return { message: 'You are not allowed to do this.', error: true };
+      case 'failed':
+        return { message: 'Something went wrong. Nothing was changed. Please try again.', error: true };
+    }
+  }
+
   function actionJson(outcome: Outcome, ctx: Context): Response {
     switch (outcome.kind) {
       case 'done':
         return json({ ok: true, message: outcome.result.message, data: outcome.result.data, ...absoluteLink(outcome.result, ctx) }, 200);
       case 'invalid':
-        return json({ ok: false, message: 'Some values need fixing.', errors: outcome.errors }, 422);
+        return json({ ok: false, message: outcome.message, errors: outcome.errors }, 422);
       case 'forbidden':
         return json({ ok: false, message: 'You are not allowed to do this.' }, 403);
       case 'failed':
@@ -931,14 +984,14 @@ export function createApp(options: AppOptions): App {
     }
   }
 
-  function actionHtml(action: Action, outcome: Outcome, ctx: Context): Promise<Response> {
+  async function actionHtml(action: Action, outcome: Outcome, ctx: Context): Promise<Response> {
     const back = backLink(ctx);
     const status = STATUS[outcome.kind];
     switch (outcome.kind) {
       case 'done':
         return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="status">${outcome.result.message}</p>${outcome.result.link ? html`<p><a href="${outcome.result.link.href}">${outcome.result.link.text}</a></p>` : ''}<p><a href="${back}">Back</a></p>`);
       case 'invalid':
-        return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="alert">Some values need fixing.</p>${renderForm(action, { values: outcome.values, errors: outcome.errors })}`);
+        return simplePage(ctx, status, action.title, action.description, html`<h1>${action.title}</h1><p role="alert">${outcome.message}</p>${renderForm({ ...action, input: await loadOptions(action.input, ctx) }, { values: outcome.values, errors: outcome.errors })}`);
       case 'forbidden':
         return simplePage(ctx, status, 'Not allowed', 'You are not allowed to do this.', html`<h1>Not allowed</h1><p>You are not allowed to do this.</p><p><a href="${back}">Back</a></p>`);
       case 'failed':
@@ -960,7 +1013,7 @@ export function createApp(options: AppOptions): App {
     // No role="status": the script moves focus to the message, and focus alone
     // is read everywhere. NVDA announces a focused status only as "status bar",
     // without its text (PEX-74, heard with real NVDA and VoiceOver in CI).
-    const text = outcome.kind === 'done' ? outcome.result.message : outcome.kind === 'invalid' ? 'Some values need fixing.' : outcome.kind === 'forbidden' ? 'You are not allowed to do this.' : 'Something went wrong. Nothing was changed. Please try again.';
+    const text = outcome.kind === 'done' ? outcome.result.message : outcome.kind === 'invalid' ? outcome.message : outcome.kind === 'forbidden' ? 'You are not allowed to do this.' : 'Something went wrong. Nothing was changed. Please try again.';
     // A link goes inside the message, so moving focus there reads both.
     const link = outcome.kind === 'done' && outcome.result.link ? html` <a href="${outcome.result.link.href}">${outcome.result.link.text}</a>` : '';
     const message = html`<p class="px-result" tabindex="-1">${text}${link}</p>`;
@@ -1027,7 +1080,7 @@ export function createApp(options: AppOptions): App {
     }
     let input: Record<string, unknown>;
     try {
-      input = await readActionInput(ctx.request, ctx.url, maxBodyBytes, listFields(action));
+      input = await readActionInput(ctx.request, ctx.url, maxBodyBytes, listFields(action), fileBytes(action));
     } catch (error) {
       if (error instanceof BodyError) return refused(action, ctx, target ? messageFragment(target, error.status, error.message) : json({ ok: false, message: error.message }, error.status));
       throw error;
@@ -1050,8 +1103,12 @@ export function createApp(options: AppOptions): App {
       fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
-    const back = !viaJson && action.agents === false && outcome.kind === 'done' ? returnPage(ctx) : null;
-    const notice = outcome.kind === 'done' ? encodeNotice({ message: outcome.result.message.slice(0, NOTICE_MAX), ...(outcome.result.link ? { link: outcome.result.link } : {}) }) : '';
+    // A people-only action's form is on one of the site's own pages: whatever
+    // happened, the person goes back there and reads it at the top.
+    const goesBack = outcome.kind !== 'invalid' || action.errorsGoBack === true || Object.keys(outcome.errors).length === 0;
+    const back = !viaJson && action.agents === false && goesBack ? returnPage(ctx) : null;
+    const near = typeof input['px-near'] === 'string' && NEAR.test(input['px-near']) ? input['px-near'] : null;
+    const notice = back ? encodeNotice({ ...noticeFor(action, outcome), ...(near ? { near } : {}) }) : '';
     const response = back && notice.length <= NOTICE_MAX * 2
       ? new Response(null, { status: 303, headers: { location: back, 'set-cookie': noticeCookie(config.origin, notice, 60) } })
       : viaJson
@@ -1103,7 +1160,7 @@ export function createApp(options: AppOptions): App {
       case 'done':
         return { ok: true, message: outcome.result.message, data: outcome.result.data, ...absoluteLink(outcome.result, ctx) };
       case 'invalid':
-        return { ok: false, outcome: 'invalid', message: 'Some values need fixing.', errors: outcome.errors };
+        return { ok: false, outcome: 'invalid', message: outcome.message, errors: outcome.errors };
       case 'forbidden':
         return { ok: false, outcome: 'forbidden', message: 'You are not allowed to do this.' };
       case 'failed':
@@ -1120,7 +1177,15 @@ export function createApp(options: AppOptions): App {
     switch (route.kind) {
       case 'builtin':
         // Each tool says where to send it, so an agent can call it without the page.
-        return json({ tools: registry.list().filter((a) => a.agents !== false).map((a) => ({ ...describeAction(a), url: `/actions/${a.name}`, method: a.method })) });
+      {
+        const offered = registry.list().filter((a) => a.agents !== false);
+        // Options loaded per request are listed for whoever asks, so the
+        // descriptions match the forms they see (and are never shared by caches).
+        const tools = await Promise.all(offered.map(async (a) => ({ ...describeAction({ ...a, input: await loadOptions(a.input, ctx) }), url: `/actions/${a.name}`, method: a.method })));
+        const response = json({ tools });
+        if (offered.some((a) => Object.values(a.input).some((f) => (f.kind === 'choice' || f.kind === 'choices') && typeof f.options === 'function'))) response.headers.set('cache-control', 'private, no-store');
+        return response;
+      }
       case 'action':
         return actionResponse(route.action, ctx);
       case 'route':

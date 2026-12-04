@@ -3,6 +3,7 @@
 // an agent sees can be derived from the same definition and checked for parity.
 
 import type { SafeHtml } from './html.js';
+import type { Context } from './types.js';
 
 /** What every field kind takes. */
 export interface FieldBase {
@@ -70,12 +71,21 @@ export interface ChoiceOption<V extends string = string> {
   label: string;
 }
 
+/**
+ * Options that depend on the request, such as "one of your cars": loaded
+ * before the form is shown and again before the values are checked, so a
+ * value is accepted only if it is offered to this person now. Tool
+ * descriptions list them for whoever asks; OpenAPI, which has no request,
+ * lists none.
+ */
+export type LoadOptions = (ctx: Context) => readonly ChoiceOption[] | Promise<readonly ChoiceOption[]>;
+
 /** One of a list of options, as a select. The value is the chosen option's value. */
 export interface ChoiceField<V extends string = string> extends FieldBase {
   /** Set by field.choice(). */
   kind: 'choice';
-  /** The options, in order. */
-  options: readonly ChoiceOption<V>[];
+  /** The options, in order, or a function that loads them for each request. */
+  options: readonly ChoiceOption<V>[] | LoadOptions;
 }
 
 /**
@@ -86,8 +96,23 @@ export interface ChoiceField<V extends string = string> extends FieldBase {
 export interface ChoicesField<V extends string = string> extends Omit<FieldBase, 'optional'> {
   /** Set by field.choices(). */
   kind: 'choices';
-  /** The options, in order; at least two. */
-  options: readonly ChoiceOption<V>[];
+  /** The options, in order (at least two when fixed), or a function that loads them for each request. */
+  options: readonly ChoiceOption<V>[] | LoadOptions;
+}
+
+/**
+ * A file, as a file input: only in people-only actions (`agents: false`),
+ * because agents are never handed files. The value is a web-standard File.
+ * Its type is checked against `accept`, and for common image types and PDF,
+ * its first bytes too, since the type a browser sends is only a claim.
+ */
+export interface FileField extends FieldBase {
+  /** Set by field.file(). */
+  kind: 'file';
+  /** The media types allowed, such as image/jpeg; `image/*` allows any image type. */
+  accept: readonly string[];
+  /** The largest file allowed, in bytes: at most 50 MB. The request may be this much larger than the app's body limit. */
+  maxBytes: number;
 }
 
 // A boolean is a checkbox: absent means false, so it is never "required".
@@ -161,6 +186,7 @@ export type Field =
   | ChoiceField
   | ChoicesField
   | BooleanField
+  | FileField
   | CustomField<any, any>;
 
 /**
@@ -194,6 +220,8 @@ type ValueOf<F> = F extends CustomField<any, infer V>
     ? number
     : F extends BooleanField
       ? boolean
+      : F extends FileField
+      ? File
       : F extends ChoiceField<infer V>
         ? V
         : F extends ChoicesField<infer V>
@@ -250,21 +278,45 @@ export const field = {
   date<const O extends Without<DateField, 'kind'>>(options: O): O & { kind: 'date' } {
     return { ...options, kind: 'date' };
   },
-  /** One of the options, as a select. Agents send the option's value. */
+  /**
+   * One of the options, as a select. Agents send the option's value. Give
+   * `options` as a function of the request to load them per person.
+   */
   choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(
-    options: O & { options: readonly ChoiceOption<V>[] },
-  ): O & { kind: 'choice'; options: readonly ChoiceOption<V>[] } {
+    options: O & { options: readonly ChoiceOption<V>[] | LoadOptions },
+  ): O & { kind: 'choice' } {
     return { ...options, kind: 'choice' };
   },
-  /** Any number of the options, as checkboxes. The value is a list, empty when none is checked. */
+  /**
+   * Any number of the options, as checkboxes. The value is a list, empty when
+   * none is checked. Give `options` as a function of the request to load them per person.
+   */
   choices<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(
-    options: O & { options: readonly ChoiceOption<V>[] },
-  ): O & { kind: 'choices'; options: readonly ChoiceOption<V>[] } {
+    options: O & { options: readonly ChoiceOption<V>[] | LoadOptions },
+  ): O & { kind: 'choices' } {
     // With one option the group would read as a single yes-or-no checkbox.
-    if (options.options.length < 2) throw new Error(`field.choices "${options.label}" needs at least two options; use field.boolean for one.`);
+    if (Array.isArray(options.options) && options.options.length < 2) throw new Error(`field.choices "${options.label}" needs at least two options; use field.boolean for one.`);
     return { ...options, kind: 'choices' };
   },
-  /** A checkbox: true or false. */
+  /**
+   * A file, for people-only actions (`agents: false`) only. The form is sent
+   * as multipart/form-data.
+   *
+   * @example
+   * ```ts
+   * photo: field.file({ label: 'Photo', accept: ['image/jpeg', 'image/png'], maxBytes: 5_000_000 }),
+   * ```
+   */
+  file<const O extends Without<FileField, 'kind'>>(options: O): O & { kind: 'file' } {
+    if (!Array.isArray(options.accept) || options.accept.length === 0 || !options.accept.every((t) => /^[a-z]+\/([a-z0-9.+-]+|\*)$/.test(t))) {
+      throw new Error(`field.file "${options.label}": accept must list media types, such as ['image/jpeg', 'image/png'].`);
+    }
+    if (!Number.isInteger(options.maxBytes) || options.maxBytes < 1 || options.maxBytes > MAX_FILE_BYTES) {
+      throw new Error(`field.file "${options.label}": maxBytes must be a whole number of bytes from 1 to ${MAX_FILE_BYTES} (50 MB).`);
+    }
+    return { ...options, kind: 'file' };
+  },
+  /** A checkbox: true when checked, false when not, never missing. */
   boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & { kind: 'boolean' } {
     return { ...options, kind: 'boolean' };
   },
@@ -329,12 +381,16 @@ export function fieldSchema(f: Field): JsonSchemaProperty {
         formatMinimum: f.min,
         formatMaximum: f.max,
       });
+    // Options loaded per request are listed only once loaded (loadOptions()).
     case 'choice':
-      return compact({ ...base, type: 'string', enum: f.options.map((o) => o.value) });
+      return compact({ ...base, type: 'string', enum: typeof f.options === 'function' ? undefined : f.options.map((o) => o.value) });
     case 'choices':
-      return compact({ ...base, type: 'array', items: { type: 'string', enum: f.options.map((o) => o.value) }, uniqueItems: true });
+      return compact({ ...base, type: 'array', items: compact({ type: 'string', enum: typeof f.options === 'function' ? undefined : f.options.map((o) => o.value) }), uniqueItems: true });
     case 'boolean':
       return compact({ ...base, type: 'boolean' });
+    // Never offered to agents; described for completeness, as OpenAPI would.
+    case 'file':
+      return compact({ ...base, type: 'string', format: 'binary' });
     case 'custom':
       return compact({ ...base, ...f.fieldKind.schema(f) });
   }
@@ -396,18 +452,26 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
   if (f.kind === 'choices') {
     // A form sends one value per checked box: none, one (a string) or several.
     const list = isMissing(raw) ? [] : typeof raw === 'string' ? [raw] : raw;
-    const allowed = f.options.map((o) => o.value);
+    const allowed = optionsOf(f).map((o) => o.value);
     if (!Array.isArray(list) || !list.every((v) => typeof v === 'string' && allowed.includes(v)))
       return { error: `${f.label} must be a list of: ${allowed.join(', ')}.` };
     if (new Set(list).size !== list.length) return { error: `${f.label} lists the same choice twice.` };
     return { value: list };
   }
 
-  if (isMissing(raw)) {
+  // A file input left empty still sends a part: a file with no name and no bytes.
+  if (isMissing(raw) || (f.kind === 'file' && raw instanceof Blob && raw.size === 0 && !(raw as File).name)) {
     return f.optional ? {} : { error: `${f.label} is required.` };
   }
 
   switch (f.kind) {
+    case 'file': {
+      if (!(raw instanceof File)) return { error: `${f.label} must be a file sent with the form.` };
+      if (raw.size > f.maxBytes) return { error: `${f.label} must be at most ${readableBytes(f.maxBytes)}.` };
+      const type = raw.type.toLowerCase();
+      if (!f.accept.some((t) => t === type || (t.endsWith('/*') && type.startsWith(t.slice(0, -1))))) return { error: `${f.label} must be one of: ${f.accept.join(', ')}.` };
+      return { value: raw };
+    }
     case 'text': {
       if (typeof raw !== 'string') return { error: `${f.label} must be text.` };
       // Counted in characters as people and JSON Schema count them, so an
@@ -448,9 +512,10 @@ function checkField(f: Field, raw: unknown): { value?: unknown; error?: string }
       return { value: raw };
     }
     case 'choice': {
-      if (typeof raw !== 'string' || !f.options.some((o) => o.value === raw))
+      const options = optionsOf(f);
+      if (typeof raw !== 'string' || !options.some((o) => o.value === raw))
         // The values, which are what agents send; labels may themselves contain commas.
-        return { error: `${f.label} must be one of: ${f.options.map((o) => o.value).join(', ')}.` };
+        return { error: `${f.label} must be one of: ${options.map((o) => o.value).join(', ')}.` };
       return { value: raw };
     }
     case 'custom': {
@@ -489,4 +554,74 @@ export function validate<F extends Fields>(
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: value as Infer<F> };
+}
+
+/**
+ * A choice field's options, which must already be loaded: the core loads
+ * options given as a function before it renders a form or checks values.
+ *
+ * @category plugins
+ * @param f A choice or choices field.
+ */
+export function optionsOf(f: ChoiceField | ChoicesField): readonly ChoiceOption[] {
+  if (typeof f.options === 'function') throw new Error(`The options of "${f.label}" are loaded per request: pass the fields through loadOptions(fields, ctx) first.`);
+  return f.options;
+}
+
+/**
+ * The fields with any options given as a function loaded for this request,
+ * the others unchanged. Returns the same object when there is nothing to load.
+ *
+ * @category plugins
+ * @param fields An action's input fields.
+ * @param ctx The request.
+ */
+export async function loadOptions<F extends Fields>(fields: F, ctx: Context): Promise<F> {
+  const loading = Object.entries(fields).filter(([, f]) => (f.kind === 'choice' || f.kind === 'choices') && typeof f.options === 'function');
+  if (loading.length === 0) return fields;
+  const loaded: Record<string, Field> = { ...fields };
+  for (const [name, f] of loading) {
+    const options = await (f as { options: LoadOptions }).options(ctx);
+    if (!Array.isArray(options) || !options.every((o) => o && typeof o.value === 'string' && typeof o.label === 'string')) {
+      throw new Error(`The options loaded for "${f.label}" must be a list of { value, label } strings.`);
+    }
+    loaded[name] = { ...f, options } as Field;
+  }
+  return loaded as F;
+}
+
+/** The largest file a file field may allow. */
+export const MAX_FILE_BYTES = 50_000_000;
+
+function readableBytes(n: number): string {
+  return n >= 1_000_000 ? `${Math.floor(n / 100_000) / 10} MB` : n >= 1000 ? `${Math.floor(n / 100) / 10} KB` : `${n} bytes`;
+}
+
+// The first bytes of common types, so a file claiming to be one is checked.
+const SIGNATURES: Record<string, (b: Uint8Array) => boolean> = {
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': (b) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((x, i) => b[i] === x),
+  'image/gif': (b) => String.fromCharCode(...b.slice(0, 6)) === 'GIF87a' || String.fromCharCode(...b.slice(0, 6)) === 'GIF89a',
+  'image/webp': (b) => String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP',
+  'application/pdf': (b) => String.fromCharCode(...b.slice(0, 5)) === '%PDF-',
+};
+
+/**
+ * Errors for files whose first bytes do not match the type they claim, for
+ * the types Pexis knows (JPEG, PNG, GIF, WebP, PDF), by field name. Run after
+ * validate(); it reads at most 16 bytes of each file.
+ *
+ * @category plugins
+ * @param fields The action's fields.
+ * @param values The values validate() returned.
+ */
+export async function checkFileContents(fields: Fields, values: Record<string, unknown>): Promise<Record<string, string>> {
+  const errors: Record<string, string> = {};
+  for (const [name, f] of Object.entries(fields)) {
+    const file = values[name];
+    if (f.kind !== 'file' || !(file instanceof File)) continue;
+    const check = SIGNATURES[file.type.toLowerCase()];
+    if (check && !check(new Uint8Array(await file.slice(0, 16).arrayBuffer()))) errors[name] = `${f.label} is not a ${file.type.split('/')[1]!.toUpperCase()} file.`;
+  }
+  return errors;
 }

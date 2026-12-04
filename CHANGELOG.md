@@ -4,6 +4,26 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+Email, file uploads, and what porting a real app (CloseIQ) asked for.
+
+- **Email (`@pexis/mail`, experimental):** `mail(mailer(configFromEnv(env)))` adds `ctx.mail`, which sends through SendGrid, Amazon SES, Resend, Postmark or SMTP, chosen by `PEXIS_MAIL_PROVIDER`. No vendor SDK is installed: each provider is one HTTPS request (SES signed in Web Crypto), and SMTP uses Node's own sockets, with TLS required. With no provider, development keeps an outbox at `/pexis/mail`; production refuses to start. Messages are never logged.
+- **Password-reset emails:** with the mail plugin, `@pexis/auth`'s password sign-in sends reset links itself; `sendResetLink` still works and wins.
+- **Set-password links:** `auth()` now returns the plugin with `passwordLink(accountId, { hours })`, for accounts staff create or invite. Following it sets a first password without counting as a confirmed email.
+- **File fields:** `field.file({ accept, maxBytes })` in people-only write actions. The form becomes multipart, the body limit grows by the file's size, and JPEG, PNG, GIF, WebP and PDF files are checked by their first bytes, not their name.
+- **Choices loaded per request:** a choice field's `options` may be a function of `ctx`, such as a person's own teams. `/pexis/actions.json` then lists each person's own and is sent with `cache-control: private, no-store`; MCP and OpenAPI leave the list out.
+- **A refusal with one message:** `invalid('That slot was just taken.')` refuses the whole request, for a reason no single field explains.
+- **People-only actions send every outcome back to the page,** as an error notice for a refusal or a failed check. A hidden `px-near` field names the element the notice goes before. `errorsGoBack: true` sends field errors back too.
+- **`permission(ctx, input)`** gets the checked input, so it can decide per record.
+- **Booleans** are documented: unchecked is `false`, never missing.
+
+### Upgrading from 0.1.5
+
+- An `AccountStore`'s `create()` now returns the stored account (with the store's own id) or `null`. A custom store returns what it saved.
+- `permission` now runs after the input is checked, and gets it as a second argument: the checked values, or `undefined` when they are invalid. Someone without permission is still refused before any field error is shown.
+- A people-only action that fails or refuses now goes back to the page with an error notice, where it used to show the generic form page. Field errors keep the generic form unless the action sets `errorsGoBack: true`.
+- `auth()` returns an `AuthPlugin`, which is still a plugin; nothing changes where it is passed to `createApp`.
+- The password-reset page is always registered; the "forgot your password" link appears only when `sendResetLink` or the mail plugin can send the link.
+
 ## 0.1.5 (2026-12-03)
 
 Sign-in with an email and a password, with two-factor codes. Nothing changes for existing apps: it is a new option, so there is nothing to do when upgrading from 0.1.4.

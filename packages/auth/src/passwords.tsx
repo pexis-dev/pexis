@@ -7,7 +7,7 @@
 // with AES-256-GCM under the app's key, SHA-256 hashes of recovery codes and
 // reset tokens. What is never stored or logged: passwords, codes, tokens.
 
-import { BodyError, definePage, rateLimiter, readBodyText, type Context, type PluginApi } from '@pexis/core';
+import { BodyError, definePage, notFound, rateLimiter, readBodyText, type Context, type PluginApi } from '@pexis/core';
 import { randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
 import { isEmail, normalizeEmail, type Account, type AccountStore } from './accounts.js';
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, passwordProblem, verifyDecoy, verifyPassword } from './password.js';
@@ -25,9 +25,10 @@ export interface PasswordOptions {
    */
   signUp?: boolean;
   /**
-   * Sends a password-reset link. With it, the sign-in page offers "Forgot
-   * your password?"; without it, there is no reset. The link works once, for
-   * one hour. Errors are logged without the address or the link.
+   * Sends a password-reset link your own way. Without it, the link goes by
+   * email through @pexis/mail when that plugin is installed; with neither,
+   * there is no "Forgot your password?". The link works once, for one hour.
+   * Errors are logged without the address or the link.
    */
   sendResetLink?: (account: Pick<Account, 'id' | 'email' | 'name'>, link: string, ctx: Context) => void | Promise<void>;
   /** Two-factor codes from an authenticator app. Off when not given. */
@@ -61,6 +62,8 @@ const LIMITS = {
 };
 const STEP_MS = 10 * 60 * 1000;
 const RESET_MS = 60 * 60 * 1000;
+/** Starts set-password tokens, which the app hands out, as opposed to reset tokens sent by email. */
+const SET_PREFIX = 's.';
 const MAX_FORM_BYTES = 8_192;
 const SECOND = 'pexis.auth.second-factor';
 const SETUP = 'pexis.auth.two-factor-setup';
@@ -86,7 +89,7 @@ export const ERRORS: Record<string, string> = {
   long: `Use at most ${MAX_PASSWORD_LENGTH} characters.`,
   same: 'Your password cannot be your email address.',
   code: "That code didn't work. Check the code in your authenticator app, or use a recovery code.",
-  'reset-expired': 'That reset link has expired or was already used. Ask for a new one.',
+  'reset-expired': 'That link has expired or was already used. Ask for a new one.',
   'step-expired': 'That took too long. Sign in again.',
   current: "That isn't your current password.",
   required: 'Two-factor sign-in is required for your account, so it cannot be turned off.',
@@ -94,6 +97,7 @@ export const ERRORS: Record<string, string> = {
 export const NOTICES: Record<string, string> = {
   'reset-sent': 'If an account uses that email, we sent it a link to reset the password. The link works for one hour.',
   'reset-done': 'Your password is changed. Sign in with it.',
+  'password-set': 'Your password is saved. Sign in with it.',
   changed: 'Your password is changed.',
   'two-factor-on': 'Two-factor sign-in is on.',
   'two-factor-off': 'Two-factor sign-in is off.',
@@ -172,7 +176,7 @@ export function PasswordSignIn({ basePath, returnTo, signUp, forgot }: { basePat
 }
 
 /** Adds the password pages and routes to the auth plugin. */
-export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePath: string, safeReturnTo: (value: string | null | undefined) => string): void {
+export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePath: string, safeReturnTo: (value: string | null | undefined) => string): PasswordLinks {
   const store = options.store;
   const origin = api.config.origin;
   const issuer = new URL(origin).hostname;
@@ -235,9 +239,9 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
       const problem = problemCode(password, email);
       if (problem) return see(`${back}&error=${problem}`);
       const name = (form.name ?? '').trim().slice(0, 100);
-      const account: Account = { id: crypto.randomUUID(), email, emailVerified: false, passwordHash: await hashPassword(password), createdAt: Date.now(), ...(name ? { name } : {}) };
-      if (!(await store.create(account))) return see(`${back}&error=taken`);
-      return afterPassword(ctx, account, returnTo);
+      const created = await store.create({ id: crypto.randomUUID(), email, emailVerified: false, passwordHash: await hashPassword(password), createdAt: Date.now(), ...(name ? { name } : {}) });
+      if (!created) return see(`${back}&error=taken`);
+      return afterPassword(ctx, created, returnTo);
     });
     api.page(
       definePage({
@@ -265,88 +269,104 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     );
   }
 
-  // --- Reset -------------------------------------------------------------------------
+  // --- Reset and set-password links -----------------------------------------------------
+  //
+  // One page and one route serve both: a reset link someone asked for by
+  // email, and a link the app made for someone to choose a password (an
+  // invitation). Set-password tokens start with "s." and leave the account's
+  // emailVerified alone: handing over a link proves nothing about the address.
+  // The prefix is part of what is hashed, so it cannot be added or removed.
 
-  if (options.sendResetLink) {
-    const send = options.sendResetLink;
-    api.page(
-      definePage({
-        path: `${basePath}/password/forgot`,
-        index: false,
-        load: (ctx) => ({ error: ERRORS[ctx.url.searchParams.get('error') ?? ''] ?? null, notice: NOTICES[ctx.url.searchParams.get('notice') ?? ''] ?? null }),
-        head: { title: 'Reset your password', description: 'Get a link to choose a new password.' },
-        render: ({ data }) => (
-          <>
-            <h1>Reset your password</h1>
-            {data.error ? <p role="alert">{data.error}</p> : null}
-            {data.notice ? <p role="status">{data.notice}</p> : null}
-            <form method="post" action={`${basePath}/password/send-reset`} px-agent="exclude">
-              <Field id="px-email" label="Email" name="email" type="email" autocomplete="email" required maxlength={254} />
-              <button type="submit">Send me a link</button>
-            </form>
-          </>
-        ),
-      }),
-    );
-    api.route('POST', `${basePath}/password/send-reset`, async (ctx) => {
-      const form = await readForm(ctx);
-      if (!form) return new Response('Send the reset form.', { status: 400 });
-      const back = `${basePath}/password/forgot`;
-      if (!(await limits.resetPerClient.hit(ctx.clientAddress, 'reset')).allowed) return tooMany(back);
-      const email = normalizeEmail(form.email ?? '');
-      const account = isEmail(email) ? await store.byEmail(email) : undefined;
-      if (account) {
-        const token = randomToken();
-        await store.saveResetToken(await sha256(token), account.id, Date.now() + RESET_MS);
-        try {
-          await send({ id: account.id, email: account.email, ...(account.name ? { name: account.name } : {}) }, `${origin}${basePath}/password/reset?token=${token}`, ctx);
-        } catch (error) {
-          console.error('[pexis] Sending a password-reset link failed:', error instanceof Error ? error.name : 'error');
-        }
+  const outgoing = (ctx: Context) => (ctx as { mail?: Mailer }).mail;
+  const canSendReset = (ctx: Context) => Boolean(options.sendResetLink || outgoing(ctx));
+
+  api.page(
+    definePage({
+      path: `${basePath}/password/forgot`,
+      index: false,
+      load: (ctx) => {
+        if (!canSendReset(ctx)) return notFound();
+        return { error: ERRORS[ctx.url.searchParams.get('error') ?? ''] ?? null, notice: NOTICES[ctx.url.searchParams.get('notice') ?? ''] ?? null };
+      },
+      head: { title: 'Reset your password', description: 'Get a link to choose a new password.' },
+      render: ({ data }) => (
+        <>
+          <h1>Reset your password</h1>
+          {data.error ? <p role="alert">{data.error}</p> : null}
+          {data.notice ? <p role="status">{data.notice}</p> : null}
+          <form method="post" action={`${basePath}/password/send-reset`} px-agent="exclude">
+            <Field id="px-email" label="Email" name="email" type="email" autocomplete="email" required maxlength={254} />
+            <button type="submit">Send me a link</button>
+          </form>
+        </>
+      ),
+    }),
+  );
+  api.route('POST', `${basePath}/password/send-reset`, async (ctx) => {
+    if (!canSendReset(ctx)) return new Response('Not found', { status: 404 });
+    const form = await readForm(ctx);
+    if (!form) return new Response('Send the reset form.', { status: 400 });
+    const back = `${basePath}/password/forgot`;
+    if (!(await limits.resetPerClient.hit(ctx.clientAddress, 'reset')).allowed) return tooMany(back);
+    const email = normalizeEmail(form.email ?? '');
+    const account = isEmail(email) ? await store.byEmail(email) : undefined;
+    if (account) {
+      const token = randomToken();
+      await store.saveResetToken(await sha256(token), account.id, Date.now() + RESET_MS);
+      const link = `${origin}${basePath}/password/reset?token=${token}`;
+      try {
+        if (options.sendResetLink) await options.sendResetLink({ id: account.id, email: account.email, ...(account.name ? { name: account.name } : {}) }, link, ctx);
+        else await outgoing(ctx)!.send(resetEmail(issuer, account.email, link));
+      } catch (error) {
+        // A MailError's message has no address or link in it; anything else is named only.
+        console.error('[pexis] Sending a password-reset link failed:', error instanceof Error && error.name === 'MailError' ? error.message : error instanceof Error ? error.name : 'error');
       }
-      // The same answer either way, so the page does not say who has an account.
-      return see(`${back}?notice=reset-sent`);
-    });
-    api.page(
-      definePage({
-        path: `${basePath}/password/reset`,
-        index: false,
-        load: (ctx) => {
-          // The token is in the address: never pass it on to another site.
-          ctx.response.headers.set('referrer-policy', 'no-referrer');
-          ctx.response.headers.set('cache-control', 'no-store');
-          return { token: ctx.url.searchParams.get('token') ?? '', error: ERRORS[ctx.url.searchParams.get('error') ?? ''] ?? null };
-        },
-        head: { title: 'Choose a new password', description: 'Choose a new password for your account.' },
-        render: ({ data }) => (
-          <>
-            <h1>Choose a new password</h1>
-            {data.error ? <p role="alert">{data.error}</p> : null}
-            <form method="post" action={`${basePath}/password/save`}>
-              <input type="hidden" name="token" value={data.token} />
-              <Field id="px-password" label="New password" hint={`At least ${MIN_PASSWORD_LENGTH} characters.`} name="password" type="password" autocomplete="new-password" required minlength={MIN_PASSWORD_LENGTH} maxlength={MAX_PASSWORD_LENGTH} />
-              <button type="submit">Save my new password</button>
-            </form>
-          </>
-        ),
-      }),
-    );
-    api.route('POST', `${basePath}/password/save`, async (ctx) => {
-      const form = await readForm(ctx);
-      if (!form) return new Response('Send the reset form.', { status: 400 });
-      const token = form.token ?? '';
-      const password = form.password ?? '';
-      const problem = problemCode(password);
-      // The token stays in the form's next copy only through the address, so send it back there.
-      if (problem) return see(`${basePath}/password/reset?token=${encodeURIComponent(token)}&error=${problem}`, { 'referrer-policy': 'no-referrer' });
-      const accountId = token ? await store.useResetToken(await sha256(token), Date.now()) : undefined;
-      const account = accountId ? await store.get(accountId) : undefined;
-      if (!account) return see(`${basePath}/password/forgot?error=reset-expired`);
-      // Following the emailed link proved the address.
-      await store.update(account.id, { passwordHash: await hashPassword(password), emailVerified: true });
-      return see(`${basePath}/sign-in?notice=reset-done`);
-    });
-  }
+    }
+    // The same answer either way, so the page does not say who has an account.
+    return see(`${back}?notice=reset-sent`);
+  });
+  api.page(
+    definePage({
+      path: `${basePath}/password/reset`,
+      index: false,
+      load: (ctx) => {
+        // The token is in the address: never pass it on to another site.
+        ctx.response.headers.set('referrer-policy', 'no-referrer');
+        ctx.response.headers.set('cache-control', 'no-store');
+        const token = ctx.url.searchParams.get('token') ?? '';
+        return { token, choosing: token.startsWith(SET_PREFIX), error: ERRORS[ctx.url.searchParams.get('error') ?? ''] ?? null };
+      },
+      head: { title: 'Choose a password', description: 'Choose a password for your account.' },
+      render: ({ data }) => (
+        <>
+          <h1>{data.choosing ? 'Choose your password' : 'Choose a new password'}</h1>
+          {data.error ? <p role="alert">{data.error}</p> : null}
+          <form method="post" action={`${basePath}/password/save`}>
+            <input type="hidden" name="token" value={data.token} />
+            <Field id="px-password" label={data.choosing ? 'Password' : 'New password'} hint={`At least ${MIN_PASSWORD_LENGTH} characters. A few unrelated words make a strong password.`} name="password" type="password" autocomplete="new-password" required minlength={MIN_PASSWORD_LENGTH} maxlength={MAX_PASSWORD_LENGTH} />
+            <button type="submit">Save my password</button>
+          </form>
+        </>
+      ),
+    }),
+  );
+  api.route('POST', `${basePath}/password/save`, async (ctx) => {
+    const form = await readForm(ctx);
+    if (!form) return new Response('Send the password form.', { status: 400 });
+    const token = form.token ?? '';
+    const password = form.password ?? '';
+    // Checked before the token is used, so a mistake does not use up the link.
+    const problem = problemCode(password);
+    // The token stays in the form's next copy only through the address, so send it back there.
+    if (problem) return see(`${basePath}/password/reset?token=${encodeURIComponent(token)}&error=${problem}`, { 'referrer-policy': 'no-referrer' });
+    const accountId = token ? await store.useResetToken(await sha256(token), Date.now()) : undefined;
+    const account = accountId ? await store.get(accountId) : undefined;
+    if (!account) return see(`${basePath}/${canSendReset(ctx) ? 'password/forgot' : 'sign-in'}?error=reset-expired`);
+    // An emailed reset link proves the address; a link the app handed over does not.
+    const proved = !token.startsWith(SET_PREFIX);
+    await store.update(account.id, { passwordHash: await hashPassword(password), ...(proved ? { emailVerified: true } : {}) });
+    return see(`${basePath}/sign-in?notice=${proved ? 'reset-done' : 'password-set'}`);
+  });
 
   // --- Two-factor ----------------------------------------------------------------------
 
@@ -628,4 +648,33 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
       ),
     }),
   );
+
+  return {
+    async passwordLink(accountId, options = {}) {
+      const hours = options.hours ?? 72;
+      if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error('passwordLink(): hours must be a whole number from 1 to 168.');
+      if (!(await store.get(accountId))) throw new Error('passwordLink(): no account has that id.');
+      const token = SET_PREFIX + randomToken();
+      await store.saveResetToken(await sha256(token), accountId, Date.now() + hours * 3_600_000);
+      return `${origin}${basePath}/password/reset?token=${token}`;
+    },
+  };
+}
+
+/** What passwordRoutes() gives back to auth(): links the app can hand to people. */
+export interface PasswordLinks {
+  passwordLink(accountId: string, options?: { hours?: number }): Promise<string>;
+}
+
+/** The part of @pexis/mail's ctx.mail this plugin uses, so it needs no dependency on it. */
+interface Mailer {
+  send(email: { to: string; subject: string; text: string }): Promise<void>;
+}
+
+function resetEmail(site: string, to: string, link: string) {
+  return {
+    to,
+    subject: `Reset your password for ${site}`,
+    text: `Someone asked to reset the password for your account at ${site}.\n\nTo choose a new password, open this link within an hour. It works once:\n\n${link}\n\nIf you did not ask for this, ignore this email. Your password stays the same.\n`,
+  };
 }

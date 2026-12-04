@@ -255,9 +255,11 @@ function describeField(f: Field): string {
     if (f.min !== undefined) parts.push(`from ${f.min}`);
     if (f.max !== undefined) parts.push(`to ${f.max}`);
   } else if (f.kind === 'choice') {
-    parts.push(`one of: ${f.options.map((o) => o.value).join(', ')}`);
+    parts.push(typeof f.options === 'function' ? 'one of the options loaded for each request' : `one of: ${f.options.map((o) => o.value).join(', ')}`);
   } else if (f.kind === 'choices') {
-    parts.push(`any of: ${f.options.map((o) => o.value).join(', ')}`);
+    parts.push(typeof f.options === 'function' ? 'any of the options loaded for each request' : `any of: ${f.options.map((o) => o.value).join(', ')}`);
+  } else if (f.kind === 'file') {
+    parts.push(`file: ${f.accept.join(', ')}, at most ${f.maxBytes} bytes`);
   } else if (f.kind === 'custom') {
     parts.push(f.fieldKind.describe?.(f) ?? f.fieldKind.name);
   } else {

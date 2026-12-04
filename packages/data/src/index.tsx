@@ -699,10 +699,10 @@ export function accountStore(db: Database): AccountStore {
       await init();
       try {
         await db.run(sql`INSERT INTO pexis_accounts (id, email, account, created_at) VALUES (${account.id}, ${account.email}, ${JSON.stringify(account)}, ${account.createdAt})`);
-        return true;
+        return account;
       } catch (error) {
         // The unique email (or id) is taken; anything else is a real failure.
-        if (await db.get(sql`SELECT id FROM pexis_accounts WHERE email = ${account.email} OR id = ${account.id}`)) return false;
+        if (await db.get(sql`SELECT id FROM pexis_accounts WHERE email = ${account.email} OR id = ${account.id}`)) return null;
         throw error;
       }
     },

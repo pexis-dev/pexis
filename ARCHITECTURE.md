@@ -95,6 +95,7 @@ Also built: reload on save. Decided while building:
 | `@pexis/openapi` | OpenAPI 3.1 description of the actions (plugin) | `core` |
 | `@pexis/components` | Common components on native HTML, a theme, and more input kinds | `core` |
 | `@pexis/ai` | One model interface; providers chosen by configuration; none configured means no AI | none |
+| `@pexis/mail` | Email at `ctx.mail` (plugin): SendGrid, Amazon SES, Resend, Postmark or SMTP chosen by configuration, no vendor SDK; a development outbox | `core` |
 | `@pexis/decorators` | Annotation-style classes that compile to pages and actions (opt-in) | `core` |
 | `@pexis/node`, `@pexis/bun`, `@pexis/cloudflare` | Hosting adapters | `core` |
 | `@pexis/cli` | `pexis new`, `dev`, `build`, `check` | `core`, `checks` |
@@ -657,6 +658,8 @@ Made 1 December 2026:
 | 11 | Calling another team's action (2 December 2026) | `ctx.call(action, input)` runs the action in the same process through the same path as a form or agent: validation, the permission check, an action event. It runs as the person making the request, never with more rights; there is no "as system" mode in the first version |
 | 12 | Writes in the admin (2 December 2026) | Admin changes are ordinary actions marked `agents: false`, needing a signed-in staff member (per-person sign-in through `@pexis/auth`, a recent sign-in for destructive ones), and each is written to an audit log of who did what to which record, without values. The shared password stays for the read-only views. Staff are named by user id or verified email in configuration from the environment (see Progress) |
 | 13 | The plugin boundary (3 December 2026) | Core holds what every app needs and what must be impossible to bypass; every option and every other presentation of the registry is a plugin. Plugin routes change only the plugin's own state, never the app's data. Middleware declares the paths it answers. Next: plugin permissions (PEX-108), provenance (PEX-109), a plugin test kit (PEX-110); no central gate on installs (PEX-111). See "Rules that keep it modular" |
+| 14 | Email (3 December 2026) | Email is configuration, like databases and models: `@pexis/mail` reads `PEXIS_MAIL_PROVIDER`, and each provider is one HTTPS request built in the package (SES signed with SigV4 in Web Crypto) or SMTP over Node's sockets, so no vendor SDK is a dependency, even an optional one. No provider in development means an outbox shown at `/pexis/mail`; in production it is an error at startup. Messages are never logged. `@pexis/auth` sends reset links through `ctx.mail` without depending on the package |
+| 15 | Files and refusals in actions (3 December 2026) | Files are allowed only in people-only write actions (`field.file`), which agents never see, so rule 1 of the attribute spec stands: agents are never handed files. `invalid()` takes one message for a refusal no field explains, and people-only actions send every outcome back to the page as a notice. `permission` gets the checked input. Choice options may be loaded per request; `/pexis/actions.json` then lists each person's own and is never cached for others |
 
 Still open:
 

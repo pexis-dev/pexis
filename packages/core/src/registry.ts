@@ -35,28 +35,40 @@ export interface ResultLink {
   text: string;
 }
 
-/** Values run() refused, from invalid(). */
+/** A request run() refused, from invalid(). */
 export interface Invalid {
   /** Marks the object as a refusal from invalid(). */
   readonly pexisInvalid: true;
-  /** One message per field name. */
+  /** One message per field name; empty when the whole request was refused. */
   readonly errors: Readonly<Record<string, string>>;
+  /** Why the whole request was refused, when invalid() was given a message. */
+  readonly message?: string;
 }
 
 /**
- * Refuses values from inside run(), for rules the field definitions cannot
- * express: a date in the past, a slot already taken. The caller gets 422 with
- * these errors, and a person sees the form again with each message under its
- * field. Keys are field names.
+ * Refuses a request from inside run(), for rules the field definitions cannot
+ * express. Nothing should have changed when it is returned. The caller gets
+ * 422, agents get the message and errors, and a person sees them on the page
+ * the form was on.
  *
- * @param errors One message per field name; at least one.
+ * Name the fields at fault (a date in the past) so each message shows under
+ * its field, or give one message when no single field is at fault (the car
+ * was sold an hour ago).
+ *
+ * @param errors One message per field name, at least one; or one message for the whole request.
  * @example
  * ```ts
  * if (input.pickup < today()) return invalid({ pickup: 'Choose a date from tomorrow on.' });
+ * if (car.sold) return invalid('That car was sold. Nothing was changed.');
  * ```
  */
-export function invalid(errors: Record<string, string>): Invalid {
-  if (Object.keys(errors).length === 0) throw new Error('invalid(): name at least one field and what is wrong with it.');
+export function invalid(errors: Record<string, string> | string): Invalid {
+  if (typeof errors === 'string') {
+    const message = errors.trim();
+    if (!message) throw new Error('invalid(): say what is wrong, for the person to read.');
+    return { pexisInvalid: true, errors: {}, message };
+  }
+  if (Object.keys(errors).length === 0) throw new Error('invalid(): name at least one field and what is wrong with it, or give one message.');
   return { pexisInvalid: true, errors: { ...errors } };
 }
 
@@ -98,6 +110,18 @@ export interface ActionDefinition<F extends Fields> {
    */
   agents?: boolean;
   /**
+   * For people-only actions (`agents: false`) whose form is written by hand
+   * on one of the site's pages: invalid values also send the person back to
+   * that page, with each problem named in the notice at the top, instead of
+   * to a page with the action's own form. That form shows each error under its
+   * field and keeps what was typed, so leave this off when the page uses
+   * `<Form>`. Refusals with one message, a refused permission and failures
+   * always go back.
+   *
+   * @default false
+   */
+  errorsGoBack?: boolean;
+  /**
    * How the person can reverse this write when an agent with a token made it
    * (see @pexis/approvals). The undo is another registered action, run as the
    * person. It must be idempotent, and should check the thing is still as this
@@ -113,8 +137,18 @@ export interface ActionDefinition<F extends Fields> {
    * Who may run the action, checked on the server before every call from a
    * form, an agent or `ctx.call`. Return false to refuse with 403. An action
    * needs this or `public: true`.
+   *
+   * `input` is the checked values, so the check can be about the record
+   * itself: may this person change this car? It is undefined when the values
+   * did not pass the field checks; decide from `ctx` alone then, and the
+   * caller gets 422 with the errors if you allow it, or 403 if not.
+   *
+   * @example
+   * ```ts
+   * permission: async (ctx, input) => !input || (await cars.ownerOf(input.car)) === ctx.user?.id,
+   * ```
    */
-  permission?(ctx: ActionContext): boolean | Promise<boolean>;
+  permission?(ctx: ActionContext, input: Infer<F> | undefined): boolean | Promise<boolean>;
   /**
    * Does the work, with input already validated against the fields. Returns a
    * result with a message, or invalid() to refuse values with a message per
@@ -235,15 +269,21 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
   if (!RISKS.includes(def.risk)) {
     throw new Error(`Action "${def.name}" has risk "${String(def.risk)}"; use read, write or irreversible.`);
   }
+  if (def.errorsGoBack && def.agents !== false) {
+    throw new Error(`Action "${def.name}" sets errorsGoBack, which is only for people-only actions (agents: false): agents and scripts get the errors as JSON.`);
+  }
   if (def.public === true && def.permission) {
     throw new Error(`Action "${def.name}" is declared public but also has a permission check; choose one.`);
   }
   for (const [key, f] of Object.entries(def.input)) {
     if (!NAME.test(key)) throw new Error(`Field "${key}" in action "${def.name}" has an invalid name.`);
+    if (f.kind === 'file' && (def.agents !== false || def.risk === 'read')) {
+      throw new Error(`Field "${key}" in action "${def.name}" is a file, which only people-only write actions take (agents: false, risk write or irreversible): agents are never handed files, and reads are sent as GET.`);
+    }
     const forbidden = forbiddenInput(f, key);
     if (forbidden) {
       throw new Error(
-        `Field "${key}" in action "${def.name}" asks for ${forbidden}. Actions never take passwords or files, because agents would be handed them: sign people in with @pexis/auth, and take files in a form of your own outside actions.`,
+        `Field "${key}" in action "${def.name}" asks for ${forbidden}. Actions never take passwords, and take files only with field.file() in people-only actions, because agents would be handed them: sign people in with @pexis/auth.`,
       );
     }
     // A broken pattern would otherwise only show up on the first request.

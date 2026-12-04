@@ -48,5 +48,8 @@
   "dependencies": {
     "@pexis/core": "0.1.5",
     "@pexis/sessions": "0.1.5"
+  },
+  "devDependencies": {
+    "@pexis/mail": "0.1.5"
   }
 }

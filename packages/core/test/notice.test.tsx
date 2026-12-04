@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { ActionForm } from '../src/components.js';
 import { definePage } from '../src/page.js';
-import { defineAction } from '../src/registry.js';
+import { defineAction, invalid } from '../src/registry.js';
 import { field } from '../src/schema.js';
 
 const origin = 'https://example.com';
@@ -56,6 +56,73 @@ describe('after a people-only action', () => {
     const res = await send({ referer: `${origin}/demo` }, 'x'.repeat(30));
     expect(res.status).toBe(422);
     expect(await res.text()).toContain('aria-invalid="true"');
+  });
+
+  it('goes back with an error notice when run() refuses with a message, or fails', async () => {
+    const sell = defineAction({
+      name: 'sell',
+      title: 'Sell',
+      description: 'Marks a car sold.',
+      risk: 'write',
+      public: true,
+      agents: false,
+      input: { car: field.text({ label: 'Car', max: 20 }) },
+      run: (input) => {
+        if (input.car === 'boom') throw new Error('database down');
+        return input.car === 'sold' ? invalid('That car was sold an hour ago. Nothing was changed.') : { message: 'Sold.' };
+      },
+    });
+    const shop = createApp({ origin, pages: [demo], actions: [join, sell] });
+    const post = (car: string, accept = 'text/html') =>
+      shop.fetch(new Request(`${origin}/actions/sell`, { method: 'POST', body: new URLSearchParams({ car }), headers: { origin, accept, referer: `${origin}/demo`, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin' } }));
+    const shown = async (res: Response) => (await (await shop.fetch(new Request(`${origin}/demo`, { headers: { cookie: cookieOf(res) } }))).text()).match(/<p class="px-notice"[^>]*>.*?<\/p>/)![0];
+
+    const refused = await post('sold');
+    expect(refused.status).toBe(303);
+    expect(await shown(refused)).toBe('<p class="px-notice" data-kind="error" tabindex="-1" autofocus>That car was sold an hour ago. Nothing was changed.</p>');
+    expect(await shown(await post('boom'))).toBe('<p class="px-notice" data-kind="error" tabindex="-1" autofocus>Something went wrong. Nothing was changed. Please try again.</p>');
+    expect(await shown(await post('ok'))).toBe('<p class="px-notice" tabindex="-1" autofocus>Sold.</p>');
+  });
+
+  it('answers scripts and other callers with the refusal message', async () => {
+    const hold = defineAction({
+      name: 'hold',
+      title: 'Hold',
+      description: 'Holds a car for a buyer.',
+      risk: 'write',
+      public: true,
+      input: { car: field.text({ label: 'Car', max: 20 }) },
+      run: () => invalid('That car is already on hold.'),
+    });
+    const shop = createApp({ origin, actions: [hold] });
+    const res = await shop.fetch(new Request(`${origin}/actions/hold`, { method: 'POST', body: JSON.stringify({ car: 'a' }), headers: { origin, accept: 'application/json', 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' } }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ ok: false, message: 'That car is already on hold.', errors: {} });
+    expect(() => invalid('  ')).toThrow(/say what is wrong/);
+  });
+
+  it('sends invalid values back to a hand-written form when asked, naming each field', async () => {
+    const note = defineAction({ name: 'note', title: 'Note', description: 'Adds a note.', risk: 'write', public: true, agents: false, errorsGoBack: true, input: { text: field.text({ label: 'Note', max: 5 }) }, run: () => ({ message: 'Saved.' }) });
+    const shop = createApp({ origin, pages: [demo], actions: [join, note] });
+    const res = await shop.fetch(new Request(`${origin}/actions/note`, { method: 'POST', body: new URLSearchParams({ text: 'far too long' }), headers: { origin, referer: `${origin}/demo`, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin' } }));
+    expect(res.status).toBe(303);
+    const html = await (await shop.fetch(new Request(`${origin}/demo`, { headers: { cookie: cookieOf(res) } }))).text();
+    expect(html).toMatch(/<p class="px-notice" data-kind="error" tabindex="-1" autofocus>Some values need fixing\. Note: [^<]+<\/p>/);
+    expect(() => defineAction({ name: 'x', title: 'X', description: 'X.', risk: 'write', public: true, errorsGoBack: true, input: {}, run: () => ({ message: 'ok' }) })).toThrow(/only for people-only actions/);
+  });
+
+  it('shows the message beside the element the form names, so a long page opens where the person was', async () => {
+    const list = definePage({ path: '/cars', head: { title: 'Cars', description: 'Cars.' }, render: () => <><h1>Cars</h1><section id="car-12"><h2>Car 12</h2></section></> });
+    const shop = createApp({ origin, pages: [list], actions: [join] });
+    const post = (near: string) =>
+      shop.fetch(new Request(`${origin}/actions/join`, { method: 'POST', body: new URLSearchParams({ name: 'Grace', 'px-near': near }), headers: { origin, referer: `${origin}/cars`, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin' } }));
+    const shown = async (res: Response) => (await (await shop.fetch(new Request(`${origin}/cars`, { headers: { cookie: cookieOf(res) } }))).text()).match(/<main>.*<\/main>|<body>.*<\/body>/s)![0];
+    const near = await post('car-12');
+    expect(near.headers.get('location')).toBe('/cars');
+    expect(await shown(near)).toContain('<h1>Cars</h1><p class="px-notice" tabindex="-1" autofocus>Welcome aboard, Grace. <a href="/crew">Your crew</a></p><section id="car-12">');
+    // An id the page lacks, or one that is not a plain id, leaves the message at the top.
+    expect(await shown(await post('car-99'))).toMatch(/<p class="px-notice"[^>]*>Welcome[^]*<h1>Cars<\/h1>/);
+    expect(await shown(await post('x" onfocus="alert(1)'))).toMatch(/<p class="px-notice"[^>]*>Welcome[^]*<h1>Cars<\/h1>/);
   });
 
   it('renders an edited cookie only as text, and never a link off the site', async () => {

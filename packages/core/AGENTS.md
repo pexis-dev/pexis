@@ -246,6 +246,10 @@ export default defineAction({
 
 (`invalid` is imported from `@pexis/core` too.) A refused call gets 422 with the errors; a person sees the form again with each message under its field. A JSON call with a field the action does not have is refused the same way, so a misspelled optional field is never silently dropped.
 
+When no single field is at fault, refuse with one message: `return invalid('That car was sold an hour ago. Nothing was changed.')`. Agents get it as the reply's `message`; a person sees it on the page. Return `invalid()` only when nothing changed. A thrown error is a failure (500) whose details are logged and never shown.
+
+`permission` gets the checked values too, so a check about the record itself lives on the action: `permission: async (ctx, input) => !input || (await cars.ownerOf(input.car)) === ctx.user?.id`. `input` is undefined when the values fail the field checks; decide from `ctx` alone then. Someone refused learns nothing about which values would pass.
+
 A result can carry one link with its message, such as the page for what was just made: `return { message: 'Launched.', link: { href: `/launches/${id}`, text: 'See the launch report' } }`. People see it with the message, in place too; agents get it as an absolute URL. Only a path or a URL on the site's own origin is kept; anything else is dropped and logged.
 
 By default a submitted form loads a new page: a simple page with the action's `message` and a link back to the page the form was on. That is deliberate, so every form works without JavaScript. For the result to appear in place, without leaving the page, wrap the form in a `<Region>`, give the form a `target` naming it, and add `inPlace()` (see [Updating part of the page](#updating-part-of-the-page)). The `agents/target-region` and `agents/in-place-script` checks warn when a target has no region around it, or the page has no script to use it.
@@ -255,11 +259,14 @@ By default a submitted form loads a new page: a simple page with the action's `m
 | `field.text` | `min`, `max` (characters), `format: 'email' \| 'url' \| 'tel'` (url means http or https), `pattern`, `multiline`, `autocomplete` |
 | `field.integer`, `field.number` | `min`, `max` |
 | `field.date` | `min`, `max` as `YYYY-MM-DD` |
-| `field.choice` | `options: [{ value, label }]`; agents send the value |
-| `field.choices` | any number of `options: [{ value, label }]`, as checkboxes; the value is a list of the checked values, `[]` when none is checked, so it is never required |
-| `field.boolean` | a checkbox: unchecked is `false`, so it is never required |
+| `field.choice` | `options: [{ value, label }]`, or `options: (ctx) => …` to load them for each request ("one of your cars"); agents send the value |
+| `field.choices` | any number of `options: [{ value, label }]` (or a function of the request), as checkboxes; the value is a list of the checked values, `[]` when none is checked, so it is never required |
+| `field.boolean` | a checkbox: unchecked is `false`, so it is never required. A form sends `on`; `true` and `false` work too. A hand-written checkbox needs no `value`, or `value="on"` (`1` is refused) |
+| `field.file` | people-only write actions only: `accept: ['image/jpeg', 'image/png']`, `maxBytes` (at most 50 MB). The value is a `File`; the form is sent as multipart, and JPEG, PNG, GIF, WebP and PDF files are checked to be what they claim |
 
-Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json` (which every page names in a `Link` header, so agents find it without reading a page), the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. An action with `input: {}` is a single button. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords or files in an action.
+Options loaded per request are loaded again before the values are checked, so a value counts only if it is offered to that person then. `/pexis/actions.json` lists each person's own options and is never cached for others; MCP and OpenAPI, which are shared lists, describe the field without them.
+
+Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json` (which every page names in a `Link` header, so agents find it without reading a page), the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. An action with `input: {}` is a single button. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords in an action, and take files only in people-only actions (`agents: false`): agents are never handed them.
 
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
 
@@ -287,7 +294,9 @@ On submit, a small script (sent only to pages with a region) sends the same form
 - The region must contain the form, and a region id must be unique on the page. Regions belong in a page's `render`, not in a layout.
 - The page renders again through the app's own `middleware`, as a visit to it would, so a page that middleware guards stays guarded. Plugin middleware is not run again: the session and the database are the ones the action used.
 - While a request is out the region has `aria-busy="true"`: style `[aria-busy="true"]` to show it is working. The message has the class `px-result`.
-- People-only actions (`agents: false`, staff actions included) refuse a target: they need a real page submission. After one works, the person is sent back to the page the form was on, which shows the message (and the result's link) once at the top, focused, with no script. The message travels in a short-lived cookie, never the URL. Without a page of the site to go back to, the full result page is shown, as for other actions.
+- People-only actions (`agents: false`, staff actions included) refuse a target: they need a real page submission. After one, the person is sent back to the page the form was on, which shows the message (and the result's link) once at the top, focused, with no script. A refusal from `invalid('…')`, a refused permission and a failure go back too, with `data-kind="error"` on the message (`.px-notice[data-kind="error"]` to style it). The message travels in a short-lived cookie, never the URL. Without a page of the site to go back to, the full result page is shown, as for other actions.
+- Invalid field values from a people-only action show the action's own form, with each error under its field and the values kept. A hand-written form cannot show those, so set `errorsGoBack: true` on the action: the person goes back to the page with each problem named in the message.
+- On a long page, a hand-written form can name where the message goes: `<input type="hidden" name="px-near" value="car-12">` puts it just before the element with `id="car-12"`, focused, so the page opens there. (Not a `#car-12` address: browsers skip focusing the message when there is one.)
 - The reply brings no styles of its own: use the same `css` classes as the page.
 
 ### Using another team's action: `ctx.call`
@@ -368,6 +377,7 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 | The actions as MCP tools for AI apps | `mcp()` | `@pexis/mcp` |
 | A person approving what an AI app asks for | `approvals()` | `@pexis/approvals` |
 | Traces and model spend in an OpenTelemetry collector (`OTEL_*` variables) | `telemetry()`, `tracedDatabase(db)`, `tracedUsage(store)` | `@pexis/telemetry` |
+| Email at `ctx.mail`, through SendGrid, Amazon SES, Resend, Postmark or SMTP (`PEXIS_MAIL_*` variables) | `mail(mailer(configFromEnv(process.env)))` | `@pexis/mail` |
 
 ### Data
 
@@ -427,23 +437,39 @@ For accounts of your own, with or without providers beside them:
 ```ts
 import { auth } from '@pexis/auth';
 import { accountStore } from '@pexis/data';
-// plugins: [sessions({ store: sessionStore(db) }), auth({
+import { configFromEnv, mail, mailer } from '@pexis/mail';
+// plugins: [sessions({ store: sessionStore(db) }), mail(mailer(configFromEnv(process.env))), auth({
 //   providers: [],
 //   passwords: {
 //     store: accountStore(db),
-//     sendResetLink: (account, link) => sendMail(account.email, 'Reset your password', link),
 //     twoFactor: { key: process.env.PEXIS_TWO_FACTOR_KEY!, required: (user) => isStaff(user) },
 //   },
 // })]
 ```
 
-- **Pages it adds:** `/auth/sign-in` gains an email-and-password form, `/auth/sign-up` creates accounts (`signUp: false` turns it off), `/auth/password/forgot` sends a reset link (only when you give `sendResetLink`), and `/auth/account` changes the password and turns two-factor sign-in on or off. All of them work with JavaScript off.
+- **Pages it adds:** `/auth/sign-in` gains an email-and-password form, `/auth/sign-up` creates accounts (`signUp: false` turns it off), `/auth/password/forgot` emails a reset link, and `/auth/account` changes the password and turns two-factor sign-in on or off. All of them work with JavaScript off.
+- **Reset email:** sent through `@pexis/mail` when it is installed, or by your own `sendResetLink(account, link)`. With neither, there is no "Forgot your password?".
+- **Inviting people, without email:** `const signIn = auth({ … })`, then in a staff action, after creating the account with an empty `passwordHash` (it cannot sign in yet), `await signIn.passwordLink(account.id)` returns a one-time link to choose a password, for 72 hours by default. Show it to staff (`link: { href, text }` in the result) or send it yourself. It does not mark the email verified.
 - **How passwords are kept:** scrypt hashes (`scrypt$N$r$p$salt$hash`), never the password. An account moved from another app in that form signs in as before, and its hash is made stronger at the next sign-in. New passwords need at least 12 characters, with no rules about symbols (NIST's advice). `hashPassword()` makes a hash for accounts you create yourself.
 - **Two-factor sign-in:** codes from an authenticator app (TOTP), with ten one-time recovery codes shown once. Each person's TOTP secret is encrypted with AES-256-GCM under `key`: 32 random bytes from the environment (`openssl rand -base64 32`), never in source code. `required` makes it compulsory for everyone or for some people, such as staff; they set it up on their next sign-in.
 - **Guessing:** sign-in tries are limited per account and per client address, wrong emails and wrong passwords get the same answer in the same time, and reset requests answer the same whether or not the account exists.
-- **Your own users table:** `store` is a small interface (`byEmail`, `get`, `create`, `update`, and two methods for reset tokens), so it can read and write the table you already have instead of `accountStore(db)`.
+- **Your own users table:** `store` is a small interface (`byEmail`, `get`, `create`, `update`, and two methods for reset tokens), so it can read and write the table you already have instead of `accountStore(db)`. `create` returns the account as stored, so a table that numbers its own rows returns its id, and the person is signed in with that. `passwordProblem(password, email)` gives the same rules for passwords you set on your own pages.
 
 These are sign-in pages, never actions: actions are offered to agents, and agents are never given passwords.
+
+### Email
+
+```ts
+import { configFromEnv, mail, mailer } from '@pexis/mail';
+// plugins: [mail(mailer(configFromEnv(process.env)))]
+// In an action or a page's load:
+await ctx.mail.send({ to: input.email, subject: 'Your booking', text: `See you on ${input.date}.`, html: <p>See you on {input.date}.</p> });
+```
+
+- **Which provider:** `PEXIS_MAIL_PROVIDER` is `sendgrid`, `ses`, `resend`, `postmark` or `smtp`, and `PEXIS_MAIL_FROM` the sender (`Desk <desk@example.com>`), which the provider must allow. Each reads its secret under its usual name: `SENDGRID_API_KEY`, `RESEND_API_KEY`, `POSTMARK_SERVER_TOKEN`; for SES, `AWS_REGION` and the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` that AWS Lambda sets; for SMTP, `PEXIS_MAIL_SMTP_URL` (`smtps://user:password@host:465`). Changing provider changes no code, and no vendor SDK is installed.
+- **In development:** with no provider set, nothing is sent: each email is shown at `/pexis/mail`, where its links work. In production, no provider is an error at startup.
+- **What is checked:** addresses, a one-line subject, and a plain-text body, which every email has. The HTML body is JSX, escaped like a page. SMTP needs TLS except to a server on the same machine, and runs on Node and Bun; on Workers use an HTTPS provider.
+- **Failures:** `send` throws `MailError`, whose message names the provider and status, never an address or the content, so it is safe to log. Sending to someone is an outside effect: an action that does it cannot be undone.
 
 ### Staff changes and the audit log
 

@@ -49,7 +49,7 @@ describe('api.json', () => {
     const find = (pkg: string, name: string) => generated.get(pkg)!.entries.flatMap((e) => e.exports).find((e) => e.name === name)!;
     // Property names ("text:"), method names and string literals ('text') are not references,
     // even though other packages export functions named text and rules.
-    expect(find('core', 'field').references).toEqual(['BooleanField', 'ChoiceField', 'ChoiceOption', 'ChoicesField', 'DateField', 'IntegerField', 'NumberField', 'TextField']);
+    expect(find('core', 'field').references).toEqual(['BooleanField', 'ChoiceField', 'ChoiceOption', 'ChoicesField', 'DateField', 'FileField', 'IntegerField', 'LoadOptions', 'NumberField', 'TextField']);
     expect(find('auth', 'SignInLink').references).toEqual(['Child', 'Markup']);
     // A name from another package counts: @pexis/sessions' SessionStore.
     expect(find('data', 'sessionStore').references).toEqual(['Database', 'SessionStore']);

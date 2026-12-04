@@ -112,10 +112,10 @@
             },
             {
               "name": "create",
-              "type": "(account: Account): Promise<boolean>",
+              "type": "(account: Account): Promise<Account | null>",
               "required": true,
               "default": null,
-              "description": "Adds an account. Returns false, adding nothing, when its email is taken.",
+              "description": "Adds an account and returns it as stored, or null, adding nothing, when\nits email is taken. A store that gives accounts its own ids (a numeric\nusers.id, say) returns the account with that id in place of the one\nsuggested: the person is signed in with the id returned here.",
               "stability": "stable",
               "deprecated": null
             },
@@ -245,7 +245,7 @@
           "description": "Needs sessions() listed before it.",
           "signatures": [
             {
-              "text": "auth(options: AuthOptions): Plugin",
+              "text": "auth(options: AuthOptions): AuthPlugin",
               "parameters": [
                 {
                   "name": "options",
@@ -258,7 +258,7 @@
                 }
               ],
               "returns": {
-                "type": "Plugin",
+                "type": "AuthPlugin",
                 "description": null
               }
             }
@@ -271,7 +271,7 @@
           "see": [],
           "references": [
             "AuthOptions",
-            "Plugin"
+            "AuthPlugin"
           ]
         },
         {
@@ -336,6 +336,33 @@
             "Profile",
             "Provider",
             "User"
+          ]
+        },
+        {
+          "name": "AuthPlugin",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What auth() returns: the plugin, and links the app can hand to people.",
+          "description": "",
+          "members": [
+            {
+              "name": "passwordLink",
+              "type": "(accountId: string, options?: {\n        hours?: number;\n    }): Promise<string>",
+              "required": true,
+              "default": null,
+              "description": "A one-time link for a password account to choose its password: for\ninviting someone whose account staff made, or helping someone locked out,\nwithout email. Show it to staff or send it yourself; anyone who has it\ncan set the password, so never log it. It works once, and expires after\n`hours` (default 72, at most 168). Using it does not mark the email\nverified, since handing over a link proves nothing about the address.\n\nMake the account first with an empty `passwordHash`: such an account\ncannot sign in until its password is set.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "Plugin"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Plugin"
           ]
         },
         {
@@ -655,6 +682,18 @@
           ]
         },
         {
+          "name": "MAX_PASSWORD_LENGTH",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The longest password accepted, so hashing stays cheap for the server.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "memoryAccountStore",
           "kind": "function",
           "stability": "stable",
@@ -709,6 +748,18 @@
           "references": [
             "Provider"
           ]
+        },
+        {
+          "name": "MIN_PASSWORD_LENGTH",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The shortest new password accepted.",
+          "description": "Long passphrases beat composition rules (NIST SP 800-63B).",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
         },
         {
           "name": "oidc",
@@ -831,7 +882,7 @@
               "type": "(account: Pick<Account, 'id' | 'email' | 'name'>, link: string, ctx: Context) => void | Promise<void>",
               "required": false,
               "default": null,
-              "description": "Sends a password-reset link. With it, the sign-in page offers \"Forgot\nyour password?\"; without it, there is no reset. The link works once, for\none hour. Errors are logged without the address or the link.",
+              "description": "Sends a password-reset link your own way. Without it, the link goes by\nemail through @pexis/mail when that plugin is installed; with neither,\nthere is no \"Forgot your password?\". The link works once, for one hour.\nErrors are logged without the address or the link.",
               "stability": "stable",
               "deprecated": null
             },
@@ -853,6 +904,46 @@
             "Context",
             "TwoFactorOptions"
           ]
+        },
+        {
+          "name": "passwordProblem",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Why a new password is refused, or null when it is acceptable: too short, too long, or the same as the email address.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "passwordProblem(password: string, email?: string): string | null",
+              "parameters": [
+                {
+                  "name": "password",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The new password.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "email",
+                  "type": "string",
+                  "required": false,
+                  "default": null,
+                  "description": "The account's email, which the password must not be.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string | null",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         },
         {
           "name": "Profile",

@@ -25,12 +25,12 @@ import {
 import { parseCookies, randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
 import { base64urlDecode, base64urlEncode, KeySet, verifyJwt, type Claims } from './jwt.js';
 import type { Profile, Provider, TokenResponse } from './providers.js';
-import { ERRORS as PASSWORD_ERRORS, NOTICES as PASSWORD_NOTICES, PasswordSignIn, passwordRoutes, type PasswordOptions } from './passwords.js';
+import { ERRORS as PASSWORD_ERRORS, NOTICES as PASSWORD_NOTICES, PasswordSignIn, passwordRoutes, type PasswordLinks, type PasswordOptions } from './passwords.js';
 
 export { apple, github, google, microsoft, oidc, type AppleOptions, type OidcOptions, type Profile, type Provider, type TokenResponse } from './providers.js';
 export { decodeJwt, verifyJwt, KeySet, JwtError, signEs256, base64urlEncode, type Claims, type Jwk } from './jwt.js';
 export { memoryAccountStore, type Account, type AccountStore, type TwoFactorState } from './accounts.js';
-export { hashPassword, verifyPassword } from './password.js';
+export { hashPassword, verifyPassword, passwordProblem, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from './password.js';
 export type { PasswordOptions, TwoFactorOptions } from './passwords.js';
 
 /** What auth() takes. */
@@ -265,7 +265,7 @@ export function requireRecentSignIn(ctx: Context = getContext(), seconds = 300):
  * ]
  * ```
  */
-export function auth(options: AuthOptions): Plugin {
+export function auth(options: AuthOptions): AuthPlugin {
   const providers = new Map<string, Provider>();
   for (const p of options.providers) {
     if (providers.has(p.id)) throw new Error(`auth(): two providers are named "${p.id}".`);
@@ -319,7 +319,8 @@ export function auth(options: AuthOptions): Plugin {
     return pending;
   }
 
-  return definePlugin({
+  let links: PasswordLinks | null = null;
+  const plugin = definePlugin({
     name: 'auth',
     requires: ['sessions'],
     setup(api) {
@@ -469,7 +470,7 @@ export function auth(options: AuthOptions): Plugin {
       api.route('GET', `${basePath}/:provider/callback`, callback);
       api.route('POST', `${basePath}/:provider/callback`, callback);
 
-      if (options.passwords) passwordRoutes(api, options.passwords, basePath, (value) => safeReturnTo(value));
+      if (options.passwords) links = passwordRoutes(api, options.passwords, basePath, (value) => safeReturnTo(value));
 
       api.route('POST', `${basePath}/sign-out`, (ctx) => {
         ctx.session.signOut();
@@ -486,6 +487,8 @@ export function auth(options: AuthOptions): Plugin {
             notice: PASSWORD_NOTICES[ctx.url.searchParams.get('notice') ?? ''] ?? null,
             user: ctx.user,
             fresh: ctx.url.searchParams.get('fresh') === '1',
+            // A reset needs a way to send the link: the app's own, or @pexis/mail.
+            forgot: Boolean(options.passwords?.sendResetLink || (ctx as { mail?: unknown }).mail),
           }),
           head: { title: 'Sign in', description: 'Sign in to continue.' },
           render: ({ data }) => (
@@ -513,7 +516,7 @@ export function auth(options: AuthOptions): Plugin {
                     </ul>
                   ) : null}
                   {options.passwords ? (
-                    <PasswordSignIn basePath={basePath} returnTo={data.returnTo} signUp={options.passwords.signUp !== false} forgot={Boolean(options.passwords.sendResetLink)} />
+                    <PasswordSignIn basePath={basePath} returnTo={data.returnTo} signUp={options.passwords.signUp !== false} forgot={data.forgot} />
                   ) : null}
                 </>
               )}
@@ -523,4 +526,37 @@ export function auth(options: AuthOptions): Plugin {
       );
     },
   });
+  return Object.assign(plugin, {
+    async passwordLink(accountId: string, linkOptions?: { hours?: number }) {
+      if (!options.passwords) throw new Error('passwordLink(): turn on auth({ passwords }) first.');
+      if (!links) throw new Error('passwordLink(): add this plugin to createApp() first.');
+      return links.passwordLink(accountId, linkOptions);
+    },
+  });
+}
+
+/** What auth() returns: the plugin, and links the app can hand to people. */
+export interface AuthPlugin extends Plugin {
+  /**
+   * A one-time link for a password account to choose its password: for
+   * inviting someone whose account staff made, or helping someone locked out,
+   * without email. Show it to staff or send it yourself; anyone who has it
+   * can set the password, so never log it. It works once, and expires after
+   * `hours` (default 72, at most 168). Using it does not mark the email
+   * verified, since handing over a link proves nothing about the address.
+   *
+   * Make the account first with an empty `passwordHash`: such an account
+   * cannot sign in until its password is set.
+   *
+   * @param accountId The account's id in the store.
+   * @param options How long the link works.
+   * @example
+   * ```ts
+   * const signIn = auth({ providers: [], passwords: { store } });
+   * // In a staff action, after store.create({ ..., passwordHash: '' }):
+   * const link = await signIn.passwordLink(account.id);
+   * return { message: 'Invited. Give them this link to choose a password:', link: { href: link, text: 'Set-password link' } };
+   * ```
+   */
+  passwordLink(accountId: string, options?: { hours?: number }): Promise<string>;
 }

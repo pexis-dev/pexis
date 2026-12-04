@@ -137,6 +137,15 @@
               "deprecated": null
             },
             {
+              "name": "errorsGoBack",
+              "type": "boolean",
+              "required": false,
+              "default": "false",
+              "description": "For people-only actions (`agents: false`) whose form is written by hand\non one of the site's pages: invalid values also send the person back to\nthat page, with each problem named in the notice at the top, instead of\nto a page with the action's own form. That form shows each error under its\nfield and keeps what was typed, so leave this off when the page uses\n`<Form>`. Refusals with one message, a refused permission and failures\nalways go back.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "undo",
               "type": "UndoDefinition<F>",
               "required": false,
@@ -147,10 +156,10 @@
             },
             {
               "name": "permission",
-              "type": "(ctx: ActionContext): boolean | Promise<boolean>",
+              "type": "(ctx: ActionContext, input: Infer<F> | undefined): boolean | Promise<boolean>",
               "required": false,
               "default": null,
-              "description": "Who may run the action, checked on the server before every call from a\nform, an agent or `ctx.call`. Return false to refuse with 403. An action\nneeds this or `public: true`.",
+              "description": "Who may run the action, checked on the server before every call from a\nform, an agent or `ctx.call`. Return false to refuse with 403. An action\nneeds this or `public: true`.\n\n`input` is the checked values, so the check can be about the record\nitself: may this person change this car? It is undefined when the values\ndid not pass the field checks; decide from `ctx` alone then, and the\ncaller gets 422 with the errors if you allow it, or 403 if not.",
               "stability": "stable",
               "deprecated": null
             },
@@ -1184,6 +1193,48 @@
           "references": []
         },
         {
+          "name": "checkFileContents",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Errors for files whose first bytes do not match the type they claim, for the types Pexis knows (JPEG, PNG, GIF, WebP, PDF), by field name.",
+          "description": "Run after\nvalidate(); it reads at most 16 bytes of each file.",
+          "signatures": [
+            {
+              "text": "checkFileContents(fields: Fields, values: Record<string, unknown>): Promise<Record<string, string>>",
+              "parameters": [
+                {
+                  "name": "fields",
+                  "type": "Fields",
+                  "required": true,
+                  "default": null,
+                  "description": "The action's fields.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "values",
+                  "type": "Record<string, unknown>",
+                  "required": true,
+                  "default": null,
+                  "description": "The values validate() returned.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Record<string, string>>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Fields"
+          ]
+        },
+        {
           "name": "CheckRuleLike",
           "kind": "interface",
           "stability": "plugins",
@@ -1274,10 +1325,10 @@
             },
             {
               "name": "options",
-              "type": "readonly ChoiceOption<V>[]",
+              "type": "readonly ChoiceOption<V>[] | LoadOptions",
               "required": true,
               "default": null,
-              "description": "The options, in order.",
+              "description": "The options, in order, or a function that loads them for each request.",
               "stability": "stable",
               "deprecated": null
             }
@@ -1289,7 +1340,8 @@
           "see": [],
           "references": [
             "ChoiceOption",
-            "FieldBase"
+            "FieldBase",
+            "LoadOptions"
           ]
         },
         {
@@ -1342,10 +1394,10 @@
             },
             {
               "name": "options",
-              "type": "readonly ChoiceOption<V>[]",
+              "type": "readonly ChoiceOption<V>[] | LoadOptions",
               "required": true,
               "default": null,
-              "description": "The options, in order; at least two.",
+              "description": "The options, in order (at least two when fixed), or a function that loads them for each request.",
               "stability": "stable",
               "deprecated": null
             }
@@ -1357,7 +1409,8 @@
           "see": [],
           "references": [
             "ChoiceOption",
-            "FieldBase"
+            "FieldBase",
+            "LoadOptions"
           ]
         },
         {
@@ -2407,7 +2460,7 @@
           "deprecated": null,
           "summary": "The built-in field kinds, for an action's `input`.",
           "description": "Each maps to one standard\nHTML control and one JSON Schema type, so people and agents see the same\ninput with the same constraints.",
-          "type": "{\n    text<const O extends Without<TextField, 'kind'>>(options: O): O & {\n        kind: 'text';\n    };\n    integer<const O extends Without<IntegerField, 'kind'>>(options: O): O & {\n        kind: 'integer';\n    };\n    number<const O extends Without<NumberField, 'kind'>>(options: O): O & {\n        kind: 'number';\n    };\n    date<const O extends Without<DateField, 'kind'>>(options: O): O & {\n        kind: 'date';\n    };\n    choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[];\n    }): O & {\n        kind: 'choice';\n        options: readonly ChoiceOption<V>[];\n    };\n    choices<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[];\n    }): O & {\n        kind: 'choices';\n        options: readonly ChoiceOption<V>[];\n    };\n    boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & {\n        kind: 'boolean';\n    };\n}",
+          "type": "{\n    text<const O extends Without<TextField, 'kind'>>(options: O): O & {\n        kind: 'text';\n    };\n    integer<const O extends Without<IntegerField, 'kind'>>(options: O): O & {\n        kind: 'integer';\n    };\n    number<const O extends Without<NumberField, 'kind'>>(options: O): O & {\n        kind: 'number';\n    };\n    date<const O extends Without<DateField, 'kind'>>(options: O): O & {\n        kind: 'date';\n    };\n    choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choice';\n    };\n    choices<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choices';\n    };\n    file<const O extends Without<FileField, 'kind'>>(options: O): O & {\n        kind: 'file';\n    };\n    boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & {\n        kind: 'boolean';\n    };\n}",
           "members": [
             {
               "name": "text",
@@ -2447,19 +2500,28 @@
             },
             {
               "name": "choice",
-              "type": "<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[];\n    }): O & {\n        kind: 'choice';\n        options: readonly ChoiceOption<V>[];\n    }",
+              "type": "<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choice';\n    }",
               "required": true,
               "default": null,
-              "description": "One of the options, as a select. Agents send the option's value.",
+              "description": "One of the options, as a select. Agents send the option's value. Give\n`options` as a function of the request to load them per person.",
               "stability": "stable",
               "deprecated": null
             },
             {
               "name": "choices",
-              "type": "<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[];\n    }): O & {\n        kind: 'choices';\n        options: readonly ChoiceOption<V>[];\n    }",
+              "type": "<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choices';\n    }",
               "required": true,
               "default": null,
-              "description": "Any number of the options, as checkboxes. The value is a list, empty when none is checked.",
+              "description": "Any number of the options, as checkboxes. The value is a list, empty when\nnone is checked. Give `options` as a function of the request to load them per person.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "file",
+              "type": "<const O extends Without<FileField, 'kind'>>(options: O): O & {\n        kind: 'file';\n    }",
+              "required": true,
+              "default": null,
+              "description": "A file, for people-only actions (`agents: false`) only. The form is sent\nas multipart/form-data.",
               "stability": "stable",
               "deprecated": null
             },
@@ -2468,7 +2530,7 @@
               "type": "<const O extends Without<BooleanField, 'kind'>>(options: O): O & {\n        kind: 'boolean';\n    }",
               "required": true,
               "default": null,
-              "description": "A checkbox: true or false.",
+              "description": "A checkbox: true when checked, false when not, never missing.",
               "stability": "stable",
               "deprecated": null
             }
@@ -2485,7 +2547,9 @@
             "ChoiceOption",
             "ChoicesField",
             "DateField",
+            "FileField",
             "IntegerField",
+            "LoadOptions",
             "NumberField",
             "TextField"
           ]
@@ -2497,7 +2561,7 @@
           "deprecated": null,
           "summary": "Any field: one of the built-in kinds, or a custom one.",
           "description": "",
-          "type": "TextField | IntegerField | NumberField | DateField | ChoiceField | ChoicesField | BooleanField | CustomField<any, any>",
+          "type": "TextField | IntegerField | NumberField | DateField | ChoiceField | ChoicesField | BooleanField | FileField | CustomField<any, any>",
           "examples": [],
           "see": [],
           "references": [
@@ -2506,6 +2570,7 @@
             "ChoicesField",
             "CustomField",
             "DateField",
+            "FileField",
             "IntegerField",
             "NumberField",
             "TextField"
@@ -2666,6 +2731,51 @@
           "see": [],
           "references": [
             "Field"
+          ]
+        },
+        {
+          "name": "FileField",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "A file, as a file input: only in people-only actions (`agents: false`), because agents are never handed files.",
+          "description": "The value is a web-standard File.\nIts type is checked against `accept`, and for common image types and PDF,\nits first bytes too, since the type a browser sends is only a claim.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'file'",
+              "required": true,
+              "default": null,
+              "description": "Set by field.file().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "accept",
+              "type": "readonly string[]",
+              "required": true,
+              "default": null,
+              "description": "The media types allowed, such as image/jpeg; `image/*` allows any image type.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "maxBytes",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The largest file allowed, in bytes: at most 50 MB. The request may be this much larger than the app's body limit.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "FieldBase"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "FieldBase"
           ]
         },
         {
@@ -3211,18 +3321,18 @@
           "kind": "function",
           "stability": "stable",
           "deprecated": null,
-          "summary": "Refuses values from inside run(), for rules the field definitions cannot express: a date in the past, a slot already taken.",
-          "description": "The caller gets 422 with\nthese errors, and a person sees the form again with each message under its\nfield. Keys are field names.",
+          "summary": "Refuses a request from inside run(), for rules the field definitions cannot express.",
+          "description": "Nothing should have changed when it is returned. The caller gets\n422, agents get the message and errors, and a person sees them on the page\nthe form was on.\n\nName the fields at fault (a date in the past) so each message shows under\nits field, or give one message when no single field is at fault (the car\nwas sold an hour ago).",
           "signatures": [
             {
-              "text": "invalid(errors: Record<string, string>): Invalid",
+              "text": "invalid(errors: Record<string, string> | string): Invalid",
               "parameters": [
                 {
                   "name": "errors",
-                  "type": "Record<string, string>",
+                  "type": "Record<string, string> | string",
                   "required": true,
                   "default": null,
-                  "description": "One message per field name; at least one.",
+                  "description": "One message per field name, at least one; or one message for the whole request.",
                   "stability": "stable",
                   "deprecated": null
                 }
@@ -3235,7 +3345,7 @@
           ],
           "examples": [
             {
-              "code": "if (input.pickup < today()) return invalid({ pickup: 'Choose a date from tomorrow on.' });"
+              "code": "if (input.pickup < today()) return invalid({ pickup: 'Choose a date from tomorrow on.' });\nif (car.sold) return invalid('That car was sold. Nothing was changed.');"
             }
           ],
           "see": [],
@@ -3248,7 +3358,7 @@
           "kind": "interface",
           "stability": "stable",
           "deprecated": null,
-          "summary": "Values run() refused, from invalid().",
+          "summary": "A request run() refused, from invalid().",
           "description": "",
           "members": [
             {
@@ -3265,7 +3375,16 @@
               "type": "Readonly<Record<string, string>>",
               "required": true,
               "default": null,
-              "description": "One message per field name.",
+              "description": "One message per field name; empty when the whole request was refused.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "message",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Why the whole request was refused, when invalid() was given a message.",
               "stability": "stable",
               "deprecated": null
             }
@@ -3439,6 +3558,64 @@
           ]
         },
         {
+          "name": "loadOptions",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "The fields with any options given as a function loaded for this request, the others unchanged.",
+          "description": "Returns the same object when there is nothing to load.",
+          "signatures": [
+            {
+              "text": "loadOptions<F extends Fields>(fields: F, ctx: Context): Promise<F>",
+              "parameters": [
+                {
+                  "name": "fields",
+                  "type": "F",
+                  "required": true,
+                  "default": null,
+                  "description": "An action's input fields.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<F>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "Fields"
+          ]
+        },
+        {
+          "name": "LoadOptions",
+          "kind": "type",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Options that depend on the request, such as \"one of your cars\": loaded before the form is shown and again before the values are checked, so a value is accepted only if it is offered to this person now.",
+          "description": "Tool\ndescriptions list them for whoever asks; OpenAPI, which has no request,\nlists none.",
+          "type": "(ctx: Context) => readonly ChoiceOption[] | Promise<readonly ChoiceOption[]>",
+          "examples": [],
+          "see": [],
+          "references": [
+            "ChoiceOption",
+            "Context"
+          ]
+        },
+        {
           "name": "Markup",
           "kind": "type",
           "stability": "stable",
@@ -3451,6 +3628,18 @@
           "references": [
             "SafeHtml"
           ]
+        },
+        {
+          "name": "MAX_FILE_BYTES",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The largest file a file field may allow.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
         },
         {
           "name": "memoryRateStore",
@@ -3714,6 +3903,41 @@
           "examples": [],
           "see": [],
           "references": []
+        },
+        {
+          "name": "optionsOf",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "A choice field's options, which must already be loaded: the core loads options given as a function before it renders a form or checks values.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "optionsOf(f: ChoiceField | ChoicesField): readonly ChoiceOption[]",
+              "parameters": [
+                {
+                  "name": "f",
+                  "type": "ChoiceField | ChoicesField",
+                  "required": true,
+                  "default": null,
+                  "description": "A choice or choices field.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "readonly ChoiceOption[]",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "ChoiceField",
+            "ChoiceOption",
+            "ChoicesField"
+          ]
         },
         {
           "name": "Page",
