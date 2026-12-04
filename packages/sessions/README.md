@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://pexis.dev/brand/pexis-logo-dark.svg">
+    <img src="https://pexis.dev/brand/pexis-logo-light.svg" alt="Pexis" height="56">
+  </picture>
+</p>
+
 # @pexis/sessions
 
 Pexis plugin: secure cookie sessions with a server-side store, `ctx.session` and `ctx.user`.

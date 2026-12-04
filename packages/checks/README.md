@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://pexis.dev/brand/pexis-logo-dark.svg">
+    <img src="https://pexis.dev/brand/pexis-logo-light.svg" alt="Pexis" height="56">
+  </picture>
+</p>
+
 # @pexis/checks
 
 Pexis build checks: search, answer engines, AI agents and accessibility, run against the HTML a site actually sends.

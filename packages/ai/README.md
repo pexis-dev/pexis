@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://pexis.dev/brand/pexis-logo-dark.svg">
+    <img src="https://pexis.dev/brand/pexis-logo-light.svg" alt="Pexis" height="56">
+  </picture>
+</p>
+
 # @pexis/ai
 
 Pexis model providers: one interface for any model, chosen by configuration. No configuration means no AI.

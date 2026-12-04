@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://pexis.dev/brand/pexis-logo-dark.svg">
+    <img src="https://pexis.dev/brand/pexis-logo-light.svg" alt="Pexis" height="56">
+  </picture>
+</p>
+
 # @pexis/decorators
 
 Annotation-style pages and actions for Pexis: `@Controller`, `@Page`, `@Action` and `@Field`.

@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://pexis.dev/brand/pexis-logo-dark.svg">
+    <img src="https://pexis.dev/brand/pexis-logo-light.svg" alt="Pexis" height="56">
+  </picture>
+</p>
+
 # @pexis/auth
 
 Pexis plugin: sign-in with an email and a password (with two-factor codes), or with Google, Microsoft, GitHub, Apple or any OpenID Connect provider.

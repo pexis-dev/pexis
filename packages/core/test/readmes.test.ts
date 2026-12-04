@@ -14,7 +14,9 @@ describe('package READMEs', () => {
       expect(existsSync(file), `${dir} has no README.md`).toBe(true);
       const text = readFileSync(file, 'utf8');
       const name = (JSON.parse(readFileSync(join(packagesDir, dir, 'package.json'), 'utf8')) as { name: string }).name;
-      expect(text.startsWith(`# ${name}\n`), `${dir} README starts with its package name`).toBe(true);
+      // The logo may come first; the first heading is still the package name.
+      expect(text.split('\n').find((line) => line.startsWith('#')), `${dir} README's first heading is its package name`).toBe(`# ${name}`);
+      expect(text, `${dir} README shows the logo`).toContain('src="https://pexis.dev/brand/pexis-logo-light.svg" alt="Pexis"');
       expect(text, dir).toContain('```');
       expect(text, dir).toContain('packages/core/AGENTS.md');
     }

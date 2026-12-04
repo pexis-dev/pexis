@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://pexis.dev/brand/pexis-logo-dark.svg">
+    <img src="https://pexis.dev/brand/pexis-logo-light.svg" alt="Pexis" height="56">
+  </picture>
+</p>
+
 # @pexis/admin
 
 Pexis admin: checks, actions, recent activity, the staff audit log and plugin panels, read-only and behind a password. Changes by the site's staff are people-only actions, made by staff who sign in one by one.
