@@ -214,6 +214,8 @@ const stylesheet = (href: string) => definePlugin({ name: 'stylesheet', setup: (
 
 With Tailwind, build `public/app.css` with its command, in a second terminal beside `pexis dev`, and use its classes in `class`: `npx @tailwindcss/cli -i styles/app.css -o public/app.css --watch`. Before deploying, build it once without `--watch`, so the file exists when `pexis build` copies `public/`. Inline `style="…"` attributes work too.
 
+Do not read a stylesheet, or any file, from beside your source with `import.meta.url`: `pexis dev`, `check` and `build` run the app from a bundle in `.pexis/`, so `new URL('./styles/app.css', import.meta.url)` looks in `.pexis/dev/styles/`, which does not exist. Serve the file from `public/` and link it as above, or keep the styles in a `.ts` module as a `globalCss` template. The commands warn where the app uses `import.meta` (`structure/source-paths`).
+
 ## Actions
 
 ```tsx

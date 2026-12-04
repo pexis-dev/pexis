@@ -400,3 +400,27 @@ describe('pexis new installs with the package manager that ran it', () => {
     expect(runScript('pnpm', 'dev')).toBe('pnpm dev');
   });
 });
+
+describe('files found from the source folder', () => {
+  it('warn where the app uses import.meta.url, dirname or filename, in its own files only', async () => {
+    const { sourcePathFindings } = await import('../src/source-paths.js');
+    const files: Record<string, string> = {
+      '/repo/app.tsx': "import { globalCss } from '@pexis/core';\n// import.meta.url in a comment is fine\nconst css = readFileSync(new URL('./styles/desk.css', import.meta.url), 'utf8');\n",
+      '/repo/lib/data.ts': 'export const here = import.meta.dirname;\n',
+      '/repo/lib/plain.ts': 'export const meta = { url: 1 };\n',
+      '/repo/.pexis/server-entry.js': "new URL('./public/', import.meta.url);\n",
+      '/repo/node_modules/x/index.js': 'import.meta.url;\n',
+      '/repo/pexis.gen.ts': 'import.meta.url;\n',
+    };
+    const inputs = Object.fromEntries(Object.keys(files).map((f) => [f.slice('/repo/'.length), {}]));
+    const found = sourcePathFindings({ inputs }, '/repo', '/repo', (path) => files[path]!);
+    expect(found.map((f) => `${f.file}:${f.line}`)).toEqual(['app.tsx:3', 'lib/data.ts:1']);
+    expect(found[0]!.message).toMatch(/points into \.pexis\/.*public\//);
+  });
+
+  it('skip a server entry beside an app in a subfolder', async () => {
+    const { sourcePathFindings } = await import('../src/source-paths.js');
+    const found = sourcePathFindings({ inputs: { '.pexis/server-entry.js': {}, 'src/app.tsx': {} } }, '/repo', '/repo/src', () => 'import.meta.url');
+    expect(found.map((f) => f.file)).toEqual(['app.tsx']);
+  });
+});

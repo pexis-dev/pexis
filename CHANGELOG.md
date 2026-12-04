@@ -15,6 +15,7 @@ Email, file uploads, and what porting a real app (CloseIQ) asked for.
 - **People-only actions send every outcome back to the page,** as an error notice for a refusal or a failed check. A hidden `px-near` field names the element the notice goes before. `errorsGoBack: true` sends field errors back too.
 - **`permission(ctx, input)`** gets the checked input, so it can decide per record.
 - **Booleans** are documented: unchecked is `false`, never missing.
+- **Files read from beside the source (PEX-117):** `pexis dev`, `check` and `build` warn where the app's own code uses `import.meta.url`, which points into `.pexis/` once built, so a stylesheet read with `new URL('./styles/app.css', import.meta.url)` was missing with an error naming the source line. `check` shows the warning as the likely cause when the app fails to load, and the guide says to serve such files from `public/`.
 
 ### Upgrading from 0.1.5
 

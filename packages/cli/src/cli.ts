@@ -21,6 +21,7 @@ import { createServer, type Server } from 'node:http';
 import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
 import { AGENT_TOOLS, packageManager, runScript, scaffold, type AgentTool } from './scaffold.js';
 import { layerFindings } from './layers.js';
+import { formatSourcePaths, sourcePathFindings } from './source-paths.js';
 import { createInterface } from 'node:readline/promises';
 import { configFromEnv, loadModel } from '@pexis/ai';
 import { translateFolder } from './translate.js';
@@ -56,6 +57,7 @@ async function dev(): Promise<void> {
   const outDir = join(root, '.pexis', 'dev');
   const port = option('port') ?? process.env.PORT ?? '3000';
   let child: ChildProcess | undefined;
+  let lastPaths = '';
 
   const restart = (): void => {
     const start = (): void => {
@@ -77,6 +79,7 @@ async function dev(): Promise<void> {
   await writeGeneratedModule(root, appFile).catch((error: Error) => fail(error.message));
   const context = await esbuild.context({
     ...bundleOptions({ root, appFile, outDir, mode: 'development' }),
+    metafile: true,
     plugins: [
       {
         name: 'pexis-restart',
@@ -86,6 +89,10 @@ async function dev(): Promise<void> {
               console.error(`\nBuild failed:\n${formatErrors(result.errors)}\n`);
               return;
             }
+            // Said again only when the lines change, not on every save.
+            const paths = formatSourcePaths(sourcePathFindings(result.metafile!, root, join(appFile, '..')));
+            if (paths !== lastPaths && paths) console.warn(`\n${paths}\n`);
+            lastPaths = paths;
             console.log('Built. Restarting the server...');
             restart();
           });
@@ -209,10 +216,15 @@ async function check(): Promise<void> {
   const appDir = join(appFile, '..');
   // The layout's import rules: warnings while the standard settles.
   const structure = layerFindings(metafile, root, appDir, (await loadConfig(appDir)).config);
+  const sourcePaths = sourcePathFindings(metafile, root, appDir);
   // The app is checked as it runs in development, with its .env files.
   const envFiles = readEnvFiles(appDir);
   for (const [key, value] of Object.entries(envFiles.vars)) process.env[key] = value;
-  const { default: app } = (await import(pathToFileURL(join(outDir, 'app.js')).href)) as { default: AppLike };
+  const loaded = (await import(pathToFileURL(join(outDir, 'app.js')).href).catch((error: Error) => {
+    // A file read beside the source is the usual reason an app fails to load here.
+    fail(sourcePaths.length ? `${error.message}\n\nThis may be why:\n${formatSourcePaths(sourcePaths)}` : error.message);
+  })) as { default: AppLike };
+  const app = loaded.default;
   if (!app || typeof app.fetch !== 'function') fail('The app file must default-export createApp({...}).');
   const overrides = app.config.checks?.overrides;
   const report = await checkSite({
@@ -229,13 +241,14 @@ async function check(): Promise<void> {
     report.warnings = report.findings.filter((f) => f.severity === 'warning').length;
   }
   if (flag('json')) {
-    console.log(JSON.stringify({ ...report, structure }, null, 2));
+    console.log(JSON.stringify({ ...report, structure: [...structure, ...sourcePaths] }, null, 2));
   } else {
     console.log(formatReport(report));
     if (structure.length) {
       console.log(`\nProject structure (${structure.length} ${structure.length === 1 ? 'warning' : 'warnings'})`);
       for (const f of structure) console.log(`  warning  ${f.rule}  ${f.from} imports ${f.to}. ${f.message}`);
     }
+    if (sourcePaths.length) console.log(`\nFiles found from the source folder (${sourcePaths.length} ${sourcePaths.length === 1 ? 'warning' : 'warnings'})\n${formatSourcePaths(sourcePaths)}`);
   }
   process.exit(report.errors > 0 ? 1 : 0);
 }
@@ -305,7 +318,9 @@ try {
     case 'build': {
       const target = (option('target') ?? 'node') as Target;
       if (!TARGETS.includes(target)) fail(`Unknown target "${target}". Use ${TARGETS.join(', ')}.`, 2);
-      const { outDir: out } = await build('production', join(root, '.pexis', target === 'node' ? 'build' : target), target);
+      const { outDir: out, metafile, appFile } = await build('production', join(root, '.pexis', target === 'node' ? 'build' : target), target);
+      const paths = formatSourcePaths(sourcePathFindings(metafile, root, join(appFile, '..')));
+      if (paths) console.warn(`${paths}\n`);
       if (target === 'node') console.log(`Built into ${out}.\nRun it with: NODE_ENV=production node ${join(out, 'server.js')}`);
       if (target === 'bun') console.log(`Built into ${out}.\nRun it with: NODE_ENV=production bun ${join(out, 'server.js')}`);
       if (target === 'cloudflare') {
