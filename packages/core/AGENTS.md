@@ -263,7 +263,7 @@ By default a submitted form loads a new page: a simple page with the action's `m
 | `field.date` | `min`, `max` as `YYYY-MM-DD` |
 | `field.choice` | `options: [{ value, label }]`, or `options: (ctx) => …` to load them for each request ("one of your cars"); agents send the value |
 | `field.choices` | any number of `options: [{ value, label }]` (or a function of the request), as checkboxes; the value is a list of the checked values, `[]` when none is checked, so it is never required |
-| `field.boolean` | a checkbox: unchecked is `false`, so it is never required. A form sends `on`; `true` and `false` work too. A hand-written checkbox needs no `value`, or `value="on"` (`1` is refused) |
+| `field.boolean` | a checkbox: unchecked is `false`, so it is never required. A form sends `on`; `true`, `1` and `false` work too, so a hand-written checkbox may have no `value`, `value="on"` or `value="1"` |
 | `field.file` | people-only write actions only: `accept: ['image/jpeg', 'image/png']`, `maxBytes` (at most 50 MB). The value is a `File`; the form is sent as multipart, and JPEG, PNG, GIF, WebP and PDF files are checked to be what they claim |
 
 Options loaded per request are loaded again before the values are checked, so a value counts only if it is offered to that person then. `/pexis/actions.json` lists each person's own options and is never cached for others; MCP and OpenAPI, which are shared lists, describe the field without them.

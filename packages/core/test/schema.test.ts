@@ -33,6 +33,12 @@ describe('validate', () => {
     });
   });
 
+  it('reads a checkbox sent as on, true or 1, and refuses other values (PEX-129)', () => {
+    for (const sent of ['on', 'true', '1', true]) expect(validate(fields, { ...good, newsletter: sent })).toMatchObject({ ok: true, value: { newsletter: true } });
+    for (const sent of ['false', '', false]) expect(validate(fields, { ...good, newsletter: sent })).toMatchObject({ ok: true, value: { newsletter: false } });
+    for (const sent of ['yes', '0', 1]) expect(validate(fields, { ...good, newsletter: sent })).toMatchObject({ ok: false, errors: { newsletter: 'Newsletter must be true or false.' } });
+  });
+
   it('drops unknown keys such as CSRF tokens', () => {
     const result = validate(fields, { ...good, csrf: 'secret' });
     expect(result.ok && 'csrf' in result.value).toBe(false);

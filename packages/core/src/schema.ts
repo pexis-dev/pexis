@@ -445,7 +445,8 @@ function isMissing(v: unknown): boolean {
 function checkField(f: Field, raw: unknown): { value?: unknown; error?: string } {
   if (f.kind === 'boolean') {
     if (isMissing(raw) || raw === false || raw === 'false') return { value: false };
-    if (raw === true || raw === 'on' || raw === 'true') return { value: true };
+    // "1" is the value most hand-written checkboxes send.
+    if (raw === true || raw === 'on' || raw === 'true' || raw === '1') return { value: true };
     return { error: `${f.label} must be true or false.` };
   }
 
