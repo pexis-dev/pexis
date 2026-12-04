@@ -21,9 +21,10 @@ export interface SyncEngine {
 }
 
 export function singleConnectionDriver(engine: SyncEngine): Driver {
-  // Write-ahead logging, enforced foreign keys, and a short wait instead of an
-  // error when another process holds a lock.
-  engine.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  // A short wait instead of an error when another process holds a lock, then
+  // write-ahead logging and enforced foreign keys. The wait comes first: turning
+  // on WAL needs a lock, which another process opening the file may hold.
+  engine.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
   // The nesting depth of the transaction this async flow owns, if any.
   const owner = new AsyncLocalStorage<{ depth: number }>();

@@ -84,6 +84,24 @@ export function mysql(options: MysqlOptions): Database {
         conn.release();
       }
     },
+    async lock(fn) {
+      // A named lock on its own connection, outside the pool, so a pool of one
+      // still serves fn. Schema changes commit as they run, so a transaction
+      // cannot hold a lock across them; a named lock lasts until released, or
+      // until its connection closes.
+      const holder = await client.createConnection({ uri: options.url });
+      try {
+        const [rows] = await holder.query(`SELECT GET_LOCK('pexis_migrations', 3600) AS got`);
+        if (Number((rows as Row[])[0]?.got) !== 1) throw new Error('Waited an hour for another server to finish migrating this database.');
+        try {
+          return await fn();
+        } finally {
+          await holder.query(`SELECT RELEASE_LOCK('pexis_migrations')`).catch(() => {});
+        }
+      } finally {
+        await holder.end().catch(() => {});
+      }
+    },
     close: () => pool.end(),
   });
 }

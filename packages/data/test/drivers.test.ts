@@ -41,20 +41,26 @@ function fakeD1(): D1DatabaseLike & { engine: DatabaseSync } {
       },
     };
   };
+  // D1 runs one batch at a time per database.
+  let queue: Promise<unknown> = Promise.resolve();
   return {
     engine,
     prepare: (text) => make(text),
-    async batch(statements) {
-      engine.exec('BEGIN');
-      try {
-        const out = [];
-        for (const s of statements as ReturnType<typeof make>[]) out.push(await s.run());
-        engine.exec('COMMIT');
-        return out;
-      } catch (error) {
-        engine.exec('ROLLBACK');
-        throw error;
-      }
+    batch(statements) {
+      const result = queue.then(async () => {
+        engine.exec('BEGIN');
+        try {
+          const out = [];
+          for (const s of statements as ReturnType<typeof make>[]) out.push(await s.run());
+          engine.exec('COMMIT');
+          return out;
+        } catch (error) {
+          engine.exec('ROLLBACK');
+          throw error;
+        }
+      });
+      queue = result.catch(() => {});
+      return result;
     },
     exec: async (text) => engine.exec(text),
   };
@@ -101,6 +107,21 @@ describe('Cloudflare D1 driver', () => {
     expect(binding.engine.prepare('SELECT count(*) AS n FROM pexis_migrations').get()).toEqual({ n: 0 });
     expect(await db.migrate([{ id: '001', sql: 'CREATE TABLE a (x); CREATE TABLE b (y);' }])).toEqual(['001']);
     expect(await db.migrate([{ id: '001', sql: 'CREATE TABLE a (x); CREATE TABLE b (y);' }])).toEqual([]);
+  });
+
+  it('applies each migration once when Workers start together, as libSQL does', async () => {
+    // Each Worker has its own Database over the same binding. The loser's
+    // batch fails on the winner's record and rolls back, so nothing runs twice.
+    const binding = fakeD1();
+    const migrations = [
+      { id: '001', sql: 'CREATE TABLE t (v TEXT NOT NULL)' },
+      { id: '002', sql: "INSERT INTO t VALUES ('seed')" },
+    ];
+    const applied = await Promise.all([d1(binding), d1(binding), d1(binding)].map((db) => db.migrate(migrations)));
+    expect(applied.flat().sort()).toEqual(['001', '002']);
+    expect(binding.engine.prepare('SELECT v FROM t').all()).toEqual([{ v: 'seed' }]);
+    // A migration that fails for its own reasons still fails.
+    await expect(d1(binding).migrate([...migrations, { id: '003', sql: 'NOT SQL' }])).rejects.toThrow();
   });
 
   it('groups writes with batch(), and explains that D1 has no waiting transactions', async () => {

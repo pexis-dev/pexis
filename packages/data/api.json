@@ -426,6 +426,15 @@
               "deprecated": null
             },
             {
+              "name": "lock",
+              "type": "<T>(fn: () => Promise<T>): Promise<T>",
+              "required": false,
+              "default": null,
+              "description": "Runs fn while holding a lock that every server using this database\nshares, so they migrate one at a time. For engines whose schema changes\ncannot be made atomic with a migration's record (MySQL), or that can fail\nwhen two servers create the same table at once (Postgres). Without it,\nmigrations rely on each one's record being written in the same\ntransaction or batch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "close",
               "type": "(): void",
               "required": false,

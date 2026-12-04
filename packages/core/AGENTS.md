@@ -389,6 +389,14 @@ Add each to `plugins` in `createApp`. Each is one line, and none turns itself on
 
 Migrations are SQL files in `migrations/`, such as `migrations/001-bookings.sql`. Each file is one migration, its id is the file name, and they run in name order, before modules' migrations. `pexis.gen.ts` exports them all as `migrations`. The database records each one it has run in a `pexis_migrations` table, by id, so each runs once, and two people adding migrations on separate branches don't collide. Never edit a migration that has run; add a new file. Another folder: `defineConfig({ migrations: 'db/migrations', sources: [...] })`.
 
+Each server runs the migrations it hasn't seen before its first request. Servers that start together, as serverless hosts and rolling deploys do, still run each migration once: on Postgres and MySQL they take turns, and on SQLite, libSQL and D1 a second attempt rolls back. MySQL commits each schema change as it runs, so a MySQL migration that fails part way can leave its earlier statements applied: keep each one to a single change.
+
+**Change tables in steps the old code survives.** While a deploy rolls out, servers running the old code and servers running the new code share one database, and the migrations run as soon as the first new server starts. So never drop or rename something the old code still uses. Expand, then contract:
+
+1. **Add** the new column or table, with a default or allowing NULL, so the old code's inserts still work. Deploy.
+2. **Switch** the code to the new column. A migration copies over the old rows. Deploy.
+3. **Remove** the old column in a later migration, once no server runs the code that used it. Deploy.
+
 ```ts
 import { data, sql } from '@pexis/data';
 import { connect } from '@pexis/data/connect';

@@ -59,6 +59,27 @@ for (const target of targets) {
       expect(await db.tables()).toEqual(expect.arrayContaining(['conf_dishes', 'pexis_migrations']));
     });
 
+    // Local SQLite files (node:sqlite, libSQL) wait for another connection's
+    // lock by blocking the thread, so two connections in one process cannot
+    // race; that race runs in separate processes (data.test.tsx), and the
+    // batch path that libSQL and D1 take is raced in drivers.test.ts.
+    it.skipIf(target.dialect === 'sqlite')('applies each migration once when servers start together', async () => {
+      const pause = target.dialect === 'postgres' ? 'SELECT pg_sleep(0.2);' : target.dialect === 'mysql' ? 'DO SLEEP(0.2);' : '';
+      const migrations = [
+        { id: '010-race', sql: 'CREATE TABLE conf_race (n INTEGER NOT NULL)' },
+        { id: '011-race', sql: `INSERT INTO conf_race (n) VALUES (1); ${pause}` },
+        { id: '012-race', sql: 'INSERT INTO conf_race (n) VALUES (2)' },
+      ];
+      const servers = await Promise.all(Array.from({ length: 4 }, () => connect(target.url)));
+      try {
+        const applied = await Promise.all(servers.map((server) => server.migrate(migrations)));
+        expect(applied.flat().sort()).toEqual(['010-race', '011-race', '012-race']);
+        expect((await db.all<{ n: unknown }>(sql`SELECT n FROM conf_race ORDER BY n`)).map((r) => Number(r.n))).toEqual([1, 2]);
+      } finally {
+        await Promise.all(servers.map((server) => server.close()));
+      }
+    });
+
     it('searches by words with the same SQL on every database', async () => {
       const index = searchIndex<{ title: string }>(db, { name: 'conf' });
       await index.put('a', 'Leek soup with potatoes', { title: 'Leek soup' });

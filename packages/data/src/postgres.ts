@@ -85,6 +85,24 @@ export function postgres(options: PostgresOptions): Database {
         connection.release();
       }
     },
+    async lock(fn) {
+      // Its own connection, outside the pool, so a pool of one still serves fn.
+      // A transaction-scoped lock, because poolers in transaction mode (PgBouncer,
+      // Supabase, Neon, Hyperdrive) keep one server connection only for the
+      // length of a transaction: a session lock could stay behind on it.
+      const holder = new pg.Client({ connectionString: options.url });
+      holder.on('error', (error) => console.error('[pexis] Postgres connection error:', error.message));
+      await holder.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query(`SELECT pg_advisory_xact_lock(hashtext('pexis_migrations'))`);
+        return await fn();
+      } finally {
+        // Ending the transaction releases the lock; so would losing the connection.
+        await holder.query('ROLLBACK').catch(() => {});
+        await holder.end().catch(() => {});
+      }
+    },
     close: () => pool.end(),
   });
 }

@@ -51,6 +51,15 @@ export interface Driver {
    * unit is a batch (Cloudflare D1). Without it, a transaction is used.
    */
   batch?(statements: { text: string; params: SqlValue[] }[]): Promise<void>;
+  /**
+   * Runs fn while holding a lock that every server using this database
+   * shares, so they migrate one at a time. For engines whose schema changes
+   * cannot be made atomic with a migration's record (MySQL), or that can fail
+   * when two servers create the same table at once (Postgres). Without it,
+   * migrations rely on each one's record being written in the same
+   * transaction or batch.
+   */
+  lock?<T>(fn: () => Promise<T>): Promise<T>;
   /** Closes the connection. */
   close?(): void;
 }
@@ -142,26 +151,39 @@ export function createDatabase(driver: Driver): Database {
         if (ids.has(m.id)) throw new Error(`Two migrations have the id "${m.id}".`);
         ids.add(m.id);
       }
-      await driver.exec('CREATE TABLE IF NOT EXISTS pexis_migrations (id VARCHAR(200) PRIMARY KEY, applied_at VARCHAR(40) NOT NULL)');
-      const done = new Set((await db.all(sql`SELECT id FROM pexis_migrations`)).map((r) => String(r.id)));
-      const applied: string[] = [];
-      for (const m of migrations) {
-        if (done.has(m.id)) continue;
-        const record = sql`INSERT INTO pexis_migrations (id, applied_at) VALUES (${m.id}, ${new Date().toISOString()})`;
-        if (driver.batch) {
-          // One atomic batch: every statement of the migration plus its record.
-          await driver.batch([...splitStatements(m.sql).map((t) => ({ text: t, params: [] })), { text: text(record), params: record.params }]);
-        } else {
-          // Atomic on SQLite and Postgres. MySQL commits each schema change as
-          // it runs, so a failing migration there can leave earlier statements applied.
-          await driver.transaction(async () => {
-            await driver.exec(m.sql);
-            await driver.run(text(record), record.params);
-          });
+      const recorded = async (id: string): Promise<boolean> => (await db.get(sql`SELECT id FROM pexis_migrations WHERE id = ${id}`)) !== undefined;
+      const run = async (): Promise<string[]> => {
+        await driver.exec('CREATE TABLE IF NOT EXISTS pexis_migrations (id VARCHAR(200) PRIMARY KEY, applied_at VARCHAR(40) NOT NULL)');
+        const done = new Set((await db.all(sql`SELECT id FROM pexis_migrations`)).map((r) => String(r.id)));
+        const applied: string[] = [];
+        for (const m of migrations) {
+          if (done.has(m.id)) continue;
+          const record = sql`INSERT INTO pexis_migrations (id, applied_at) VALUES (${m.id}, ${new Date().toISOString()})`;
+          try {
+            if (driver.batch) {
+              // One atomic batch: every statement of the migration plus its record.
+              await driver.batch([...splitStatements(m.sql).map((t) => ({ text: t, params: [] })), { text: text(record), params: record.params }]);
+            } else {
+              // Atomic on SQLite and Postgres. MySQL commits each schema change as
+              // it runs, so a failing migration there can leave earlier statements applied.
+              await driver.transaction(async () => {
+                await driver.exec(m.sql);
+                await driver.run(text(record), record.params);
+              });
+            }
+          } catch (error) {
+            // Another server sharing the database applied it first. Its record
+            // made this attempt fail and roll back, so the migration ran once.
+            if (await recorded(m.id).catch(() => false)) continue;
+            throw error;
+          }
+          applied.push(m.id);
         }
-        applied.push(m.id);
-      }
-      return applied;
+        return applied;
+      };
+      // Servers that start together take turns where the engine has a lock;
+      // elsewhere the record in each migration's own transaction decides.
+      return driver.lock ? driver.lock(run) : run();
     },
     async tables() {
       const rows =

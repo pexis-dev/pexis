@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { execFile } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createApp, defineAction, definePage, field } from '@pexis/core';
 import { sessions } from '@pexis/sessions';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -66,6 +68,33 @@ describe('sqlite on node:sqlite', () => {
     expect(tables).not.toContain('c');
     expect((await db.all(sql`SELECT id FROM pexis_migrations`)).map((r) => r.id)).toEqual(['001-a', '002-b']);
     await expect(db.migrate([{ id: 'x', sql: '' }, { id: 'x', sql: '' }])).rejects.toThrow(/Two migrations/);
+    db.close();
+  });
+
+  it('applies each migration once when several processes start on one file together', async () => {
+    // Separate processes, as servers would be: node:sqlite connections in one
+    // process wait for each other's locks by blocking the thread they share.
+    const file = join(mkdtempSync(join(tmpdir(), 'pexis-race-')), 'race.db');
+    const migrations = [
+      { id: '001-race', sql: 'CREATE TABLE race (n INTEGER NOT NULL)' },
+      // Slow enough that the other processes arrive while it runs.
+      { id: '002-race', sql: 'INSERT INTO race (n) WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 300000) SELECT x FROM c' },
+      { id: '003-race', sql: 'INSERT INTO race (n) VALUES (-1)' },
+    ];
+    const driver = pathToFileURL(fileURLToPath(new URL('../dist/node.js', import.meta.url))).href;
+    const script = `const { sqlite } = await import(${JSON.stringify(driver)});
+      const db = sqlite({ file: ${JSON.stringify(file)} });
+      console.log(JSON.stringify(await db.migrate(${JSON.stringify(migrations)})));`;
+    const runs = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        new Promise<string[]>((resolve, reject) =>
+          execFile(process.execPath, ['--input-type=module', '-e', script], (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(JSON.parse(stdout) as string[]))),
+        ),
+      ),
+    );
+    expect(runs.flat().sort()).toEqual(['001-race', '002-race', '003-race']);
+    const db = sqlite({ file });
+    expect(await db.get(sql`SELECT count(*) AS rows, min(n) AS low FROM race`)).toEqual({ rows: 300001, low: -1 });
     db.close();
   });
 
