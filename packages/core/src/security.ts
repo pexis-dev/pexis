@@ -57,10 +57,6 @@ export async function readBodyText(request: Request, max: number): Promise<strin
 }
 
 /**
- * Action input from a request. Only URL-encoded forms and JSON are accepted:
- * Pexis forms never upload files, so multipart bodies are refused outright.
- */
-/**
  * Reads an action's input from a query string, a form body or JSON. In form
  * data, a name in `lists` (a group of checkboxes) gives every value sent, and
  * any other name its first value.
@@ -70,7 +66,7 @@ export async function readActionInput(request: Request, url: URL, max: number, l
   const type = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   // Only an action with a file field reads multipart bodies, and then only up
   // to its files' sizes on top of the usual limit.
-  if (type === 'multipart/form-data' && fileBytes > 0) return readMultipart(request, max + fileBytes, lists);
+  if (type === 'multipart/form-data' && fileBytes > 0) return formEntries(await readFormData(request, max + fileBytes), lists);
   // Refuse unsupported types before reading anything.
   if (type !== '' && type !== 'application/x-www-form-urlencoded' && type !== 'application/json') {
     await request.body?.cancel();
@@ -99,7 +95,42 @@ export async function readActionInput(request: Request, url: URL, max: number, l
   throw new BodyError(415, 'Send application/x-www-form-urlencoded or application/json.');
 }
 
-async function readMultipart(request: Request, max: number, lists: ReadonlySet<string>): Promise<Record<string, unknown>> {
+/**
+ * Reads a form body, URL-encoded or multipart (with files), refusing more
+ * than `max` bytes even when the sender leaves out or misstates the length.
+ * For plugin routes that take uploads: request.formData() alone reads any
+ * size. Throws BodyError: 413 when too large, 415 for another content type,
+ * 400 when unreadable.
+ *
+ * @category plugins
+ * @param request The request.
+ * @param max The most bytes to read, files included.
+ * @example
+ * ```ts
+ * api.route('POST', '/photos', async (ctx) => {
+ *   const form = await readFormData(ctx.request, 200_000_000);
+ *   const photos = form.getAll('photo').filter((v) => v instanceof File);
+ *   // ...
+ * });
+ * ```
+ */
+export async function readFormData(request: Request, max: number): Promise<FormData> {
+  const type = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (type === 'application/x-www-form-urlencoded') {
+    let text: string;
+    try {
+      text = await readBodyText(request, max);
+    } catch (error) {
+      throw error instanceof BodyError ? error : new BodyError(400, 'The form could not be read.');
+    }
+    const form = new FormData();
+    for (const [key, value] of new URLSearchParams(text)) form.append(key, value);
+    return form;
+  }
+  if (type !== 'multipart/form-data') {
+    await request.body?.cancel();
+    throw new BodyError(415, 'Send a form: multipart/form-data or application/x-www-form-urlencoded.');
+  }
   const length = Number(request.headers.get('content-length') ?? NaN);
   if (length > max) {
     await request.body?.cancel();
@@ -116,13 +147,16 @@ async function readMultipart(request: Request, max: number, lists: ReadonlySet<s
       },
     }),
   );
-  let form: FormData;
   try {
-    form = await new Request(request.url, { method: 'POST', headers: { 'content-type': request.headers.get('content-type')! }, body: limited ?? null, duplex: 'half' } as RequestInit).formData();
+    return await new Request(request.url, { method: 'POST', headers: { 'content-type': request.headers.get('content-type')! }, body: limited ?? null, duplex: 'half' } as RequestInit).formData();
   } catch (error) {
     if (seen > max) throw new BodyError(413, 'The request is too large.');
     throw error instanceof BodyError ? error : new BodyError(400, 'The form could not be read.');
   }
+}
+
+/** Form data as action input: a name in `lists` gives every value sent, any other name its first. */
+function formEntries(form: FormData, lists: ReadonlySet<string>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of form) {
     if (lists.has(key)) out[key] = form.getAll(key);

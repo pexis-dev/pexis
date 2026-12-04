@@ -4734,6 +4734,50 @@
           "references": []
         },
         {
+          "name": "readFormData",
+          "kind": "function",
+          "stability": "plugins",
+          "deprecated": null,
+          "summary": "Reads a form body, URL-encoded or multipart (with files), refusing more than `max` bytes even when the sender leaves out or misstates the length.",
+          "description": "For plugin routes that take uploads: request.formData() alone reads any\nsize. Throws BodyError: 413 when too large, 415 for another content type,\n400 when unreadable.",
+          "signatures": [
+            {
+              "text": "readFormData(request: Request, max: number): Promise<FormData>",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "Request",
+                  "required": true,
+                  "default": null,
+                  "description": "The request.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "max",
+                  "type": "number",
+                  "required": true,
+                  "default": null,
+                  "description": "The most bytes to read, files included.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<FormData>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "api.route('POST', '/photos', async (ctx) => {\n  const form = await readFormData(ctx.request, 200_000_000);\n  const photos = form.getAll('photo').filter((v) => v instanceof File);\n  // ...\n});"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "redirect",
           "kind": "function",
           "stability": "stable",

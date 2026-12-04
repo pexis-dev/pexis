@@ -5,6 +5,7 @@ import { html, raw } from '../src/html.js';
 import { definePage, redirect } from '../src/page.js';
 import { defineAction } from '../src/registry.js';
 import { field } from '../src/schema.js';
+import { readFormData } from '../src/security.js';
 import type { ActionEvent } from '../src/types.js';
 
 const origin = 'https://example.com';
@@ -381,5 +382,38 @@ describe('error logs', () => {
     expect(log).toContain('Key (email)=([value removed]) already exists for [value removed].');
     expect(log).not.toContain('jane.private');
     expect(log).not.toContain('Jane Private');
+  });
+});
+
+describe('readFormData (PEX-124)', () => {
+  const multipart = (form: FormData) => new Request('https://example.com/photos', { method: 'POST', body: form });
+  // A body with no Content-Length, as a sender may stream it.
+  const streamed = async (form: FormData) => {
+    const sent = multipart(form);
+    return new Request(sent.url, { method: 'POST', headers: { 'content-type': sent.headers.get('content-type')! }, body: sent.body, duplex: 'half' } as RequestInit);
+  };
+
+  it('reads files and fields within the limit', async () => {
+    const form = new FormData();
+    form.append('note', 'hello');
+    form.append('photo', new File([new Uint8Array(100)], 'a.jpg', { type: 'image/jpeg' }));
+    form.append('photo', new File([new Uint8Array(100)], 'b.jpg', { type: 'image/jpeg' }));
+    const read = await readFormData(multipart(form), 10_000);
+    expect(read.get('note')).toBe('hello');
+    expect(read.getAll('photo').map((f) => (f as File).name)).toEqual(['a.jpg', 'b.jpg']);
+  });
+
+  it('refuses more than the limit, with or without a Content-Length', async () => {
+    const form = new FormData();
+    form.append('photo', new File([new Uint8Array(5000)], 'big.jpg'));
+    await expect(readFormData(multipart(form), 1000)).rejects.toMatchObject({ status: 413 });
+    await expect(readFormData(await streamed(form), 1000)).rejects.toMatchObject({ status: 413 });
+  });
+
+  it('reads URL-encoded forms, and refuses other types', async () => {
+    const encoded = new Request('https://example.com/x', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'a=1&a=2&b=3' });
+    expect((await readFormData(encoded, 100)).getAll('a')).toEqual(['1', '2']);
+    const json = new Request('https://example.com/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    await expect(readFormData(json, 100)).rejects.toMatchObject({ status: 415 });
   });
 });

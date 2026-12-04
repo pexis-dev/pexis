@@ -122,6 +122,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 |---|---|
 | `DEFAULT_MAX_BODY_BYTES`, `DEFAULT_ACTION_RATE_LIMIT` | The default body limit and action rate limit. |
 | `readBodyText(request, max)`, `BodyError` | Reads a request body within a byte limit. For plugins and adapters. |
+| `readFormData(request, max)` | Reads a form body, URL-encoded or multipart with files, within a byte limit counted as it arrives. For plugin routes that take uploads, where `request.formData()` alone reads any size. |
 | `crossSiteRefusal(request, url, trusted)` | The CSRF check: a 403 response for a cross-site write, or null. For plugins and adapters. |
 | `contentSecurityPolicy(nonce, extra?)`, `CspDirective` | The Content Security Policy header. For plugins and adapters. |
 | `createCors(options)`, `CorsOptions` | CORS for the API surface, off by default. For plugins and adapters. |
