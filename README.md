@@ -25,6 +25,8 @@ Pexis is for **sites that do things**: people, and AI agents acting for them, bo
 
 **Not a good fit:** apps where the browser holds the state. That means design tools and canvases, rich document editors, spreadsheets edited cell by cell, real-time collaboration, offline-first apps, and heavy maps or 3D. Pexis keeps state on the server and ships little JavaScript, which is the wrong trade for those. A Pexis site can link to such a tool, but it shouldn't be one.
 
+Pexis is not a better React or Angular. Those are made for apps that live in the browser, and they are good at it. Pexis is a different solution to a different problem: sites the server renders, which people and AI agents use the same way.
+
 ## Where Pexis sits
 
 For about a decade the usual shape has been a browser app talking to a separate backend API. That split was made for good reasons: several clients (web, mobile, partners) needed the same data, frontend and backend teams wanted to deploy on their own, and single-page apps needed JSON rather than HTML. It also had costs: validation and types written twice and drifting apart, two deployments, tokens and CORS between them, loading spinners, and server rendering added back on top so search engines could read the pages. That last cost is why the newer frameworks recombine the two: Next.js server actions, Remix, Rails with Hotwire, Laravel with Livewire, htmx.
