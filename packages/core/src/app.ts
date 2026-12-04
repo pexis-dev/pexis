@@ -239,7 +239,10 @@ function json(body: unknown, status = 200): Response {
  * is dropped and logged rather than rendered.
  */
 function withSafeLink(action: Action, result: ActionResult, ctx: Context): ActionResult {
-  if (result.link === undefined) return result;
+  if (result.link === undefined) {
+    if (result.redirect) console.error(`[pexis] Action "${action.name}" returned redirect: true with no link; the person stays on the result.`);
+    return result;
+  }
   const { link, ...rest } = result;
   const href = typeof link?.href === 'string' ? link.href : '';
   const text = typeof link?.text === 'string' ? link.text.trim() : '';
@@ -252,8 +255,9 @@ function withSafeLink(action: Action, result: ActionResult, ctx: Context): Actio
     }
   }
   if (!url || url.origin !== ctx.url.origin) {
-    console.error(`[pexis] Action "${action.name}" returned a link that is not on this site, or has no text; it was dropped.`);
-    return rest;
+    console.error(`[pexis] Action "${action.name}" returned a link that is not on this site, or has no text; it was dropped${rest.redirect ? ', and the person stays on the result' : ''}.`);
+    const { redirect: _, ...kept } = rest;
+    return kept;
   }
   return { ...rest, link: { href: url.pathname + url.search + url.hash, text } };
 }
@@ -832,7 +836,10 @@ export function createApp(options: AppOptions): App {
     // as "status bar"), and the page works without script. A refusal is the
     // same, marked data-kind="error" for styling; role="alert" on a focused
     // element would be announced twice.
-    const notice = ctx.request.method === 'GET' ? decodeNotice(readCookie(ctx.request.headers.get('cookie'), noticeCookieName(config.origin))) : null;
+    // Only a navigation shows it: when the in-place script's fetch follows a
+    // redirect, the page it then loads must still have the notice.
+    const mode = ctx.request.headers.get('sec-fetch-mode');
+    const notice = ctx.request.method === 'GET' && (mode === null || mode === 'navigate') ? decodeNotice(readCookie(ctx.request.headers.get('cookie'), noticeCookieName(config.origin))) : null;
     if (notice) {
       const link = notice.link ? html` <a href="${notice.link.href}">${notice.link.text}</a>` : '';
       const shown = html`<p class="px-notice"${notice.error ? raw(' data-kind="error"') : ''} tabindex="-1" autofocus>${notice.message}${link}</p>`;
@@ -1155,9 +1162,16 @@ export function createApp(options: AppOptions): App {
     // A people-only action's form is on one of the site's own pages: whatever
     // happened, the person goes back there and reads it at the top.
     const goesBack = outcome.kind !== 'invalid' || action.errorsGoBack === true || Object.keys(outcome.errors).length === 0;
-    const back = !viaJson && action.agents === false && goesBack ? returnPage(ctx) : null;
+    // A result with redirect: true sends a person to its link, with the
+    // message shown there; agents and scripts get the link in the JSON.
+    const forward = !viaJson && outcome.kind === 'done' && outcome.result.redirect === true && outcome.result.link ? outcome.result.link.href : null;
+    const back = forward ?? (!viaJson && action.agents === false && goesBack ? returnPage(ctx) : null);
     const near = typeof input['px-near'] === 'string' && NEAR.test(input['px-near']) ? input['px-near'] : null;
-    const notice = back ? encodeNotice({ ...noticeFor(action, outcome), ...(near ? { near } : {}) }) : '';
+    const notice = forward && outcome.kind === 'done'
+      ? encodeNotice({ message: outcome.result.message.slice(0, NOTICE_MAX) })
+      : back
+        ? encodeNotice({ ...noticeFor(action, outcome), ...(near ? { near } : {}) })
+        : '';
     const response = back && notice.length <= NOTICE_MAX * 2
       ? new Response(null, { status: 303, headers: { location: back, 'set-cookie': noticeCookie(config.origin, notice, 60) } })
       : viaJson

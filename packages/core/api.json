@@ -470,6 +470,15 @@
               "description": "One link to show with the message, such as the page for what was just\nmade: a path on this site, or a URL on its own origin. Anything else is\ndropped and logged, never rendered. People see it with the message;\nagents get it as an absolute URL.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "redirect",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Sends a person who submitted the form to the link, where the message is\nshown once, instead of showing the message with the link. Agents and\nscripts get the link as usual.",
+              "stability": "stable",
+              "deprecated": null
             }
           ],
           "examples": [],

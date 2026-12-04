@@ -172,3 +172,57 @@ describe('setNotice() in a plugin route (PEX-122)', () => {
     expect(res.status).toBe(500);
   });
 });
+
+describe('a result with redirect: true (PEX-126)', () => {
+  const post = defineAction({
+    name: 'post_it',
+    title: 'Post it for me',
+    description: 'Opens a browser to post a listing.',
+    risk: 'write',
+    public: true,
+    input: {},
+    run: () => ({ message: 'Your browser is ready.', link: { href: '/demo?id=7', text: 'Open your browser' }, redirect: true }),
+  });
+  const keep = defineAction({ name: 'keep', title: 'Keep', description: 'Keeps.', risk: 'write', public: true, agents: false, input: {}, run: () => ({ message: 'Kept.', link: { href: '/crew', text: 'Crew' }, redirect: true }) });
+  const lost = defineAction({ name: 'lost', title: 'Lost', description: 'No link.', risk: 'write', public: true, input: {}, run: () => ({ message: 'Done, no link.', redirect: true }) });
+  const crew = definePage({ path: '/crew', head: { title: 'Crew', description: 'Crew.' }, render: () => <h1>Crew</h1> });
+  const site = createApp({ origin, pages: [demo, crew], actions: [post, keep, lost] });
+  const submit = (name: string, headers: Record<string, string> = {}) =>
+    site.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', referer: `${origin}/demo`, ...headers } }));
+
+  it('sends a person to the link, which shows the message once', async () => {
+    const res = await submit('post_it');
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/demo?id=7');
+    const html = await (await site.fetch(new Request(`${origin}/demo?id=7`, { headers: { cookie: cookieOf(res), 'sec-fetch-mode': 'navigate' } }))).text();
+    expect(html).toContain('<p class="px-notice" tabindex="-1" autofocus>Your browser is ready.</p>');
+  });
+
+  it('does the same in place, where the fetch that follows the redirect leaves the notice for the page load', async () => {
+    const res = await submit('post_it', { 'px-target': 'box' });
+    expect(res.status).toBe(303);
+    // The in-place script's fetch follows the redirect (not a navigation), then loads the page.
+    const followed = await site.fetch(new Request(`${origin}/demo?id=7`, { headers: { cookie: cookieOf(res), 'sec-fetch-mode': 'cors', 'px-target': 'box' } }));
+    expect(await followed.text()).not.toContain('px-notice');
+    expect(followed.headers.getSetCookie().some((c) => c.includes('pexis_notice='))).toBe(false);
+  });
+
+  it('goes to the link from a people-only form, not back to the page', async () => {
+    const res = await submit('keep');
+    expect(res.headers.get('location')).toBe('/crew');
+  });
+
+  it('gives agents the link as usual, and stays put without a link', async () => {
+    const asJson = await submit('post_it', { accept: 'application/json' });
+    expect(await asJson.json()).toMatchObject({ ok: true, message: 'Your browser is ready.', link: { href: `${origin}/demo?id=7`, text: 'Open your browser' } });
+    const error = console.error;
+    console.error = () => {};
+    try {
+      const res = await submit('lost');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain('Done, no link.');
+    } finally {
+      console.error = error;
+    }
+  });
+});

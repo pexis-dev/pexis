@@ -25,6 +25,12 @@ export interface ActionResult {
    * agents get it as an absolute URL.
    */
   link?: ResultLink;
+  /**
+   * Sends a person who submitted the form to the link, where the message is
+   * shown once, instead of showing the message with the link. Agents and
+   * scripts get the link as usual.
+   */
+  redirect?: boolean;
 }
 
 /** A link in an action's result. */

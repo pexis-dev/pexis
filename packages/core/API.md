@@ -45,7 +45,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again), or the whole request with one message. |
 | `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, and `file` (people-only actions; `maxCount` for several). |
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
-| `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns. |
+| `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns (`message`, `data`, `link`, and `redirect: true` to send a person to the link). |
 | `ResultLink` | `{ href, text }`: the one link a result may carry, shown with the message. Only a path or a URL on the app's own origin is kept; anything else is dropped and logged. |
 | `Field`, `Fields`, `FieldBase`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoicesField`, `ChoiceOption`, `LoadOptions`, `BooleanField`, `FileField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
 | `Infer` | The typed input an action's `run` receives, from its fields. |
