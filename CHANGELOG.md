@@ -4,25 +4,9 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
-More of what the CloseIQ port asked for.
-
-- **Notices from plugin routes (PEX-122):** `setNotice(ctx, { message, link? })` shows a message on the next page, once, from a plugin route that answers a form and redirects, such as an upload. It throws anywhere else, since actions return their message.
-- **Form bodies with a limit in plugin routes (PEX-124):** `readFormData(request, max)` reads URL-encoded or multipart forms, files included, counting bytes as they arrive; `request.formData()` alone reads any size.
-- **Several files in one field (PEX-123):** `field.file({ ..., maxCount: 10 })` takes up to that many files as a list, each checked for type, size and contents.
-- **Time limits per action and per route (PEX-125):** an action's `timeoutSeconds`, or `api.route(method, path, handler, { timeoutSeconds })`, replaces the app's limit for slow work done inside the request. The limit ends when a response is returned, so a streamed response is never cut off.
-- **A result can send the person to its link (PEX-126):** `return { message, link, redirect: true }` takes a person who submitted the form to the link, in place too, with the message shown there once. Agents get the link as before.
-- **Text files in the bundle (PEX-128):** `import fill from './fill.js?raw'` gives a file's contents as a string in `pexis dev`, `check` and `build`, as Vite and Vitest read it. Add `"@pexis/cli/raw"` to `compilerOptions.types`; new apps have it.
-- **Checkboxes that send `1` (PEX-129):** `field.boolean` reads `1` as checked, as well as `on` and `true`.
-- **A page that answers 403 (PEX-127):** already possible with `ctx.response.status = 403` in `load`; the guide now shows it.
-
-### Upgrading from 0.1.6
-
-- A page shows the one-time notice only to a navigation (a request with `Sec-Fetch-Mode: navigate`, or none). A `fetch()` of a page from a script no longer uses it up.
-- To use `?raw` imports with TypeScript, add `"@pexis/cli/raw"` to `compilerOptions.types` in `tsconfig.json`.
-
 ## 0.1.6 (2026-12-04)
 
-Email, file uploads, and what porting a real app (CloseIQ) asked for.
+Email, file uploads, and what porting a real app (CloseIQ) asked for, in two rounds.
 
 - **Email (`@pexis/mail`, experimental):** `mail(mailer(configFromEnv(env)))` adds `ctx.mail`, which sends through SendGrid, Amazon SES, Resend, Postmark or SMTP, chosen by `PEXIS_MAIL_PROVIDER`. No vendor SDK is installed: each provider is one HTTPS request (SES signed in Web Crypto), and SMTP uses Node's own sockets, with TLS required. With no provider, development keeps an outbox at `/pexis/mail`; production refuses to start. Messages are never logged.
 - **Password-reset emails:** with the mail plugin, `@pexis/auth`'s password sign-in sends reset links itself; `sendResetLink` still works and wins.
@@ -34,6 +18,14 @@ Email, file uploads, and what porting a real app (CloseIQ) asked for.
 - **`permission(ctx, input)`** gets the checked input, so it can decide per record.
 - **Booleans** are documented: unchecked is `false`, never missing.
 - **Files read from beside the source (PEX-117):** `pexis dev`, `check` and `build` warn where the app's own code uses `import.meta.url`, which points into `.pexis/` once built, so a stylesheet read with `new URL('./styles/app.css', import.meta.url)` was missing with an error naming the source line. `check` shows the warning as the likely cause when the app fails to load, and the guide says to serve such files from `public/`.
+- **Notices from plugin routes (PEX-122):** `setNotice(ctx, { message, link? })` shows a message on the next page, once, from a plugin route that answers a form and redirects, such as an upload. It throws anywhere else, since actions return their message.
+- **Form bodies with a limit in plugin routes (PEX-124):** `readFormData(request, max)` reads URL-encoded or multipart forms, files included, counting bytes as they arrive; `request.formData()` alone reads any size.
+- **Several files in one field (PEX-123):** `field.file({ ..., maxCount: 10 })` takes up to that many files as a list, each checked for type, size and contents.
+- **Time limits per action and per route (PEX-125):** an action's `timeoutSeconds`, or `api.route(method, path, handler, { timeoutSeconds })`, replaces the app's limit for slow work done inside the request. The limit ends when a response is returned, so a streamed response is never cut off.
+- **A result can send the person to its link (PEX-126):** `return { message, link, redirect: true }` takes a person who submitted the form to the link, in place too, with the message shown there once. Agents get the link as before.
+- **Text files in the bundle (PEX-128):** `import fill from './fill.js?raw'` gives a file's contents as a string in `pexis dev`, `check` and `build`, as Vite and Vitest read it. Add `"@pexis/cli/raw"` to `compilerOptions.types`; new apps have it.
+- **Checkboxes that send `1` (PEX-129):** `field.boolean` reads `1` as checked, as well as `on` and `true`.
+- **A page that answers 403 (PEX-127):** already possible with `ctx.response.status = 403` in `load`; the guide now shows it.
 
 ### Upgrading from 0.1.5
 
@@ -42,6 +34,8 @@ Email, file uploads, and what porting a real app (CloseIQ) asked for.
 - A people-only action that fails or refuses now goes back to the page with an error notice, where it used to show the generic form page. Field errors keep the generic form unless the action sets `errorsGoBack: true`.
 - `auth()` returns an `AuthPlugin`, which is still a plugin; nothing changes where it is passed to `createApp`.
 - The password-reset page is always registered; the "forgot your password" link appears only when `sendResetLink` or the mail plugin can send the link.
+- A page shows the one-time notice only to a navigation (a request with `Sec-Fetch-Mode: navigate`, or none). A `fetch()` of a page from a script no longer uses it up.
+- To use `?raw` imports with TypeScript, add `"@pexis/cli/raw"` to `compilerOptions.types` in `tsconfig.json`.
 
 ## 0.1.5 (2026-12-03)
 
