@@ -243,19 +243,21 @@ describe('two-factor sign-in', () => {
     const page = await (await t.get('/auth/two-factor/setup')).text();
     const secret = page.match(/<code>([A-Z2-7 ]+)<\/code>/)![1]!.replaceAll(' ', '');
     expect(page).toContain('otpauth://totp/');
-    expect(at(await t.post('/auth/two-factor/confirm', { code: await totpCode(secret, currentStep()) }))).toBe('/auth/two-factor/recovery-codes');
+    // Kept so later steps reuse this exact code: recomputing it could land in the next 30-second step.
+    const step = currentStep();
+    expect(at(await t.post('/auth/two-factor/confirm', { code: await totpCode(secret, step) }))).toBe('/auth/two-factor/recovery-codes');
     const codesPage = await (await t.get('/auth/two-factor/recovery-codes')).text();
     const codes = [...codesPage.matchAll(/<code>([a-z2-7]{5}-[a-z2-7]{5})<\/code>/g)].map((m) => m[1]!);
     expect(codes).toHaveLength(10);
     // Shown once.
     expect(await (await t.get('/auth/two-factor/recovery-codes')).text()).toContain('already shown');
-    return { secret, codes };
+    return { secret, codes, step };
   }
 
   it('asks for a code after the password, accepts a fresh one, never the same one twice, and recovery codes once', async () => {
     const t = setup();
     await t.post('/auth/password/sign-up', { email: 'f@example.com', password: 'a long enough password' });
-    const { secret, codes } = await turnOn(t);
+    const { secret, codes, step } = await turnOn(t);
     const stored = (await t.store.byEmail('f@example.com'))!.twoFactor!;
     expect(stored.secret).not.toContain(secret);
     expect(stored.recoveryCodes).not.toContain(codes[0]);
@@ -265,8 +267,8 @@ describe('two-factor sign-in', () => {
     expect(at(await signIn())).toBe('/auth/two-factor');
     expect(await t.who()).toBe('nobody');
     // The code used to turn it on is spent; the next step's is fresh.
-    expect(at(await t.post('/auth/two-factor/verify', { code: await totpCode(secret, currentStep()) }))).toBe('/auth/two-factor?error=code');
-    expect(at(await t.post('/auth/two-factor/verify', { code: await totpCode(secret, currentStep() + 1) }))).toBe('/whoami');
+    expect(at(await t.post('/auth/two-factor/verify', { code: await totpCode(secret, step) }))).toBe('/auth/two-factor?error=code');
+    expect(at(await t.post('/auth/two-factor/verify', { code: await totpCode(secret, step + 1) }))).toBe('/whoami');
     expect(await t.who()).toBe('user:f@example.com');
     await t.signOut();
 
