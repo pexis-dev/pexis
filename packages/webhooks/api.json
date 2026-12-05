@@ -1,0 +1,475 @@
+{
+  "format": 1,
+  "package": "@pexis/webhooks",
+  "version": "0.1.7",
+  "entries": [
+    {
+      "import": "@pexis/webhooks",
+      "exports": [
+        {
+          "name": "defineWebhook",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Declares a webhook: where a service posts, how its signature is checked, and what to do with each event.",
+          "description": "Throws when the definition is not valid.",
+          "signatures": [
+            {
+              "text": "defineWebhook(def: WebhookDefinition): Webhook",
+              "parameters": [
+                {
+                  "name": "def",
+                  "type": "WebhookDefinition",
+                  "required": true,
+                  "default": null,
+                  "description": "Its name, path, verifier and handler.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Webhook",
+                "description": "The webhook, for webhooks({ webhooks })."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { defineWebhook, stripe } from '@pexis/webhooks';\n\nexport const payments = defineWebhook({\n  name: 'stripe',\n  path: '/webhooks/stripe',\n  verify: stripe(process.env.STRIPE_WEBHOOK_SECRET),\n  async handle(ctx, event) {\n    const { type, data } = event.json as { type: string; data: { object: { id: string } } };\n    if (type === 'checkout.session.completed') await ctx.enqueue(fulfill, { session: data.object.id }, { key: data.object.id });\n  },\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Webhook",
+            "WebhookDefinition"
+          ]
+        },
+        {
+          "name": "github",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Verifies GitHub's `X-Hub-Signature-256` header: an HMAC-SHA256 of the body.",
+          "description": "GitHub signs no timestamp, so repeats are refused by the delivery id\n(`X-GitHub-Delivery`) alone.",
+          "signatures": [
+            {
+              "text": "github(secret: string | readonly string[] | undefined): Verifier",
+              "parameters": [
+                {
+                  "name": "secret",
+                  "type": "string | readonly string[] | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The webhook's secret, from an environment variable. Several during a rotation.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Verifier",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "github(process.env.GITHUB_WEBHOOK_SECRET)"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Verifier"
+          ]
+        },
+        {
+          "name": "memoryWebhookStore",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A WebhookStore in this process's memory: lost on restart and not shared between servers.",
+          "description": "The default.",
+          "signatures": [
+            {
+              "text": "memoryWebhookStore(): WebhookStore",
+              "parameters": [],
+              "returns": {
+                "type": "WebhookStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "WebhookStore"
+          ]
+        },
+        {
+          "name": "SEEN_RETENTION_MS",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How long event ids are remembered: longer than Stripe's three days of retries.",
+          "description": "",
+          "type": "number",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "standardWebhooks",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Verifies the Standard Webhooks scheme (standardwebhooks.com), used by Svix, Resend, Clerk and others: `webhook-id`, `webhook-timestamp` and `webhook-signature` headers, an HMAC-SHA256 of all three, refused when more than five minutes off.",
+          "description": "The event id is `webhook-id`.",
+          "signatures": [
+            {
+              "text": "standardWebhooks(secret: string | readonly string[] | undefined): Verifier",
+              "parameters": [
+                {
+                  "name": "secret",
+                  "type": "string | readonly string[] | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The endpoint's secret (`whsec_` and base64), from an environment variable. Several during a rotation.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Verifier",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "standardWebhooks(process.env.RESEND_WEBHOOK_SECRET)"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Verifier"
+          ]
+        },
+        {
+          "name": "stripe",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Verifies Stripe's `Stripe-Signature` header: an HMAC-SHA256 of the timestamp and the body, refused when more than five minutes off.",
+          "description": "The event id is the\nbody's `id`, so Stripe's retries of one event run once.",
+          "signatures": [
+            {
+              "text": "stripe(secret: string | readonly string[] | undefined): Verifier",
+              "parameters": [
+                {
+                  "name": "secret",
+                  "type": "string | readonly string[] | undefined",
+                  "required": true,
+                  "default": null,
+                  "description": "The endpoint's signing secret (`whsec_…`), from an environment variable. Several during a rotation.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Verifier",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "stripe(process.env.STRIPE_WEBHOOK_SECRET)"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Verifier"
+          ]
+        },
+        {
+          "name": "TOLERANCE_SECONDS",
+          "kind": "constant",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "How far a signed timestamp may be from now.",
+          "description": "",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Verification",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What a verifier found: a delivery whose signature holds, with the event id used to refuse repeats (null when the scheme has none), or why it was refused.",
+          "description": "",
+          "type": "{\n    ok: true;\n    id: string | null;\n} | {\n    ok: false;\n    reason: 'signature' | 'expired';\n}",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "Verifier",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Checks a delivery's signature.",
+          "description": "Use stripe(), github() or standardWebhooks(),\nor write one for another scheme.",
+          "members": [
+            {
+              "name": "scheme",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The scheme, for messages: \"Stripe\", \"GitHub\", \"Standard Webhooks\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "configured",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "False when no secret was given, so nothing can verify.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "verify",
+              "type": "(request: Request, body: string, now: number): Promise<Verification>",
+              "required": true,
+              "default": null,
+              "description": "Checks the request's signature over the raw body.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Verification"
+          ]
+        },
+        {
+          "name": "Webhook",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A webhook from defineWebhook(), for webhooks({ webhooks }).",
+          "description": "",
+          "members": [],
+          "extends": [
+            "Readonly<WebhookDefinition>"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "WebhookDefinition"
+          ]
+        },
+        {
+          "name": "WebhookDefinition",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A webhook, as defineWebhook() takes it.",
+          "description": "",
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A unique name: a lowercase letter, then lowercase letters, digits and underscores (64 characters at most).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "path",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The path the service posts to, such as \"/webhooks/stripe\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "verify",
+              "type": "Verifier",
+              "required": true,
+              "default": null,
+              "description": "How its signature is checked: stripe(), github(), standardWebhooks(), or your own.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "handle",
+              "type": "(ctx: Context, event: WebhookEvent): void | Response | Promise<void | Response>",
+              "required": true,
+              "default": null,
+              "description": "Handles a verified delivery, once per event id. Return nothing for 200,\nor a Response. Throw to answer 500, so the service tries again. Keep it\nshort: services wait only seconds, so enqueue slow work as a job.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context",
+            "Verifier",
+            "WebhookEvent"
+          ]
+        },
+        {
+          "name": "WebhookEvent",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A verified delivery, as a webhook's handle() receives it.",
+          "description": "",
+          "members": [
+            {
+              "name": "id",
+              "type": "string | null",
+              "required": true,
+              "default": null,
+              "description": "The event id the verifier found, or null.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The body as received.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "json",
+              "type": "unknown",
+              "required": true,
+              "default": null,
+              "description": "The body parsed as JSON, or undefined when it is not JSON.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "webhooks",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Receives the app's webhooks: a POST route for each, which verifies the signature over the raw body, refuses old deliveries and runs each event once.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "webhooks(options: WebhooksOptions): Plugin",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "WebhooksOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The app's webhooks, and where handled event ids are remembered.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { webhookStore } from '@pexis/data';\nimport { webhooks } from '@pexis/webhooks';\nimport { payments } from './webhooks/stripe.js';\n\ncreateApp({ plugins: [webhooks({ webhooks: [payments], store: webhookStore(db) })] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin",
+            "WebhooksOptions"
+          ]
+        },
+        {
+          "name": "WebhooksOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Options for the webhooks plugin.",
+          "description": "",
+          "members": [
+            {
+              "name": "webhooks",
+              "type": "readonly Webhook[]",
+              "required": true,
+              "default": null,
+              "description": "The app's webhooks, from defineWebhook().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "store",
+              "type": "WebhookStore",
+              "required": false,
+              "default": "memoryWebhookStore()",
+              "description": "Where handled event ids are remembered. Use webhookStore(db) from",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Webhook",
+            "WebhookStore"
+          ]
+        },
+        {
+          "name": "WebhookStore",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Remembers which events were handled, so repeats are not.",
+          "description": "Use\nwebhookStore(db) from @pexis/data when several servers receive webhooks.",
+          "members": [
+            {
+              "name": "claim",
+              "type": "(key: string, until: number, now: number): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Records the key until `until`, if it is not already recorded (or its\ntime has passed). Returns whether this call recorded it. One caller wins,\neven when several servers ask at once.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "release",
+              "type": "(key: string): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Forgets the key, so a retry of a delivery that failed runs again.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
+    }
+  ]
+}

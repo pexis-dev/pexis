@@ -19,6 +19,7 @@ import { APPROVAL_RETENTION_MS, STUCK_MS, type ApprovalStatus, type ApprovalStor
 import { dayOf, type AnswerSource, type AnswerStore, type CallRecord, type KeptAnswer, type UsageRecord, type UsageStore } from '@pexis/models';
 import { DONE_RETENTION_MS, FAILED_RETENTION_MS, type JobStatus, type JobStore, type JobUser, type StoredJob } from '@pexis/jobs';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
+import type { WebhookStore } from '@pexis/webhooks';
 import type { CodeDetails, OAuthGrant, OAuthStore, SecretKind, StoredSecret } from '@pexis/auth/server';
 import type { Account, AccountStore } from '@pexis/auth';
 import { splitStatements } from './split.js';
@@ -996,6 +997,52 @@ export function jobStore(db: Database): JobStore {
         sql`SELECT id, name, attempts, error, updated_at FROM pexis_jobs WHERE status = 'failed' ORDER BY updated_at DESC LIMIT ${limit}`,
       );
       return { counts, failures: rows.map((r) => ({ id: r.id, name: r.name, attempts: Number(r.attempts), error: r.error, updatedAt: Number(r.updated_at) })) };
+    },
+  };
+}
+
+// --- Webhooks ----------------------------------------------------------------------
+
+/**
+ * Remembers which webhook events were handled, in the database, so every
+ * server runs each event once: webhooks({ store: webhookStore(db) }). Holds
+ * the webhook's name and the event id only, for 7 days. Experimental.
+ *
+ * @param db The database, from connect() or a driver.
+ */
+export function webhookStore(db: Database): WebhookStore {
+  let ready: Promise<unknown> | undefined;
+  const init = () =>
+    (ready ??= retryable(
+      db.migrate([
+        {
+          id: 'pexis-webhooks-001',
+          sql: `CREATE TABLE pexis_webhook_events (event_key VARCHAR(270) PRIMARY KEY, expires_at BIGINT NOT NULL); CREATE INDEX pexis_webhook_events_expiry ON pexis_webhook_events (expires_at);`,
+        },
+      ]),
+      () => (ready = undefined),
+    ));
+  let lastSweep = 0;
+  return {
+    async claim(key, until, now) {
+      await init();
+      if (now - lastSweep > 10 * 60 * 1000) {
+        lastSweep = now;
+        await db.run(sql`DELETE FROM pexis_webhook_events WHERE expires_at <= ${now}`);
+      }
+      try {
+        await db.run(sql`INSERT INTO pexis_webhook_events (event_key, expires_at) VALUES (${key}, ${until})`);
+        return true;
+      } catch (error) {
+        // Kept already: claimed only if its time has passed, by one caller.
+        if (!(await db.get(sql`SELECT event_key FROM pexis_webhook_events WHERE event_key = ${key}`))) throw error;
+        const result = await db.run(sql`UPDATE pexis_webhook_events SET expires_at = ${until} WHERE event_key = ${key} AND expires_at <= ${now}`);
+        return result.changes === 1;
+      }
+    },
+    async release(key) {
+      await init();
+      await db.run(sql`DELETE FROM pexis_webhook_events WHERE event_key = ${key}`);
     },
   };
 }

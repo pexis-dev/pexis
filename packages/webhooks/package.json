@@ -1,0 +1,44 @@
+{
+  "name": "@pexis/webhooks",
+  "version": "0.1.7",
+  "description": "Pexis plugin: receives signed webhooks from services such as Stripe and GitHub, verifying signatures, refusing old and replayed deliveries.",
+  "keywords": [
+    "pexis",
+    "webhooks",
+    "stripe",
+    "github",
+    "standard-webhooks",
+    "hmac"
+  ],
+  "license": "MIT",
+  "homepage": "https://pexis.dev/docs/packages/webhooks",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pexis-dev/pexis.git",
+    "directory": "packages/webhooks"
+  },
+  "bugs": {
+    "url": "https://github.com/pexis-dev/pexis/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "api.json"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@pexis/core": "0.1.7"
+  }
+}

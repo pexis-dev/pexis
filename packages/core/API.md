@@ -136,5 +136,5 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 
 These may change or go without a deprecation period while they are designed:
 
-- In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
+- In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/webhooks`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
 - In core: `app.tick()` and `api.tick(work)`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

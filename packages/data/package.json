@@ -78,7 +78,8 @@
     "@pexis/core": "0.1.7",
     "@pexis/jobs": "0.1.7",
     "@pexis/models": "0.1.7",
-    "@pexis/sessions": "0.1.7"
+    "@pexis/sessions": "0.1.7",
+    "@pexis/webhooks": "0.1.7"
   },
   "peerDependencies": {
     "@libsql/client": ">=0.18.0",

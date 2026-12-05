@@ -10,10 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { answerStore, auditStore, jobStore, oauthStore, rateLimitStore, searchIndex, sessionStore, sql, undoStore, type Database } from '../src/index.js';
+import { answerStore, auditStore, jobStore, webhookStore, oauthStore, rateLimitStore, searchIndex, sessionStore, sql, undoStore, type Database } from '../src/index.js';
 import { checkUndoStore } from '../../approvals/test/undo-store-contract.js';
 import { checkOAuthStore } from '../../auth/test/store-contract.js';
 import { checkJobStore } from '../../jobs/test/store-contract.js';
+import { checkWebhookStore } from '../../webhooks/test/store-contract.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-conformance-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -97,6 +98,10 @@ for (const target of targets) {
 
     it('keeps background jobs, with each one claimed by one server', async () => {
       await checkJobStore(jobStore(db));
+    });
+
+    it('remembers webhook events, with each one claimed by one server', async () => {
+      await checkWebhookStore(webhookStore(db));
     });
 
     it('keeps model answers by question, replacing on set', async () => {

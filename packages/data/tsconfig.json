@@ -9,5 +9,5 @@
     "jsxImportSource": "@pexis/core"
   },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../sessions" }, { "path": "../approvals" }, { "path": "../jobs" }, { "path": "../models" }, { "path": "../admin" }, { "path": "../auth" }, { "path": "../ai" }]
+  "references": [{ "path": "../core" }, { "path": "../sessions" }, { "path": "../approvals" }, { "path": "../jobs" }, { "path": "../webhooks" }, { "path": "../models" }, { "path": "../admin" }, { "path": "../auth" }, { "path": "../ai" }]
 }

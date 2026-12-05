@@ -518,6 +518,34 @@ await ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });
 - **Where it runs:** every 30 seconds in each Node or Bun server. On Workers, add a Cron Trigger (`[triggers] crons = ["* * * * *"]`). On AWS Lambda behind Lambda Web Adapter, an EventBridge schedule invokes the function every minute, and the adapter passes it to `/events`, where the app runs due jobs. `pexis infra` adds both the schedule and the Cron Trigger when the app depends on `@pexis/jobs`, and sets the Lambda timeout to 90 seconds; keep it above the longest job's. An app mounted inside another server with `toNodeHandler` calls `app.tick()` on its own timer.
 - **Several servers:** `jobStore(db)` from `@pexis/data` shares the jobs, and each is claimed by one server at a time. Without it, jobs are kept in one server's memory and lost on restart.
 
+### Webhooks
+
+Experimental. Signed calls from services such as Stripe and GitHub, reporting events:
+
+```ts
+// webhooks/stripe.ts
+import { defineWebhook, stripe } from '@pexis/webhooks';
+
+export const payments = defineWebhook({
+  name: 'stripe',
+  path: '/webhooks/stripe',
+  verify: stripe(process.env.STRIPE_WEBHOOK_SECRET),
+  async handle(ctx, event) {
+    const { type, data } = event.json as { type: string; data: { object: { id: string } } };
+    if (type === 'checkout.session.completed') await ctx.enqueue(fulfill, { session: data.object.id }, { key: data.object.id });
+  },
+});
+
+// app.tsx: plugins: [..., webhooks({ webhooks: [payments], store: webhookStore(db) })]
+```
+
+- **Verifiers:** `stripe()`, `github()` and `standardWebhooks()` (Svix, Resend, Clerk and others). Each takes the secret from an environment variable, or a list during a rotation. For another service, write a `Verifier`: check the signature over the raw body with `crypto.subtle.verify`, never `===`.
+- **What is refused:** a missing or wrong signature (401), a delivery signed more than five minutes ago (401), and a body over the app's limit (413). A POST from another site's page is refused before anything is read, since services never send `Origin` or `Sec-Fetch-Site`.
+- **Each event once:** the event id (Stripe's `id`, GitHub's delivery id, `webhook-id`) is remembered for 7 days, so retries and replays answer 200 without running again. A handler that throws answers 500 and gives the id back, so the service's retry runs it.
+- **What a handler is:** the app's own code, with the full `ctx` and no person. Webhooks are not actions: they have no form and no agent tool, and the signature is their only permission. Answer within seconds; put slow work in a background job, with the event id as its `key`.
+- **Secrets:** without one, a webhook answers 503 in development, and the app does not start in production. Bodies are never logged, and error messages have the body's values removed.
+- **Several servers:** `webhookStore(db)` from `@pexis/data` shares the event ids.
+
 ### Staff changes and the audit log
 
 Changes the site's staff make (canceling a booking, hiding a review) are actions like any other, made with `staffAction()` instead of `defineAction()`, in `actions/`. Staff sign in one by one with `@pexis/auth`; there is no shared password for changes.
@@ -709,7 +737,7 @@ npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 - The built server reads `PORT` (default 3000) and `HOST` (default localhost; use `0.0.0.0` in a container). It says it is running only once the port is open, and stops with a clear message if the port is taken.
 - Set `SITE_ORIGIN` (or `origin` in `createApp`) to the public address, including the port when it is not the default: canonical links, the sitemap and the CSRF check use it.
 - Behind a load balancer, set `PEXIS_TRUSTED_PROXIES` to the number of proxies, or rate limits see the proxy's address.
-- Several servers share sessions, rate limits, approvals, background jobs, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others). Lambda, Cloud Run, Workers and most containers run several servers, or replace them often. In production, the app warns at startup about anything still kept in one server's memory, and says which store to add. An app that really runs as one long-lived server can set `PEXIS_SINGLE_INSTANCE=1` to turn the warning off.
+- Several servers share sessions, rate limits, approvals, background jobs, webhook events, model budgets and the audit log through `@pexis/data` stores (`sessionStore(db)` and the others). Lambda, Cloud Run, Workers and most containers run several servers, or replace them often. In production, the app warns at startup about anything still kept in one server's memory, and says which store to add. An app that really runs as one long-lived server can set `PEXIS_SINGLE_INSTANCE=1` to turn the warning off.
 - Sign-in with `auth()` works on any number of servers: the sign-in in progress is kept in the browser's own cookie, not in a server's memory.
 - Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) and the staff list (`PEXIS_ADMIN_STAFF`) come from the environment, never the code. In development, `pexis dev` and `pexis check` read `.env` and then `.env.local` from the app's folder (both are in the starter's `.gitignore`; a variable set in your shell wins). In production the host sets them; no file is read.
 

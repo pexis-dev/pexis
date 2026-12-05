@@ -1043,6 +1043,40 @@
           ]
         },
         {
+          "name": "webhookStore",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Remembers which webhook events were handled, in the database, so every server runs each event once: webhooks({ store: webhookStore(db) }).",
+          "description": "Holds\nthe webhook's name and the event id only, for 7 days. Experimental.",
+          "signatures": [
+            {
+              "text": "webhookStore(db: Database): WebhookStore",
+              "parameters": [
+                {
+                  "name": "db",
+                  "type": "Database",
+                  "required": true,
+                  "default": null,
+                  "description": "The database, from connect() or a driver.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "WebhookStore",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Database",
+            "WebhookStore"
+          ]
+        },
+        {
           "name": "words",
           "kind": "function",
           "stability": "stable",
