@@ -227,6 +227,24 @@
               "deprecated": null
             },
             {
+              "name": "originHosts",
+              "type": "string[]",
+              "required": false,
+              "default": null,
+              "description": "Host names a proxy in front sends in place of the public one, such as a\nLambda function URL's own name behind CloudFront. Requests for them are\nanswered as the app's public origin, so links, redirects and the\ncross-site check see the real site. `*.on.aws` matches any name ending\nin `.on.aws`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "originSecret",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A secret the proxy in front sends in the `x-pexis-origin-secret` header,\nas a CloudFront origin custom header. Requests without it are refused,\nso nobody can reach the server around the proxy, and its\nX-Forwarded-For can be trusted. The header never reaches the app.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "publicDir",
               "type": "string",
               "required": false,

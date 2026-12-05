@@ -858,6 +858,51 @@ resource "aws_iam_role_policy" "pexis_table" {
 
 Give the function `PEXIS_TABLE` with the table's name (in `pexis infra`'s Terraform, `-var 'environment={PEXIS_TABLE="my-site-pexis"}'`). Accounts (`accountStore`), sign-in grants for MCP clients (`oauthStore`) and the admin's audit log (`auditStore`) are records an app keeps for years and queries in ways a key-value table does not suit, so they stay in a SQL database; a site without sign-in or staff changes needs none.
 
+### AWS Lambda behind CloudFront
+
+`npx pexis infra --target aws-lambda --tool terraform` writes a Dockerfile with Lambda Web Adapter, a registry, the function and a function URL that streams responses. To put the function behind a CloudFront distribution you already have, on your own domain:
+
+1. Apply with `-var behind_cloudfront=true -var site_origin=https://www.example.com`, and the origin secret from the environment, never a file: `TF_VAR_origin_secret=$(openssl rand -hex 32) terraform apply ...`. Keep the same value in a secret store for CloudFront.
+2. Add the function URL to the distribution as an origin, and send Pexis's paths to it:
+
+```hcl
+origin {
+  origin_id   = "pexis"
+  domain_name = "abc123.lambda-url.us-east-1.on.aws" # pexis infra's origin_domain output
+  custom_origin_config {
+    http_port              = 80
+    https_port             = 443
+    origin_protocol_policy = "https-only"
+    origin_ssl_protocols   = ["TLSv1.2"]
+    origin_read_timeout    = 60
+  }
+  # Proves a request came through CloudFront; the app refuses any without it.
+  custom_header {
+    name  = "x-pexis-origin-secret"
+    value = var.origin_secret
+  }
+}
+
+ordered_cache_behavior {
+  path_pattern             = "/actions/*" # one block for each of Pexis's paths
+  target_origin_id         = "pexis"
+  viewer_protocol_policy   = "redirect-to-https"
+  allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+  cached_methods           = ["GET", "HEAD"]
+  compress                 = true
+  cache_policy_id          = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
+  origin_request_policy_id = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # Managed-AllViewerExceptHostHeader
+}
+```
+
+- **The host name.** A function URL answers only its own host name, so CloudFront must not pass the viewer's `Host`: that is what `AllViewerExceptHostHeader` does. The app then sees `abc123.lambda-url.us-east-1.on.aws`. The generated settings set `PEXIS_ORIGIN_HOSTS=*.on.aws`, so the server answers that name as `SITE_ORIGIN`: links, redirects and the cross-site check all see `https://www.example.com`. Any other host is still refused (the server's DNS rebinding protection).
+- **Nothing gets around CloudFront.** With `PEXIS_ORIGIN_SECRET` set, the server refuses every request without the matching `x-pexis-origin-secret` header, and never passes the header to the app. Without it, anyone could call the function URL directly, skipping CloudFront's WAF rules and setting their own `X-Forwarded-For`. (CloudFront's origin access control signs requests, but a function URL then needs a hash of every POST body, which a plain HTML form cannot send.)
+- **The visitor's address.** CloudFront adds the visitor's address to `X-Forwarded-For`, and Lambda adds CloudFront's, so the visitor is second from the end: `behind_cloudfront=true` sets `PEXIS_TRUSTED_PROXIES=2`. To confirm on your distribution, request a page through CloudFront with `-H 'X-Forwarded-For: 192.0.2.1'` while a page shows `ctx.clientAddress`: your own address is right; `192.0.2.1` means the count is too high, and a CloudFront address too low.
+- **Caching.** Pexis pages depend on the session cookie and send their own `Cache-Control`, so its behaviors use `CachingDisabled`. Pexis sets its own security headers, including a Content Security Policy with a fresh nonce per page, so do not attach a response headers policy that replaces them on Pexis's behaviors.
+- **Cold starts.** A new instance starts the server before its first request; Lambda logs how long as `Init Duration`. Keep top-level work in `app.tsx` small (open database connections when first used) and memory at 512 MB or more, since Lambda gives CPU in proportion to memory. Background jobs run on the schedule the generated Terraform adds, through the adapter, which sends them without the origin secret on the same machine.
+- **State.** Every instance is a separate server: use the DynamoDB stores above, or a SQL database, for sessions, rate limits and the rest. In production the app warns at startup about anything still kept in one server's memory.
+- Add a WAF web ACL with a rate-based rule to the distribution, and CloudFront's standard logs, as for any public site; Pexis's own rate limits still apply per visitor.
+
 ### Adding Pexis to an existing site
 
 A site does not have to start over to use Pexis. Mount the Pexis app inside the server you already run: Pexis answers the requests it has a route for (its pages, `/actions/...`, `/pexis/...` and files in `public/`), and everything else goes on to your existing app.

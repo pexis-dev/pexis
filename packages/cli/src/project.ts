@@ -146,13 +146,18 @@ export const TARGETS: readonly Target[] = ['node', 'bun', 'cloudflare'];
 
 // PEXIS_TRUSTED_PROXIES: how many proxies in front of the server append to
 // X-Forwarded-For, for the client address used by rate limiting.
+// PEXIS_ORIGIN_HOSTS: host names a proxy sends in place of the public one
+// (a Lambda function URL's behind CloudFront). PEXIS_ORIGIN_SECRET: the
+// secret header the proxy adds, so nothing reaches the server around it.
 const ENTRY: Record<Target, string[]> = {
   node: [
     "import { serve } from '@pexis/node';",
     'const port = Number(process.env.PORT ?? 3000);',
     "const hostname = process.env.HOST ?? 'localhost';",
     'const trustedProxies = Number(process.env.PEXIS_TRUSTED_PROXIES ?? 0);',
-    'const server = serve(app, { port, hostname, trustedProxies, publicDir: PUBLIC_DIR });',
+    "const originHosts = (process.env.PEXIS_ORIGIN_HOSTS ?? '').split(',').filter(Boolean);",
+    'const originSecret = process.env.PEXIS_ORIGIN_SECRET || undefined;',
+    'const server = serve(app, { port, hostname, trustedProxies, originHosts, ...(originSecret ? { originSecret } : {}), publicDir: PUBLIC_DIR });',
     // Said once the port is really open, so a taken port never looks like success.
     'server.on(\'listening\', () => console.log(`Pexis app running at http://${hostname}:${port}`));',
     'server.on(\'error\', (error) => {',

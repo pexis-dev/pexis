@@ -61,6 +61,21 @@ export interface ServeOptions {
    */
   trustedProxies?: number;
   /**
+   * Host names a proxy in front sends in place of the public one, such as a
+   * Lambda function URL's own name behind CloudFront. Requests for them are
+   * answered as the app's public origin, so links, redirects and the
+   * cross-site check see the real site. `*.on.aws` matches any name ending
+   * in `.on.aws`.
+   */
+  originHosts?: string[];
+  /**
+   * A secret the proxy in front sends in the `x-pexis-origin-secret` header,
+   * as a CloudFront origin custom header. Requests without it are refused,
+   * so nobody can reach the server around the proxy, and its
+   * X-Forwarded-For can be trusted. The header never reaches the app.
+   */
+  originSecret?: string;
+  /**
    * A folder of files served as they are, before the app: public/ for
    * images, fonts and icons. pexis build and pexis dev set it for you.
    */
@@ -68,6 +83,16 @@ export interface ServeOptions {
 }
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+const ORIGIN_SECRET = 'x-pexis-origin-secret';
+
+/** Compares in time that does not depend on where the strings differ. */
+function sameSecret(given: string, expected: string): boolean {
+  const a = new TextEncoder().encode(given);
+  const b = new TextEncoder().encode(expected);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= (a[i] ?? 0) ^ b[i]!;
+  return diff === 0;
+}
 /** How often serve() runs the app's background work (app.tick()). */
 const TICK_MS = 30_000;
 const isLoopback = (host: string | undefined): boolean => {
@@ -86,6 +111,7 @@ export const hostName = hostFromHeader;
 function toRequest(req: IncomingMessage, base: string): Request {
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
+    if (key === ORIGIN_SECRET) continue;
     if (Array.isArray(value)) for (const v of value) headers.append(key, v);
     else if (value !== undefined) headers.set(key, value);
   }
@@ -115,19 +141,27 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
   // The public origin, for requests to the app's own host name, so links,
   // redirects and the cross-site check see the real scheme behind a TLS proxy.
   const publicOrigin = typeof app === 'function' || !app.config?.origin ? null : new URL(app.config.origin);
+  const proxyNames = (options.originHosts ?? []).map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const viaProxy = (host: string) => proxyNames.some((name) => (name.startsWith('*.') ? host.endsWith(name.slice(1)) && host.length > name.length - 1 : host === name));
+  const secret = options.originSecret ?? '';
+  if (options.originSecret !== undefined && secret.length < 16) throw new Error('originSecret must be at least 16 characters: a long random value, kept in a secret store.');
   const files = options.publicDir ? publicFiles(options.publicDir) : null;
 
   /** The request's origin, or a reason to refuse it. */
   function baseOf(req: IncomingMessage): { base: string } | { refuse: number; message: string } {
+    if (secret) {
+      const given = req.headers[ORIGIN_SECRET];
+      if (typeof given !== 'string' || !sameSecret(given, secret)) return { refuse: 403, message: 'Blocked request: this server answers only through its proxy.' };
+    }
     const host = hostName(req.headers.host);
-    if (!host || !allowed.has(host)) {
+    if (!host || !(allowed.has(host) || viaProxy(host))) {
       return { refuse: 403, message: `Blocked request: this server does not answer to the host "${String(req.headers.host ?? '').slice(0, 100)}". Add it to allowedHosts if it is yours.` };
     }
     // Only origin-form targets ("/path?query"). Proxy-style absolute URLs and
     // "*" are refused, so the URL is always built from a checked host.
     if (!req.url?.startsWith('/')) return { refuse: 400, message: 'Bad request target.' };
     // The Host header has passed the allowlist above, so it can name the base.
-    return { base: publicOrigin && host === publicOrigin.hostname.toLowerCase() ? publicOrigin.origin : `http://${String(req.headers.host).trim().toLowerCase()}` };
+    return { base: publicOrigin && (host === publicOrigin.hostname.toLowerCase() || viaProxy(host)) ? publicOrigin.origin : `http://${String(req.headers.host).trim().toLowerCase()}` };
   }
 
   async function respond(req: IncomingMessage, res: ServerResponse, base: string): Promise<void> {

@@ -91,6 +91,18 @@ describe('the practices each template keeps', () => {
     expect(all).toMatch(/invoked_via_function_url\s*= true|InvokedViaFunctionUrl: true|invokedViaFunctionUrl: true/);
   });
 
+  it.each(iacTools('aws-lambda'))('Lambda with %s answers the function URL’s own host name as the public site', (tool) => {
+    expect(text('aws-lambda', tool)).toMatch(/PEXIS_ORIGIN_HOSTS\s*[:=]\s*["']\*\.on\.aws["']/);
+  });
+
+  it('Lambda with Terraform counts both proxies and takes the origin secret behind CloudFront', () => {
+    const tf = text('aws-lambda', 'terraform');
+    expect(tf).toContain('PEXIS_TRUSTED_PROXIES = var.behind_cloudfront ? "2" : "1"');
+    expect(tf).toMatch(/variable "origin_secret" \{[^}]*sensitive\s*= true/);
+    expect(tf).toContain('PEXIS_ORIGIN_SECRET = var.origin_secret');
+    expect(tf).toContain('output "origin_domain"');
+  });
+
   it.each(combinations.filter(([target]) => target.startsWith('aws-')))('%s with %s lets the app send email through SES only when asked', (target, tool) => {
     expect(text(target, tool)).not.toContain('ses:Send');
     expect(text(target, tool, { ses: true })).toContain('ses:SendRawEmail');

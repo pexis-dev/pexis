@@ -101,6 +101,80 @@ describe('serve: request URL', () => {
   });
 });
 
+describe('serve: behind a proxy that sends its own host name', () => {
+  const secret = 'a-long-random-origin-secret';
+  const start = async () => {
+    const seen: Headers[] = [];
+    const gate = definePage({ path: '/gate', head: { title: 'Gate', description: 'Redirects.' }, load: () => redirect('/sign-in'), render: () => null });
+    const spy = definePlugin({ name: 'spy', setup: (api) => api.use((ctx, next) => (seen.push(ctx.request.headers), next())) });
+    const app = createApp({ origin: 'https://shop.example', pages: [gate], plugins: [spy] });
+    const server = serve(app, { port: 0, hostname: '127.0.0.1', originHosts: ['*.lambda-url.us-east-1.on.aws', 'exact.example'], originSecret: secret });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    const get = (host: string, headers: Record<string, string> = {}) =>
+      new Promise<string>((resolve, reject) => {
+        const extra = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+        const socket = connect(port, '127.0.0.1', () => socket.write(`GET /gate HTTP/1.1\r\nHost: ${host}\r\n${extra}Connection: close\r\n\r\n`));
+        let data = '';
+        socket.on('data', (c) => (data += c));
+        socket.on('end', () => resolve(data));
+        socket.on('error', reject);
+      });
+    return { seen, get, close: () => new Promise((r) => server.close(r)) };
+  };
+
+  it('answers the proxy’s host names as the public origin, and refuses others', async () => {
+    const s = await start();
+    const withSecret = { 'x-pexis-origin-secret': secret };
+    expect(await s.get('abc123.lambda-url.us-east-1.on.aws', withSecret)).toMatch(/location: https:\/\/shop\.example\/sign-in/i);
+    expect(await s.get('exact.example', withSecret)).toMatch(/location: https:\/\/shop\.example\/sign-in/i);
+    // A wildcard matches names below the suffix, never the suffix itself or a lookalike.
+    expect(await s.get('lambda-url.us-east-1.on.aws', withSecret)).toMatch(/^HTTP\/1\.1 403/);
+    expect(await s.get('abc.lambda-url.us-east-1.on.aws.evil.example', withSecret)).toMatch(/^HTTP\/1\.1 403/);
+    expect(await s.get('sub.exact.example', withSecret)).toMatch(/^HTTP\/1\.1 403/);
+    await s.close();
+  });
+
+  it('refuses requests without the secret, even for the app’s own name, and hides it from the app', async () => {
+    const s = await start();
+    expect(await s.get('abc123.lambda-url.us-east-1.on.aws')).toMatch(/^HTTP\/1\.1 403/);
+    expect(await s.get('shop.example', { 'x-pexis-origin-secret': 'a-long-random-origin-secreT' })).toMatch(/^HTTP\/1\.1 403/);
+    expect(await s.get('shop.example', { 'x-pexis-origin-secret': `${secret}x` })).toMatch(/^HTTP\/1\.1 403/);
+    expect(s.seen).toHaveLength(0);
+    expect(await s.get('shop.example', { 'x-pexis-origin-secret': secret })).toMatch(/^HTTP\/1\.1 30[378]/);
+    expect(s.seen).toHaveLength(1);
+    expect(s.seen[0]!.has('x-pexis-origin-secret')).toBe(false);
+    await s.close();
+  });
+
+  it('accepts a form posted to the public origin through the proxy', async () => {
+    const { defineAction, field } = await import('@pexis/core');
+    const hello = defineAction({ name: 'hello', title: 'Hello', description: 'Says hello.', risk: 'write', public: true, input: { name: field.text({ label: 'Name' }) }, run: () => ({ message: 'Hi' }) });
+    const app = createApp({ origin: 'https://shop.example', actions: [hello] });
+    const server = serve(app, { port: 0, hostname: '127.0.0.1', originHosts: ['*.on.aws'] });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    const body = 'name=Ada';
+    const reply = await new Promise<string>((resolve, reject) => {
+      const socket = connect(port, '127.0.0.1', () =>
+        socket.write(
+          `POST /actions/hello HTTP/1.1\r\nHost: abc.lambda-url.us-east-1.on.aws\r\nOrigin: https://shop.example\r\nSec-Fetch-Site: same-origin\r\nAccept: application/json\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`,
+        ),
+      );
+      let data = '';
+      socket.on('data', (c) => (data += c));
+      socket.on('end', () => resolve(data));
+      socket.on('error', reject);
+    });
+    expect(reply).toMatch(/^HTTP\/1\.1 200/);
+    await new Promise((r) => server.close(r));
+  });
+
+  it('needs a long secret', () => {
+    expect(() => serve(() => new Response('ok'), { port: 0, originSecret: 'short' })).toThrow(/at least 16/);
+  });
+});
+
 describe('serve: streamed responses', () => {
   it('cancels the body when the client goes away', async () => {
     let canceled = false;
@@ -175,7 +249,8 @@ describe('serve: background work', () => {
     vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'shop');
     const spy = vi.spyOn(globalThis, 'setInterval');
     const { app, ticks } = tickingApp();
-    const server = serve(app, { port: 0, hostname: '127.0.0.1' });
+    // The adapter sends scheduled events itself, without CloudFront's secret header.
+    const server = serve(app, { port: 0, hostname: '127.0.0.1', originSecret: 'a-long-random-origin-secret' });
     await new Promise((r) => server.once('listening', r));
     const port = (server.address() as { port: number }).port;
     try {
