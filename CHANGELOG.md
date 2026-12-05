@@ -4,6 +4,10 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.9 (2026-12-05)
+
+Repeated groups of fields, such as the rows of an order, and decorators for every field kind.
+
 - **Repeated groups of fields (`field.list`):** an action's input can hold rows of the same fields, such as the lines of an order: `field.list({ label, itemLabel, fields, min, max })`. The value is an array of objects, checked row by row, and an error names its row ("Line 2: Quantity must be at least 1.") under the key `lines.1.quantity`, which `invalid()` accepts too.
   - The form shows one fieldset per row with a Remove button, and an Add button, hidden at `min` and `max`. Without JavaScript, Add and Remove send the form and get it back with a row more or less, the values kept and nothing run. With JavaScript, `/pexis/rows.js`, loaded only on pages with a list, does the same in the page and moves focus. Enter in a field submits the action, never Remove. Checked in Chromium, Firefox and WebKit.
   - Agents send the list as an array of objects. The browser reader describes it from the form's template row and fills exactly the rows a call gives, so the person sees each one; the approval dialog lists them. `/pexis/actions.json`, MCP and the admin describe lists; OpenAPI describes actions with a list as JSON only.

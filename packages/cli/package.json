@@ -1,6 +1,6 @@
 {
   "name": "@pexis/cli",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "The pexis command: new, dev, build, check, routes, translate, and file-based routing.",
   "keywords": [
     "pexis",
@@ -50,9 +50,9 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/ai": "0.1.8",
-    "@pexis/checks": "0.1.8",
-    "@pexis/i18n": "0.1.8",
+    "@pexis/ai": "0.1.9",
+    "@pexis/checks": "0.1.9",
+    "@pexis/i18n": "0.1.9",
     "esbuild": "^0.28.2"
   }
 }

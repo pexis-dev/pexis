@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/webhooks",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "entries": [
     {
       "import": "@pexis/webhooks",

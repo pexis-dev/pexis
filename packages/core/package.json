@@ -1,6 +1,6 @@
 {
   "name": "@pexis/core",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Pexis core: app, pages, layouts, routing, actions, fields, context, plugins, JSX runtime and HTML rendering. Web-standard APIs only, no dependencies.",
   "keywords": [
     "pexis",

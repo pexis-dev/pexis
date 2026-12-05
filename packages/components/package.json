@@ -1,6 +1,6 @@
 {
   "name": "@pexis/components",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Pexis components on native HTML: dialog, popover, accordion, tabs, notices, images, buttons and cards. No JavaScript.",
   "keywords": [
     "pexis",
@@ -39,6 +39,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.8"
+    "@pexis/core": "0.1.9"
   }
 }
