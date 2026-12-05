@@ -903,6 +903,25 @@ ordered_cache_behavior {
 - **State.** Every instance is a separate server: use the DynamoDB stores above, or a SQL database, for sessions, rate limits and the rest. In production the app warns at startup about anything still kept in one server's memory.
 - Add a WAF web ACL with a rate-based rule to the distribution, and CloudFront's standard logs, as for any public site; Pexis's own rate limits still apply per visitor.
 
+### Some paths on S3, the rest on Pexis
+
+A site can move to Pexis a section at a time: CloudFront sends Pexis's paths to the function and everything else to the S3 bucket that serves the site today. Every path Pexis answers needs a behavior pointing at it, set up as above:
+
+| Path | When |
+|---|---|
+| Each page's path, such as `/book*` | Always. `/book*` covers `/book`, the pages under it and the Markdown copy at `/book.md` |
+| `/actions/*` | Always: every form and agent call |
+| `/pexis/*` | Always: the browser script `/pexis/client.js`, the admin, MCP, approvals, live updates, `actions.json` and the OpenAPI description |
+| `/auth/*` | With `auth()` (or its `basePath`) |
+| `/oauth/*` and `/.well-known/oauth-*` | With sign-in for MCP clients (`oauthServer()`) |
+| `/robots.txt`, `/sitemap.xml` | When Pexis writes them for the whole site (`@pexis/site-files`); otherwise keep the bucket's |
+| Files in `public/` | Keep them in one folder, such as `public/site/`, and route `/site/*`, or copy them to the bucket |
+
+- Leave the default behavior on S3 and the bucket's origin access control as it is. Viewer-request functions that rewrite paths for the static site (adding `index.html`, for example) belong only on the S3 behaviors.
+- Both halves are the same origin, so a static page can link to Pexis pages, and a plain `<form method="post" action="/actions/contact">` on an S3 page works: the cross-site check sees the same site. Its fields must match the action's input, and the response is Pexis's.
+- Every Pexis path not listed is a 403 or 404 from S3, not an error in Pexis: when something is missing, check the behaviors first.
+- `SITE_ORIGIN` is the public domain. Canonical links and Pexis's sitemap describe only Pexis's own pages; the static pages keep their own.
+
 ### Adding Pexis to an existing site
 
 A site does not have to start over to use Pexis. Mount the Pexis app inside the server you already run: Pexis answers the requests it has a route for (its pages, `/actions/...`, `/pexis/...` and files in `public/`), and everything else goes on to your existing app.

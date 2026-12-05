@@ -4,12 +4,12 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
-Running on AWS Lambda behind CloudFront, with state in DynamoDB.
+Running on AWS Lambda behind CloudFront, with state in DynamoDB and part of a site still on S3.
 
 - **DynamoDB stores (`@pexis/data/dynamodb`, experimental):** `dynamoStores({ table })` gives sessions, rate limits, approvals, undo records, background jobs, webhook events, model usage and kept answers one DynamoDB table, so a Lambda app shares them across instances with no SQL database. Every race two servers could run is one conditional write, as in the SQL stores; time to live removes old items, and reads still check the time. The AWS SDK's DynamoDB client is an optional peer dependency. They pass the same store contract tests as the SQL stores, against DynamoDB Local, which CI now runs. Accounts, sign-in grants and the audit log stay in SQL.
 - **Behind a proxy that sends its own host name (`@pexis/node`, experimental):** `originHosts` answers names such as a Lambda function URL's (`*.on.aws`) as the public origin, so links, redirects and the cross-site check see the real site; before, CloudFront in front of a function URL got 403. `originSecret` refuses requests without the proxy's `x-pexis-origin-secret` header, compared in constant time and never passed to the app. The built server reads `PEXIS_ORIGIN_HOSTS` and `PEXIS_ORIGIN_SECRET`.
 - **`pexis infra` for Lambda:** every tool's template sets `PEXIS_ORIGIN_HOSTS=*.on.aws`. The Terraform adds `behind_cloudfront` (two trusted proxies instead of one), a sensitive `origin_secret`, and an `origin_domain` output for the CloudFront origin.
-- **The guide:** "Shared state in DynamoDB" (the table and role in Terraform) and "AWS Lambda behind CloudFront" (the origin, the behaviors, the host name, the secret, the visitor's address, caching and cold starts).
+- **The guide:** "Shared state in DynamoDB" (the table and role in Terraform), "AWS Lambda behind CloudFront" (the origin, the behaviors, the host name, the secret, the visitor's address, caching and cold starts) and "Some paths on S3, the rest on Pexis" (which paths Pexis must own).
 
 ## 0.1.9 (2026-12-05)
 
