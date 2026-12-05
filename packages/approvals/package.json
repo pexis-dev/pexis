@@ -1,6 +1,6 @@
 {
   "name": "@pexis/approvals",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Pexis plugin: agents stage actions that need approval, and the person approves the exact values on a page of the site.",
   "keywords": [
     "pexis",
@@ -39,6 +39,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.7"
+    "@pexis/core": "0.1.8"
   }
 }

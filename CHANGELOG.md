@@ -4,6 +4,10 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.8 (2026-12-05)
+
+Background jobs, receiving webhooks, and migrations that run once when several servers start together.
+
 - **Migrations with several servers (PEX-68):** servers that start together, as serverless hosts and rolling deploys do, now run each migration once and all start. Before, a second server's attempt failed its first request. On MySQL, statements before the record could run twice. A second process opening a busy SQLite file failed at once.
   - Postgres and MySQL take turns under a database lock: a transaction-scoped advisory lock on Postgres, so poolers in transaction mode are safe, and a named lock on MySQL. Each is held on its own connection.
   - On SQLite, libSQL and D1, an attempt that loses to another server's record rolls back and is skipped.

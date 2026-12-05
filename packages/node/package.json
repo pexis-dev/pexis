@@ -1,6 +1,6 @@
 {
   "name": "@pexis/node",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Pexis adapter for Node: serves an app with node:http and provides request context storage for getContext().",
   "keywords": [
     "pexis",
@@ -47,6 +47,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.7"
+    "@pexis/core": "0.1.8"
   }
 }

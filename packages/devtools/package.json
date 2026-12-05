@@ -1,6 +1,6 @@
 {
   "name": "@pexis/devtools",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The Pexis development toolbar: page checks and agent actions on every page, in development only.",
   "keywords": [
     "pexis",
@@ -38,8 +38,8 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/checks": "0.1.7",
-    "@pexis/client": "0.1.7",
-    "@pexis/core": "0.1.7"
+    "@pexis/checks": "0.1.8",
+    "@pexis/client": "0.1.8",
+    "@pexis/core": "0.1.8"
   }
 }
