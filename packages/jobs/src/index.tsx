@@ -24,6 +24,7 @@ import {
   validate,
   type AgentIdentity,
   type Context,
+  type Field,
   type Fields,
   type Infer,
   type Plugin,
@@ -137,7 +138,8 @@ export function defineJob<F extends Fields>(def: JobDefinition<F>): Job<F> {
   for (const [key, f] of Object.entries(def.input)) {
     if (!NAME.test(key)) throw new Error(`Field "${key}" in job "${def.name}" has an invalid name.`);
     if (f.kind === 'file') throw new Error(`Field "${key}" in job "${def.name}" is a file. Jobs take values that can be stored as JSON: save the file first and pass its key.`);
-    if ((f.kind === 'choice' || f.kind === 'choices') && typeof f.options === 'function') {
+    const loaded = (g: Field): boolean => ((g.kind === 'choice' || g.kind === 'choices') && typeof g.options === 'function') || (g.kind === 'list' && Object.values(g.fields as Record<string, Field>).some(loaded));
+    if (loaded(f)) {
       throw new Error(`Field "${key}" in job "${def.name}" loads its options for each request, which a job does not have. Give the options as a list.`);
     }
   }
@@ -416,10 +418,11 @@ export function backoffMs(attempt: number): number {
 /** The error's name and message, with the job's input and user values removed, shortened. */
 function scrubbed(error: unknown, values: readonly unknown[]): string {
   let text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  // However deep: a list's rows hold values too.
+  const leaves = (v: unknown, depth: number): (string | number)[] =>
+    typeof v === 'string' || typeof v === 'number' ? [v] : v && typeof v === 'object' && depth < 5 ? Object.values(v as Record<string, unknown>).flatMap((x) => leaves(x, depth + 1)) : [];
   const found = values
-    .flatMap((v) => (v && typeof v === 'object' ? Object.values(v as Record<string, unknown>) : [v]))
-    .flat()
-    .filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
+    .flatMap((v) => leaves(v, 0))
     .map((v) => String(v).trim())
     // Very short values ("2", "no") would erase ordinary words; they say little about a person.
     .filter((v) => v.length >= 3)

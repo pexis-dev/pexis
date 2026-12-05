@@ -29,6 +29,7 @@ export {
   type ChoiceField,
   type ChoicesField,
   type BooleanField,
+  type ListField,
   type CustomField,
   type FieldKind,
   type FieldBase,

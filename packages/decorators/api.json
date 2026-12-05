@@ -254,7 +254,7 @@
           "deprecated": null,
           "summary": "Field decorators, named like the function style's field.text() and the others.",
           "description": "A namespace rather than @Text, @Number and @Date, which would hide\nJavaScript's own Number, Boolean and Date in the files that import them.\n\nPut them on the public instance fields of an action's input class, and pass\nthe class as the action's `input`. Each takes the same options as the\nmatching `field.*` function, without `kind`.",
-          "type": "{\n    text: (options: Omit<TextField, 'kind'>) => FieldDecorator;\n    integer: (options: Omit<IntegerField, 'kind'>) => FieldDecorator;\n    number: (options: Omit<NumberField, 'kind'>) => FieldDecorator;\n    date: (options: Omit<DateField, 'kind'>) => FieldDecorator;\n    choice: (options: Omit<ChoiceField, 'kind'>) => FieldDecorator;\n    boolean: (options: Omit<BooleanField, 'kind'>) => FieldDecorator;\n    custom: <O extends FieldBase>(make: (options: O) => CustomField<O, unknown>, options: O) => FieldDecorator;\n}",
+          "type": "{\n    text: (options: Omit<TextField, 'kind'>) => FieldDecorator;\n    integer: (options: Omit<IntegerField, 'kind'>) => FieldDecorator;\n    number: (options: Omit<NumberField, 'kind'>) => FieldDecorator;\n    date: (options: Omit<DateField, 'kind'>) => FieldDecorator;\n    choice: (options: Omit<ChoiceField, 'kind'>) => FieldDecorator;\n    choices: (options: Omit<ChoicesField, 'kind'>) => FieldDecorator;\n    boolean: (options: Omit<BooleanField, 'kind'>) => FieldDecorator;\n    file: (options: Omit<FileField, 'kind'>) => FieldDecorator;\n    list: (options: Omit<ListField, 'kind' | 'fields'> & {\n        row: abstract new () => unknown;\n    }) => FieldDecorator;\n    custom: <O extends FieldBase>(make: (options: O) => CustomField<O, unknown>, options: O) => FieldDecorator;\n}",
           "members": [
             {
               "name": "text",
@@ -302,11 +302,38 @@
               "deprecated": null
             },
             {
+              "name": "choices",
+              "type": "(options: Omit<ChoicesField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "Any number of values from a list of options, as checkboxes, as `field.choices()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "boolean",
               "type": "(options: Omit<BooleanField, 'kind'>) => FieldDecorator",
               "required": true,
               "default": null,
               "description": "A yes or no checkbox, as `field.boolean()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "file",
+              "type": "(options: Omit<FileField, 'kind'>) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "A file, for people-only actions, as `field.file()`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "list",
+              "type": "(options: Omit<ListField, 'kind' | 'fields'> & {\n        row: abstract new () => unknown;\n    }) => FieldDecorator",
+              "required": true,
+              "default": null,
+              "description": "Rows of the same fields, as `field.list()`: `row` is a class whose fields\ncarry @Field decorators, declared before the class that uses it.",
               "stability": "stable",
               "deprecated": null
             },
@@ -333,10 +360,13 @@
           "references": [
             "BooleanField",
             "ChoiceField",
+            "ChoicesField",
             "CustomField",
             "DateField",
             "FieldBase",
+            "FileField",
             "IntegerField",
+            "ListField",
             "NumberField",
             "TextField"
           ]

@@ -8,6 +8,7 @@ import { checkSite, RULESET_VERSION, type Finding, type Overrides, type Report, 
 import {
   definePlugin,
   describeAction,
+  fieldSchema,
   html,
   htmlResponse,
   raw,
@@ -239,6 +240,11 @@ ${report.pages.map((page) => {
 <section>${(byPath.get('Site-wide') ?? []).length > 0 ? findingsTable('Site-wide', byPath.get('Site-wide') ?? []) : html`<h2>Site-wide</h2><p class="ok">No problems found.</p>`}</section>`;
 }
 
+function isRequired(f: Field): boolean {
+  if (f.kind === 'list') return fieldSchema(f).minItems !== undefined;
+  return !(f.kind === 'boolean' || f.kind === 'choices' || f.optional);
+}
+
 function describeField(f: Field): string {
   const parts: string[] = [];
   if (f.kind === 'text') {
@@ -262,6 +268,11 @@ function describeField(f: Field): string {
     parts.push(`${f.maxCount ? `up to ${f.maxCount} files` : 'file'}: ${f.accept.join(', ')}, at most ${f.maxBytes} bytes${f.maxCount ? ' each' : ''}`);
   } else if (f.kind === 'custom') {
     parts.push(f.fieldKind.describe?.(f) ?? f.fieldKind.name);
+  } else if (f.kind === 'list') {
+    // From its schema, which fills in the list's default limits.
+    const { minItems, maxItems } = fieldSchema(f) as { minItems?: number; maxItems: number };
+    const rows = minItems ? `${minItems} to ${maxItems} rows` : `up to ${maxItems} rows`;
+    parts.push(`${rows} of ${Object.entries(f.fields as Record<string, Field>).map(([name, sub]) => `${name} (${describeField(sub)})`).join('; ')}`);
   } else {
     parts.push('yes or no');
   }
@@ -296,7 +307,7 @@ function actionSection(action: Action): SafeHtml {
 <caption>Inputs</caption>
 <thead><tr><th scope="col">Field</th><th scope="col">Label</th><th scope="col">Required</th><th scope="col">Accepts</th></tr></thead>
 <tbody>${Object.entries(action.input).map(
-    ([name, f]) => html`<tr><td><code>${name}</code></td><td>${f.label}</td><td>${f.kind === 'boolean' || f.kind === 'choices' || f.optional ? 'No' : 'Yes'}</td><td>${describeField(f)}</td></tr>`,
+    ([name, f]) => html`<tr><td><code>${name}</code></td><td>${f.label}</td><td>${isRequired(f) ? 'Yes' : 'No'}</td><td>${describeField(f)}</td></tr>`,
   )}</tbody>
 </table>
 </section>`;

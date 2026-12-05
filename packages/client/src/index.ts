@@ -113,7 +113,9 @@ function labelFor(el: Element): string {
   if (aria) return clean(aria);
   const id = el.getAttribute('id');
   if (id) {
-    const label = Array.from(el.ownerDocument.querySelectorAll('label')).find((l) => l.getAttribute('for') === id);
+    // The root, not the document: a list's template row is a fragment of its own.
+    const root = el.getRootNode() as unknown as ParentNode;
+    const label = Array.from(root.querySelectorAll('label')).find((l) => l.getAttribute('for') === id);
     if (label) return labelOwnText(label);
   }
   const wrapping = el.closest('label');
@@ -121,12 +123,30 @@ function labelFor(el: Element): string {
 }
 
 const CONTROL_TAGS = new Set(['INPUT', 'SELECT', 'TEXTAREA']);
+const LIST = '[px-list], [data-px-list]';
+const ROW = '[px-item], [data-px-item]';
+
+function isControl(el: Element): el is Control {
+  return CONTROL_TAGS.has(el.tagName) && (el as Control).name !== '' && !(el as Control).disabled;
+}
 
 // Tag names rather than instanceof, so this works across frames and realms.
 function controlsOf(form: HTMLFormElement): Control[] {
-  return Array.from(form.elements).filter(
-    (el): el is Control => CONTROL_TAGS.has(el.tagName) && (el as Control).name !== '' && !(el as Control).disabled,
-  );
+  return Array.from(form.elements).filter(isControl);
+}
+
+/** The form's lists (fieldsets with px-list), in document order. */
+function listsOf(form: HTMLFormElement): Element[] {
+  return Array.from(form.querySelectorAll(LIST)).filter((list) => list.closest('form') === form);
+}
+
+/** A list's own rows and its template, not those of anything nested in it. */
+function rowsOf(list: Element): Element[] {
+  return Array.from(list.querySelectorAll(ROW)).filter((row) => row.closest(LIST) === list);
+}
+
+function templateOf(list: Element): HTMLTemplateElement | undefined {
+  return Array.from(list.children).find((child) => child.tagName === 'TEMPLATE') as HTMLTemplateElement | undefined;
 }
 
 function typeOf(el: Control): string {
@@ -262,33 +282,68 @@ export function formToTool(form: HTMLFormElement): ToolDescriptor {
   const risk = (riskAttr && RISKS.includes(riskAttr) ? riskAttr : method === 'get' ? 'read' : 'write') as Risk;
   const confirm = pxHas(form, 'confirm') || risk === 'irreversible';
 
+  // Controls in a list's rows belong to the list, read from its template row.
+  const own = derive(controlsOf(form).filter((el) => !el.closest(LIST)), name, (n) => n);
+  const anchors = new Map(own.anchors);
+  const all = { ...own.properties };
+  const required = new Set(own.required);
+  for (const list of listsOf(form)) {
+    const derived = listProperty(list, name);
+    if (derived.name in all) throw new Error(`Action "${name}" has two inputs named "${derived.name}".`);
+    all[derived.name] = derived.property;
+    anchors.set(derived.name, list);
+    if (derived.required) required.add(derived.name);
+  }
+  // Document order, lists included.
+  const order = [...anchors.keys()].sort((a, b) => (anchors.get(a)!.compareDocumentPosition(anchors.get(b)!) & 4 ? -1 : 1));
+  const properties: Record<string, Record<string, unknown>> = {};
+  for (const key of order) properties[key] = all[key]!;
+
+  return {
+    name,
+    title: titleOf(form, name),
+    description,
+    risk,
+    confirm,
+    inputSchema: { type: 'object', properties, required: order.filter((key) => required.has(key)), additionalProperties: false },
+  };
+}
+
+/**
+ * The properties a set of controls describes, keyed by `keyOf(control name)`,
+ * with the first control of each as its place in the document.
+ */
+function derive(controls: Control[], tool: string, keyOf: (name: string) => string): { properties: Record<string, Record<string, unknown>>; required: string[]; anchors: [string, Element][] } {
   const properties: Record<string, Record<string, unknown>> = {};
   const required: string[] = [];
+  const anchors: [string, Element][] = [];
   const groups = new Map<string, HTMLInputElement[]>();
-  const controls = controlsOf(form);
   const lists = checkboxGroups(controls);
 
   for (const el of controls) {
     const type = typeOf(el);
     if (FORBIDDEN_TYPES.has(type)) {
-      throw new Error(`Action "${name}" contains a ${type} input, which agents must not fill.`);
+      throw new Error(`Action "${tool}" contains a ${type} input, which agents must not fill.`);
     }
     if (SKIPPED_TYPES.has(type)) continue;
+    const key = keyOf(el.name);
 
     if (type === 'radio' || (type === 'checkbox' && lists.has(el.name))) {
-      const group = groups.get(el.name);
+      const group = groups.get(key);
       if (group) {
         group.push(el as HTMLInputElement);
         continue;
       }
-      groups.set(el.name, [el as HTMLInputElement]);
-      properties[el.name] = {}; // reserve document order; filled in below
+      groups.set(key, [el as HTMLInputElement]);
+      properties[key] = {}; // reserve document order; filled in below
+      anchors.push([key, el]);
       continue;
     }
-    if (el.name in properties) continue;
+    if (key in properties) continue;
 
-    properties[el.name] = propertyFor(el, type);
-    if (el.hasAttribute('required')) required.push(el.name);
+    properties[key] = propertyFor(el, type);
+    anchors.push([key, el]);
+    if (el.hasAttribute('required')) required.push(key);
   }
 
   for (const [groupName, group] of groups) {
@@ -302,15 +357,39 @@ export function formToTool(form: HTMLFormElement): ToolDescriptor {
       required.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     }
   }
+  return { properties, required, anchors };
+}
 
-  return {
-    name,
-    title: titleOf(form, name),
-    description,
-    risk,
-    confirm,
-    inputSchema: { type: 'object', properties, required, additionalProperties: false },
-  };
+/**
+ * A list (a fieldset with px-list) as an array of objects. Its rows' fields
+ * are read from its template row, whose controls are named `<list>.#.<field>`,
+ * so a list with no rows yet is described too.
+ */
+function listProperty(list: Element, tool: string): { name: string; property: Record<string, unknown>; required: boolean } {
+  const name = pxAttr(list, 'list') ?? '';
+  if (!NAME.test(name)) throw new Error(`Action "${tool}" has a list with an invalid name "${name}".`);
+  const template = templateOf(list);
+  if (!template) throw new Error(`The list "${name}" in action "${tool}" has no <template> row to read its fields from.`);
+  const prefix = `${name}.#.`;
+  const controls = Array.from(template.content.querySelectorAll('input, select, textarea')).filter(isControl);
+  for (const el of controls) {
+    if (SKIPPED_TYPES.has(typeOf(el))) continue;
+    if (!el.name.startsWith(prefix) || !NAME.test(el.name.slice(prefix.length))) {
+      throw new Error(`The list "${name}" in action "${tool}" has a control named "${el.name}"; its rows' controls must be named ${prefix}<field>.`);
+    }
+  }
+  const items = derive(controls, tool, (n) => n.slice(prefix.length));
+  if (Object.keys(items.properties).length === 0) throw new Error(`The list "${name}" in action "${tool}" has no fields in its template row.`);
+  const legend = Array.from(list.children).find((child) => child.tagName === 'LEGEND');
+  const p: Record<string, unknown> = { title: clean(legend?.textContent) || name };
+  put(p, 'description', pxAttr(list, 'description'));
+  p.type = 'array';
+  p.items = { type: 'object', properties: items.properties, required: items.required, additionalProperties: false };
+  const min = Number(pxAttr(list, 'min-items') ?? 0);
+  const max = pxAttr(list, 'max-items');
+  if (Number.isInteger(min) && min > 0) p.minItems = min;
+  if (max !== null && Number.isInteger(Number(max)) && Number(max) > 0) p.maxItems = Number(max);
+  return { name, property: p, required: Number.isInteger(min) && min > 0 };
 }
 
 const UNTRUSTED = '[px-trust="untrusted"], [data-px-trust="untrusted"]';
@@ -377,30 +456,114 @@ function findForm(root: ParentNode, name: string): HTMLFormElement | undefined {
   return actionForms(root).find((f) => pxAttr(f, 'action') === name);
 }
 
+/** Sets the controls for one input: `key` is the name the form sends, `schema` the input's property. */
+function setControls(controls: Control[], key: string, schema: Record<string, unknown> | undefined, value: unknown, errors: Record<string, string>): void {
+  const many = schema?.type === 'array';
+  if (many && !Array.isArray(value)) {
+    errors[key] = 'Send a list of values.';
+    return;
+  }
+  const chosen = many ? (value as unknown[]).map(String) : [];
+  for (const el of controls.filter((c) => c.name === key)) {
+    const type = typeOf(el);
+    if (many && type === 'select') for (const o of Array.from((el as HTMLSelectElement).options)) o.selected = chosen.includes(o.value);
+    else if (many) (el as HTMLInputElement).checked = chosen.includes((el as HTMLInputElement).value);
+    else if (type === 'checkbox') (el as HTMLInputElement).checked = value === true;
+    else if (type === 'radio') (el as HTMLInputElement).checked = (el as HTMLInputElement).value === String(value);
+    else el.value = value === null || value === undefined ? '' : String(value);
+  }
+}
+
+function isListSchema(schema: Record<string, unknown> | undefined): boolean {
+  return schema?.type === 'array' && (schema.items as { type?: unknown } | undefined)?.type === 'object';
+}
+
+/**
+ * Renames a row's controls from number `from` ("#" in the template) to `to`:
+ * names (`lines.0.product`), ids (`<list id>-0-product`), and the attributes
+ * that point at ids. The same steps as the core's rows script.
+ */
+function renumberRow(root: ParentNode, name: string, listId: string, from: string, to: string): void {
+  const idFrom = `${listId}-${from}-`;
+  const nameFrom = `${name}.${from}`;
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    for (const attr of ['id', 'for', 'aria-describedby', 'aria-labelledby']) {
+      const value = el.getAttribute(attr);
+      if (value !== null) el.setAttribute(attr, value.split(' ').map((t) => (t.startsWith(idFrom) ? `${listId}-${to}-${t.slice(idFrom.length)}` : t)).join(' '));
+    }
+    for (const attr of ['name', 'value']) {
+      if (attr === 'value' && el.getAttribute('name') !== 'px-remove') continue;
+      const value = el.getAttribute(attr);
+      if (value === nameFrom || value?.startsWith(`${nameFrom}.`)) el.setAttribute(attr, `${name}.${to}${value.slice(nameFrom.length)}`);
+    }
+  }
+}
+
+/**
+ * Gives a list exactly `count` rows, copies of its template numbered 0 on,
+ * so a person sees each row the agent fills, with Add and Remove shown as
+ * the list's limits allow.
+ */
+function setRows(list: Element, name: string, count: number): Element[] {
+  const template = templateOf(list)!;
+  for (const row of rowsOf(list)) row.remove();
+  for (let i = 0; i < count; i++) {
+    const copy = template.content.cloneNode(true) as DocumentFragment;
+    renumberRow(copy, name, list.id, '#', String(i));
+    for (const n of Array.from(copy.querySelectorAll('.px-n'))) n.textContent = String(i + 1);
+    template.before(copy);
+  }
+  const rows = rowsOf(list);
+  const min = Number(pxAttr(list, 'min-items') ?? 0) || 0;
+  const max = Number(pxAttr(list, 'max-items') ?? Infinity);
+  for (const remove of rows.map((row) => row.querySelector('button[name="px-remove"]'))) if (remove) (remove as HTMLElement).hidden = count <= min;
+  const add = Array.from(list.querySelectorAll('button[name="px-add"]')).find((b) => b.closest(LIST) === list) as HTMLElement | undefined;
+  if (add) add.hidden = count >= max;
+  return rows;
+}
+
 function fill(form: HTMLFormElement, tool: ToolDescriptor, input: Record<string, unknown>): Record<string, string> {
   // Start from the form's defaults so a call submits only what the agent gave,
   // never values left over from an earlier call or half-typed by a person.
   form.reset();
   const errors: Record<string, string> = {};
+  for (const key of Object.keys(input)) {
+    if (!(key in tool.inputSchema.properties)) errors[key] = 'This action has no input with that name.';
+  }
+  // A list holds exactly the rows the call gives, none when it gives none.
+  for (const list of listsOf(form)) {
+    const name = pxAttr(list, 'list') ?? '';
+    const schema = tool.inputSchema.properties[name];
+    if (!isListSchema(schema)) continue;
+    const given = Object.hasOwn(input, name) ? input[name] : [];
+    if (!Array.isArray(given)) {
+      errors[name] = 'Send a list of rows, one object for each.';
+      setRows(list, name, 0);
+      continue;
+    }
+    const max = typeof schema!.maxItems === 'number' ? schema!.maxItems : Infinity;
+    const min = typeof schema!.minItems === 'number' ? schema!.minItems : 0;
+    if (given.length > max) errors[name] = `Send at most ${max} rows.`;
+    else if (given.length < min) errors[name] = `Send at least ${min} rows.`;
+    const rows = setRows(list, name, Math.min(given.length, max));
+    const fields = (schema!.items as { properties: Record<string, Record<string, unknown>> }).properties;
+    rows.forEach((row, i) => {
+      const values = given[i];
+      if (typeof values !== 'object' || values === null || Array.isArray(values)) {
+        errors[`${name}.${i}`] = 'Send each row as an object of its fields.';
+        return;
+      }
+      const controls = Array.from(row.querySelectorAll('input, select, textarea')).filter(isControl);
+      for (const [sub, value] of Object.entries(values as Record<string, unknown>)) {
+        if (!(sub in fields)) errors[`${name}.${i}.${sub}`] = 'This action has no input with that name.';
+        else setControls(controls, `${name}.${i}.${sub}`, fields[sub], value, errors);
+      }
+    });
+  }
+  const controls = controlsOf(form).filter((el) => !el.closest(LIST));
   for (const [key, value] of Object.entries(input)) {
-    if (!(key in tool.inputSchema.properties)) {
-      errors[key] = 'This action has no input with that name.';
-      continue;
-    }
-    const list = tool.inputSchema.properties[key]?.type === 'array';
-    if (list && !Array.isArray(value)) {
-      errors[key] = 'Send a list of values.';
-      continue;
-    }
-    const chosen = list ? (value as unknown[]).map(String) : [];
-    for (const el of controlsOf(form).filter((c) => c.name === key)) {
-      const type = typeOf(el);
-      if (list && type === 'select') for (const o of Array.from((el as HTMLSelectElement).options)) o.selected = chosen.includes(o.value);
-      else if (list) (el as HTMLInputElement).checked = chosen.includes((el as HTMLInputElement).value);
-      else if (type === 'checkbox') (el as HTMLInputElement).checked = value === true;
-      else if (type === 'radio') (el as HTMLInputElement).checked = (el as HTMLInputElement).value === String(value);
-      else el.value = value === null || value === undefined ? '' : String(value);
-    }
+    if (!(key in tool.inputSchema.properties) || isListSchema(tool.inputSchema.properties[key])) continue;
+    setControls(controls, key, tool.inputSchema.properties[key], value, errors);
   }
   return errors;
 }
@@ -408,7 +571,10 @@ function fill(form: HTMLFormElement, tool: ToolDescriptor, input: Record<string,
 function checkValidity(form: HTMLFormElement, tool: ToolDescriptor): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const el of controlsOf(form)) {
-    if (!(el.name in tool.inputSchema.properties) || el.name in errors) continue;
+    // A row's control counts under the list it belongs to, by the name it sends.
+    const list = el.closest(LIST);
+    const owned = list ? isListSchema(tool.inputSchema.properties[pxAttr(list, 'list') ?? '']) : el.name in tool.inputSchema.properties;
+    if (!owned || el.name in errors) continue;
     if (!el.checkValidity()) errors[el.name] = el.validationMessage || 'This value is not valid.';
   }
   return errors;
@@ -585,7 +751,20 @@ export function confirmDialog(tool: ToolDescriptor, input: Record<string, unknow
     const term = doc.createElement('dt');
     term.textContent = String(tool.inputSchema.properties[name]?.title ?? name);
     const detail = doc.createElement('dd');
-    detail.textContent = display(value);
+    const schema = tool.inputSchema.properties[name];
+    if (isListSchema(schema) && Array.isArray(value)) {
+      // One line per row, each value by its label, so the person sees every row they approve.
+      const fields = (schema!.items as { properties: Record<string, { title?: unknown }> }).properties;
+      const rows = doc.createElement('ol');
+      for (const row of value) {
+        const item = doc.createElement('li');
+        item.textContent = Object.entries((row ?? {}) as Record<string, unknown>).map(([k, v]) => `${String(fields[k]?.title ?? k)}: ${display(v)}`).join(', ');
+        rows.append(item);
+      }
+      detail.append(value.length ? rows : doc.createTextNode('(none)'));
+    } else {
+      detail.textContent = display(value);
+    }
     list.append(term, detail);
   }
 

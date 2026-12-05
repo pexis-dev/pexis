@@ -1,6 +1,6 @@
 import { html, raw, type SafeHtml } from './html.js';
 import type { Action } from './registry.js';
-import { isRequired, optionsOf, type Field } from './schema.js';
+import { isRequired, listBounds, optionsOf, type Field, type ListField } from './schema.js';
 
 /**
  * What a form shows besides its fields: the values sent and the errors, after a failed submission.
@@ -99,20 +99,25 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
       return html`<input type="file"${common}${flag('multiple', f.maxCount !== undefined)} accept="${f.accept.join(',')}">`;
     case 'custom':
       return f.fieldKind.control(f, { id, name, value, required: isRequired(f), invalid, attributes: common });
+    // fieldBlock renders lists as a whole.
+    case 'list':
+      throw new Error('A list field is rendered by listBlock.');
   }
 }
 
-function fieldBlock(name: string, f: Field, prefix: string, state: FormState): SafeHtml {
-  const id = `${prefix}-${name}`;
-  const error = state.errors?.[name];
+/**
+ * One field with its label, hint and error. `name` is the control's name as
+ * the form sends it, which for a field in a list's row is `lines.0.quantity`.
+ */
+function fieldBlock(name: string, f: Field, id: string, value: unknown, error: string | undefined): SafeHtml {
   const hintId = f.description ? `${id}-hint` : '';
   const errorId = error ? `${id}-error` : '';
   const describedBy = [hintId, errorId].filter(Boolean).join(' ');
-  const input = control(name, f, id, describedBy, state.values?.[name], error !== undefined);
+  const input = control(name, f, id, describedBy, value, error !== undefined);
   // The "(optional)" marker sits outside the label so the label text, and so the
   // schema title, stays exactly f.label. Screen readers already announce
   // "required" on the other fields.
-  const optional = f.kind !== 'boolean' && f.kind !== 'choices' && f.optional ? html` <span class="px-optional" aria-hidden="true">(optional)</span>` : '';
+  const optional = f.kind !== 'boolean' && f.kind !== 'choices' && f.kind !== 'list' && f.optional ? html` <span class="px-optional" aria-hidden="true">(optional)</span>` : '';
   const label = html`<label for="${id}">${f.label}</label>${optional}`;
   const hint = f.description ? html`<p class="px-hint" id="${hintId}">${f.description}</p>` : '';
   const err = error ? html`<p class="px-error" id="${errorId}">${error}</p>` : '';
@@ -124,6 +129,60 @@ function fieldBlock(name: string, f: Field, prefix: string, state: FormState): S
     return html`<fieldset class="px-field"${describedBy ? html` aria-describedby="${describedBy}"` : ''}><legend>${f.label}</legend>${optional}${hint}${input}${err}</fieldset>`;
   }
   return html`<div class="px-field">${label}${hint}${input}${err}</div>`;
+}
+
+/** "Item" as it reads after "Add": "item", but "SKU" stays "SKU". */
+function inSentence(label: string): string {
+  return label.length > 1 && label[1] === label[1]!.toUpperCase() && label[1] !== label[1]!.toLowerCase() ? label : label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+/**
+ * One row of a list: a fieldset named "Item 2", a hidden input that sends the
+ * row even when its boxes are all unchecked, its fields, and a Remove button
+ * named by the row's legend. The template row uses "#" for its number.
+ */
+function rowBlock(list: string, f: ListField, listId: string, index: number | '#', row: Record<string, unknown>, errors: Record<string, string> | undefined, removable: boolean, formaction: SafeHtml): SafeHtml {
+  const rowId = `${listId}-${index}`;
+  const fields = Object.entries(f.fields).map(([sub, sf]) => {
+    const key = `${list}.${index}.${sub}`;
+    return fieldBlock(key, sf, `${rowId}-${sub}`, Object.hasOwn(row, sub) ? row[sub] : undefined, errors?.[key]);
+  });
+  return html`<fieldset class="px-item" px-item>
+<legend id="${rowId}-legend">${f.itemLabel} <span class="px-n">${index === '#' ? '#' : index + 1}</span></legend>
+<input type="hidden" name="${list}.${index}" value="">
+${fields}
+<button type="submit" name="px-remove" value="${list}.${index}" formnovalidate${formaction} id="${rowId}-remove" aria-labelledby="${rowId}-remove ${rowId}-legend"${flag('hidden', !removable)}>Remove</button>
+</fieldset>`;
+}
+
+/**
+ * A list field: a fieldset whose legend is the label, a fieldset per row, an
+ * inert template row for scripts and agents to copy, and an Add button.
+ *
+ * Without JavaScript, Add and Remove are submit buttons: the server sends the
+ * form back with a row more or less (formnovalidate, since a half-filled form
+ * is normal), and the address's fragment brings the person back to the list.
+ * With it, the core's rows script does the same in the page.
+ */
+function listBlock(name: string, f: ListField, prefix: string, state: FormState, url: string): SafeHtml {
+  const id = `${prefix}-${name}`;
+  const { min, max } = listBounds(f);
+  const sent = state.values?.[name];
+  const rows = (Array.isArray(sent) ? sent : []).map((r): Record<string, unknown> => (typeof r === 'object' && r !== null && !Array.isArray(r) ? (r as Record<string, unknown>) : {}));
+  while (rows.length < min) rows.push({});
+  const error = state.errors?.[name];
+  const hintId = f.description ? `${id}-hint` : '';
+  const errorId = error ? `${id}-error` : '';
+  const describedBy = [hintId, errorId].filter(Boolean).join(' ');
+  const formaction = html` formaction="${url}#${id}"`;
+  const hint = f.description ? html`<p class="px-hint" id="${hintId}">${f.description}</p>` : '';
+  const err = error ? html`<p class="px-error" id="${errorId}">${error}</p>` : '';
+  return html`<fieldset class="px-field px-list" id="${id}" px-list="${name}"${attr('px-description', f.description)}${min > 0 ? attr('px-min-items', min) : ''} px-max-items="${max}"${describedBy ? html` aria-describedby="${describedBy}"` : ''}>
+<legend>${f.label}</legend>${hint}${err}
+${rows.map((row, i) => rowBlock(name, f, id, i, row, state.errors, rows.length > min, formaction))}
+<template>${rowBlock(name, f, id, '#', {}, undefined, true, formaction)}</template>
+<button type="submit" name="px-add" value="${name}" formnovalidate${formaction}${flag('hidden', rows.length >= max)}>Add ${inSentence(f.itemLabel)}</button>
+</fieldset>`;
 }
 
 /**
@@ -139,10 +198,10 @@ function fieldBlock(name: string, f: Field, prefix: string, state: FormState): S
  * field sends nothing and cannot skip the step. Agents ask the person
  * themselves (px-confirm); the server checks everything either way.
  */
-function submitControls(action: Action, prefix: string): SafeHtml {
+function submitControls(action: Action, prefix: string, guarded: boolean): SafeHtml {
   if (action.risk !== 'irreversible') return html`<button type="submit">${action.title}</button>`;
-  return html`<button type="submit" disabled hidden>${action.title}</button>
-<details class="px-confirm">
+  return html`${guarded ? '' : html`<button type="submit" disabled hidden>${action.title}</button>
+`}<details class="px-confirm">
 <summary>${action.title}</summary>
 <p id="${prefix}-confirm">This cannot be undone. Check the values above before you go on.</p>
 <button type="submit" aria-describedby="${prefix}-confirm">Yes, ${action.title.charAt(0).toLowerCase()}${action.title.slice(1)}</button>
@@ -164,18 +223,28 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   if (options.target !== undefined) checkTarget(action, options.target);
   const prefix = options.idPrefix ?? options.target ?? action.name;
   const url = options.url ?? `/actions/${action.name}`;
-  const fields = Object.entries(action.input).map(([name, f]) => fieldBlock(name, f, prefix, state));
+  const fields = Object.entries(action.input).map(([name, f]) =>
+    f.kind === 'list' ? listBlock(name, f, prefix, state, url) : fieldBlock(name, f, `${prefix}-${name}`, state.values?.[name], state.errors?.[name]),
+  );
+  // Pressing Enter in a field "clicks" the form's first submit button. A
+  // list's Add and Remove buttons come before the real one, so a hidden copy
+  // of the real one goes first; for an irreversible action, a disabled one,
+  // so Enter sends nothing and cannot skip the confirmation.
+  const hasList = Object.values(action.input).some((f) => f.kind === 'list');
+  const guard = !hasList ? '' : action.risk === 'irreversible' ? html`<button type="submit" disabled hidden>${action.title}</button>
+` : html`<button type="submit" hidden>${action.title}</button>
+`;
   const target = options.target === undefined ? '' : html` px-target="${options.target}"`;
   if (action.agents === false) {
     // A people-only action: a plain form, marked so agent tooling leaves it alone.
     const files = Object.values(action.input).some((f) => f.kind === 'file') ? raw(' enctype="multipart/form-data"') : '';
     return html`<form method="${action.method.toLowerCase()}" action="${url}"${files} aria-label="${action.title}" px-agent="exclude">
-${fields}
-${submitControls(action, prefix)}
+${guard}${fields}
+${submitControls(action, prefix, hasList)}
 </form>`;
   }
   return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-action="${action.name}" px-description="${action.description}" px-risk="${action.risk}"${flag('px-confirm', action.confirm)}${target}>
-${fields}
-${submitControls(action, prefix)}
+${guard}${fields}
+${submitControls(action, prefix, hasList)}
 </form>`;
 }

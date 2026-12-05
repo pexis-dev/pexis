@@ -2487,7 +2487,7 @@
           "deprecated": null,
           "summary": "The built-in field kinds, for an action's `input`.",
           "description": "Each maps to one standard\nHTML control and one JSON Schema type, so people and agents see the same\ninput with the same constraints.",
-          "type": "{\n    text<const O extends Without<TextField, 'kind'>>(options: O): O & {\n        kind: 'text';\n    };\n    integer<const O extends Without<IntegerField, 'kind'>>(options: O): O & {\n        kind: 'integer';\n    };\n    number<const O extends Without<NumberField, 'kind'>>(options: O): O & {\n        kind: 'number';\n    };\n    date<const O extends Without<DateField, 'kind'>>(options: O): O & {\n        kind: 'date';\n    };\n    choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choice';\n    };\n    choices<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choices';\n    };\n    file<const O extends Without<FileField, 'kind'>>(options: O): O & {\n        kind: 'file';\n    };\n    boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & {\n        kind: 'boolean';\n    };\n}",
+          "type": "{\n    text<const O extends Without<TextField, 'kind'>>(options: O): O & {\n        kind: 'text';\n    };\n    integer<const O extends Without<IntegerField, 'kind'>>(options: O): O & {\n        kind: 'integer';\n    };\n    number<const O extends Without<NumberField, 'kind'>>(options: O): O & {\n        kind: 'number';\n    };\n    date<const O extends Without<DateField, 'kind'>>(options: O): O & {\n        kind: 'date';\n    };\n    choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choice';\n    };\n    choices<const V extends string, const O extends Without<ChoicesField<V>, 'kind'>>(options: O & {\n        options: readonly ChoiceOption<V>[] | LoadOptions;\n    }): O & {\n        kind: 'choices';\n    };\n    file<const O extends Without<FileField, 'kind'>>(options: O): O & {\n        kind: 'file';\n    };\n    boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & {\n        kind: 'boolean';\n    };\n    list<const F extends Fields, const O extends Without<ListField<F>, 'kind'>>(options: O & {\n        fields: F;\n    }): O & {\n        kind: 'list';\n    };\n}",
           "members": [
             {
               "name": "text",
@@ -2560,6 +2560,15 @@
               "description": "A checkbox: true when checked, false when not, never missing.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "list",
+              "type": "<const F extends Fields, const O extends Without<ListField<F>, 'kind'>>(options: O & {\n        fields: F;\n    }): O & {\n        kind: 'list';\n    }",
+              "required": true,
+              "default": null,
+              "description": "Rows of the same fields, such as the lines of an order. The value is a\nlist with one object per row; `min` rows are shown to start with.",
+              "stability": "stable",
+              "deprecated": null
             }
           ],
           "examples": [
@@ -2574,8 +2583,10 @@
             "ChoiceOption",
             "ChoicesField",
             "DateField",
+            "Fields",
             "FileField",
             "IntegerField",
+            "ListField",
             "LoadOptions",
             "NumberField",
             "TextField"
@@ -2588,7 +2599,7 @@
           "deprecated": null,
           "summary": "Any field: one of the built-in kinds, or a custom one.",
           "description": "",
-          "type": "TextField | IntegerField | NumberField | DateField | ChoiceField | ChoicesField | BooleanField | FileField | CustomField<any, any>",
+          "type": "TextField | IntegerField | NumberField | DateField | ChoiceField | ChoicesField | BooleanField | FileField | ListField<any> | CustomField<any, any>",
           "examples": [],
           "see": [],
           "references": [
@@ -2599,6 +2610,7 @@
             "DateField",
             "FileField",
             "IntegerField",
+            "ListField",
             "NumberField",
             "TextField"
           ]
@@ -3591,6 +3603,69 @@
           "references": [
             "Context",
             "Markup"
+          ]
+        },
+        {
+          "name": "ListField",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Rows of the same fields, such as the lines of an order: a fieldset with one group per row and buttons to add and remove rows.",
+          "description": "They work without\nJavaScript, through the server, and add and remove rows in the page when it\nruns. The value is a list with one object per row.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'list'",
+              "required": true,
+              "default": null,
+              "description": "Set by field.list().",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "itemLabel",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "What one row is called, such as \"Item\": it names each row (\"Item 2\") and the add button (\"Add item\").",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "fields",
+              "type": "F",
+              "required": true,
+              "default": null,
+              "description": "The fields of one row, by name: any kind but files and lists.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "min",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "The fewest rows. Default 0: the list may be left empty, like a group of checkboxes.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "max",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "The most rows. Default 50, at most 500.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "extends": [
+            "Omit<FieldBase, 'optional'>"
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "FieldBase"
           ]
         },
         {
@@ -5252,7 +5327,7 @@
           "deprecated": null,
           "summary": "What `ctx.route` holds: the page, action or plugin route the request matched, the built-in tool list, or nothing.",
           "description": "",
-          "type": "{\n    kind: 'page';\n    page: Page;\n    params: Record<string, string>;\n} | {\n    kind: 'action';\n    action: Action;\n} | {\n    kind: 'route';\n    method: string;\n    path: string;\n    params: Record<string, string>;\n} | {\n    kind: 'builtin';\n    name: 'tools';\n}\n | {\n    kind: 'none';\n    allow?: string[];\n}",
+          "type": "{\n    kind: 'page';\n    page: Page;\n    params: Record<string, string>;\n} | {\n    kind: 'action';\n    action: Action;\n} | {\n    kind: 'route';\n    method: string;\n    path: string;\n    params: Record<string, string>;\n} | {\n    kind: 'builtin';\n    name: 'tools' | 'rows';\n}\n | {\n    kind: 'none';\n    allow?: string[];\n}",
           "examples": [],
           "see": [],
           "references": [

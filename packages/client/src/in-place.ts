@@ -153,6 +153,9 @@ export function updateInPlace(doc: Document = document): void {
     const submitter = ((event as SubmitEvent).submitter ?? null) as Submitter | null;
     // A form or button aimed at another window or frame keeps going there.
     if (form.getAttribute('target') || submitter?.getAttribute('formtarget')) return;
+    // A list's Add or Remove reached here only because the core's rows script
+    // did not run: the server answers them with a whole page, so let it.
+    if (submitter?.name === 'px-add' || submitter?.name === 'px-remove') return;
     const method = (submitter?.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toLowerCase();
     if (method !== 'get' && method !== 'post') return;
     const enctype = (submitter?.getAttribute('formenctype') ?? form.getAttribute('enctype') ?? 'application/x-www-form-urlencoded').toLowerCase();

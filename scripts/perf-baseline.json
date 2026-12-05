@@ -1,34 +1,34 @@
 {
   "pages": {
     "/": {
-      "bytes": 9055,
-      "gzip": 3312,
-      "ratio": 1.31
+      "bytes": 8707,
+      "gzip": 3225,
+      "ratio": 1.3
     },
     "/menu": {
-      "bytes": 7295,
-      "gzip": 2753,
-      "ratio": 0.8
+      "bytes": 9893,
+      "gzip": 3188,
+      "ratio": 1.56
     },
     "/menu/leek-soup": {
-      "bytes": 3370,
-      "gzip": 1492,
-      "ratio": 0.32
+      "bytes": 3022,
+      "gzip": 1398,
+      "ratio": 0.38
     },
     "/menu/roast-cod": {
-      "bytes": 3342,
-      "gzip": 1487,
-      "ratio": 0.33
+      "bytes": 2994,
+      "gzip": 1395,
+      "ratio": 0.35
     },
     "/menu/plum-tart": {
-      "bytes": 3280,
-      "gzip": 1479,
-      "ratio": 0.26
+      "bytes": 2932,
+      "gzip": 1381,
+      "ratio": 0.27
     },
     "synthetic /big": {
       "bytes": 243044,
-      "gzip": 23598,
-      "ratio": 16.06
+      "gzip": 23600,
+      "ratio": 18.34
     }
   }
 }

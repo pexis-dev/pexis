@@ -36,6 +36,23 @@ describe('openapi plugin', () => {
     expect(get.parameters).toEqual([{ name: 'q', in: 'query', required: true, schema: { title: 'Query', type: 'string', description: 'Words to find.' }, description: 'Words to find.' }]);
   });
 
+  it('describes an action with a list as JSON only, since forms send rows as lines.0.product', async () => {
+    const order = defineAction({
+      name: 'order',
+      title: 'Order',
+      description: 'Orders.',
+      risk: 'write',
+      public: true,
+      input: { lines: field.list({ label: 'Lines', itemLabel: 'Line', fields: { product: field.text({ label: 'Product' }) } }) },
+      run: () => ({ message: 'ok' }),
+    });
+    const other = createApp({ origin: 'https://shop.example', actions: [book, order], plugins: [openapi({ title: 'Shop', version: '1.0.0' })] });
+    const doc = await (await other.fetch(new Request('https://shop.example/pexis/openapi.json'))).json();
+    expect(Object.keys(doc.paths['/actions/order'].post.requestBody.content)).toEqual(['application/json']);
+    expect(doc.paths['/actions/order'].post.requestBody.content['application/json'].schema.properties.lines).toMatchObject({ type: 'array', maxItems: 50, items: { type: 'object' } });
+    expect(Object.keys(doc.paths['/actions/book'].post.requestBody.content)).toEqual(['application/json', 'application/x-www-form-urlencoded']);
+  });
+
   it('leaves people-only actions out', async () => {
     const doc = await (await app.fetch(new Request('https://shop.example/pexis/openapi.json'))).json();
     expect(JSON.stringify(doc)).not.toContain('remove');

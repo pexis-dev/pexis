@@ -43,11 +43,11 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 |---|---|
 | `defineAction(definition)` | An action: `name`, `title`, `description`, `input`, `risk`, `confirm`, `public` or `permission` (which gets the checked input too), `agents`, `errorsGoBack` (people-only actions with a hand-written form), `timeoutSeconds` (its own time limit), `run`, and `undo` (experimental: how a person reverses this write when an agent made it). |
 | `invalid(errors)` | From `run`: refuse values with a message per field (422, and the form shown again), or the whole request with one message. |
-| `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, and `file` (people-only actions; `maxCount` for several). |
+| `field` | Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file` (people-only actions; `maxCount` for several), and `list` (rows of the same fields, such as the lines of an order: `fields`, `itemLabel`, `min`, `max`; write actions only). |
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
 | `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns (`message`, `data`, `link`, and `redirect: true` to send a person to the link). |
 | `ResultLink` | `{ href, text }`: the one link a result may carry, shown with the message. Only a path or a URL on the app's own origin is kept; anything else is dropped and logged. |
-| `Field`, `Fields`, `FieldBase`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoicesField`, `ChoiceOption`, `LoadOptions`, `BooleanField`, `FileField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
+| `Field`, `Fields`, `FieldBase`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoicesField`, `ChoiceOption`, `LoadOptions`, `BooleanField`, `FileField`, `ListField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
 | `Infer` | The typed input an action's `run` receives, from its fields. |
 | `validate(fields, input)` | Checks input against fields, as the server does on every call. |
 | `ValidationResult` | What `validate` returns. |

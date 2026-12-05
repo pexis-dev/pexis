@@ -8,7 +8,8 @@ import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { rateLimiter, type RateLimiter } from './rate-limit.js';
 import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
-import { checkFileContents, loadOptions, validate } from './schema.js';
+import { checkFileContents, hasRequestOptions, isFieldKey, listBounds, loadOptions, unknownKeys, validate } from './schema.js';
+import { updateRows } from './rows.js';
 import {
   BodyError,
   contentSecurityPolicy,
@@ -189,6 +190,12 @@ export interface App {
 /** Where agents read the site's tools: `/pexis/actions.json`. Every page names it in a `Link` header. */
 export const TOOLS_PATH = '/pexis/actions.json';
 const ACTION_PATH = /^\/actions\/([a-z][a-z0-9_]{0,63})$/;
+/** The script that adds and removes a list field's rows in the page, added to pages that show one. */
+const ROWS_PATH = '/pexis/rows.js';
+// The function's own source, so it is a file of its own on every host, Workers included.
+const ROWS_SCRIPT = `(${updateRows.toString()})(document);\n`;
+/** Whether rendered HTML holds a list field. User text cannot contain this: its quotes are escaped. */
+const showsList = (markup: string): boolean => markup.includes(' px-list="');
 const PLUGIN_NAME = /^[a-z0-9@][a-z0-9@/._-]*$/;
 
 interface PluginRoute {
@@ -229,10 +236,6 @@ const RISK_ORDER: Record<Action['risk'], number> = { read: 0, write: 1, irrevers
 const MAX_CALLS = 100;
 
 /** The inputs whose form data carries a list: groups of checkboxes. */
-function listFields(action: Action): Set<string> {
-  return new Set(Object.entries(action.input).filter(([, f]) => f.kind === 'choices' || (f.kind === 'file' && f.maxCount)).map(([name]) => name));
-}
-
 /** How much more than the body limit an action's files may add. */
 function fileBytes(action: Action): number {
   return Object.values(action.input).reduce((sum, f) => sum + (f.kind === 'file' ? f.maxBytes * (f.maxCount ?? 1) : 0), 0);
@@ -665,6 +668,7 @@ export function createApp(options: AppOptions): App {
 
   function matchRoute(method: string, pathname: string): RouteMatch {
     if (pathname === TOOLS_PATH && method === 'GET') return { kind: 'builtin', name: 'tools' };
+    if (pathname === ROWS_PATH && method === 'GET') return { kind: 'builtin', name: 'rows' };
     const actionMatch = ACTION_PATH.exec(pathname);
     if (actionMatch) {
       const action = registry.get(actionMatch[1]!);
@@ -681,7 +685,7 @@ export function createApp(options: AppOptions): App {
     }
     // The path exists under other methods: say which, rather than "not found".
     const allow = new Set<string>();
-    if (pathname === TOOLS_PATH || matchPage(pathname)) allow.add('GET').add('HEAD');
+    if (pathname === TOOLS_PATH || pathname === ROWS_PATH || matchPage(pathname)) allow.add('GET').add('HEAD');
     for (const route of pluginRoutes) if (route.compiled.match(pathname)) allow.add(route.method).add(route.method === 'GET' ? 'HEAD' : route.method);
     if (allow.size > 0) return { kind: 'none', allow: [...allow] };
     return { kind: 'none' };
@@ -700,6 +704,10 @@ export function createApp(options: AppOptions): App {
   }
 
   // --- Documents ---------------------------------------------------------------
+
+  function rowsScriptTag(ctx: Context): string {
+    return `<script type="module" src="${ROWS_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`;
+  }
 
   interface DocumentOptions {
     head: HeadData;
@@ -779,6 +787,7 @@ export function createApp(options: AppOptions): App {
         const late = usedStyles(ctx, hasContextStorage()).filter((s) => !sentStyles.has(s));
         const lateCss = late.length ? `<style nonce="${ctx.nonce}">${late.map((s) => s.text).join('')}</style>` : '';
         const ends = (await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))))).filter(Boolean);
+        if (showsList(content) || showsList(shell)) ends.unshift(rowsScriptTag(ctx));
         controller.enqueue(encoder.encode(`${lateCss}${content}${shell.slice(at + MARKER.length)}\n${ends.join('\n')}${ends.length ? '\n' : ''}</body>\n</html>\n`));
         controller.close();
       },
@@ -794,6 +803,7 @@ export function createApp(options: AppOptions): App {
     const body = await renderToString(doc.body);
     const inner = doc.layout ? await renderToString(doc.layout.render({ children: raw(body), ctx })) : body;
     const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
+    if (showsList(inner)) ends.unshift(rowsScriptTag(ctx));
     // Only the CSS this page used, gathered while rendering it.
     const css = [
       options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '',
@@ -939,7 +949,7 @@ export function createApp(options: AppOptions): App {
     // caller asked for (JSON or a page) and is recorded as an action event.
     try {
       const checked = validate(await loadOptions(action.input, ctx), input);
-      const unknown = strict ? Object.keys(input).filter((key) => !Object.hasOwn(action.input, key)) : [];
+      const unknown = strict ? unknownKeys(action.input, input) : [];
       const valid = checked.ok && unknown.length === 0;
       // Before any field error is shown: someone who may not run the action
       // learns nothing about which values would pass.
@@ -964,7 +974,7 @@ export function createApp(options: AppOptions): App {
       }
       if (isInvalid(result)) {
         for (const key of Object.keys(result.errors)) {
-          if (!Object.hasOwn(action.input, key)) throw new Error(`Action "${action.name}" returned invalid() for "${key}", which is not one of its fields.`);
+          if (!isFieldKey(action.input, key)) throw new Error(`Action "${action.name}" returned invalid() for "${key}", which is not one of its fields, or a field in one row of a list (lines.0.quantity).`);
         }
         return { kind: 'invalid', message: result.message ?? SOME_VALUES, errors: { ...result.errors }, values: input };
       }
@@ -1150,10 +1160,19 @@ export function createApp(options: AppOptions): App {
     }
     let input: Record<string, unknown>;
     try {
-      input = await readActionInput(ctx.request, ctx.url, maxBodyBytes, listFields(action), fileBytes(action));
+      input = await readActionInput(ctx.request, ctx.url, maxBodyBytes, action.input, fileBytes(action));
     } catch (error) {
       if (error instanceof BodyError) return refused(action, ctx, target ? messageFragment(target, error.status, error.message) : json({ ok: false, message: error.message }, error.status));
       throw error;
+    }
+    // Add or Remove on a list, sent as a plain form because the page ran no
+    // script: the form comes back with a row more or less, and nothing runs.
+    // Agents send their rows as data and never press these buttons.
+    const edited = !wantsJson(ctx) && !ctx.agent ? editRows(action, input) : null;
+    if (edited) {
+      const response = await simplePage(ctx, 200, action.title, action.description, html`<h1>${action.title}</h1>${renderForm({ ...action, input: await loadOptions(action.input, ctx) }, { values: edited })}`);
+      response.headers.set('cache-control', 'no-store');
+      return response;
     }
     const started = performance.now();
     // A JSON body is an agent or a script following the published schema, which
@@ -1253,14 +1272,17 @@ export function createApp(options: AppOptions): App {
     const route = ctx.route;
     switch (route.kind) {
       case 'builtin':
-        // Each tool says where to send it, so an agent can call it without the page.
+        if (route.name === 'rows') {
+          return new Response(ROWS_SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
+        }
+      // Each tool says where to send it, so an agent can call it without the page.
       {
         const offered = registry.list().filter((a) => a.agents !== false);
         // Options loaded per request are listed for whoever asks, so the
         // descriptions match the forms they see (and are never shared by caches).
         const tools = await Promise.all(offered.map(async (a) => ({ ...describeAction({ ...a, input: await loadOptions(a.input, ctx) }), url: `/actions/${a.name}`, method: a.method })));
         const response = json({ tools });
-        if (offered.some((a) => Object.values(a.input).some((f) => (f.kind === 'choice' || f.kind === 'choices') && typeof f.options === 'function'))) response.headers.set('cache-control', 'private, no-store');
+        if (offered.some((a) => hasRequestOptions(a.input))) response.headers.set('cache-control', 'private, no-store');
         return response;
       }
       case 'action':
@@ -1489,9 +1511,7 @@ function withoutValues(error: unknown, input: Record<string, unknown>): string {
     text += e instanceof Error ? (e.stack ?? `${e.name}: ${e.message}`) : String(e);
     e = e instanceof Error ? e.cause : undefined;
   }
-  const values = Object.values(input)
-    .flat()
-    .filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
+  const values = leafValues(input)
     .map(String)
     .map((v) => v.trim())
     // Very short values ("2", "no") would erase ordinary words; they say little about a person.
@@ -1499,6 +1519,35 @@ function withoutValues(error: unknown, input: Record<string, unknown>): string {
     .sort((a, b) => b.length - a.length);
   for (const value of values) text = text.split(value).join('[value removed]');
   return text;
+}
+
+/**
+ * The values with a row added to or removed from a list, when the form was
+ * sent by its Add button (px-add=lines) or a row's Remove button
+ * (px-remove=lines.2), within the list's limits; otherwise null.
+ */
+function editRows(action: Action, input: Record<string, unknown>): Record<string, unknown> | null {
+  const add = input['px-add'];
+  const remove = input['px-remove'];
+  const name = typeof add === 'string' ? add : typeof remove === 'string' ? /^([a-z][a-z0-9_]{0,63})\.(?:0|[1-9][0-9]{0,3})$/.exec(remove)?.[1] : undefined;
+  const f = name !== undefined && Object.hasOwn(action.input, name) ? action.input[name] : undefined;
+  if (name === undefined || f?.kind !== 'list') return null;
+  const { min, max } = listBounds(f);
+  const rows = Array.isArray(input[name]) ? [...(input[name] as unknown[])] : [];
+  if (typeof add === 'string') {
+    if (rows.length < max) rows.push({});
+  } else {
+    const at = Number((remove as string).slice(name.length + 1));
+    if (rows.length > min && at < rows.length) rows.splice(at, 1);
+  }
+  return { ...input, [name]: rows };
+}
+
+/** Every string and number in a value, however deep: a list's rows hold values too. */
+function leafValues(value: unknown, depth = 0): (string | number)[] {
+  if (typeof value === 'string' || typeof value === 'number') return [value];
+  if (depth > 4 || typeof value !== 'object' || value === null) return [];
+  return Object.values(value as Record<string, unknown>).flatMap((v) => leafValues(v, depth + 1));
 }
 
 /**

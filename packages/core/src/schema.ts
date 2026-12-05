@@ -130,6 +130,34 @@ export interface BooleanField extends Omit<FieldBase, 'optional'> {
   kind: 'boolean';
 }
 
+/**
+ * Rows of the same fields, such as the lines of an order: a fieldset with one
+ * group per row and buttons to add and remove rows. They work without
+ * JavaScript, through the server, and add and remove rows in the page when it
+ * runs. The value is a list with one object per row.
+ */
+export interface ListField<F extends Fields = Fields> extends Omit<FieldBase, 'optional'> {
+  /** Set by field.list(). */
+  kind: 'list';
+  /** What one row is called, such as "Item": it names each row ("Item 2") and the add button ("Add item"). */
+  itemLabel: string;
+  /** The fields of one row, by name: any kind but files and lists. */
+  fields: F;
+  /** The fewest rows. Default 0: the list may be left empty, like a group of checkboxes. */
+  min?: number;
+  /** The most rows. Default 50, at most 500. */
+  max?: number;
+}
+
+/** The most rows a list field may allow, and the most it allows unless it says. */
+const MAX_LIST_ROWS = 500;
+const DEFAULT_LIST_ROWS = 50;
+
+/** A list field's fewest and most rows, with the defaults filled in. */
+export function listBounds(f: ListField): { min: number; max: number } {
+  return { min: f.min ?? 0, max: f.max ?? DEFAULT_LIST_ROWS };
+}
+
 /** What a custom field kind gets to render its control. */
 export interface ControlProps {
   /** The control's id, which the label points at. */
@@ -195,6 +223,7 @@ export type Field =
   | ChoicesField
   | BooleanField
   | FileField
+  | ListField<any>
   | CustomField<any, any>;
 
 /**
@@ -222,6 +251,8 @@ export type Fields = Record<string, Field>;
 
 type ValueOf<F> = F extends CustomField<any, infer V>
   ? V
+  : F extends ListField<infer G>
+  ? Infer<G>[]
   : F extends TextField | DateField
   ? string
   : F extends IntegerField | NumberField
@@ -334,9 +365,49 @@ export const field = {
   boolean<const O extends Without<BooleanField, 'kind'>>(options: O): O & { kind: 'boolean' } {
     return { ...options, kind: 'boolean' };
   },
+  /**
+   * Rows of the same fields, such as the lines of an order. The value is a
+   * list with one object per row; `min` rows are shown to start with.
+   *
+   * @example
+   * ```ts
+   * lines: field.list({
+   *   label: 'Order lines',
+   *   itemLabel: 'Line',
+   *   min: 1,
+   *   max: 20,
+   *   fields: {
+   *     product: field.choice({ label: 'Product', options: products }),
+   *     quantity: field.integer({ label: 'Quantity', min: 1, max: 99 }),
+   *   },
+   * }),
+   * ```
+   */
+  list<const F extends Fields, const O extends Without<ListField<F>, 'kind'>>(options: O & { fields: F }): O & { kind: 'list' } {
+    const where = `field.list "${options.label}"`;
+    if (typeof options.itemLabel !== 'string' || options.itemLabel.trim() === '') throw new Error(`${where} needs an itemLabel, what one row is called, such as "Item".`);
+    const names = Object.keys(options.fields ?? {});
+    if (names.length === 0) throw new Error(`${where} needs at least one field in each row.`);
+    for (const name of names) {
+      if (!FIELD_NAME.test(name)) throw new Error(`${where}: the row field "${name}" must start with a lowercase letter and use only lowercase letters, digits and underscores.`);
+      const kind = options.fields[name]!.kind;
+      // A file cannot be refilled when a row is added without JavaScript, and
+      // agents are never handed files; a list in a list has no form for people.
+      if (kind === 'file' || kind === 'list') throw new Error(`${where}: the row field "${name}" is a ${kind}, which rows cannot hold.`);
+    }
+    const min = options.min ?? 0;
+    const max = options.max ?? DEFAULT_LIST_ROWS;
+    if (!Number.isInteger(max) || max < 1 || max > MAX_LIST_ROWS) throw new Error(`${where}: max must be a whole number from 1 to ${MAX_LIST_ROWS}.`);
+    if (!Number.isInteger(min) || min < 0 || min > max) throw new Error(`${where}: min must be a whole number from 0 to max (${max}).`);
+    return { ...options, kind: 'list' };
+  },
 };
 
+/** What a field name, and the name of a field in a list's rows, must look like. */
+const FIELD_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
 export function isRequired(f: Field): boolean {
+  if (f.kind === 'list') return listBounds(f).min > 0;
   return f.kind !== 'boolean' && f.kind !== 'choices' && !f.optional;
 }
 
@@ -405,6 +476,10 @@ export function fieldSchema(f: Field): JsonSchemaProperty {
     // Never offered to agents; described for completeness, as OpenAPI would.
     case 'file':
       return f.maxCount ? compact({ ...base, type: 'array', items: { type: 'string', format: 'binary' }, maxItems: f.maxCount }) : compact({ ...base, type: 'string', format: 'binary' });
+    case 'list': {
+      const { min, max } = listBounds(f);
+      return compact({ ...base, type: 'array', items: toJsonSchema(f.fields), minItems: min > 0 ? min : undefined, maxItems: max });
+    }
     case 'custom':
       return compact({ ...base, ...f.fieldKind.schema(f) });
   }
@@ -472,7 +547,123 @@ function checkFile(f: FileField, raw: unknown): string | null {
   return null;
 }
 
+function isRow(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/**
+ * A list's rows, each checked against the row's fields. Errors are keyed by
+ * the name a form gives the control (`lines.1.quantity`) and say which row,
+ * so a message read on its own still makes sense.
+ */
+function checkList(name: string, f: ListField, raw: unknown): { value: Record<string, unknown>[] } | { errors: Record<string, string> } {
+  const { min, max } = listBounds(f);
+  if (!isMissing(raw) && !Array.isArray(raw)) return { errors: { [name]: `${f.label} must be a list of ${f.itemLabel.toLowerCase()} rows.` } };
+  const rows = isMissing(raw) ? [] : (raw as unknown[]);
+  const errors: Record<string, string> = {};
+  if (rows.length < min) errors[name] = `Add at least ${min} to ${f.label}.`;
+  else if (rows.length > max) errors[name] = `${f.label} takes at most ${max}.`;
+  const value: Record<string, unknown>[] = [];
+  // Past the limit, rows are not read: the count is already the error.
+  rows.slice(0, max).forEach((row, i) => {
+    const which = `${f.itemLabel} ${i + 1}`;
+    if (!isRow(row)) {
+      errors[`${name}.${i}`] = `${which} must be an object with its fields.`;
+      return;
+    }
+    const checked = validate(f.fields, row);
+    if (checked.ok) value.push(checked.value);
+    else for (const [key, message] of Object.entries(checked.errors)) errors[`${name}.${i}.${key}`] = `${which}: ${message}`;
+  });
+  return Object.keys(errors).length > 0 ? { errors } : { value };
+}
+
+/**
+ * Keys a JSON call sent that are not fields, as error keys: unknown fields by
+ * name, unknown fields in a list's rows as `lines.0.colour`. A published
+ * schema allows no others, so a misspelling is an error rather than dropped.
+ */
+export function unknownKeys(fields: Fields, input: Record<string, unknown>): string[] {
+  const unknown: string[] = [];
+  for (const key of Object.keys(input)) {
+    if (!Object.hasOwn(fields, key)) {
+      unknown.push(key);
+      continue;
+    }
+    const f = fields[key]!;
+    const rows = input[key];
+    if (f.kind !== 'list' || !Array.isArray(rows)) continue;
+    rows.forEach((row, i) => {
+      if (isRow(row)) for (const sub of Object.keys(row)) if (!Object.hasOwn(f.fields, sub)) unknown.push(`${key}.${i}.${sub}`);
+    });
+  }
+  return unknown;
+}
+
+/**
+ * Whether `key` names a field, or a field in one row of a list field
+ * (`lines.1.quantity`): the keys an action's errors may use.
+ */
+export function isFieldKey(fields: Fields, key: string): boolean {
+  if (Object.hasOwn(fields, key)) return true;
+  const m = /^([a-z][a-z0-9_]{0,63})\.(0|[1-9][0-9]{0,3})\.([a-z][a-z0-9_]{0,63})$/.exec(key);
+  if (!m) return false;
+  const f = Object.hasOwn(fields, m[1]!) ? fields[m[1]!] : undefined;
+  return f?.kind === 'list' && Object.hasOwn(f.fields, m[3]!) && Number(m[2]) < listBounds(f).max;
+}
+
+/** Fields that take several values from a form: a group of checkboxes, several files. */
+function takesMany(f: Field): boolean {
+  return f.kind === 'choices' || (f.kind === 'file' && f.maxCount !== undefined);
+}
+
+/** A row's number in a control's name: no leading zeros, so two names cannot mean one row. */
+const ROW_INDEX = /^(?:0|[1-9][0-9]{0,3})$/;
+
+/**
+ * A form's values (URL-encoded, multipart or a query string) as action input.
+ * A field that takes several values gets every value sent, any other its
+ * first. A list field's rows come from names like `lines.0.product`, in the
+ * order of their numbers, which need not be consecutive; a row's hidden
+ * `lines.0` input sends a row whose boxes are all unchecked. Names that are
+ * not fields (a button's) are kept, first value only.
+ */
+export function fromForm(entries: Iterable<[string, FormDataEntryValue]>, fields: Fields): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const lists = new Map<string, Map<number, Record<string, unknown>>>();
+  for (const [key, value] of entries) {
+    const dot = key.indexOf('.');
+    const head = dot === -1 ? key : key.slice(0, dot);
+    const f = Object.hasOwn(fields, head) ? fields[head]! : undefined;
+    if (f?.kind === 'list') {
+      // A list is sent only as rows; a bare "lines" means nothing.
+      if (dot === -1) continue;
+      const rest = key.slice(dot + 1);
+      const end = rest.indexOf('.');
+      const index = end === -1 ? rest : rest.slice(0, end);
+      if (!ROW_INDEX.test(index)) continue;
+      let rows = lists.get(head);
+      if (!rows) lists.set(head, (rows = new Map()));
+      let row = rows.get(Number(index));
+      if (!row) rows.set(Number(index), (row = {}));
+      if (end === -1) continue;
+      const sub = rest.slice(end + 1);
+      const sf = Object.hasOwn(f.fields, sub) ? f.fields[sub]! : undefined;
+      if (!sf) continue;
+      if (takesMany(sf)) ((row[sub] ??= []) as unknown[]).push(value);
+      else if (!Object.hasOwn(row, sub)) row[sub] = value;
+      continue;
+    }
+    if (f && takesMany(f)) ((out[key] ??= []) as unknown[]).push(value);
+    else if (!Object.hasOwn(out, key)) out[key] = value;
+  }
+  for (const [name, rows] of lists) out[name] = [...rows.keys()].sort((a, b) => a - b).map((i) => rows.get(i)!);
+  return out;
+}
+
 function checkField(f: Field, raw: unknown): { value?: unknown; error?: string } {
+  // validate() checks lists row by row.
+  if (f.kind === 'list') throw new Error('A list field is checked by checkList.');
   if (f.kind === 'boolean') {
     if (isMissing(raw) || raw === false || raw === 'false') return { value: false };
     // "1" is the value most hand-written checkboxes send.
@@ -587,7 +778,14 @@ export function validate<F extends Fields>(
   const errors: Record<string, string> = {};
   for (const [name, f] of Object.entries(fields)) {
     // Own keys only: a field named "constructor" must not read Object.prototype.
-    const result = checkField(f, Object.hasOwn(input, name) ? input[name] : undefined);
+    const raw = Object.hasOwn(input, name) ? input[name] : undefined;
+    if (f.kind === 'list') {
+      const result = checkList(name, f, raw);
+      if ('errors' in result) Object.assign(errors, result.errors);
+      else value[name] = result.value;
+      continue;
+    }
+    const result = checkField(f, raw);
     if (result.error !== undefined) errors[name] = result.error;
     else if (result.value !== undefined) value[name] = result.value;
   }
@@ -616,9 +814,13 @@ export function optionsOf(f: ChoiceField | ChoicesField): readonly ChoiceOption[
  * @param ctx The request.
  */
 export async function loadOptions<F extends Fields>(fields: F, ctx: Context): Promise<F> {
+  if (!hasRequestOptions(fields)) return fields;
   const loading = Object.entries(fields).filter(([, f]) => (f.kind === 'choice' || f.kind === 'choices') && typeof f.options === 'function');
-  if (loading.length === 0) return fields;
   const loaded: Record<string, Field> = { ...fields };
+  // A list's rows may have options of their own to load.
+  for (const [name, f] of Object.entries(fields)) {
+    if (f.kind === 'list' && hasRequestOptions(f.fields)) loaded[name] = { ...f, fields: await loadOptions(f.fields, ctx) };
+  }
   for (const [name, f] of loading) {
     const options = await (f as { options: LoadOptions }).options(ctx);
     if (!Array.isArray(options) || !options.every((o) => o && typeof o.value === 'string' && typeof o.label === 'string')) {
@@ -627,6 +829,11 @@ export async function loadOptions<F extends Fields>(fields: F, ctx: Context): Pr
     loaded[name] = { ...f, options } as Field;
   }
   return loaded as F;
+}
+
+/** Whether any field, or any field in a list's rows, has options loaded per request. */
+export function hasRequestOptions(fields: Fields): boolean {
+  return Object.values(fields).some((f) => ((f.kind === 'choice' || f.kind === 'choices') && typeof f.options === 'function') || (f.kind === 'list' && hasRequestOptions(f.fields)));
 }
 
 /** The largest file a file field may allow. */

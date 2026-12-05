@@ -65,7 +65,7 @@ A reader turns each `form[px-action]` into this descriptor:
 }
 ```
 
-`inputSchema` is JSON Schema (draft 2020-12). Each input contributes one property, keyed by its `name`, in document order. Every property has `title` (the control's label text, whitespace collapsed) and, when `px-description` is present, `description`.
+`inputSchema` is JSON Schema (draft 2020-12). Each input contributes one property, keyed by its `name`, in document order. A list of rows is one property; see [Repeated groups of fields](#repeated-groups-of-fields). Every property has `title` (the control's label text, whitespace collapsed) and, when `px-description` is present, `description`.
 
 | Control | Schema |
 |---|---|
@@ -107,6 +107,86 @@ A server that receives `Accept: application/json` should reply with JSON:
 - Not allowed: status 403, `{"ok": false, "message": "..."}`.
 
 Without that header the server replies with HTML for a person, as forms always have: a whole page, or a fragment for one region of the page when the request asks for one (see [Updating part of the page](#updating-part-of-the-page)).
+
+## Repeated groups of fields
+
+Some input is a list of like things, each with the same fields: the lines of an order, the guests on a booking. A form marks such a list with `px-list`, and the tool takes it as an array of objects.
+
+### The markup
+
+| Attribute | On | Value |
+|---|---|---|
+| `px-list` | A `fieldset` in the form | The list's input name, as for any input: `^[a-z][a-z0-9_]{0,63}$`. Its `legend` is the list's title. |
+| `px-item` | A `fieldset` inside the list | One row. Its `legend` should name the row and give its number, such as "Line 2". |
+| `px-min-items` | The list | The fewest rows, a whole number. Defaults to 0. |
+| `px-max-items` | The list | The most rows, a whole number. |
+| `px-description` | The list | Guidance for the whole list, as on a control. |
+
+Inside the list:
+
+1. One `template` element, a child of the list, holds one row with `#` in place of its number. Readers read the list's fields from it, so a list with no rows is still described.
+2. A row's controls are named `<list>.<n>.<field>`: the list's name, the row's number counting from 0 (written without leading zeros), and the field's name, which follows the rules for input names. In the template the number is `#`.
+3. Each row holds `<input type="hidden" name="<list>.<n>" value="">`, so a row is sent even when none of its controls send anything, such as a row whose boxes are all unchecked.
+4. Ids inside a row should start with the list's `id`, then `-<n>-`, so that copies of the template can be given unique ids by replacing the number.
+5. A row may hold a Remove button, `<button type="submit" name="px-remove" value="<list>.<n>" formnovalidate>`, named for assistive technology by its text and the row's legend (`aria-labelledby`). The list may hold an Add button, `<button type="submit" name="px-add" value="<list>" formnovalidate>`. The server hides Remove when the list is at its fewest rows and Add when it is at its most.
+6. A form with a list must make its first submit button in tree order one that submits the action, such as a `hidden` copy of its own submit button. Pressing Enter in a field clicks the form's first submit button, which would otherwise be a row's Remove button. For an irreversible action that copy should also be `disabled`, so Enter submits nothing.
+7. A list must not hold another list, or a `password` or `file` input. A form with a list must use `method="post"`: rows do not belong in a link.
+
+```html
+<fieldset id="order-lines" px-list="lines" px-min-items="1" px-max-items="10">
+  <legend>Dishes</legend>
+  <fieldset px-item>
+    <legend id="order-lines-0-legend">Dish <span>1</span></legend>
+    <input type="hidden" name="lines.0" value="">
+    <label for="order-lines-0-dish">Dish</label>
+    <select id="order-lines-0-dish" name="lines.0.dish" required>…</select>
+    <label for="order-lines-0-quantity">How many</label>
+    <input type="number" id="order-lines-0-quantity" name="lines.0.quantity" min="1" max="20" required>
+    <button type="submit" name="px-remove" value="lines.0" formnovalidate id="order-lines-0-remove" aria-labelledby="order-lines-0-remove order-lines-0-legend" hidden>Remove</button>
+  </fieldset>
+  <template>… the same row, with # for 0 …</template>
+  <button type="submit" name="px-add" value="lines" formnovalidate>Add dish</button>
+</fieldset>
+```
+
+### Deriving the tool
+
+A list contributes one property, keyed by its `px-list` name, at the list's place in document order. Controls inside the list are not properties of their own.
+
+```json
+{
+  "title": "Dishes",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": { "dish": { "...": "..." }, "quantity": { "...": "..." } },
+    "required": ["dish", "quantity"],
+    "additionalProperties": false
+  },
+  "minItems": 1,
+  "maxItems": 10
+}
+```
+
+`items` is derived from the template's controls as in [Deriving a tool](#deriving-a-tool), each keyed by the part of its name after `<list>.#.`. `description` comes from the list's `px-description`. `minItems` appears only when `px-min-items` is more than 0, and only then is the list listed in the tool's `required`. `maxItems` comes from `px-max-items`.
+
+A reader must skip a form whose list has no template, no fields in its template, or a template control (other than a hidden one) not named `<list>.#.<field>`.
+
+### Calling with rows
+
+To fill a list, a reader removes the list's rows and makes exactly as many as the input gives, none when it gives none: copies of the template, with `#` replaced by the row's number in names, in the Remove button's value, and in ids that start with the list's `id` and `-#-` together with the `for`, `aria-describedby` and `aria-labelledby` values that point at them. It should show each row's number to the person, and show or hide Add and Remove as the server would. It then fills each row's controls as in [Calling a tool](#calling-a-tool). More rows than `maxItems`, fewer than `minItems`, a row that is not an object, or a field the row does not have, stops the call with an error keyed by the list's name or the row field's name (`lines.0.colour`).
+
+The form sends each row's marker and controls: `lines.0=&lines.0.dish=cod&lines.0.quantity=2&lines.1=&…`. The server reads a list's rows from the names `<list>.<n>` and `<list>.<n>.<field>`, in order of `n` as a number, and closes gaps, so rows removed from the middle cost nothing. Names whose number has leading zeros or more than four digits are not rows. A call sent as JSON gives the list as an array of objects.
+
+In a 422 reply, an error in a row's field is keyed `<list>.<n>.<field>` and its message should name the row ("Line 2: How many must be at least 1."). An error about the list as a whole is keyed by the list's name.
+
+### Adding and removing rows
+
+Without JavaScript, Add and Remove are submissions. A server that receives a submission with `px-add` (the list's name) or `px-remove` (`<list>.<n>`), from a request that does not ask for JSON and is not an agent's, must not run the action. It replies with status 200, `Cache-Control: no-store`, and the form again with the values sent, plus one empty row at the end for Add or without row `n` for Remove, never going past `px-min-items` or `px-max-items`. The buttons may carry `formaction` with the action's URL and `#` and the list's `id`, so the page that comes back scrolls to the list. Agents must not send `px-add` or `px-remove`.
+
+With JavaScript, a client should do the same in the page, without a request: Add puts a copy of the template after the last row, and Remove takes its row out. After each change it numbers the rows again from 0 in order, as when filling, so the form sends numbers the server reads in order; hides Add at the most rows and Remove at the fewest; and moves focus, because the control that had it may be gone: after Add, to the new row's first field; after Remove, to the first field of the row that took its place, or else of the row before, or else to Add.
+
+A client that updates part of the page (`px-target`) must leave a submission whose submitter is named `px-add` or `px-remove` to the browser, or to the script that handles rows.
 
 ## Updating part of the page
 
@@ -220,7 +300,3 @@ Link: </pexis/actions.json>; rel="service-desc"; type="application/json"
 ```
 
 A site may publish other descriptions with the same relation, such as OpenAPI, told apart by `type`. Readers recognize this document by its `tools` array.
-
-## Not yet covered
-
-- Repeated groups of fields, such as the rows of an order.

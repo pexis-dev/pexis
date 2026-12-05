@@ -59,9 +59,30 @@ const cases: Record<string, Fields> = {
   'optional radio group': {
     side: inputs.radio({ label: 'Side', optional: true, options: [{ value: 'fries', label: 'Fries' }, { value: 'salad', label: 'Salad' }] }),
   },
+  // Repeated groups: the reader takes a row's fields from the list's template.
+  'list of rows': {
+    lines: field.list({
+      label: 'Order lines',
+      itemLabel: 'Line',
+      description: 'One line per product.',
+      min: 1,
+      max: 20,
+      fields: {
+        product: field.choice({ label: 'Product', options: [{ value: 'tea', label: 'Tea' }, { value: 'cake', label: 'Cake' }] }),
+        quantity: field.integer({ label: 'Quantity', min: 1, max: 99 }),
+        code: field.text({ label: 'Code', pattern: '[A-Z]{3}', optional: true }),
+        gift: field.boolean({ label: 'Gift wrap' }),
+        extras: field.choices({ label: 'Extras', options: [{ value: 'card', label: 'Card' }, { value: 'bow', label: 'Bow' }] }),
+        size: inputs.radio({ label: 'Size', options: [{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }] }),
+      },
+    }),
+  },
+  'optional list': {
+    guests: field.list({ label: 'Other guests', itemLabel: 'Guest', fields: { name: field.text({ label: 'Name', max: 80 }) } }),
+  },
 };
 
-function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write', confirm = false, target?: string): void {
+function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write', confirm = false, target?: string, state: Parameters<typeof renderForm>[1] = {}): void {
   const action = defineAction({
     name: 'test_action',
     title: 'Test & check',
@@ -71,7 +92,7 @@ function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write'
     input: fields,
     run: () => ({ message: 'ok' }),
   });
-  document.body.innerHTML = renderForm(action, {}, target ? { target } : {}).value;
+  document.body.innerHTML = renderForm(action, state, target ? { target } : {}).value;
   const form = document.querySelector('form')!;
   expect(formToTool(form)).toEqual(describeAction(action));
 }
@@ -92,4 +113,10 @@ describe('server form and browser reader agree', () => {
   it('irreversible actions', () => check(cases.email!, 'irreversible'));
   // px-target changes how a person's submission comes back, never the tool.
   it('forms that update in place', () => check(Object.assign({}, ...Object.values(cases)), 'write', true, 'booking'));
+  // Rows already filled in, with errors, are read the same: the template describes a row.
+  it('lists with rows and errors', () =>
+    check(cases['list of rows']!, 'irreversible', false, undefined, {
+      values: { lines: [{ product: 'tea', quantity: '2', extras: ['bow'] }, { product: 'cake', gift: 'on' }, {}] },
+      errors: { 'lines.1.quantity': 'Line 2: Quantity is required.', lines: 'Lines takes at most 2.' },
+    }));
 });

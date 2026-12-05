@@ -225,6 +225,61 @@ describe('the guide in AGENTS.md', () => {
   });
 });
 
+describe('the guide’s rows of fields', () => {
+  it('runs as written: JSON rows, a refused row, and Add without JavaScript', async () => {
+    expect(guide).toContain("lines: field.list({");
+    expect(guide).toContain("return invalid({ 'lines.1.quantity': 'We have only 4 tarts left.' })");
+    const orderAhead = defineAction({
+      name: 'order_ahead',
+      title: 'Order ahead',
+      description: 'Orders dishes ahead of a booking. Needs one line for each dish, with how many. Returns the number of dishes.',
+      risk: 'write',
+      public: true,
+      input: {
+        name: field.text({ label: 'Name on the booking' }),
+        lines: field.list({
+          label: 'Dishes',
+          itemLabel: 'Dish',
+          min: 1,
+          max: 10,
+          fields: {
+            dish: field.choice({ label: 'Dish', options: [{ value: 'soup', label: 'Soup' }, { value: 'tart', label: 'Tart' }] }),
+            quantity: field.integer({ label: 'How many', min: 1, max: 20 }),
+          },
+        }),
+      },
+      run(input) {
+        const tarts = input.lines.findIndex((line) => line.dish === 'tart' && line.quantity > 4);
+        if (tarts !== -1) return invalid({ [`lines.${tarts}.quantity`]: 'We have only 4 tarts left.' });
+        const count = input.lines.reduce((sum, line) => sum + line.quantity, 0);
+        return { message: `Ordered ${count} dishes for ${input.name}.` };
+      },
+    });
+    const app = createApp({ origin: 'http://localhost:3000', actions: [orderAhead] });
+    const call = (body: unknown) =>
+      app.fetch(new Request('http://localhost:3000/actions/order_ahead', { method: 'POST', body: JSON.stringify(body), headers: { origin: 'http://localhost:3000', 'content-type': 'application/json', accept: 'application/json' } }));
+    const ok = await call({ name: 'Ada', lines: [{ dish: 'soup', quantity: 2 }, { dish: 'tart', quantity: 1 }] });
+    expect(await ok.json()).toMatchObject({ ok: true, message: 'Ordered 3 dishes for Ada.' });
+    const refused = await call({ name: 'Ada', lines: [{ dish: 'soup', quantity: 2 }, { dish: 'tart', quantity: 9 }] });
+    expect(refused.status).toBe(422);
+    expect((await refused.json()).errors).toEqual({ 'lines.1.quantity': 'We have only 4 tarts left.' });
+    const tooMany = await call({ name: 'Ada', lines: [{ dish: 'soup', quantity: 21 }] });
+    expect((await tooMany.json()).errors).toEqual({ 'lines.0.quantity': 'Dish 1: How many must be at most 20.' });
+    // A person's Add, without JavaScript: the form comes back with a second row, nothing run.
+    const added = await app.fetch(
+      new Request('http://localhost:3000/actions/order_ahead', {
+        method: 'POST',
+        body: new URLSearchParams({ name: 'Ada', 'lines.0': '', 'lines.0.dish': 'soup', 'lines.0.quantity': '2', 'px-add': 'lines' }),
+        headers: { origin: 'http://localhost:3000' },
+      }),
+    );
+    const html = await added.text();
+    expect(added.status).toBe(200);
+    expect(html).toContain('name="lines.1.dish"');
+    expect(html).toContain('<legend id="order_ahead-lines-1-legend">Dish <span class="px-n">2</span></legend>');
+  });
+});
+
 describe('the guide’s plugin sections', () => {
   it('a stylesheet in public/ links from every page, under the Content Security Policy', async () => {
     expect(guide).toContain("api.head(() => html`<link rel=\"stylesheet\" href=\"${href}\">`)");

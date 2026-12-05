@@ -4,6 +4,14 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **Repeated groups of fields (`field.list`):** an action's input can hold rows of the same fields, such as the lines of an order: `field.list({ label, itemLabel, fields, min, max })`. The value is an array of objects, checked row by row, and an error names its row ("Line 2: Quantity must be at least 1.") under the key `lines.1.quantity`, which `invalid()` accepts too.
+  - The form shows one fieldset per row with a Remove button, and an Add button, hidden at `min` and `max`. Without JavaScript, Add and Remove send the form and get it back with a row more or less, the values kept and nothing run. With JavaScript, `/pexis/rows.js`, loaded only on pages with a list, does the same in the page and moves focus. Enter in a field submits the action, never Remove. Checked in Chromium, Firefox and WebKit.
+  - Agents send the list as an array of objects. The browser reader describes it from the form's template row and fills exactly the rows a call gives, so the person sees each one; the approval dialog lists them. `/pexis/actions.json`, MCP and the admin describe lists; OpenAPI describes actions with a list as JSON only.
+  - Lists are write-only (refused in read actions), cannot nest, and cannot hold files. Password, file and pattern checks apply to row fields too. Error values stored by jobs and logged by the core are scrubbed at any depth, rows included.
+  - The attribute spec gains a "Repeated groups of fields" section (`px-list`, `px-item`, `px-min-items`, `px-max-items`, the template row, the Add and Remove round trip), and a conformance test that the server, the rows script and the reader number rows identically. The spec has no "not yet covered" list any more.
+  - The demo menu has an "Order ahead for a group" form.
+- **Decorators cover every field kind:** `@Field.choices`, `@Field.file` and `@Field.list({ row: LineInput })`, whose rows are a class of their own.
+
 ## 0.1.8 (2026-12-05)
 
 Background jobs, receiving webhooks, and migrations that run once when several servers start together.

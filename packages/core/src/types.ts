@@ -27,7 +27,7 @@ export type RouteMatch =
   | { kind: 'page'; page: Page; params: Record<string, string> }
   | { kind: 'action'; action: Action }
   | { kind: 'route'; method: string; path: string; params: Record<string, string> }
-  | { kind: 'builtin'; name: 'tools' }
+  | { kind: 'builtin'; name: 'tools' | 'rows' }
   /** No route. allow lists the methods the path does answer, when it exists under another method. */
   | { kind: 'none'; allow?: string[] };
 

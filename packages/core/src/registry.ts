@@ -298,6 +298,13 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
     if (f.kind === 'file' && (def.agents !== false || def.risk === 'read')) {
       throw new Error(`Field "${key}" in action "${def.name}" is a file, which only people-only write actions take (agents: false, risk write or irreversible): agents are never handed files, and reads are sent as GET.`);
     }
+    if (f.kind === 'list' && def.risk === 'read') {
+      throw new Error(`Field "${key}" in action "${def.name}" is a list, which only write actions take: reads are sent as GET, and rows do not belong in a link. Use risk "write", or separate fields.`);
+    }
+  }
+  // A list's rows are checked like the action's own fields.
+  const checked: [string, Field][] = Object.entries(def.input).flatMap(([key, f]): [string, Field][] => (f.kind === 'list' ? Object.entries(f.fields as Fields).map(([sub, sf]): [string, Field] => [`${key}.${sub}`, sf]) : [[key, f]]));
+  for (const [key, f] of checked) {
     const forbidden = forbiddenInput(f, key);
     if (forbidden) {
       throw new Error(

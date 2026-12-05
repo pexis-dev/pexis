@@ -39,6 +39,8 @@ export default class Bookings {
 }
 ```
 
+Every field kind has a decorator: `@Field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file`, `list` and `custom`. A list's rows are a class of their own: `@Field.list({ label: 'Order lines', itemLabel: 'Line', row: LineInput }) lines!: LineInput[];`.
+
 JavaScript's standard decorators, compiled by `pexis dev` and `pexis build`. They become the same definitions as the function style, so forms, tools, checks and the admin behave the same.
 
 ## More

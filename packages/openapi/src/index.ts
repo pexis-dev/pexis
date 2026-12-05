@@ -60,11 +60,14 @@ function operation(action: Action): Record<string, unknown> {
       ...(typeof schema.description === 'string' ? { description: schema.description } : {}),
     }));
   } else {
+    // A form sends a list's rows as lines.0.product, which OpenAPI's form
+    // encoding cannot describe: such actions are described as JSON only.
+    const rows = Object.values(tool.inputSchema.properties).some((p) => p.type === 'array' && (p.items as { type?: unknown } | undefined)?.type === 'object');
     op.requestBody = {
       required: true,
       content: {
         'application/json': { schema: tool.inputSchema },
-        'application/x-www-form-urlencoded': { schema: tool.inputSchema },
+        ...(rows ? {} : { 'application/x-www-form-urlencoded': { schema: tool.inputSchema } }),
       },
     };
     Object.assign(op.responses as Record<string, unknown>, {

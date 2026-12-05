@@ -19,13 +19,16 @@ import {
   type Invalid,
   type BooleanField,
   type ChoiceField,
+  type ChoicesField,
   type Context,
   type CustomField,
   type DateField,
+  type FileField,
   type Field as FieldDefinition,
   type FieldBase,
   type HeadData,
   type IntegerField,
+  type ListField,
   type Markup,
   type NumberField,
   type Page as BuiltPage,
@@ -129,8 +132,32 @@ export const Field = {
   date: (options: Omit<DateField, 'kind'>): FieldDecorator => fieldDecorator(() => field.date(options)),
   /** One value from a list of options, as `field.choice()`. */
   choice: (options: Omit<ChoiceField, 'kind'>): FieldDecorator => fieldDecorator(() => field.choice(options)),
+  /** Any number of values from a list of options, as checkboxes, as `field.choices()`. */
+  choices: (options: Omit<ChoicesField, 'kind'>): FieldDecorator => fieldDecorator(() => field.choices(options)),
   /** A yes or no checkbox, as `field.boolean()`. */
   boolean: (options: Omit<BooleanField, 'kind'>): FieldDecorator => fieldDecorator(() => field.boolean(options)),
+  /** A file, for people-only actions, as `field.file()`. */
+  file: (options: Omit<FileField, 'kind'>): FieldDecorator => fieldDecorator(() => field.file(options)),
+  /**
+   * Rows of the same fields, as `field.list()`: `row` is a class whose fields
+   * carry @Field decorators, declared before the class that uses it.
+   *
+   * @example
+   * ```ts
+   * class Line {
+   *   @Field.text({ label: 'Product' }) product!: string;
+   *   @Field.integer({ label: 'Quantity', min: 1 }) quantity!: number;
+   * }
+   * class OrderInput {
+   *   @Field.list({ label: 'Order lines', itemLabel: 'Line', min: 1, row: Line }) lines!: Line[];
+   * }
+   * ```
+   */
+  list: (options: Omit<ListField, 'kind' | 'fields'> & { row: abstract new () => unknown }): FieldDecorator =>
+    fieldDecorator(() => {
+      const { row, ...rest } = options;
+      return field.list({ ...rest, fields: inputFields(row) });
+    }),
   /** A custom field kind, such as one from @pexis/components' inputs. */
   custom: <O extends FieldBase>(make: (options: O) => CustomField<O, unknown>, options: O): FieldDecorator => fieldDecorator(() => make(options)),
 };

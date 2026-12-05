@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createApp, defineAction, definePage, field } from '@pexis/core';
+import { createApp, defineAction, definePage, field, type Action } from '@pexis/core';
 import { describe, expect, it } from 'vitest';
 import { checkPage } from '../../checks/src/engine.js';
 import { admin, createAdmin } from '../src/admin.js';
@@ -27,7 +27,7 @@ const quiet = <T,>(fn: () => T): T => {
     console.warn = warn;
   }
 };
-const makeApp = (actions = [book, lookup]) => quiet(() => createApp({ origin, pages: [home], actions, plugins: [admin({ password })] }));
+const makeApp = (actions: Action[] = [book, lookup]) => quiet(() => createApp({ origin, pages: [home], actions, plugins: [admin({ password })] }));
 const auth = (pw: string) => ({ authorization: `Basic ${btoa(`anyone:${pw}`)}` });
 const get = (app: ReturnType<typeof makeApp>, path: string, headers: Record<string, string> = auth(password)) =>
   app.fetch(new Request(`${origin}${path}`, { headers }));
@@ -73,6 +73,20 @@ describe('admin plugin', () => {
     expect(actions).toContain('Anyone (read-only)');
     const open = makeApp([defineAction({ ...book, public: true })]);
     expect(await (await get(open, '/pexis/admin')).text()).not.toContain('Needs attention');
+  });
+
+  it('describes a list field’s rows and limits', async () => {
+    const order = defineAction({
+      name: 'order',
+      title: 'Order',
+      description: 'Orders.',
+      risk: 'write',
+      public: true,
+      input: { lines: field.list({ label: 'Lines', itemLabel: 'Line', min: 1, max: 9, fields: { sku: field.text({ label: 'SKU', max: 12 }), qty: field.integer({ label: 'Quantity', min: 1 }) } }) },
+      run: () => ({ message: 'ok' }),
+    });
+    const actions = await (await get(makeApp([order]), '/pexis/admin/actions')).text();
+    expect(actions).toContain('<tr><td><code>lines</code></td><td>Lines</td><td>Yes</td><td>1 to 9 rows of sku (text, at most 12 characters); qty (whole number, from 1)</td></tr>');
   });
 
   it('logs action calls with field names but never values', async () => {

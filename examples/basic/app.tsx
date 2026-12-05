@@ -158,6 +158,37 @@ const menuEmail = defineAction({
   },
 });
 
+// Repeated groups: a group orders ahead, one row per dish. Add and Remove
+// work without JavaScript (the server sends the form back with one row more
+// or less) and in the page with it.
+const preorders: { name: string; lines: { dish: string; quantity: number }[] }[] = [];
+const preorder = defineAction({
+  name: 'preorder',
+  title: 'Order ahead for a group',
+  description: 'Orders dishes ahead for a group booking at Aster. Needs the name on the booking and one line for each dish, with how many. Returns the total in pounds.',
+  risk: 'write',
+  public: true,
+  input: {
+    name: field.text({ label: 'Name on the booking', min: 1, max: 80, autocomplete: 'name' }),
+    lines: field.list({
+      label: 'Dishes',
+      itemLabel: 'Dish',
+      min: 1,
+      max: 10,
+      fields: {
+        dish: field.choice({ label: 'Dish', options: dishes.map((d) => ({ value: d.slug, label: d.name })) }),
+        quantity: field.integer({ label: 'How many', min: 1, max: 20 }),
+      },
+    }),
+  },
+  run(input) {
+    preorders.push(input);
+    const total = input.lines.reduce((sum, l) => sum + (dishes.find((d) => d.slug === l.dish)?.price ?? 0) * l.quantity, 0);
+    const count = input.lines.reduce((sum, l) => sum + l.quantity, 0);
+    return { message: `Ordered ${count} ${count === 1 ? 'dish' : 'dishes'} ahead for ${input.name}, ${price(total)} in all.`, data: { total } };
+  },
+});
+
 // --- Styles ----------------------------------------------------------------------------
 // Site-wide rules in globalCss; component rules next to their component with css``.
 // Each page ships only the component CSS it rendered.
@@ -376,6 +407,10 @@ const menu = definePage({
       <Region id="dish-search">
         <ActionForm action={findDishes} target="dish-search" />
       </Region>
+      <h2>Order ahead</h2>
+      <Region id="preorder">
+        <ActionForm action={preorder} target="preorder" />
+      </Region>
       <Region id="menu-email">
         <ActionForm action={menuEmail} target="menu-email" />
       </Region>
@@ -438,7 +473,7 @@ export default createApp({
   // Page transitions and near-instant navigation, from the browser, with no JavaScript.
   navigation: { viewTransitions: true, prefetch: 'moderate' },
   pages: [home, menu, dish],
-  actions: [bookTable, cancelBooking, findDishes, menuEmail],
+  actions: [bookTable, cancelBooking, findDishes, menuEmail, preorder],
   plugins: [
     // The browser library on every page, for in-page agents (window.pexis, WebMCP).
     agentTools(),

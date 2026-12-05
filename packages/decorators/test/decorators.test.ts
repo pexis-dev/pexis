@@ -85,6 +85,44 @@ export default createApp({ origin: 'https://shop.example', plugins: [controllers
     expect((await (await app.fetch(new Request('https://shop.example/actions/reserve', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Ada', guests: 99 }) }))).status)).toBe(422);
   });
 
+  it('cover every field kind the function style has: choices, files and lists of rows', async () => {
+    const mod = await compile(
+      'kinds',
+      `${header}
+import { field } from '@pexis/core';
+class Line {
+  @Field.text({ label: 'Product' }) product!: string;
+  @Field.integer({ label: 'Quantity', min: 1 }) quantity!: number;
+}
+class OrderInput {
+  @Field.choices({ label: 'Extras', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }) extras!: string[];
+  @Field.list({ label: 'Order lines', itemLabel: 'Line', min: 1, max: 5, row: Line }) lines!: Line[];
+}
+class PhotoInput {
+  @Field.file({ label: 'Photo', accept: ['image/png'], maxBytes: 1000 }) photo!: File;
+}
+@Controller('/')
+class Shop {
+  @Action({ name: 'order', title: 'Order', description: 'Orders.', risk: 'write', public: true, input: OrderInput })
+  order(input) { return { message: input.lines.map((l) => l.quantity + ' ' + l.product).join(', ') }; }
+  @Action({ name: 'photo', title: 'Photo', description: 'Sends a photo.', risk: 'write', public: true, agents: false, input: PhotoInput })
+  photo() { return { message: 'ok' }; }
+}
+export const parts = fromControllers(Shop);
+export const expected = field.list({ label: 'Order lines', itemLabel: 'Line', min: 1, max: 5, fields: { product: field.text({ label: 'Product' }), quantity: field.integer({ label: 'Quantity', min: 1 }) } });
+export default createApp({ origin: 'https://shop.example', plugins: [controllers(Shop)] });`,
+    );
+    const { actions } = mod.parts as { actions: { name: string; input: Record<string, { kind: string }> }[] };
+    expect(Object.entries(actions[0]!.input).map(([k, f]) => `${k}:${f.kind}`)).toEqual(['extras:choices', 'lines:list']);
+    expect(actions[0]!.input.lines).toEqual(mod.expected);
+    expect(actions[1]!.input.photo!.kind).toBe('file');
+    const app = mod.default as { fetch(r: Request): Promise<Response> };
+    const res = await app.fetch(
+      new Request('https://shop.example/actions/order', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ lines: [{ product: 'Tea', quantity: 2 }] }) }),
+    );
+    expect(await res.json()).toMatchObject({ ok: true, message: '2 Tea' });
+  });
+
   it('support custom field kinds', async () => {
     const mod = await compile(
       'custom',

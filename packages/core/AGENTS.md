@@ -268,13 +268,53 @@ By default a submitted form loads a new page: a simple page with the action's `m
 | `field.choice` | `options: [{ value, label }]`, or `options: (ctx) => …` to load them for each request ("one of your cars"); agents send the value |
 | `field.choices` | any number of `options: [{ value, label }]` (or a function of the request), as checkboxes; the value is a list of the checked values, `[]` when none is checked, so it is never required |
 | `field.boolean` | a checkbox: unchecked is `false`, so it is never required. A form sends `on`; `true`, `1` and `false` work too, so a hand-written checkbox may have no `value`, `value="on"` or `value="1"` |
+| `field.list` | rows of the same fields, such as the lines of an order: `fields: { … }` (any kind but `file` and `list`), `itemLabel` (each row's name: "Line 1"), `min` (default 0), `max` (default 50, at most 500). The value is a list of objects. Write actions only. See [Rows of fields](#rows-of-fields) |
 | `field.file` | people-only write actions only: `accept: ['image/jpeg', 'image/png']`, `maxBytes` (at most 50 MB). The value is a `File`; with `maxCount: 10` (2 to 20) it is a list of up to that many, each within `maxBytes`. The form is sent as multipart, and JPEG, PNG, GIF, WebP and PDF files are checked to be what they claim |
 
 Options loaded per request are loaded again before the values are checked, so a value counts only if it is offered to that person then. `/pexis/actions.json` lists each person's own options and is never cached for others; MCP and OpenAPI, which are shared lists, describe the field without them.
 
-Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json` (which every page names in a `Link` header, so agents find it without reading a page), the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. An action with `input: {}` is a single button. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords in an action, and take files only in people-only actions (`agents: false`): agents are never handed them.
+Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json` (which every page names in a `Link` header, so agents find it without reading a page), the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. An action with `input: {}` is a single button. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file`, `list`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords in an action, and take files only in people-only actions (`agents: false`): agents are never handed them.
 
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
+
+### Rows of fields
+
+When the input is a list of like things, such as the lines of an order or the guests on a booking, use `field.list`:
+
+```tsx
+// actions/order_ahead.ts
+import { defineAction, field } from '@pexis/core';
+
+export default defineAction({
+  name: 'order_ahead',
+  title: 'Order ahead',
+  description: 'Orders dishes ahead of a booking. Needs one line for each dish, with how many. Returns the number of dishes.',
+  risk: 'write',
+  public: true,
+  input: {
+    name: field.text({ label: 'Name on the booking' }),
+    lines: field.list({
+      label: 'Dishes',
+      itemLabel: 'Dish',
+      min: 1,
+      max: 10,
+      fields: {
+        dish: field.choice({ label: 'Dish', options: [{ value: 'soup', label: 'Soup' }, { value: 'tart', label: 'Tart' }] }),
+        quantity: field.integer({ label: 'How many', min: 1, max: 20 }),
+      },
+    }),
+  },
+  run(input) {
+    // input.lines is { dish: 'soup' | 'tart'; quantity: number }[], checked row by row.
+    const count = input.lines.reduce((sum, line) => sum + line.quantity, 0);
+    return { message: `Ordered ${count} dishes for ${input.name}.` };
+  },
+});
+```
+
+The form shows one fieldset per row, named "Dish 1", "Dish 2", with a Remove button on each and an Add button under them, hidden at `min` and `max`. Without JavaScript, Add and Remove send the form and get it back with a row more or less, the values kept and nothing run; with JavaScript, a small script the page loads only when it has a list does the same in the page and moves focus to the right place. Enter in a field submits the action, never a Remove button. An error in a row names it ("Dish 2: How many must be at least 1.") and is keyed `lines.1.quantity`, which is also how to refuse a row from `run()`: `return invalid({ 'lines.1.quantity': 'We have only 4 tarts left.' })`.
+
+Agents get the list as an array of objects (`"lines": [{ "dish": "soup", "quantity": 2 }]`) and an agent in the browser fills exactly the rows it sends, so the person sees each one. Lists are refused in read actions, because rows do not belong in a link.
 
 AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. To also offer the tools as `window.pexis` and through WebMCP where a browser supports it, with approval in an in-page dialog, add `agentTools()` from `@pexis/client/plugin`: it puts one small module script on every page, so it is opt-in.
 
@@ -361,7 +401,7 @@ export default class Bookings {
 }
 ```
 
-Field decorators are `@Field.text()`, `integer`, `number`, `date`, `choice`, `boolean` and `@Field.custom(kind, options)`. Use one style per area: a whole folder of functions, or a whole folder of classes. `pexis.config.ts` (above) can give different areas different styles.
+Field decorators are `@Field.text()`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file`, `list` and `@Field.custom(kind, options)`. `@Field.list({ label, row: LineInput })` takes a class whose own fields are the row's. Use one style per area: a whole folder of functions, or a whole folder of classes. `pexis.config.ts` (above) can give different areas different styles.
 
 ## Plugins
 

@@ -107,6 +107,8 @@ describe('defineJob', () => {
     expect(() => defineJob({ name: 'Send', input: {}, run })).toThrow(/must start with a lowercase letter/);
     expect(() => defineJob({ name: 'x', input: { photo: field.file({ label: 'Photo', accept: ['image/png'], maxBytes: 1000 }) }, run })).toThrow(/is a file/);
     expect(() => defineJob({ name: 'x', input: { pick: field.choice({ label: 'Pick', options: () => [] }) }, run })).toThrow(/loads its options/);
+    // Options a list's rows load per request are refused too.
+    expect(() => defineJob({ name: 'x', input: { rows: field.list({ label: 'Rows', itemLabel: 'Row', fields: { pick: field.choice({ label: 'Pick', options: () => [] }) } }) }, run })).toThrow(/loads its options/);
     expect(() => defineJob({ name: 'x', input: {}, attempts: 0, run })).toThrow(/attempts/);
     expect(() => defineJob({ name: 'x', input: {}, timeoutSeconds: 0, run })).toThrow(/timeoutSeconds/);
     expect(() => defineJob({ name: 'x', input: {}, everySeconds: 30, run })).toThrow(/60 or more/);
@@ -168,6 +170,36 @@ describe('jobs', () => {
     const logged = vi.mocked(console.error).mock.calls.flat().map(String).join(' ');
     expect(logged).toContain('guests');
     expect(logged).not.toContain('AST-secret-value');
+  });
+
+  it('keeps values in a list’s rows out of stored errors too', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const pack = defineJob({
+      name: 'pack',
+      input: { lines: field.list({ label: 'Lines', itemLabel: 'Line', fields: { sku: field.text({ label: 'SKU' }) } }) },
+      attempts: 1,
+      run: (_ctx, input) => {
+        throw new Error(`no stock for ${input.lines[1]!.sku}`);
+      },
+    });
+    const order = defineAction({
+      name: 'order',
+      title: 'Order',
+      description: 'Orders.',
+      risk: 'write',
+      public: true,
+      input: {},
+      run: async (_input, ctx) => {
+        await ctx.enqueue(pack, { lines: [{ sku: 'TEA-001' }, { sku: 'CAKE-042' }] });
+        return { message: 'queued' };
+      },
+    });
+    const store = memoryJobStore();
+    const app = createApp({ origin: ORIGIN, actions: [order], plugins: [sessions(), jobs({ jobs: [pack], store })] });
+    await post(app, 'order', {});
+    await app.tick();
+    const summary = await store.summary(5);
+    expect(summary.failures[0]).toMatchObject({ name: 'pack', error: 'Error: no stock for [value removed]' });
   });
 
   it('retries with backoff, then gives up, keeping errors without the input values', async () => {

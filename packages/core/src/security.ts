@@ -1,5 +1,6 @@
 import type { CorsOptions } from './cors.js';
 import type { RateLimitRule, RateLimitStore } from './rate-limit.js';
+import { fromForm, type Fields } from './schema.js';
 
 // Security defaults: request body limits, accepted content types, a per-request
 // nonce, a strict Content Security Policy, and response headers.
@@ -57,16 +58,16 @@ export async function readBodyText(request: Request, max: number): Promise<strin
 }
 
 /**
- * Reads an action's input from a query string, a form body or JSON. In form
- * data, a name in `lists` (a group of checkboxes) gives every value sent, and
- * any other name its first value.
+ * Reads an action's input from a query string, a form body or JSON. Form
+ * data is shaped by the fields (fromForm): several values for a group of
+ * checkboxes, rows for a list.
  */
-export async function readActionInput(request: Request, url: URL, max: number, lists: ReadonlySet<string> = new Set(), fileBytes = 0): Promise<Record<string, unknown>> {
-  if (request.method === 'GET' || request.method === 'HEAD') return formValues(url.searchParams, lists);
+export async function readActionInput(request: Request, url: URL, max: number, fields: Fields = {}, fileBytes = 0): Promise<Record<string, unknown>> {
+  if (request.method === 'GET' || request.method === 'HEAD') return fromForm(url.searchParams, fields);
   const type = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   // Only an action with a file field reads multipart bodies, and then only up
   // to its files' sizes on top of the usual limit.
-  if (type === 'multipart/form-data' && fileBytes > 0) return formEntries(await readFormData(request, max + fileBytes), lists);
+  if (type === 'multipart/form-data' && fileBytes > 0) return fromForm(await readFormData(request, max + fileBytes), fields);
   // Refuse unsupported types before reading anything.
   if (type !== '' && type !== 'application/x-www-form-urlencoded' && type !== 'application/json') {
     await request.body?.cancel();
@@ -80,7 +81,7 @@ export async function readActionInput(request: Request, url: URL, max: number, l
     throw new BodyError(400, 'The request body could not be read as UTF-8 text.');
   }
   if (type === 'application/x-www-form-urlencoded' || (type === '' && text === '')) {
-    return formValues(new URLSearchParams(text), lists);
+    return fromForm(new URLSearchParams(text), fields);
   }
   if (type === 'application/json') {
     let body: unknown;
@@ -153,25 +154,6 @@ export async function readFormData(request: Request, max: number): Promise<FormD
     if (seen > max) throw new BodyError(413, 'The request is too large.');
     throw error instanceof BodyError ? error : new BodyError(400, 'The form could not be read.');
   }
-}
-
-/** Form data as action input: a name in `lists` gives every value sent, any other name its first. */
-function formEntries(form: FormData, lists: ReadonlySet<string>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of form) {
-    if (lists.has(key)) out[key] = form.getAll(key);
-    else if (!Object.hasOwn(out, key)) out[key] = value;
-  }
-  return out;
-}
-
-function formValues(params: URLSearchParams, lists: ReadonlySet<string>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of params) {
-    if (lists.has(key)) out[key] = params.getAll(key);
-    else if (!Object.hasOwn(out, key)) out[key] = value;
-  }
-  return out;
 }
 
 export function createNonce(): string {
