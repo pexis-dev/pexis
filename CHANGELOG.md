@@ -4,6 +4,11 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+Shared state on AWS without a SQL database.
+
+- **DynamoDB stores (`@pexis/data/dynamodb`, experimental):** `dynamoStores({ table })` gives sessions, rate limits, approvals, undo records, background jobs, webhook events, model usage and kept answers one DynamoDB table, so a Lambda app shares them across instances with no SQL database. Every race two servers could run is one conditional write, as in the SQL stores; time to live removes old items, and reads still check the time. The AWS SDK's DynamoDB client is an optional peer dependency. They pass the same store contract tests as the SQL stores, against DynamoDB Local, which CI now runs. Accounts, sign-in grants and the audit log stay in SQL.
+- **The guide:** "Shared state in DynamoDB": the table and role in Terraform.
+
 ## 0.1.9 (2026-12-05)
 
 Repeated groups of fields, such as the rows of an order, and decorators for every field kind.

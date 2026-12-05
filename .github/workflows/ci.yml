@@ -41,9 +41,14 @@ jobs:
           MYSQL_DATABASE: pexis_test
         ports: ['3306:3306']
         options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
+      # For the DynamoDB stores in @pexis/data. Runs in memory by default.
+      dynamodb:
+        image: amazon/dynamodb-local:latest
+        ports: ['8000:8000']
     env:
       PEXIS_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/pexis_test
       PEXIS_TEST_MYSQL_URL: mysql://root@127.0.0.1:3306/pexis_test
+      PEXIS_TEST_DYNAMODB_ENDPOINT: http://127.0.0.1:8000
     steps:
       # Actions are pinned to commits, so a moved tag cannot change what runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1655,6 +1655,203 @@
           "references": []
         }
       ]
+    },
+    {
+      "import": "@pexis/data/dynamodb",
+      "exports": [
+        {
+          "name": "dynamoStores",
+          "kind": "function",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "Stores in one Amazon DynamoDB table for everything Pexis keeps between requests, so every Lambda instance shares it and nothing is lost on a cold start.",
+          "description": "Needs `npm install @aws-sdk/client-dynamodb` (Lambda's\nmanaged runtime has it; a container image does not) and a role allowed GetItem, PutItem,\nUpdateItem, DeleteItem, Query and TransactWriteItems on the table and its\nindexes. Accounts, sign-in grants and the audit log are an app's own\nrecords and stay in a SQL database.",
+          "signatures": [
+            {
+              "text": "dynamoStores(options: DynamoStoresOptions): DynamoStores",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "DynamoStoresOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The table, and optionally the Region, an endpoint or a client.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "DynamoStores",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { dynamoStores } from '@pexis/data/dynamodb';\n\nconst stores = dynamoStores({ table: process.env.PEXIS_TABLE! });\ncreateApp({\n  security: { rateLimit: { store: stores.rateLimits } },\n  plugins: [sessions({ store: stores.sessions }), approvals({ store: stores.approvals, undoStore: stores.undo })],\n});"
+            }
+          ],
+          "see": [],
+          "references": [
+            "DynamoStores",
+            "DynamoStoresOptions"
+          ]
+        },
+        {
+          "name": "DynamoStores",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The stores, one for each plugin that keeps state between requests.",
+          "description": "",
+          "members": [
+            {
+              "name": "sessions",
+              "type": "SessionStore",
+              "required": true,
+              "default": null,
+              "description": "For sessions({ store }).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "rateLimits",
+              "type": "RateLimitStore",
+              "required": true,
+              "default": null,
+              "description": "For createApp({ security: { rateLimit: { store } } }).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "approvals",
+              "type": "ApprovalStore",
+              "required": true,
+              "default": null,
+              "description": "For approvals({ store }).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "undo",
+              "type": "UndoStore",
+              "required": true,
+              "default": null,
+              "description": "For approvals({ undoStore }). Experimental.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "jobs",
+              "type": "JobStore",
+              "required": true,
+              "default": null,
+              "description": "For jobs({ store }). Experimental.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "webhooks",
+              "type": "WebhookStore",
+              "required": true,
+              "default": null,
+              "description": "For webhooks({ store }). Experimental.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "usage",
+              "type": "UsageStore",
+              "required": true,
+              "default": null,
+              "description": "For models({ store }).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "answers",
+              "type": "AnswerStore",
+              "required": true,
+              "default": null,
+              "description": "For models({ answers }). Experimental.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AnswerStore",
+            "ApprovalStore",
+            "JobStore",
+            "RateLimitStore",
+            "SessionStore",
+            "UndoStore",
+            "UsageStore",
+            "WebhookStore"
+          ]
+        },
+        {
+          "name": "DynamoStoresOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What dynamoStores() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "table",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The table's name. Its layout is in the guide: a string key `pk`, indexes `gsi1` and `gsi2`, and time to live on `ttl`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "region",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The AWS Region. Default: the AWS_REGION Lambda sets.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "endpoint",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Another address for the DynamoDB API, such as DynamoDB Local (http://localhost:8000) in tests.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "client",
+              "type": "{\n        send(command: unknown): Promise<unknown>;\n    }",
+              "required": false,
+              "default": null,
+              "description": "A DynamoDBClient of your own, for its retries, credentials or tracing. Takes the place of region and endpoint.",
+              "stability": "stable",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "send",
+                  "type": "(command: unknown): Promise<unknown>",
+                  "required": true,
+                  "default": null,
+                  "description": "Sends one DynamoDB command, as DynamoDBClient.send does.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        }
+      ]
     }
   ]
 }

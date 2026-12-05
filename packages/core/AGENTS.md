@@ -781,6 +781,83 @@ npx pexis build --target cloudflare  # Workers: prints the wrangler.toml lines
 - Sign-in with `auth()` works on any number of servers: the sign-in in progress is kept in the browser's own cookie, not in a server's memory.
 - Secrets (`PEXIS_ADMIN_PASSWORD`, provider keys) and the staff list (`PEXIS_ADMIN_STAFF`) come from the environment, never the code. In development, `pexis dev` and `pexis check` read `.env` and then `.env.local` from the app's folder (both are in the starter's `.gitignore`; a variable set in your shell wins). In production the host sets them; no file is read.
 
+### Shared state in DynamoDB
+
+On AWS, one DynamoDB table can hold everything Pexis keeps between requests, with no SQL database: sessions, rate limits, approvals, undo records, background jobs, webhook events, model usage and kept answers (experimental). Install the AWS SDK's client (`npm install @aws-sdk/client-dynamodb`) and pass each plugin its store:
+
+```ts
+import { dynamoStores } from '@pexis/data/dynamodb';
+
+const stores = dynamoStores({ table: process.env.PEXIS_TABLE! }); // the Region comes from AWS_REGION
+createApp({
+  security: { rateLimit: { store: stores.rateLimits } },
+  plugins: [
+    sessions({ store: stores.sessions }),
+    approvals({ store: stores.approvals, undoStore: stores.undo }),
+    jobs({ jobs: [sendReceipt], store: stores.jobs }),
+    webhooks({ webhooks: [payments], store: stores.webhooks }),
+    models({ store: stores.usage, answers: stores.answers }),
+  ],
+});
+```
+
+The table has a string key `pk`, two indexes and time to live on `ttl`:
+
+```hcl
+resource "aws_dynamodb_table" "pexis" {
+  name         = "my-site-pexis"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "pk"
+  dynamic "attribute" {
+    for_each = ["pk", "gsi1pk", "gsi1sk", "gsi2pk", "gsi2sk"]
+    content {
+      name = attribute.value
+      type = "S"
+    }
+  }
+  dynamic "global_secondary_index" {
+    for_each = ["gsi1", "gsi2"]
+    content {
+      name            = global_secondary_index.value
+      projection_type = "ALL"
+      key_schema {
+        attribute_name = "${global_secondary_index.value}pk"
+        key_type       = "HASH"
+      }
+      key_schema {
+        attribute_name = "${global_secondary_index.value}sk"
+        key_type       = "RANGE"
+      }
+    }
+  }
+  ttl {
+    attribute_name = "ttl"
+    enabled        = true
+  }
+  point_in_time_recovery {
+    enabled = true
+  }
+  server_side_encryption {
+    enabled = true
+  }
+}
+
+# The function's role may use this table and nothing else.
+resource "aws_iam_role_policy" "pexis_table" {
+  role = aws_iam_role.function.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:TransactWriteItems"]
+      Resource = [aws_dynamodb_table.pexis.arn, "${aws_dynamodb_table.pexis.arn}/index/*"]
+    }]
+  })
+}
+```
+
+Give the function `PEXIS_TABLE` with the table's name (in `pexis infra`'s Terraform, `-var 'environment={PEXIS_TABLE="my-site-pexis"}'`). Accounts (`accountStore`), sign-in grants for MCP clients (`oauthStore`) and the admin's audit log (`auditStore`) are records an app keeps for years and queries in ways a key-value table does not suit, so they stay in a SQL database; a site without sign-in or staff changes needs none.
+
 ### Adding Pexis to an existing site
 
 A site does not have to start over to use Pexis. Mount the Pexis app inside the server you already run: Pexis answers the requests it has a route for (its pages, `/actions/...`, `/pexis/...` and files in `public/`), and everything else goes on to your existing app.
