@@ -1,6 +1,6 @@
 {
   "name": "@pexis/data",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Pexis data layer: SQLite next to the renderer, or Postgres, MySQL, libSQL/Turso or Cloudflare D1; injection-safe queries, migrations, ctx.db, and persistent sessions, rate limits, approvals and model usage.",
   "keywords": [
     "pexis",
@@ -75,15 +75,15 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/admin": "0.1.9",
-    "@pexis/ai": "0.1.9",
-    "@pexis/approvals": "0.1.9",
-    "@pexis/auth": "0.1.9",
-    "@pexis/core": "0.1.9",
-    "@pexis/jobs": "0.1.9",
-    "@pexis/models": "0.1.9",
-    "@pexis/sessions": "0.1.9",
-    "@pexis/webhooks": "0.1.9"
+    "@pexis/admin": "0.1.10",
+    "@pexis/ai": "0.1.10",
+    "@pexis/approvals": "0.1.10",
+    "@pexis/auth": "0.1.10",
+    "@pexis/core": "0.1.10",
+    "@pexis/jobs": "0.1.10",
+    "@pexis/models": "0.1.10",
+    "@pexis/sessions": "0.1.10",
+    "@pexis/webhooks": "0.1.10"
   },
   "peerDependencies": {
     "@aws-sdk/client-dynamodb": ">=3.1185.0",

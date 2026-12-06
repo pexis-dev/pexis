@@ -1,6 +1,6 @@
 {
   "name": "@pexis/jobs",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Pexis plugin: background jobs that run after the response, retry with backoff, run on a schedule and act for the person who enqueued them.",
   "keywords": [
     "pexis",
@@ -39,6 +39,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.9"
+    "@pexis/core": "0.1.10"
   }
 }

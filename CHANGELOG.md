@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.10 (2026-12-06)
+
 Running on AWS Lambda behind CloudFront, with state in DynamoDB and part of a site still on S3.
 
 - **DynamoDB stores (`@pexis/data/dynamodb`, experimental):** `dynamoStores({ table })` gives sessions, rate limits, approvals, undo records, background jobs, webhook events, model usage and kept answers one DynamoDB table, so a Lambda app shares them across instances with no SQL database. Every race two servers could run is one conditional write, as in the SQL stores; time to live removes old items, and reads still check the time. The AWS SDK's DynamoDB client is an optional peer dependency. They pass the same store contract tests as the SQL stores, against DynamoDB Local, which CI now runs. Accounts, sign-in grants and the audit log stay in SQL.

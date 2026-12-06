@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/ai",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "entries": [
     {
       "import": "@pexis/ai",

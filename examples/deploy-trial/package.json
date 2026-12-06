@@ -10,17 +10,17 @@
     "dev:cloudflare:d1": "npm run build:cloudflare && wrangler dev --local --env d1 --var SITE_ORIGIN:http://localhost:8787"
   },
   "dependencies": {
-    "@pexis/client": "0.1.9",
-    "@pexis/cloudflare": "0.1.9",
-    "@pexis/core": "0.1.9",
-    "@pexis/data": "0.1.9",
-    "@pexis/markdown": "0.1.9",
-    "@pexis/mcp": "0.1.9",
-    "@pexis/node": "0.1.9",
-    "@pexis/site-files": "0.1.9"
+    "@pexis/client": "0.1.10",
+    "@pexis/cloudflare": "0.1.10",
+    "@pexis/core": "0.1.10",
+    "@pexis/data": "0.1.10",
+    "@pexis/markdown": "0.1.10",
+    "@pexis/mcp": "0.1.10",
+    "@pexis/node": "0.1.10",
+    "@pexis/site-files": "0.1.10"
   },
   "devDependencies": {
-    "@pexis/cli": "0.1.9",
+    "@pexis/cli": "0.1.10",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "wrangler": "^4.170.0"
