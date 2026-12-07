@@ -9,17 +9,17 @@
     "start": "NODE_ENV=production node .pexis/build/server.js"
   },
   "dependencies": {
-    "@pexis/bun": "0.1.11",
-    "@pexis/cloudflare": "0.1.11",
-    "@pexis/core": "0.1.11",
-    "@pexis/markdown": "0.1.11",
-    "@pexis/node": "0.1.11",
-    "@pexis/openapi": "0.1.11",
-    "@pexis/site-files": "0.1.11"
+    "@pexis/bun": "0.1.12",
+    "@pexis/cloudflare": "0.1.12",
+    "@pexis/core": "0.1.12",
+    "@pexis/markdown": "0.1.12",
+    "@pexis/node": "0.1.12",
+    "@pexis/openapi": "0.1.12",
+    "@pexis/site-files": "0.1.12"
   },
   "devDependencies": {
-    "@pexis/cli": "0.1.11",
-    "@pexis/devtools": "0.1.11",
+    "@pexis/cli": "0.1.12",
+    "@pexis/devtools": "0.1.12",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   }

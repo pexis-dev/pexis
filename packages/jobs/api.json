@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/jobs",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "entries": [
     {
       "import": "@pexis/jobs",

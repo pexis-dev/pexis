@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.12 (2026-12-07)
+
 A security review of the whole framework, with every finding fixed. Six reviewers read the core, rendering, sign-in and sessions, the adapters, the data stores and jobs, and the CLI and release workflow; each fix comes with a test that fails without it.
 
 - **Sign-in and sessions (`@pexis/sessions`, `@pexis/auth`, `@pexis/approvals`, `@pexis/admin`, `@pexis/mcp`).**
