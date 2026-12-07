@@ -77,6 +77,12 @@ describe('translateMissing', () => {
     const result = await translateMissing({ model, from: 'en', to: 'de', source: { book: 'Book' } });
     expect(result.rejected).toEqual([{ key: 'book', reason: 'the model call failed: rate limited' }]);
   });
+
+  it('says when the model declined rather than calling the reply cut off', async () => {
+    const reply = (stopped: 'refusal' | 'max-tokens') => ({ provider: 'x', model: 'x', generate: async () => ({ text: '', usage: { inputTokens: 1, outputTokens: 0 }, incomplete: true, stopped }) });
+    expect((await translateMissing({ model: reply('refusal'), from: 'en', to: 'de', source: { book: 'Book' } })).rejected).toEqual([{ key: 'book', reason: 'the model declined' }]);
+    expect((await translateMissing({ model: reply('max-tokens'), from: 'en', to: 'de', source: { book: 'Book' } })).rejected).toEqual([{ key: 'book', reason: 'the reply was cut off' }]);
+  });
 });
 
 describe('signature', () => {

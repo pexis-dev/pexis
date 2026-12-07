@@ -16,7 +16,8 @@ import { defineProvider, type Embedder, type Model } from './index.js';
  * only to pass it to createModel(). The SDK reads OPENAI_API_KEY. The
  * `baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also
  * has embedding models, for loadEmbedder() (experimental). Servers that
- * report no usage are counted as zero tokens. The request's signal is passed
+ * report no usage are counted as zero tokens. A refusal or a content filter
+ * marks the reply incomplete with `stopped: 'refusal'`. The request's signal is passed
  * on, so aborting it cancels a call still running.
  *
  * @category plugins
@@ -54,12 +55,12 @@ export const provider = defineProvider({
           ...(compatible ? { max_tokens: request.maxTokens } : { max_completion_tokens: request.maxTokens }),
         }, request.signal ? { signal: request.signal } : undefined);
         const choice = response.choices[0];
-        return {
-          text: choice?.message.content ?? '',
-          // Some compatible servers leave usage out; report zero rather than guess.
-          usage: { inputTokens: response.usage?.prompt_tokens ?? 0, outputTokens: response.usage?.completion_tokens ?? 0 },
-          incomplete: !choice || choice.finish_reason !== 'stop' || Boolean(choice.message.refusal),
-        };
+        const text = choice?.message.content ?? '';
+        // Some compatible servers leave usage out; report zero rather than guess.
+        const usage = { inputTokens: response.usage?.prompt_tokens ?? 0, outputTokens: response.usage?.completion_tokens ?? 0 };
+        const refused = Boolean(choice?.message.refusal) || choice?.finish_reason === 'content_filter';
+        if (choice?.finish_reason === 'stop' && !refused) return { text, usage, incomplete: false };
+        return { text, usage, incomplete: true, stopped: refused ? 'refusal' : choice?.finish_reason === 'length' ? 'max-tokens' : 'other' };
       },
     };
   },

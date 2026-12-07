@@ -45,12 +45,19 @@ describe('anthropic provider', () => {
     expect(seen[0]!.body).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 500, system: 'Translate.', messages: [{ role: 'user', content: '{"book":"Book"}' }] });
   });
 
-  it('marks cut-off and declined replies as incomplete', async () => {
+  it('marks cut-off, declined and paused replies as incomplete, and says which', async () => {
     const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
-    reply = message('{"bo', 'max_tokens');
-    expect((await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).incomplete).toBe(true);
-    reply = message('', 'refusal');
-    expect((await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).incomplete).toBe(true);
+    const stopped = async (stop_reason: string) => {
+      reply = message('{"bo', stop_reason);
+      const result = await model.generate({ system: '', prompt: 'x', maxTokens: 5 });
+      return [result.incomplete, result.stopped];
+    };
+    expect(await stopped('max_tokens')).toEqual([true, 'max-tokens']);
+    expect(await stopped('model_context_window_exceeded')).toEqual([true, 'max-tokens']);
+    expect(await stopped('refusal')).toEqual([true, 'refusal']);
+    expect(await stopped('pause_turn')).toEqual([true, 'pause']);
+    expect(await stopped('tool_use')).toEqual([true, 'other']);
+    expect(await stopped('stop_sequence')).toEqual([false, undefined]);
   });
 
   it('passes the request\'s signal on, so an aborted call is never sent', async () => {

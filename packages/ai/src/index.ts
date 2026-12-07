@@ -48,6 +48,15 @@ export interface ModelResult {
   usage: Usage;
   /** The reply was cut off at maxTokens or declined, so it may be incomplete. */
   incomplete: boolean;
+  /**
+   * Why an incomplete reply stopped: "max-tokens" when it was cut off at
+   * maxTokens or the model's context window, "refusal" when the model
+   * declined, "pause" when the provider paused a long turn that was never
+   * resumed, and "other" for any other reason. Unset when the reply is complete.
+   *
+   * @experimental
+   */
+  stopped?: 'max-tokens' | 'refusal' | 'pause' | 'other';
 }
 
 /**

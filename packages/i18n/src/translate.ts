@@ -203,7 +203,7 @@ export async function translateMissing(options: TranslateOptions): Promise<Trans
         result.calls += 1;
         result.usage = addUsage(result.usage, response.usage);
         reply = parseReply(response.text);
-        if (response.incomplete && !reply) failure = 'the reply was cut off';
+        if (response.incomplete && !reply) failure = response.stopped === 'refusal' ? 'the model declined' : 'the reply was cut off';
       } catch (error) {
         failure = `the model call failed: ${(error as Error).message}`;
       }

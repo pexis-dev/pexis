@@ -6,7 +6,15 @@
 // proxy instead of the Anthropic API.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { defineProvider, type Model } from './index.js';
+import { defineProvider, type Model, type ModelResult } from './index.js';
+
+// Every reason other than finishing, named the way ModelResult says it.
+const STOPPED: Partial<Record<Anthropic.StopReason, ModelResult['stopped']>> = {
+  max_tokens: 'max-tokens',
+  model_context_window_exceeded: 'max-tokens',
+  refusal: 'refusal',
+  pause_turn: 'pause',
+};
 
 /**
  * Anthropic models (Claude), through the official `@anthropic-ai/sdk`, which the app installs.
@@ -14,7 +22,8 @@ import { defineProvider, type Model } from './index.js';
  * loadModel() uses it when PEXIS_AI_PROVIDER is "anthropic"; import it
  * yourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.
  * The `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.
- * A reply that stopped for any reason other than finishing is marked incomplete.
+ * A reply that stopped for any reason other than finishing is marked
+ * incomplete, with `stopped` saying why: cut off, declined or paused.
  * The request's signal is passed on, so aborting it cancels a call still running.
  *
  * @category plugins
@@ -37,12 +46,10 @@ export const provider = defineProvider({
           .filter((block): block is Anthropic.TextBlock => block.type === 'text')
           .map((block) => block.text)
           .join('');
-        return {
-          text,
-          usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
-          // A reply cut off at max_tokens, or declined, may be partial.
-          incomplete: response.stop_reason !== 'end_turn' && response.stop_reason !== 'stop_sequence',
-        };
+        const usage = { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
+        if (response.stop_reason === 'end_turn' || response.stop_reason === 'stop_sequence') return { text, usage, incomplete: false };
+        // Cut off, declined or paused: the text may be partial.
+        return { text, usage, incomplete: true, stopped: (response.stop_reason && STOPPED[response.stop_reason]) || 'other' };
       },
     };
   },

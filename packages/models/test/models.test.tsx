@@ -78,6 +78,16 @@ describe('ctx.ai.answer', () => {
     expect(second.answers[0]).toMatchObject({ source: 'model', value: 'Fine.', usage: { outputTokens: 102 } });
   });
 
+  it('records a declined reply as refused, apart from one cut off', async () => {
+    const store = memoryUsageStore();
+    const declined: Model = { provider: 'p', model: 'declines', generate: async () => ({ text: '', usage: { inputTokens: 5, outputTokens: 0 }, incomplete: true, stopped: 'refusal' }) };
+    const cut: Model = { provider: 'p', model: 'cut', generate: async () => ({ text: 'Half', usage: { inputTokens: 5, outputTokens: 100 }, incomplete: true, stopped: 'max-tokens' }) };
+    const { get, answers } = setup({ small: declined, large: cut, store });
+    await get();
+    expect(answers[0]).toMatchObject({ source: 'fallback' });
+    expect((await store.recent(10)).flatMap((r) => (r.kind === 'call' ? [r.outcome] : []))).toEqual(['incomplete', 'refused']);
+  });
+
   it('falls back when the provider fails, without failing the page', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const down: Model = { provider: 'down', model: 'm', generate: async () => { throw new Error('503'); } };

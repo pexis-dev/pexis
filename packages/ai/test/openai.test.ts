@@ -56,7 +56,15 @@ describe('openai provider', () => {
   it('reports zero tokens when a server leaves usage out, and flags cut-off replies', async () => {
     const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
     reply = completion('{"bo', 'length');
-    expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toEqual({ text: '{"bo', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true });
+    expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toEqual({ text: '{"bo', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true, stopped: 'max-tokens' });
+  });
+
+  it('tells a refusal or a content filter from a cut-off reply', async () => {
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    reply = completion(null, 'content_filter');
+    expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toMatchObject({ incomplete: true, stopped: 'refusal' });
+    reply = { ...completion(null, 'stop'), choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: null, refusal: 'I can’t help with that.' } }] };
+    expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toMatchObject({ text: '', incomplete: true, stopped: 'refusal' });
   });
 
   it('passes the request\'s signal on, so an aborted call is never sent', async () => {

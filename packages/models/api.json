@@ -286,10 +286,10 @@
             },
             {
               "name": "outcome",
-              "type": "'accepted' | 'rejected' | 'incomplete' | 'failed'",
+              "type": "'accepted' | 'rejected' | 'incomplete' | 'refused' | 'failed'",
               "required": true,
               "default": null,
-              "description": "\"accepted\" when parse took the reply, \"rejected\" when it did not,\n\"incomplete\" when the reply was cut off or declined, \"failed\" when the\ncall threw.",
+              "description": "\"accepted\" when parse took the reply, \"rejected\" when it did not,\n\"incomplete\" when the reply was cut off or paused, \"refused\" when the\nmodel declined, \"failed\" when the call threw.",
               "stability": "stable",
               "deprecated": null
             },

@@ -143,10 +143,10 @@ export interface CallRecord {
   model: string;
   /**
    * "accepted" when parse took the reply, "rejected" when it did not,
-   * "incomplete" when the reply was cut off or declined, "failed" when the
-   * call threw.
+   * "incomplete" when the reply was cut off or paused, "refused" when the
+   * model declined, "failed" when the call threw.
    */
-  outcome: 'accepted' | 'rejected' | 'incomplete' | 'failed';
+  outcome: 'accepted' | 'rejected' | 'incomplete' | 'refused' | 'failed';
   /** Tokens read by the call. */
   inputTokens: number;
   /** Tokens written by the call. */
@@ -530,7 +530,7 @@ export function models(options: ModelsOptions = {}): Plugin {
         try {
           const reply = await model.generate({ ...buildRequest(ask), ...(signal ? { signal } : {}) });
           callUsage = reply.usage;
-          if (reply.incomplete) outcome = 'incomplete';
+          if (reply.incomplete) outcome = reply.stopped === 'refusal' ? 'refused' : 'incomplete';
           else {
             value = ask.parse(reply.text);
             outcome = value === undefined ? 'rejected' : 'accepted';

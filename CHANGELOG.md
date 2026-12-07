@@ -7,6 +7,7 @@ What was built, in order, with the decisions made at the time. The first publish
 Gaps an app builder found while building a feature that searches the web with a model.
 
 - **A model call can be canceled.** `ModelRequest` has `signal` (experimental), and the Anthropic and OpenAI providers pass it to their SDK. `ctx.ai.answer()` passes `ctx.signal`, so a model call still running when the request runs out of time stops, no other model is tried, and the answer comes from the fallback.
+- **A refusal is no longer a cut-off reply.** `ModelResult` has `stopped` (experimental): `max-tokens`, `refusal`, `pause` (Anthropic's `pause_turn`) or `other`, set whenever `incomplete` is true. The OpenAI provider reports a refusal or a content filter as `refusal`. A declined call is recorded as `refused` in the spend report instead of `incomplete`, and `translateMissing()` says the model declined.
 
 ## 0.1.12 (2026-12-07)
 
