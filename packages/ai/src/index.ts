@@ -82,6 +82,45 @@ export interface ModelResult {
 }
 
 /**
+ * Why a model call failed: "credentials" when the provider found no key or
+ * refused it, "rate-limit" when it asked to slow down, "unavailable" when it
+ * could not be reached, timed out or was overloaded, "canceled" when the
+ * request's signal was aborted, and "error" for anything else.
+ *
+ * @experimental
+ */
+export type ModelFailure = 'credentials' | 'rate-limit' | 'unavailable' | 'canceled' | 'error';
+
+/**
+ * What a provider throws when a call fails, so callers can tell missing
+ * credentials from a rate limit without reading the message. The built-in
+ * providers throw it for every failure they can name, with the SDK's error
+ * as the cause; anything else they throw counts as "error". The message is
+ * for logs: never put the prompt, the reply or a key in it.
+ *
+ * @experimental
+ * @category plugins
+ * @example
+ * ```ts
+ * if (response.status === 429) throw new ModelError('rate-limit', 'The model server is rate limiting this app.');
+ * ```
+ */
+export class ModelError extends Error {
+  /** Why the call failed. */
+  readonly failure: ModelFailure;
+  /**
+   * @param failure Why the call failed.
+   * @param message What happened, for logs. Never the prompt, the reply or a key.
+   * @param options The error that caused it, if any.
+   */
+  constructor(failure: ModelFailure, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'ModelError';
+    this.failure = failure;
+  }
+}
+
+/**
  * A configured model, from loadModel() or createModel(). Its replies are
  * untrusted: validate them before use.
  */
@@ -90,7 +129,11 @@ export interface Model {
   readonly provider: string;
   /** The model's id, such as "claude-opus-5-5". */
   readonly model: string;
-  /** Sends one request and returns the reply, its token use and whether it was cut off. */
+  /**
+   * Sends one request and returns the reply, its token use and whether it
+   * was cut off. Throws a ModelError when the call fails for a reason it can
+   * name, such as missing credentials or a rate limit.
+   */
   generate(request: ModelRequest): Promise<ModelResult>;
 }
 

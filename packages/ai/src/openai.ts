@@ -7,7 +7,18 @@
 // key, or to any value if it needs none.
 
 import OpenAI from 'openai';
-import { defineProvider, type Embedder, type Model, type Usage } from './index.js';
+import { defineProvider, ModelError, type Embedder, type Model, type Usage } from './index.js';
+
+/** The SDK's error as a ModelError when its reason has a name, or the error itself. */
+function failure(error: unknown): unknown {
+  const named = (reason: ConstructorParameters<typeof ModelError>[0]) => new ModelError(reason, (error as Error).message, { cause: error });
+  if (error instanceof OpenAI.APIUserAbortError) return named('canceled');
+  if (error instanceof OpenAI.AuthenticationError || error instanceof OpenAI.PermissionDeniedError) return named('credentials');
+  if (error instanceof OpenAI.RateLimitError) return named('rate-limit');
+  // Connection errors include timeouts.
+  if (error instanceof OpenAI.APIConnectionError || error instanceof OpenAI.InternalServerError) return named('unavailable');
+  return error;
+}
 
 /**
  * OpenAI models, through the official `openai` SDK, which the app installs, and any server that speaks the same chat format, such as Ollama.
@@ -18,7 +29,8 @@ import { defineProvider, type Embedder, type Model, type Usage } from './index.j
  * has embedding models, for loadEmbedder() (experimental). Servers that
  * report no usage are counted as zero tokens. A refusal or a content filter
  * marks the reply incomplete with `stopped: 'refusal'`. The request's signal is passed
- * on, so aborting it cancels a call still running.
+ * on, so aborting it cancels a call still running. Refused credentials, rate
+ * limits, outages and cancellations are thrown as a ModelError that names them.
  *
  * @category plugins
  */
@@ -45,15 +57,22 @@ export const provider = defineProvider({
       provider: 'openai',
       model,
       async generate(request) {
-        const response = await client.chat.completions.create({
-          model,
-          messages: [
-            { role: 'system', content: request.system },
-            { role: 'user', content: request.prompt },
-          ],
-          // OpenAI renamed max_tokens; most compatible servers still read the old name.
-          ...(compatible ? { max_tokens: request.maxTokens } : { max_completion_tokens: request.maxTokens }),
-        }, request.signal ? { signal: request.signal } : undefined);
+        const response = await client.chat.completions
+          .create(
+            {
+              model,
+              messages: [
+                { role: 'system', content: request.system },
+                { role: 'user', content: request.prompt },
+              ],
+              // OpenAI renamed max_tokens; most compatible servers still read the old name.
+              ...(compatible ? { max_tokens: request.maxTokens } : { max_completion_tokens: request.maxTokens }),
+            },
+            request.signal ? { signal: request.signal } : undefined,
+          )
+          .catch((error: unknown) => {
+            throw failure(error);
+          });
         const choice = response.choices[0];
         const text = choice?.message.content ?? '';
         // Some compatible servers leave usage out; report zero rather than guess.

@@ -27,7 +27,9 @@ const summary = await ctx.ai.answer({
 });
 ```
 
-User content goes to the model as marked-off data it is told never to follow, and replies are checked before use. Spend shows in the admin and, per page, in the dev toolbar, with prompt-cache tokens and the provider's own tools (such as web searches) counted apart. `tokensPerDay` counts input, output and prompt-cache tokens. Prompts are never stored, and replies only when a question asks to keep them.
+User content goes to the model as marked-off data it is told never to follow, and replies are checked before use. Spend shows in the admin and, per page, in the dev toolbar, with prompt-cache tokens and the provider's own tools (such as web searches) counted apart. `tokensPerDay` counts input, output and prompt-cache tokens.
+
+An answer from the fallback carries `reason`, so a page can tell missing credentials (`credentials`) from a rate limit (`rate-limit`), a refusal (`refused`) or a spent budget (`budget`). It is a name, never the error's text. Prompts are never stored, and replies only when a question asks to keep them.
 
 For content that rarely changes, add `keep: true`: the answer is generated once and reused until the question (task, instructions, prompt or untrusted content) changes, across restarts and, with `models({ answers: answerStore(db) })` from `@pexis/data`, across servers. Switching models does not regenerate kept answers, and a kept reply is checked by `parse` again every time it is used.
 

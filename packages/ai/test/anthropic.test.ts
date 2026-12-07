@@ -1,6 +1,9 @@
 import { createServer, type Server } from 'node:http';
+import { mkdtempSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { createModel, loadModel } from '../src/index.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createModel, loadModel, ModelError } from '../src/index.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { provider } from '../src/anthropic.js';
 
@@ -10,6 +13,8 @@ let server: Server;
 let baseUrl: string;
 const seen: { path: string; auth: string | undefined; body: Record<string, unknown> }[] = [];
 let reply: Record<string, unknown>;
+// Set to answer with an error instead; retry-after-ms keeps the SDK's retries quick.
+let status = 200;
 
 beforeAll(async () => {
   vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
@@ -18,7 +23,7 @@ beforeAll(async () => {
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       seen.push({ path: req.url ?? '', auth: req.headers.authorization, body: JSON.parse(raw) });
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(reply));
+      res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' }).end(JSON.stringify(status === 200 ? reply : { type: 'error', error: { type: 'x', message: 'no' } }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -73,6 +78,46 @@ describe('anthropic provider', () => {
     controller.abort();
     await expect(model.generate({ system: '', prompt: 'x', maxTokens: 5, signal: controller.signal })).rejects.toThrow();
     expect(seen.length).toBe(before);
+  });
+
+  it('names why a call failed: credentials, rate limit, outage or cancellation', async () => {
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    const failureFor = async (code: number) => {
+      status = code;
+      try {
+        await model.generate({ system: '', prompt: 'x', maxTokens: 5 });
+        return 'none';
+      } catch (error) {
+        return error instanceof ModelError ? error.failure : 'not a ModelError';
+      } finally {
+        status = 200;
+      }
+    };
+    expect(await failureFor(401)).toBe('credentials');
+    expect(await failureFor(403)).toBe('credentials');
+    expect(await failureFor(429)).toBe('rate-limit');
+    expect(await failureFor(500)).toBe('unavailable');
+    expect(await failureFor(400)).toBe('not a ModelError');
+    const controller = new AbortController();
+    controller.abort();
+    await expect(model.generate({ system: '', prompt: 'x', maxTokens: 5, signal: controller.signal })).rejects.toMatchObject({ name: 'ModelError', failure: 'canceled' });
+    const unreachable = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl: 'http://127.0.0.1:9' } }, [provider])!;
+    await expect(unreachable.generate({ system: '', prompt: 'x', maxTokens: 5 })).rejects.toMatchObject({ failure: 'unavailable' });
+  }, 20_000);
+
+  it('names missing credentials before sending anything', async () => {
+    // No key and no profile: an empty home, so a profile from `ant auth login` on this machine is not found.
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', '');
+    vi.stubEnv('HOME', mkdtempSync(join(tmpdir(), 'pexis-no-key-')));
+    try {
+      const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+      const before = seen.length;
+      await expect(model.generate({ system: '', prompt: 'x', maxTokens: 5 })).rejects.toMatchObject({ name: 'ModelError', failure: 'credentials' });
+      expect(seen.length).toBe(before);
+    } finally {
+      vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    }
   });
 
   it('is loaded from configuration alone', async () => {

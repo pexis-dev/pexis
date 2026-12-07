@@ -373,7 +373,7 @@
               "type": "(request: ModelRequest): Promise<ModelResult>",
               "required": true,
               "default": null,
-              "description": "Sends one request and returns the reply, its token use and whether it was cut off.",
+              "description": "Sends one request and returns the reply, its token use and whether it\nwas cut off. Throws a ModelError when the call fails for a reason it can\nname, such as missing credentials or a rate limit.",
               "stability": "stable",
               "deprecated": null
             }
@@ -421,6 +421,55 @@
               "deprecated": null
             }
           ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "ModelError",
+          "kind": "class",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What a provider throws when a call fails, so callers can tell missing credentials from a rate limit without reading the message.",
+          "description": "The built-in\nproviders throw it for every failure they can name, with the SDK's error\nas the cause; anything else they throw counts as \"error\". The message is\nfor logs: never put the prompt, the reply or a key in it.",
+          "members": [
+            {
+              "name": "failure",
+              "type": "ModelFailure",
+              "required": true,
+              "default": null,
+              "description": "Why the call failed.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "(constructor)",
+              "type": "(failure: ModelFailure, message: string, options?: {\n        cause?: unknown;\n    })",
+              "required": true,
+              "default": null,
+              "description": "",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [
+            {
+              "code": "if (response.status === 429) throw new ModelError('rate-limit', 'The model server is rate limiting this app.');"
+            }
+          ],
+          "see": [],
+          "references": [
+            "ModelFailure"
+          ]
+        },
+        {
+          "name": "ModelFailure",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Why a model call failed: \"credentials\" when the provider found no key or refused it, \"rate-limit\" when it asked to slow down, \"unavailable\" when it could not be reached, timed out or was overloaded, \"canceled\" when the request's signal was aborted, and \"error\" for anything else.",
+          "description": "",
+          "type": "'credentials' | 'rate-limit' | 'unavailable' | 'canceled' | 'error'",
           "examples": [],
           "see": [],
           "references": []
@@ -685,7 +734,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "Anthropic models (Claude), through the official `@anthropic-ai/sdk`, which the app installs.",
-          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"anthropic\"; import it\nyourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.\nThe `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.\nA reply that stopped for any reason other than finishing is marked\nincomplete, with `stopped` saying why: cut off, declined or paused.\nThe request's signal is passed on, so aborting it cancels a call still running.",
+          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"anthropic\"; import it\nyourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.\nThe `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.\nA reply that stopped for any reason other than finishing is marked\nincomplete, with `stopped` saying why: cut off, declined or paused.\nThe request's signal is passed on, so aborting it cancels a call still running.\nMissing or refused credentials, rate limits, outages and cancellations are\nthrown as a ModelError that names them.",
           "type": "import(\"./index.js\").Provider",
           "examples": [],
           "see": [],
@@ -702,7 +751,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "OpenAI models, through the official `openai` SDK, which the app installs, and any server that speaks the same chat format, such as Ollama.",
-          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"openai\"; import it yourself\nonly to pass it to createModel(). The SDK reads OPENAI_API_KEY. The\n`baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also\nhas embedding models, for loadEmbedder() (experimental). Servers that\nreport no usage are counted as zero tokens. A refusal or a content filter\nmarks the reply incomplete with `stopped: 'refusal'`. The request's signal is passed\non, so aborting it cancels a call still running.",
+          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"openai\"; import it yourself\nonly to pass it to createModel(). The SDK reads OPENAI_API_KEY. The\n`baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also\nhas embedding models, for loadEmbedder() (experimental). Servers that\nreport no usage are counted as zero tokens. A refusal or a content filter\nmarks the reply incomplete with `stopped: 'refusal'`. The request's signal is passed\non, so aborting it cancels a call still running. Refused credentials, rate\nlimits, outages and cancellations are thrown as a ModelError that names them.",
           "type": "import(\"./index.js\").Provider",
           "examples": [],
           "see": [],

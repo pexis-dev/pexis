@@ -83,12 +83,22 @@
               "description": "Tokens this answer used, across every model tried.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "reason",
+              "type": "FallbackReason",
+              "required": false,
+              "default": null,
+              "description": "Why the value came from the fallback, when it did: for the last model\ntried when there were several. A name, never the error's text.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
           "see": [],
           "references": [
             "AnswerSource",
+            "FallbackReason",
             "Usage"
           ]
         },
@@ -398,6 +408,20 @@
           "examples": [],
           "see": [],
           "references": []
+        },
+        {
+          "name": "FallbackReason",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Why an answer came from the fallback: \"no-model\" when no model was asked (none is configured, or the question has no `ask`), \"budget\" when the day's token budget is spent, \"rejected\" when `parse` refused the reply, \"incomplete\" when the reply was cut off or paused, \"refused\" when the model declined, or why the call failed: \"credentials\", \"rate-limit\", \"unavailable\", \"canceled\" or \"error\".",
+          "description": "",
+          "type": "'no-model' | 'budget' | 'rejected' | 'incomplete' | 'refused' | ModelFailure",
+          "examples": [],
+          "see": [],
+          "references": [
+            "ModelFailure"
+          ]
         },
         {
           "name": "KeptAnswer",

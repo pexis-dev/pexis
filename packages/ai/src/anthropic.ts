@@ -6,7 +6,7 @@
 // proxy instead of the Anthropic API.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { defineProvider, type Model, type ModelResult, type Usage } from './index.js';
+import { defineProvider, ModelError, type Model, type ModelResult, type Usage } from './index.js';
 
 // Every reason other than finishing, named the way ModelResult says it.
 const STOPPED: Partial<Record<Anthropic.StopReason, ModelResult['stopped']>> = {
@@ -15,6 +15,19 @@ const STOPPED: Partial<Record<Anthropic.StopReason, ModelResult['stopped']>> = {
   refusal: 'refusal',
   pause_turn: 'pause',
 };
+
+/** The SDK's error as a ModelError when its reason has a name, or the error itself. */
+function failure(error: unknown): unknown {
+  const named = (reason: ConstructorParameters<typeof ModelError>[0]) => new ModelError(reason, (error as Error).message, { cause: error });
+  if (error instanceof Anthropic.APIUserAbortError) return named('canceled');
+  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return named('credentials');
+  if (error instanceof Anthropic.RateLimitError) return named('rate-limit');
+  // Connection errors include timeouts; server errors include 529, overloaded.
+  if (error instanceof Anthropic.APIConnectionError || error instanceof Anthropic.InternalServerError) return named('unavailable');
+  // The SDK throws a plain Error, before sending anything, when it finds no key or profile.
+  if (error instanceof Error && error.message.startsWith('Could not resolve authentication method')) return named('credentials');
+  return error;
+}
 
 /** The SDK's usage as Pexis reports it, leaving out the counts that are zero. */
 function usageOf(u: Anthropic.Usage): Usage {
@@ -35,6 +48,8 @@ function usageOf(u: Anthropic.Usage): Usage {
  * A reply that stopped for any reason other than finishing is marked
  * incomplete, with `stopped` saying why: cut off, declined or paused.
  * The request's signal is passed on, so aborting it cancels a call still running.
+ * Missing or refused credentials, rate limits, outages and cancellations are
+ * thrown as a ModelError that names them.
  *
  * @category plugins
  */
@@ -46,12 +61,19 @@ export const provider = defineProvider({
       provider: 'anthropic',
       model,
       async generate(request) {
-        const response = await client.messages.create({
-          model,
-          max_tokens: request.maxTokens,
-          system: request.system,
-          messages: [{ role: 'user', content: request.prompt }],
-        }, request.signal ? { signal: request.signal } : undefined);
+        const response = await client.messages
+          .create(
+            {
+              model,
+              max_tokens: request.maxTokens,
+              system: request.system,
+              messages: [{ role: 'user', content: request.prompt }],
+            },
+            request.signal ? { signal: request.signal } : undefined,
+          )
+          .catch((error: unknown) => {
+            throw failure(error);
+          });
         const text = response.content
           .filter((block): block is Anthropic.TextBlock => block.type === 'text')
           .map((block) => block.text)

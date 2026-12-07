@@ -19,7 +19,7 @@
 // The admin shows spend by task and model; in development each page reports
 // its own in a Server-Timing header, which the dev toolbar shows.
 
-import { addUsage, noUsage, type Model, type ModelRequest, type Usage } from '@pexis/ai';
+import { addUsage, noUsage, type Model, type ModelFailure, type ModelRequest, type Usage } from '@pexis/ai';
 import { definePlugin, type Plugin, type PluginApi } from '@pexis/core';
 
 /**
@@ -29,6 +29,20 @@ import { definePlugin, type Plugin, type PluginApi } from '@pexis/core';
  * @experimental
  */
 export type AnswerSource = 'rule' | 'cache' | 'model' | 'fallback';
+
+/**
+ * Why an answer came from the fallback: "no-model" when no model was asked
+ * (none is configured, or the question has no `ask`), "budget" when the day's
+ * token budget is spent, "rejected" when `parse` refused the reply,
+ * "incomplete" when the reply was cut off or paused, "refused" when the model
+ * declined, or why the call failed: "credentials", "rate-limit",
+ * "unavailable", "canceled" or "error".
+ *
+ * @experimental
+ */
+export type FallbackReason = 'no-model' | 'budget' | 'rejected' | 'incomplete' | 'refused' | ModelFailure;
+
+const FAILURES: readonly string[] = ['credentials', 'rate-limit', 'unavailable', 'canceled', 'error'] satisfies ModelFailure[];
 
 /**
  * What to ask a model, and how to check its reply. Part of a Question.
@@ -93,6 +107,13 @@ export interface Answer<T> {
   model?: string;
   /** Tokens this answer used, across every model tried. */
   usage: Usage;
+  /**
+   * Why the value came from the fallback, when it did: for the last model
+   * tried when there were several. A name, never the error's text.
+   *
+   * @experimental
+   */
+  reason?: FallbackReason;
 }
 
 /**
@@ -425,6 +446,12 @@ async function sha256(value: string): Promise<string> {
 
 // --- The plugin ----------------------------------------------------------------------
 
+/** The reason a ModelError names, or "error". Read by name, not instanceof, so two copies of @pexis/ai still agree. */
+function failureOf(error: unknown): ModelFailure {
+  const failure = error instanceof Error && error.name === 'ModelError' ? (error as { failure?: unknown }).failure : undefined;
+  return typeof failure === 'string' && FAILURES.includes(failure) ? (failure as ModelFailure) : 'error';
+}
+
 /**
  * Options for models(): which models to use, the daily token budget, and
  * where usage and kept answers are stored.
@@ -537,6 +564,7 @@ export function models(options: ModelsOptions = {}): Plugin {
     }
 
     const ask = question.ask;
+    let reason: FallbackReason = 'no-model';
     // A kept answer is keyed by the question, not the model, so a model change does not regenerate it.
     const keepKey = ask && question.keep ? await sha256(JSON.stringify(['keep', question.task, ask.system, ask.prompt, ask.untrusted ?? [], ask.maxTokens ?? 400])) : null;
     if (ask && keepKey) {
@@ -558,7 +586,14 @@ export function models(options: ModelsOptions = {}): Plugin {
           if (value !== undefined) return done({ value, source: 'cache', model: label(model), usage });
         }
         // A canceled page has no use for an answer from a slower model.
-        if (signal?.aborted || (await overBudget())) break;
+        if (signal?.aborted) {
+          reason = 'canceled';
+          break;
+        }
+        if (await overBudget()) {
+          reason = 'budget';
+          break;
+        }
         const callStarted = performance.now();
         let outcome: CallRecord['outcome'] = 'failed';
         let callUsage = noUsage;
@@ -566,10 +601,10 @@ export function models(options: ModelsOptions = {}): Plugin {
         try {
           const reply = await model.generate({ ...buildRequest(ask), ...(signal ? { signal } : {}) });
           callUsage = reply.usage;
-          if (reply.incomplete) outcome = reply.stopped === 'refusal' ? 'refused' : 'incomplete';
+          if (reply.incomplete) outcome = reason = reply.stopped === 'refusal' ? 'refused' : 'incomplete';
           else {
             value = ask.parse(reply.text);
-            outcome = value === undefined ? 'rejected' : 'accepted';
+            outcome = value === undefined ? (reason = 'rejected') : 'accepted';
             if (value !== undefined) {
               if (cache.size >= CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
               cache.set(key, { text: reply.text, at: Date.now() });
@@ -581,8 +616,9 @@ export function models(options: ModelsOptions = {}): Plugin {
           }
         } catch (error) {
           // A provider being down is a reason to fall back, not to fail the page.
+          reason = signal?.aborted ? 'canceled' : failureOf(error);
           // A canceled call is not a provider failing, so it is not logged as one.
-          if (!signal?.aborted) console.error(`[pexis] Model call for "${question.task}" on ${label(model)} failed:`, (error as Error).message);
+          if (reason !== 'canceled') console.error(`[pexis] Model call for "${question.task}" on ${label(model)} failed (${reason}):`, (error as Error).message);
         }
         usage = addUsage(usage, callUsage);
         await record({
@@ -603,7 +639,7 @@ export function models(options: ModelsOptions = {}): Plugin {
       }
     }
 
-    return done({ value: await question.fallback(), source: 'fallback', usage });
+    return done({ value: await question.fallback(), source: 'fallback', usage, reason });
   }
 
   return definePlugin({

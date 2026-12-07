@@ -1,4 +1,4 @@
-import { scriptedModel, type Model } from '@pexis/ai';
+import { ModelError, scriptedModel, type Model } from '@pexis/ai';
 import { createApp, definePage, type Context } from '@pexis/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { admin } from '../../admin/src/admin.js';
@@ -46,7 +46,7 @@ describe('ctx.ai.answer', () => {
   it('falls back with no model configured', async () => {
     const { get, answers } = setup({});
     const page = await (await get()).text();
-    expect(answers[0]).toMatchObject({ value: '2 reviews.', source: 'fallback' });
+    expect(answers[0]).toMatchObject({ value: '2 reviews.', source: 'fallback', reason: 'no-model' });
     expect(page).toContain('<p>2 reviews.</p>');
   });
 
@@ -88,6 +88,36 @@ describe('ctx.ai.answer', () => {
     expect((await store.recent(10)).flatMap((r) => (r.kind === 'call' ? [r.outcome] : []))).toEqual(['incomplete', 'refused']);
   });
 
+  it('says why an answer came from the fallback, by name and never the error’s text', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const throwing = (thrown: unknown): Model => ({ provider: 'p', model: 'm', generate: async () => Promise.reject(thrown) });
+    const replying = (result: Partial<Awaited<ReturnType<Model['generate']>>>): Model => ({
+      provider: 'p',
+      model: 'm',
+      generate: async () => ({ text: 'x'.repeat(500), usage: { inputTokens: 1, outputTokens: 1 }, incomplete: false, ...result }),
+    });
+    const reasonOf = async (options: ModelsOptions, question?: Question<string>) => {
+      const { get, answers } = setup(options, () => question ?? summary());
+      await get();
+      return answers[0]!.reason;
+    };
+    expect(await reasonOf({ large: throwing(new ModelError('credentials', 'Could not resolve authentication method.')) })).toBe('credentials');
+    expect(await reasonOf({ large: throwing(new ModelError('rate-limit', '429 rate_limit_error')) })).toBe('rate-limit');
+    expect(await reasonOf({ large: throwing(new ModelError('unavailable', '529 overloaded_error')) })).toBe('unavailable');
+    expect(await reasonOf({ large: throwing(new Error('400 bad request')) })).toBe('error');
+    // A failure name the plugin does not know is not passed on.
+    expect(await reasonOf({ large: throwing(Object.assign(new Error('?'), { name: 'ModelError', failure: 'secret value' })) })).toBe('error');
+    expect(await reasonOf({ large: replying({}) })).toBe('rejected');
+    expect(await reasonOf({ large: replying({ incomplete: true, stopped: 'max-tokens' }) })).toBe('incomplete');
+    expect(await reasonOf({ large: replying({ incomplete: true, stopped: 'refusal' }) })).toBe('refused');
+    expect(await reasonOf({ large: scriptedModel([]), tokensPerDay: 0 })).toBe('budget');
+    expect(await reasonOf({ large: scriptedModel([]) }, { task: 'no-ask', fallback: () => 'Plain.' })).toBe('no-model');
+    // The last model tried names the reason.
+    expect(await reasonOf({ small: throwing(new ModelError('rate-limit', '429')), large: replying({ incomplete: true, stopped: 'refusal' }) })).toBe('refused');
+    expect(await reasonOf({ large: replying({ text: 'Fine.' }) })).toBeUndefined();
+    expect(error.mock.calls.some(([message]) => String(message).includes('failed (rate-limit)'))).toBe(true);
+  });
+
   it('falls back when the provider fails, without failing the page', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const down: Model = { provider: 'down', model: 'm', generate: async () => { throw new Error('503'); } };
@@ -125,7 +155,7 @@ describe('ctx.ai.answer', () => {
     expect((await app.fetch(new Request(`${ORIGIN}/`))).status).toBe(503);
     await vi.waitFor(() => expect(answers).toHaveLength(1));
     expect(seen?.aborted).toBe(true);
-    expect(answers[0]).toMatchObject({ source: 'fallback', value: '2 reviews.' });
+    expect(answers[0]).toMatchObject({ source: 'fallback', value: '2 reviews.', reason: 'canceled' });
     expect(large.requests).toEqual([]);
     // A canceled call is not a provider failing.
     expect(error.mock.calls.filter(([message]) => String(message).includes('Model call'))).toEqual([]);

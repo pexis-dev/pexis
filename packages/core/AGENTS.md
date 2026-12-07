@@ -675,7 +675,7 @@ const summary = await ctx.ai.answer({
 
 `keep: true` stores the answer and reuses it until the question changes, so a page costs no tokens per view. Pass `models({ answers: answerStore(db) })` from `@pexis/data` to share kept answers between servers.
 
-A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback.
+A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback. When `summary.source` is `'fallback'`, `summary.reason` says why: `'no-model'`, `'budget'`, `'rejected'`, `'incomplete'`, `'refused'`, `'credentials'`, `'rate-limit'`, `'unavailable'`, `'canceled'` or `'error'`. Show people a plain message for it, never the provider's error.
 
 ### Live regions
 
