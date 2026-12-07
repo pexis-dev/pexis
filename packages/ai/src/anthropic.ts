@@ -6,7 +6,7 @@
 // proxy instead of the Anthropic API.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { defineProvider, type Model, type ModelResult } from './index.js';
+import { defineProvider, type Model, type ModelResult, type Usage } from './index.js';
 
 // Every reason other than finishing, named the way ModelResult says it.
 const STOPPED: Partial<Record<Anthropic.StopReason, ModelResult['stopped']>> = {
@@ -15,6 +15,16 @@ const STOPPED: Partial<Record<Anthropic.StopReason, ModelResult['stopped']>> = {
   refusal: 'refusal',
   pause_turn: 'pause',
 };
+
+/** The SDK's usage as Pexis reports it, leaving out the counts that are zero. */
+function usageOf(u: Anthropic.Usage): Usage {
+  const usage: Usage = { inputTokens: u.input_tokens, outputTokens: u.output_tokens };
+  if (u.cache_read_input_tokens) usage.cacheReadTokens = u.cache_read_input_tokens;
+  if (u.cache_creation_input_tokens) usage.cacheWriteTokens = u.cache_creation_input_tokens;
+  const tools = (u.server_tool_use?.web_search_requests ?? 0) + (u.server_tool_use?.web_fetch_requests ?? 0);
+  if (tools) usage.serverToolCalls = tools;
+  return usage;
+}
 
 /**
  * Anthropic models (Claude), through the official `@anthropic-ai/sdk`, which the app installs.
@@ -46,7 +56,7 @@ export const provider = defineProvider({
           .filter((block): block is Anthropic.TextBlock => block.type === 'text')
           .map((block) => block.text)
           .join('');
-        const usage = { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
+        const usage = usageOf(response.usage);
         if (response.stop_reason === 'end_turn' || response.stop_reason === 'stop_sequence') return { text, usage, incomplete: false };
         // Cut off, declined or paused: the text may be partial.
         return { text, usage, incomplete: true, stopped: (response.stop_reason && STOPPED[response.stop_reason]) || 'other' };

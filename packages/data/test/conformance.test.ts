@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { answerStore, approvalStore, auditStore, jobStore, webhookStore, oauthStore, rateLimitStore, searchIndex, sessionStore, sql, undoStore, type Database } from '../src/index.js';
+import { answerStore, approvalStore, auditStore, jobStore, webhookStore, oauthStore, rateLimitStore, searchIndex, sessionStore, sql, undoStore, usageStore, type Database } from '../src/index.js';
 import { checkUndoStore } from '../../approvals/test/undo-store-contract.js';
 import { checkOAuthStore } from '../../auth/test/store-contract.js';
 import { checkJobStore } from '../../jobs/test/store-contract.js';
@@ -113,6 +113,15 @@ for (const target of targets) {
       expect(await answers.get('q1')).toEqual({ text: long, model: 'anthropic/claude', at: 1_800_000_000_000 });
       await answers.set('q1', { text: 'Newer.', model: 'openai/gpt', at: 1_800_000_000_001 });
       expect(await answers.get('q1')).toEqual({ text: 'Newer.', model: 'openai/gpt', at: 1_800_000_000_001 });
+    });
+
+    it('keeps model usage, prompt-cache tokens and server tools included, and adds up the day atomically', async () => {
+      const usage = usageStore(db);
+      const at = Date.now();
+      const call = { kind: 'call' as const, at, task: 'listings', provider: 'p', model: 'm', outcome: 'accepted' as const, inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 20, serverToolCalls: 3, durationMs: 7 };
+      await Promise.all([usage.record(call), usage.record(call)]);
+      expect(await usage.tokensOn(new Date(at).toISOString().slice(0, 10))).toBe(270);
+      expect(await usage.recent(1)).toEqual([call]);
     });
 
     it('keeps OAuth grants, with single use that holds under a race', async () => {

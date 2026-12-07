@@ -364,6 +364,19 @@ describe('usageStore', () => {
     expect(JSON.stringify(recent)).not.toContain('hello');
     for (const s of servers) s.db.close();
   });
+
+  it('keeps prompt-cache tokens and server tools, and counts the cache in the day’s tokens', async () => {
+    const db = sqlite({ file: join(dir, 'usage-cache.db') });
+    const store = usageStore(db);
+    const at = Date.now();
+    const searched = { kind: 'call' as const, at, task: 'listings', provider: 'p', model: 'm', outcome: 'accepted' as const, inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 20, serverToolCalls: 3, durationMs: 7 };
+    const plain = { kind: 'call' as const, at: at + 1, task: 'listings', provider: 'p', model: 'm', outcome: 'refused' as const, inputTokens: 1, outputTokens: 0, durationMs: 2 };
+    await store.record(searched);
+    await store.record(plain);
+    expect(await store.tokensOn(new Date(at).toISOString().slice(0, 10))).toBe(136);
+    expect(await store.recent(2)).toEqual([plain, searched]);
+    db.close();
+  });
 });
 
 describe('auditStore', () => {

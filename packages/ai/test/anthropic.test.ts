@@ -60,6 +60,12 @@ describe('anthropic provider', () => {
     expect(await stopped('stop_sequence')).toEqual([false, undefined]);
   });
 
+  it('reports prompt-cache tokens and web searches apart from plain input', async () => {
+    reply = { ...message('Found three.', 'end_turn'), usage: { input_tokens: 120, output_tokens: 30, cache_read_input_tokens: 500, cache_creation_input_tokens: 40, server_tool_use: { web_search_requests: 2, web_fetch_requests: 1 } } };
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    expect((await model.generate({ system: '', prompt: 'x', maxTokens: 50 })).usage).toStrictEqual({ inputTokens: 120, outputTokens: 30, cacheReadTokens: 500, cacheWriteTokens: 40, serverToolCalls: 3 });
+  });
+
   it('passes the request\'s signal on, so an aborted call is never sent', async () => {
     const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
     const before = seen.length;

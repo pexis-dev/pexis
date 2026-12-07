@@ -59,6 +59,12 @@ describe('openai provider', () => {
     expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toEqual({ text: '{"bo', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true, stopped: 'max-tokens' });
   });
 
+  it('reports cached prompt tokens apart from plain input', async () => {
+    reply = completion('Hi', 'stop', { prompt_tokens: 80, completion_tokens: 2, total_tokens: 82, prompt_tokens_details: { cached_tokens: 64 } });
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    expect((await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).usage).toStrictEqual({ inputTokens: 16, outputTokens: 2, cacheReadTokens: 64 });
+  });
+
   it('tells a refusal or a content filter from a cut-off reply', async () => {
     const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
     reply = completion(null, 'content_filter');

@@ -7,7 +7,7 @@
 // key, or to any value if it needs none.
 
 import OpenAI from 'openai';
-import { defineProvider, type Embedder, type Model } from './index.js';
+import { defineProvider, type Embedder, type Model, type Usage } from './index.js';
 
 /**
  * OpenAI models, through the official `openai` SDK, which the app installs, and any server that speaks the same chat format, such as Ollama.
@@ -57,7 +57,10 @@ export const provider = defineProvider({
         const choice = response.choices[0];
         const text = choice?.message.content ?? '';
         // Some compatible servers leave usage out; report zero rather than guess.
-        const usage = { inputTokens: response.usage?.prompt_tokens ?? 0, outputTokens: response.usage?.completion_tokens ?? 0 };
+        // OpenAI counts cached tokens inside prompt_tokens; Pexis reports them apart.
+        const cached = response.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+        const usage: Usage = { inputTokens: (response.usage?.prompt_tokens ?? 0) - cached, outputTokens: response.usage?.completion_tokens ?? 0 };
+        if (cached) usage.cacheReadTokens = cached;
         const refused = Boolean(choice?.message.refusal) || choice?.finish_reason === 'content_filter';
         if (choice?.finish_reason === 'stop' && !refused) return { text, usage, incomplete: false };
         return { text, usage, incomplete: true, stopped: refused ? 'refusal' : choice?.finish_reason === 'length' ? 'max-tokens' : 'other' };

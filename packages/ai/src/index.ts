@@ -34,10 +34,32 @@ export interface ModelRequest {
 
 /** Tokens used by one or more model calls. Every model call reports this. */
 export interface Usage {
-  /** Tokens read: the system text and the prompt. */
+  /** Tokens read: the system text and the prompt, apart from any read from or written to the provider's prompt cache. */
   inputTokens: number;
   /** Tokens written in the reply. */
   outputTokens: number;
+  /**
+   * Input tokens read from the provider's prompt cache, which costs less per
+   * token. Not counted in inputTokens. Unset when there were none.
+   *
+   * @experimental
+   */
+  cacheReadTokens?: number;
+  /**
+   * Input tokens written to the provider's prompt cache, which costs more per
+   * token. Not counted in inputTokens. Unset when there were none.
+   *
+   * @experimental
+   */
+  cacheWriteTokens?: number;
+  /**
+   * How many times the provider ran one of its own tools during the call,
+   * such as a web search. These are billed per use, not per token. Unset
+   * when there were none.
+   *
+   * @experimental
+   */
+  serverToolCalls?: number;
 }
 
 /** What a model answered, with the tokens it used. */
@@ -281,7 +303,12 @@ export function configFromEnv(env: Record<string, string | undefined>, prefix: '
  * @returns A new total; neither argument is changed.
  */
 export function addUsage(total: Usage, more: Usage): Usage {
-  return { inputTokens: total.inputTokens + more.inputTokens, outputTokens: total.outputTokens + more.outputTokens };
+  const sum: Usage = { inputTokens: total.inputTokens + more.inputTokens, outputTokens: total.outputTokens + more.outputTokens };
+  // The optional counts stay unset unless a call reported one, so plain usage stays plain.
+  for (const key of ['cacheReadTokens', 'cacheWriteTokens', 'serverToolCalls'] as const) {
+    if (total[key] !== undefined || more[key] !== undefined) sum[key] = (total[key] ?? 0) + (more[key] ?? 0);
+  }
+  return sum;
 }
 
 /** Zero token use: the starting total for addUsage(). */

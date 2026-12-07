@@ -382,7 +382,18 @@ export function tracedUsage<S extends UsageStoreLike>(store: S): S {
       }
       return async (entry: Parameters<S['record']>[0]) => {
         if ((entry as { kind?: unknown }).kind === 'call') {
-          const e = entry as unknown as { at: number; task: string; provider: string; model: string; outcome: string; inputTokens: number; outputTokens: number; durationMs: number };
+          const e = entry as unknown as {
+            at: number;
+            task: string;
+            provider: string;
+            model: string;
+            outcome: string;
+            inputTokens: number;
+            outputTokens: number;
+            cacheReadTokens?: number;
+            cacheWriteTokens?: number;
+            durationMs: number;
+          };
           const end = nowNs();
           holder[KEY]?.child(
             `chat ${e.model}`,
@@ -392,8 +403,11 @@ export function tracedUsage<S extends UsageStoreLike>(store: S): S {
             {
               'gen_ai.provider.name': e.provider,
               'gen_ai.request.model': e.model,
-              'gen_ai.usage.input_tokens': e.inputTokens,
+              // OpenTelemetry counts cached input inside input_tokens, and the cache apart as well.
+              'gen_ai.usage.input_tokens': e.inputTokens + (e.cacheReadTokens ?? 0) + (e.cacheWriteTokens ?? 0),
               'gen_ai.usage.output_tokens': e.outputTokens,
+              ...(e.cacheReadTokens ? { 'gen_ai.usage.cache_read.input_tokens': e.cacheReadTokens } : {}),
+              ...(e.cacheWriteTokens ? { 'gen_ai.usage.cache_creation.input_tokens': e.cacheWriteTokens } : {}),
               'pexis.ai.task': e.task,
               'pexis.ai.outcome': e.outcome,
             },

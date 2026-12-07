@@ -16,7 +16,7 @@
 import { definePlugin, type Context, type Plugin, type RateLimitStore } from '@pexis/core';
 import type { AuditEntry, AuditOutcome, AuditStore } from '@pexis/admin';
 import { APPROVAL_RETENTION_MS, STUCK_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval, type StoredWrite, type UndoStatus, type UndoStore } from '@pexis/approvals';
-import { dayOf, type AnswerSource, type AnswerStore, type CallRecord, type KeptAnswer, type UsageRecord, type UsageStore } from '@pexis/models';
+import { dayOf, tokensOf, type AnswerSource, type AnswerStore, type CallRecord, type KeptAnswer, type UsageRecord, type UsageStore } from '@pexis/models';
 import { DONE_RETENTION_MS, FAILED_RETENTION_MS, type JobStatus, type JobStore, type JobUser, type StoredJob } from '@pexis/jobs';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import type { WebhookStore } from '@pexis/webhooks';
@@ -453,6 +453,11 @@ export function approvalStore(db: Database): ApprovalStore {
 
 // --- Model usage -------------------------------------------------------------------
 
+/** A call's optional usage counts as a CallRecord has them: zeros left out, so a plain call reads back plain. */
+function usageCounts(c: Required<Pick<CallRecord, 'cacheReadTokens' | 'cacheWriteTokens' | 'serverToolCalls'>>): Pick<CallRecord, 'cacheReadTokens' | 'cacheWriteTokens' | 'serverToolCalls'> {
+  return Object.fromEntries(Object.entries(c).filter(([, v]) => v > 0));
+}
+
 /**
  * Keeps @pexis/models usage in the database, so every server spends one daily
  * token budget and the admin sees all of it: models({ store: usageStore(db) }).
@@ -473,21 +478,40 @@ export function usageStore(db: Database): UsageStore {
             db.dialect,
           ),
         },
+        {
+          // Prompt-cache tokens and server tools (web searches), so the budget and the spend report count them.
+          id: 'pexis-ai-usage-002',
+          sql: 'ALTER TABLE pexis_ai_usage ADD COLUMN cache_read_tokens INTEGER NOT NULL DEFAULT 0; ALTER TABLE pexis_ai_usage ADD COLUMN cache_write_tokens INTEGER NOT NULL DEFAULT 0; ALTER TABLE pexis_ai_usage ADD COLUMN server_tool_calls INTEGER NOT NULL DEFAULT 0;',
+        },
       ]),
       () => (ready = undefined),
     ));
-  type Stored = { at: number; kind: string; task: string; source: string | null; provider: string | null; model: string | null; outcome: string | null; input_tokens: number; output_tokens: number; duration_ms: number };
+  type Stored = {
+    at: number;
+    kind: string;
+    task: string;
+    source: string | null;
+    provider: string | null;
+    model: string | null;
+    outcome: string | null;
+    input_tokens: number;
+    output_tokens: number;
+    cache_read_tokens: number;
+    cache_write_tokens: number;
+    server_tool_calls: number;
+    duration_ms: number;
+  };
   let lastSweep = 0;
   return {
     async record(e) {
       await init();
       const call = e.kind === 'call' ? e : null;
-      const insert = sql`INSERT INTO pexis_ai_usage (at, kind, task, source, provider, model, outcome, input_tokens, output_tokens, duration_ms)
-        VALUES (${e.at}, ${e.kind}, ${e.task}, ${e.kind === 'answer' ? e.source : null}, ${call?.provider ?? null}, ${call?.model ?? null}, ${call?.outcome ?? null}, ${call?.inputTokens ?? 0}, ${call?.outputTokens ?? 0}, ${call?.durationMs ?? 0})`;
+      const insert = sql`INSERT INTO pexis_ai_usage (at, kind, task, source, provider, model, outcome, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, server_tool_calls, duration_ms)
+        VALUES (${e.at}, ${e.kind}, ${e.task}, ${e.kind === 'answer' ? e.source : null}, ${call?.provider ?? null}, ${call?.model ?? null}, ${call?.outcome ?? null}, ${call?.inputTokens ?? 0}, ${call?.outputTokens ?? 0}, ${call?.cacheReadTokens ?? 0}, ${call?.cacheWriteTokens ?? 0}, ${call?.serverToolCalls ?? 0}, ${call?.durationMs ?? 0})`;
       if (!call) {
         await db.run(insert);
       } else {
-        const tokens = call.inputTokens + call.outputTokens;
+        const tokens = tokensOf(call);
         const add = sql`INSERT INTO pexis_ai_days (${day}, tokens) VALUES (${dayOf(call.at)}, ${tokens})`;
         // One atomic add, so concurrent calls on several servers never lose tokens.
         await db.batch([
@@ -523,6 +547,7 @@ export function usageStore(db: Database): UsageStore {
               outcome: r.outcome as CallRecord['outcome'],
               inputTokens: Number(r.input_tokens),
               outputTokens: Number(r.output_tokens),
+              ...usageCounts({ cacheReadTokens: Number(r.cache_read_tokens), cacheWriteTokens: Number(r.cache_write_tokens), serverToolCalls: Number(r.server_tool_calls) }),
               durationMs: Number(r.duration_ms),
             },
       );

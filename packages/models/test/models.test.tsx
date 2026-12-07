@@ -151,6 +151,23 @@ describe('ctx.ai.answer', () => {
     expect(small.requests).toHaveLength(1);
   });
 
+  it('counts prompt-cache tokens against the budget, and reports server tools', async () => {
+    const store = memoryUsageStore();
+    const searching: Model = {
+      provider: 'p',
+      model: 'searches',
+      generate: async () => ({ text: 'Three listings.', usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, serverToolCalls: 2 }, incomplete: false }),
+    };
+    let n = 0;
+    const { get, answers } = setup({ large: searching, store, tokensPerDay: 50 }, () => summary({ ask: { ...summary().ask!, prompt: `Find listings ${n++}.` } }));
+    const first = await get();
+    expect(first.headers.get('server-timing')).toContain('10 in, 5 out tokens, 100 prompt-cache tokens, 2 server tool calls');
+    await get();
+    expect(answers.map((a) => a.source)).toEqual(['model', 'fallback']);
+    expect(await store.tokensOn(new Date().toISOString().slice(0, 10))).toBe(115);
+    expect((await store.recent(10)).find((r) => r.kind === 'call')).toMatchObject({ cacheReadTokens: 100, serverToolCalls: 2 });
+  });
+
   it('records token use, never prompts or replies', async () => {
     const store = memoryUsageStore();
     const { get } = setup({ small: scriptedModel(['Guests love the soup.']), store });

@@ -16,7 +16,7 @@
 import { APPROVAL_RETENTION_MS, STUCK_MS, type ApprovalStatus, type ApprovalStore, type StoredApproval, type StoredWrite, type UndoStatus, type UndoStore } from '@pexis/approvals';
 import type { RateLimitStore } from '@pexis/core';
 import { DONE_RETENTION_MS, FAILED_RETENTION_MS, type JobStatus, type JobStore, type JobUser, type StoredJob } from '@pexis/jobs';
-import { dayOf, type AnswerSource, type AnswerStore, type CallRecord, type UsageRecord, type UsageStore } from '@pexis/models';
+import { dayOf, tokensOf, type AnswerSource, type AnswerStore, type CallRecord, type UsageRecord, type UsageStore } from '@pexis/models';
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import type { WebhookStore } from '@pexis/webhooks';
 
@@ -637,6 +637,10 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
           outcome: call?.outcome,
           inputTokens: call?.inputTokens ?? 0,
           outputTokens: call?.outputTokens ?? 0,
+          // Left out when unset, so a plain call stays a plain item.
+          cacheReadTokens: call?.cacheReadTokens,
+          cacheWriteTokens: call?.cacheWriteTokens,
+          serverToolCalls: call?.serverToolCalls,
           durationMs: call?.durationMs ?? 0,
           gsi1pk: 'usage',
           gsi1sk: at(e.at, id),
@@ -649,7 +653,7 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
           Key: { pk: s(`usage-day#${dayOf(call.at)}`) },
           UpdateExpression: 'ADD #tokens :tokens SET #ttl = :ttl',
           ExpressionAttributeNames: names('tokens', 'ttl'),
-          ExpressionAttributeValues: { ':tokens': n(call.inputTokens + call.outputTokens), ':ttl': ttl(call.at + 31 * DAY) },
+          ExpressionAttributeValues: { ':tokens': n(tokensOf(call)), ':ttl': ttl(call.at + 31 * DAY) },
         });
       }
     },
@@ -671,6 +675,7 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
               outcome: str(r, 'outcome') as CallRecord['outcome'],
               inputTokens: num(r, 'inputTokens')!,
               outputTokens: num(r, 'outputTokens')!,
+              ...Object.fromEntries((['cacheReadTokens', 'cacheWriteTokens', 'serverToolCalls'] as const).flatMap((k) => (num(r, k) ? [[k, num(r, k)!]] : []))),
               durationMs: num(r, 'durationMs')!,
             },
       );

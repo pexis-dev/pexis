@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configFromEnv, createModel, defineProvider, hashedEmbedder, loadEmbedder, scriptedModel, type Model } from '../src/index.js';
+import { addUsage, configFromEnv, createModel, defineProvider, hashedEmbedder, loadEmbedder, noUsage, scriptedModel, type Model } from '../src/index.js';
 
 const fake = defineProvider({
   name: 'fake',
@@ -55,6 +55,20 @@ describe('scriptedModel', () => {
     expect(second.usage.outputTokens).toBeGreaterThan(0);
     expect(model.requests).toHaveLength(2);
     await expect(model.generate({ system: '', prompt: '', maxTokens: 1 })).rejects.toThrow(/no reply left/);
+  });
+});
+
+describe('addUsage', () => {
+  it('adds the prompt-cache and server-tool counts, and leaves them out when no call had any', () => {
+    expect(addUsage({ inputTokens: 1, outputTokens: 2 }, { inputTokens: 3, outputTokens: 4 })).toStrictEqual({ inputTokens: 4, outputTokens: 6 });
+    const searched = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, serverToolCalls: 2 };
+    expect(addUsage(addUsage(noUsage, searched), { inputTokens: 1, outputTokens: 1, cacheWriteTokens: 7, serverToolCalls: 1 })).toStrictEqual({
+      inputTokens: 11,
+      outputTokens: 6,
+      cacheReadTokens: 100,
+      cacheWriteTokens: 7,
+      serverToolCalls: 3,
+    });
   });
 });
 

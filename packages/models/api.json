@@ -312,6 +312,33 @@
               "deprecated": null
             },
             {
+              "name": "cacheReadTokens",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Input tokens read from the provider's prompt cache. Unset when there were none.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "cacheWriteTokens",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Input tokens written to the provider's prompt cache. Unset when there were none.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "serverToolCalls",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Searches and other tools the provider ran during the call, billed per use. Unset when there were none.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "durationMs",
               "type": "number",
               "required": true,
@@ -627,7 +654,7 @@
               "type": "number",
               "required": false,
               "default": null,
-              "description": "Most tokens (in and out) all model calls may use per UTC day. Past it, answers come from rules and fallbacks. No limit when unset.",
+              "description": "Most tokens all model calls may use per UTC day: input, output and\nprompt-cache tokens. Past it, answers come from rules and fallbacks. No\nlimit when unset. Server tools, such as web searches, are billed per use\nand do not count; the spend report shows them.",
               "stability": "stable",
               "deprecated": null
             },
@@ -774,6 +801,39 @@
           "references": []
         },
         {
+          "name": "tokensOf",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The tokens a call counts against the daily budget: input, output, and input read from or written to the provider's prompt cache.",
+          "description": "A UsageStore\nadds this to its UTC day's total.",
+          "signatures": [
+            {
+              "text": "tokensOf(call: Pick<CallRecord, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number",
+              "parameters": [
+                {
+                  "name": "call",
+                  "type": "Pick<CallRecord, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>",
+                  "required": true,
+                  "default": null,
+                  "description": "The model call.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "number",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "CallRecord"
+          ]
+        },
+        {
           "name": "UsageRecord",
           "kind": "type",
           "stability": "experimental",
@@ -801,7 +861,7 @@
               "type": "(entry: UsageRecord): Promise<void>",
               "required": true,
               "default": null,
-              "description": "Keeps the record, and adds a call's tokens to its UTC day's total.",
+              "description": "Keeps the record, and adds a call's tokens, tokensOf(call), to its UTC day's total.",
               "stability": "stable",
               "deprecated": null
             },

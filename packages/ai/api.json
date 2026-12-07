@@ -629,7 +629,7 @@
               "type": "number",
               "required": true,
               "default": null,
-              "description": "Tokens read: the system text and the prompt.",
+              "description": "Tokens read: the system text and the prompt, apart from any read from or written to the provider's prompt cache.",
               "stability": "stable",
               "deprecated": null
             },
@@ -640,6 +640,33 @@
               "default": null,
               "description": "Tokens written in the reply.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "cacheReadTokens",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Input tokens read from the provider's prompt cache, which costs less per\ntoken. Not counted in inputTokens. Unset when there were none.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "cacheWriteTokens",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "Input tokens written to the provider's prompt cache, which costs more per\ntoken. Not counted in inputTokens. Unset when there were none.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "serverToolCalls",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "How many times the provider ran one of its own tools during the call,\nsuch as a web search. These are billed per use, not per token. Unset\nwhen there were none.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],

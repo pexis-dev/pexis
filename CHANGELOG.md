@@ -8,6 +8,7 @@ Gaps an app builder found while building a feature that searches the web with a 
 
 - **A model call can be canceled.** `ModelRequest` has `signal` (experimental), and the Anthropic and OpenAI providers pass it to their SDK. `ctx.ai.answer()` passes `ctx.signal`, so a model call still running when the request runs out of time stops, no other model is tried, and the answer comes from the fallback.
 - **A refusal is no longer a cut-off reply.** `ModelResult` has `stopped` (experimental): `max-tokens`, `refusal`, `pause` (Anthropic's `pause_turn`) or `other`, set whenever `incomplete` is true. The OpenAI provider reports a refusal or a content filter as `refusal`. A declined call is recorded as `refused` in the spend report instead of `incomplete`, and `translateMissing()` says the model declined.
+- **Prompt-cache tokens and web searches are counted.** `Usage` has `cacheReadTokens`, `cacheWriteTokens` and `serverToolCalls` (experimental), which the providers fill in; OpenAI's cached tokens are no longer counted inside `inputTokens`. `tokensPerDay` counts prompt-cache tokens (new `tokensOf(call)`, for store authors), and the admin's AI page, Server-Timing and OpenTelemetry spans show them. `usageStore(db)` adds three columns in a migration.
 
 ## 0.1.12 (2026-12-07)
 

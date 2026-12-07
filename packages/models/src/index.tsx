@@ -151,8 +151,39 @@ export interface CallRecord {
   inputTokens: number;
   /** Tokens written by the call. */
   outputTokens: number;
+  /**
+   * Input tokens read from the provider's prompt cache. Unset when there were none.
+   *
+   * @experimental
+   */
+  cacheReadTokens?: number;
+  /**
+   * Input tokens written to the provider's prompt cache. Unset when there were none.
+   *
+   * @experimental
+   */
+  cacheWriteTokens?: number;
+  /**
+   * Searches and other tools the provider ran during the call, billed per use. Unset when there were none.
+   *
+   * @experimental
+   */
+  serverToolCalls?: number;
   /** How long the call took, in milliseconds. */
   durationMs: number;
+}
+
+/**
+ * The tokens a call counts against the daily budget: input, output, and
+ * input read from or written to the provider's prompt cache. A UsageStore
+ * adds this to its UTC day's total.
+ *
+ * @param call The model call.
+ * @experimental
+ * @category plugins
+ */
+export function tokensOf(call: Pick<CallRecord, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number {
+  return call.inputTokens + call.outputTokens + (call.cacheReadTokens ?? 0) + (call.cacheWriteTokens ?? 0);
 }
 
 /**
@@ -184,7 +215,7 @@ export type UsageRecord = CallRecord | AnswerRecord;
  * @experimental
  */
 export interface UsageStore {
-  /** Keeps the record, and adds a call's tokens to its UTC day's total. */
+  /** Keeps the record, and adds a call's tokens, tokensOf(call), to its UTC day's total. */
   record(entry: UsageRecord): Promise<void>;
   /** Tokens used on a UTC day, "YYYY-MM-DD". */
   tokensOn(day: string): Promise<number>;
@@ -292,7 +323,7 @@ export function memoryUsageStore(
       if (records.length > maxRecords) records.splice(0, records.length - maxRecords);
       if (entry.kind === 'call') {
         const day = dayOf(entry.at);
-        days.set(day, (days.get(day) ?? 0) + entry.inputTokens + entry.outputTokens);
+        days.set(day, (days.get(day) ?? 0) + tokensOf(entry));
         // Only recent days matter for the budget.
         if (days.size > 31) days.delete(days.keys().next().value!);
       }
@@ -405,7 +436,12 @@ export interface ModelsOptions {
   small?: Model | null;
   /** Used when there is no small model or its reply was not usable. */
   large?: Model | null;
-  /** Most tokens (in and out) all model calls may use per UTC day. Past it, answers come from rules and fallbacks. No limit when unset. */
+  /**
+   * Most tokens all model calls may use per UTC day: input, output and
+   * prompt-cache tokens. Past it, answers come from rules and fallbacks. No
+   * limit when unset. Server tools, such as web searches, are billed per use
+   * and do not count; the spend report shows them.
+   */
   tokensPerDay?: number;
   /**
    * Where token use is recorded. Use usageStore(db) from @pexis/data so
@@ -558,6 +594,9 @@ export function models(options: ModelsOptions = {}): Plugin {
           outcome,
           inputTokens: callUsage.inputTokens,
           outputTokens: callUsage.outputTokens,
+          ...(callUsage.cacheReadTokens ? { cacheReadTokens: callUsage.cacheReadTokens } : {}),
+          ...(callUsage.cacheWriteTokens ? { cacheWriteTokens: callUsage.cacheWriteTokens } : {}),
+          ...(callUsage.serverToolCalls ? { serverToolCalls: callUsage.serverToolCalls } : {}),
           durationMs: Math.round(performance.now() - callStarted),
         });
         if (outcome === 'accepted') return done({ value: value as T, source: 'model', model: label(model), usage });
@@ -585,7 +624,12 @@ export function models(options: ModelsOptions = {}): Plugin {
         const response = await next();
         if (!timing || tally.answers === 0) return response;
         const s = tally.sources;
-        const desc = `${tally.answers} AI answer${tally.answers === 1 ? '' : 's'}: ${s.rule} rule, ${s.cache} cached, ${s.model} model, ${s.fallback} fallback; ${tally.usage.inputTokens} in, ${tally.usage.outputTokens} out tokens`;
+        const u = tally.usage;
+        const cached = (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
+        const desc =
+          `${tally.answers} AI answer${tally.answers === 1 ? '' : 's'}: ${s.rule} rule, ${s.cache} cached, ${s.model} model, ${s.fallback} fallback; ${u.inputTokens} in, ${u.outputTokens} out tokens` +
+          (cached ? `, ${cached} prompt-cache tokens` : '') +
+          (u.serverToolCalls ? `, ${u.serverToolCalls} server tool call${u.serverToolCalls === 1 ? '' : 's'}` : '');
         const headers = new Headers(response.headers);
         headers.append('server-timing', `${TIMING};dur=${tally.ms.toFixed(1)};desc="${desc}"`);
         return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
@@ -600,10 +644,13 @@ export function models(options: ModelsOptions = {}): Plugin {
           const recent = await store.recent(2_000);
           const calls = recent.filter((r): r is CallRecord => r.kind === 'call');
           const answers = recent.filter((r): r is AnswerRecord => r.kind === 'answer');
-          const tasks = new Map<string, { rule: number; cache: number; model: number; fallback: number; tokens: number }>();
-          const row = (task: string) => tasks.get(task) ?? tasks.set(task, { rule: 0, cache: 0, model: 0, fallback: 0, tokens: 0 }).get(task)!;
+          const tasks = new Map<string, { rule: number; cache: number; model: number; fallback: number; tokens: number; tools: number }>();
+          const row = (task: string) => tasks.get(task) ?? tasks.set(task, { rule: 0, cache: 0, model: 0, fallback: 0, tokens: 0, tools: 0 }).get(task)!;
           for (const a of answers) row(a.task)[a.source]++;
-          for (const c of calls) row(c.task).tokens += c.inputTokens + c.outputTokens;
+          for (const c of calls) {
+            row(c.task).tokens += tokensOf(c);
+            row(c.task).tools += c.serverToolCalls ?? 0;
+          }
           const n = (v: number) => v.toLocaleString('en');
           return (
             <section>
@@ -636,6 +683,7 @@ export function models(options: ModelsOptions = {}): Plugin {
                       <th scope="col">Model</th>
                       <th scope="col">Fallback</th>
                       <th scope="col">Tokens</th>
+                      <th scope="col">Server tools</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -649,6 +697,7 @@ export function models(options: ModelsOptions = {}): Plugin {
                         <td>{n(t.model)}</td>
                         <td>{n(t.fallback)}</td>
                         <td>{n(t.tokens)}</td>
+                        <td>{n(t.tools)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -665,6 +714,8 @@ export function models(options: ModelsOptions = {}): Plugin {
                       <th scope="col">Outcome</th>
                       <th scope="col">Tokens in</th>
                       <th scope="col">Tokens out</th>
+                      <th scope="col">Prompt-cache tokens</th>
+                      <th scope="col">Server tools</th>
                       <th scope="col">Time</th>
                     </tr>
                   </thead>
@@ -683,6 +734,8 @@ export function models(options: ModelsOptions = {}): Plugin {
                         <td>{c.outcome}</td>
                         <td>{n(c.inputTokens)}</td>
                         <td>{n(c.outputTokens)}</td>
+                        <td>{n((c.cacheReadTokens ?? 0) + (c.cacheWriteTokens ?? 0))}</td>
+                        <td>{n(c.serverToolCalls ?? 0)}</td>
                         <td>{n(c.durationMs)} ms</td>
                       </tr>
                     ))}

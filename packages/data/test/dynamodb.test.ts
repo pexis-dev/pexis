@@ -145,6 +145,15 @@ describe.skipIf(!endpoint)('DynamoDB stores (DynamoDB Local)', () => {
     expect(recent[1]).toEqual(call);
   });
 
+  it('keeps prompt-cache tokens and server tools, and counts the cache in the day’s tokens', async () => {
+    const { stores: own } = await fresh();
+    const now = Date.now();
+    const call = { kind: 'call' as const, at: now, task: 'listings', provider: 'p', model: 'm', outcome: 'accepted' as const, inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 20, serverToolCalls: 3, durationMs: 7 };
+    await own.usage.record(call);
+    expect(await own.usage.tokensOn(new Date(now).toISOString().slice(0, 10))).toBe(135);
+    expect((await own.usage.recent(1))[0]).toEqual(call);
+  });
+
   it('keeps model answers by question', async () => {
     await stores.answers.set('q1', { text: 'Yes.', model: 'm', at: 1 });
     expect(await stores.answers.get('q1')).toEqual({ text: 'Yes.', model: 'm', at: 1 });
