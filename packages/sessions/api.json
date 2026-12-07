@@ -71,6 +71,72 @@
           "references": []
         },
         {
+          "name": "endSessions",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Ends every session of one user, on every device, from the next request on: after a password reset or change, when two-factor sign-in changes, and when the app removes, bans or demotes someone.",
+          "description": "`ctx.user` is a copy made at\nsign-in, so a change to the person (a new role, a ban) reaches their\nsessions only when they sign in again; end their sessions to make it count\nnow.\n\nThe session making this request ends too, unless it belongs to that user\nand `keepCurrent` is set: then it gets a new id and stays signed in, as\nafter changing your own password. Grants given to agents (tokens) are not\nsessions; revoke them separately.",
+          "signatures": [
+            {
+              "text": "endSessions(ctx: Context, userId: string, options?: {\n    keepCurrent?: boolean;\n}): Promise<void>",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request's context.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "userId",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The user's id, as in `ctx.user.id`.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "{\n    keepCurrent?: boolean;\n}",
+                  "required": false,
+                  "default": null,
+                  "description": "Whether to keep the current session when it is that user's.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "keepCurrent",
+                      "type": "boolean",
+                      "required": false,
+                      "default": "false",
+                      "description": "Keep the session making this request signed in, with a new id, when it is that user's.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Promise<void>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "// In a staff action that bans someone:\nawait ctx.db.run(sql`UPDATE users SET banned = 1 WHERE id = ${input.user}`);\nawait endSessions(ctx, input.user);"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
           "name": "memoryStore",
           "kind": "function",
           "stability": "stable",
@@ -198,7 +264,7 @@
               "type": "number | null",
               "required": true,
               "default": null,
-              "description": "When this person last actually signed in (ms since the epoch), or null. For \"sign in again\" before sensitive actions.",
+              "description": "When this person last proved who they are (ms since the epoch), or null:\na password, or a provider that showed it asked for their credentials just\nthen. A sign-in with `{ fresh: false }`, such as a provider remembering\nthem, leaves it null. For \"sign in again\" before sensitive actions.",
               "stability": "stable",
               "deprecated": null
             },
@@ -231,10 +297,10 @@
             },
             {
               "name": "signIn",
-              "type": "(user: User): void",
+              "type": "(user: User, options?: {\n        fresh?: boolean;\n    }): void",
               "required": true,
               "default": null,
-              "description": "Signs a user in, replacing the session ID.",
+              "description": "Signs a user in, replacing the session ID. Pass `{ fresh: false }` when\nthe sign-in did not prove the person is here now, such as a provider\nthat may have remembered them: they are signed in, but signedInWithin()\ndoes not count it. Default: fresh.",
               "stability": "stable",
               "deprecated": null
             },
@@ -407,7 +473,7 @@
               "type": "(key: string, value: StoredSession, expiresAt: number): Promise<void>",
               "required": true,
               "default": null,
-              "description": "Stores a session until expiresAt (ms since the epoch).",
+              "description": "Stores a session until expiresAt (ms since the epoch). endSessions() also\nkeeps a mark per user here, under a key no session can have, shaped like\na session with no user.",
               "stability": "stable",
               "deprecated": null
             },
@@ -500,8 +566,8 @@
           "kind": "function",
           "stability": "stable",
           "deprecated": null,
-          "summary": "For sensitive actions: the person signed in within the last `seconds` (default five minutes), not just at some point.",
-          "description": "Pair it with\nrequireRecentSignIn() from @pexis/auth on the page with the form, so people\nare asked to sign in again before they get there.",
+          "summary": "For sensitive actions: the person proved who they are within the last `seconds` (default five minutes), not just at some point.",
+          "description": "Only a fresh\nsign-in counts (see Session.signedInAt): a password, or a provider that\nshowed it asked for credentials, never one that may have remembered them. Pair it with\nrequireRecentSignIn() from @pexis/auth on the page with the form, so people\nare asked to sign in again before they get there.",
           "signatures": [
             {
               "text": "signedInWithin(ctx: Context, seconds?: number): boolean",
@@ -590,7 +656,7 @@
               "type": "number",
               "required": false,
               "default": null,
-              "description": "When the user last signed in. Missing in sessions stored before it existed.",
+              "description": "When the user last proved who they are (a fresh sign-in). Missing when\nthe sign-in was not fresh, and in sessions stored before it existed.",
               "stability": "stable",
               "deprecated": null
             }

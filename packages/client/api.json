@@ -66,7 +66,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Calls an action the way the spec describes: fill the visible form, check its constraints, get the user's approval if required, then submit and return the server's JSON reply.",
-          "description": "Dispatches a \"pexis:result\" event on the form.\n\nThe form is reset first, so only the values given are sent. A call that\nfails returns a result saying why; it throws only when the form itself is\nnot a valid action.",
+          "description": "Dispatches a \"pexis:result\" event on the form.\n\nThe form is reset first, so only the values given are sent. An input the\naction does not have, or a value a select, radio group or checkbox cannot\ntake, is an error, so nothing is dropped silently. The approval shows what\nthe filled form will send. A call that fails returns a result saying why; it\nthrows only when the form itself is not a valid action.",
           "signatures": [
             {
               "text": "callTool(name: string, input: Record<string, unknown>, options?: CallOptions): Promise<CallResult>",
@@ -168,7 +168,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Asks the user whether an agent may call a tool with this input.",
-          "description": "Return or\nresolve true only when the user approved. confirmDialog() is the built-in one.",
+          "description": "Return or\nresolve true only when the user approved. confirmDialog() is the built-in one.\n\ncallTool() passes what the filled form will send, read back from the form\nrather than taken from the agent's call: text as sent, true or false for a\ncheckbox, a list of values for a multiple choice, and rows for a list.",
           "type": "(tool: ToolDescriptor, input: Record<string, unknown>) => boolean | Promise<boolean>",
           "examples": [],
           "see": [],

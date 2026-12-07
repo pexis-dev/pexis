@@ -264,7 +264,7 @@
               "type": "(ctx: Context, input: Infer<F>, run: JobRun): void | Promise<void>",
               "required": true,
               "default": null,
-              "description": "Does the work, inside a request the app makes to itself: ctx.db,\nctx.call and ctx.user work as in an action, with ctx.user the person who\nenqueued the job (null for a scheduled one). Throw to fail the attempt.\nIt may run more than once, so make repeating it safe.",
+              "description": "Does the work, inside a request the app makes to itself: ctx.db,\nctx.call and ctx.user work as in an action, with ctx.user the person who\nenqueued the job (null for a scheduled one), as jobs({ loadUser }) finds\nthem now, or else as they were when it was enqueued. Throw to fail the\nattempt; only the error's name is kept and logged, never its message.\nIt may run more than once, so make repeating it safe.",
               "stability": "stable",
               "deprecated": null
             },
@@ -363,7 +363,7 @@
                   "type": "JobsOptions",
                   "required": true,
                   "default": null,
-                  "description": "The app's jobs, and where they live.",
+                  "description": "The app's jobs, where they live, and how to look up the person each acts for.",
                   "stability": "stable",
                   "deprecated": null
                 }
@@ -376,7 +376,7 @@
           ],
           "examples": [
             {
-              "code": "import { jobs } from '@pexis/jobs';\nimport { jobStore } from '@pexis/data';\nimport { sendReceipt } from './jobs/send-receipt.js';\n\ncreateApp({ plugins: [data({ db }), sessions(), jobs({ jobs: [sendReceipt], store: jobStore(db) })] });\n\n// In an action's run():\nawait ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });"
+              "code": "import { jobs } from '@pexis/jobs';\nimport { jobStore } from '@pexis/data';\nimport { sendReceipt } from './jobs/send-receipt.js';\n\ncreateApp({ plugins: [data({ db }), sessions(), jobs({ jobs: [sendReceipt], store: jobStore(db), loadUser: (id) => findUser(db, id) })] });\n\n// In an action's run():\nawait ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });"
             }
           ],
           "see": [],
@@ -409,6 +409,15 @@
               "default": "memoryJobStore()",
               "description": "Where jobs live. Use jobStore(db) from @pexis/data for several servers or\nto keep jobs across restarts.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "loadUser",
+              "type": "(id: string) => {\n        readonly id: string;\n    } | null | Promise<{\n        readonly id: string;\n    } | null>",
+              "required": false,
+              "default": null,
+              "description": "Looks up the person a job acts for before each attempt, by their id:\npass the loader the app uses elsewhere, such as oauthServer's. The person\nit returns replaces the copy kept when the job was enqueued, so changed\nroles count. Return null, for an account that was deleted, banned or\notherwise stopped, and the job fails without running. Without it, a job\nruns as the person was when it was enqueued, even after they lose their\nroles.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],
@@ -541,7 +550,7 @@
           "stability": "experimental",
           "deprecated": null,
           "summary": "The person a job acts for, as the app's sign-in knew them when it was enqueued.",
-          "description": "",
+          "description": "jobs({ loadUser }) looks them up again before each attempt.",
           "type": "{\n    readonly id: string;\n} & Readonly<Record<string, unknown>>",
           "examples": [],
           "see": [],
@@ -664,7 +673,7 @@
               "type": "string | null",
               "required": true,
               "default": null,
-              "description": "Why the last attempt failed, with input values removed, or null.",
+              "description": "Why the last attempt failed, such as \"TypeError in job send_receipt (attempt 2)\", or null. Never the error's message, which may hold values.",
               "stability": "stable",
               "deprecated": null
             },

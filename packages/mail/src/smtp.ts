@@ -18,7 +18,7 @@ interface Net {
   connect(options: { host: string; port: number }, ready: () => void): Socket;
 }
 interface Tls {
-  connect(options: { host?: string; port?: number; socket?: Socket; servername: string }, ready: () => void): Socket;
+  connect(options: { host?: string; port?: number; socket?: Socket; servername?: string }, ready: () => void): Socket;
 }
 
 function builtin<T>(id: string): T {
@@ -30,6 +30,10 @@ function builtin<T>(id: string): T {
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const TIMEOUT_MS = 30_000;
+
+// TLS server names (SNI) are host names only: Node refuses an IP address there.
+// The certificate is still checked against the IP address.
+const serverName = (host: string): { servername?: string } => (/^[\d.]+$|:/.test(host) ? {} : { servername: host });
 
 /** Reads SMTP replies (one or more lines, the last with a space after the code) from a socket. */
 class Conversation {
@@ -184,7 +188,7 @@ export function smtp(address: string) {
     const net = builtin<Net>('node:net');
     const tls = builtin<Tls>('node:tls');
     const socket = await new Promise<Socket>((resolve, reject) => {
-      const s: Socket = implicitTls ? tls.connect({ host, port, servername: host }, () => resolve(s)) : net.connect({ host, port }, () => resolve(s));
+      const s: Socket = implicitTls ? tls.connect({ host, port, ...serverName(host) }, () => resolve(s)) : net.connect({ host, port }, () => resolve(s));
       s.on('error', () => reject(new MailError('The SMTP server could not be reached.')));
     });
     const talk = new Conversation(socket);
@@ -197,7 +201,7 @@ export function smtp(address: string) {
           await talk.command('STARTTLS', 220, 'STARTTLS');
           const plain = talk.release();
           const secured = await new Promise<Socket>((resolve, reject) => {
-            const s = tls.connect({ socket: plain, servername: host }, () => resolve(s));
+            const s = tls.connect({ socket: plain, ...serverName(host) }, () => resolve(s));
             s.on('error', () => reject(new MailError('TLS with the SMTP server failed.')));
           });
           talk.attach(secured);

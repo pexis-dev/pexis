@@ -238,24 +238,34 @@ describe('signing up and in with a password', () => {
 });
 
 describe('resetting a forgotten password', () => {
-  it('answers before the link is made and sent, so the time says nothing about who has an account', async () => {
+  it('sends the link before answering, unless the host keeps work alive after the answer', async () => {
     const store = memoryAccountStore();
+    await store.create({ id: 'slow', email: 'slow@example.com', emailVerified: false, passwordHash: '', createdAt: 0 });
+    const ask = (app: { fetch(r: Request): Promise<Response> }) =>
+      app.fetch(new Request(`${origin}/auth/password/send-reset`, { method: 'POST', body: new URLSearchParams({ email: 'slow@example.com' }), headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }));
+    // Node and Lambda: a process may be frozen once it answers, so the link goes out first.
+    const sent: string[] = [];
+    const plain = createApp({ origin, plugins: [sessions({ store: memoryStore() }), auth({ providers: [], passwords: { store, sendResetLink: async (_a, link) => void sent.push(link) } })] });
+    expect(at(await ask(plain))).toBe('/auth/password/forgot?notice=reset-sent');
+    expect(sent).toHaveLength(1);
+    // Workers: waitUntil keeps the send alive, so the answer does not wait for it.
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
-    const sent: string[] = [];
-    const app = createApp({ origin, plugins: [sessions({ store: memoryStore() }), auth({ providers: [], passwords: { store, sendResetLink: async (_a, link) => (await held, void sent.push(link)) } })] });
-    await store.create({ id: 'slow', email: 'slow@example.com', emailVerified: false, passwordHash: '', createdAt: 0 });
-    const ask = (email: string) =>
-      app.fetch(new Request(`${origin}/auth/password/send-reset`, { method: 'POST', body: new URLSearchParams({ email }), headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }));
+    const kept: Promise<unknown>[] = [];
+    const later: string[] = [];
+    const workers = createApp({
+      origin,
+      middleware: [(ctx, next) => (Object.assign(ctx, { cloudflare: { waitUntil: (p: Promise<unknown>) => void kept.push(p) } }), next())],
+      plugins: [sessions({ store: memoryStore() }), auth({ providers: [], passwords: { store, sendResetLink: async (_a, link) => (await held, void later.push(link)) } })],
+    });
     const timeout = new Promise<'waited'>((r) => setTimeout(() => r('waited'), 500));
-    // The sender has not finished, yet the answer is already here.
-    const known = await Promise.race([ask('slow@example.com'), timeout]);
-    expect(known).not.toBe('waited');
-    expect(at(known as Response)).toBe('/auth/password/forgot?notice=reset-sent');
-    expect(sent).toHaveLength(0);
+    const answer = await Promise.race([ask(workers), timeout]);
+    expect(answer).not.toBe('waited');
+    expect(later).toHaveLength(0);
+    expect(kept).toHaveLength(1);
     release();
-    await until(() => sent.length > 0);
-    expect(sent).toHaveLength(1);
+    await kept[0];
+    expect(later).toHaveLength(1);
   });
 
   it('logs a failed send without the address or the link', async () => {

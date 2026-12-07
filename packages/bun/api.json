@@ -26,7 +26,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "Wraps an app's fetch with Host checking.",
-          "description": "Exported for tests and custom servers.\n\nRequests for other hosts get a 403. When `publicDir` is set, files from that\nfolder are answered after the host check and before the app.",
+          "description": "Exported for tests and custom servers.\n\nRequests for other hosts get a 403, and a Host header with a port no URL\ncan hold gets a 400. The app sees a URL whose host is the checked Host\nheader, never one from a proxy-style request target. When `publicDir` is\nset, files from that folder are answered after the host check and before\nthe app.",
           "signatures": [
             {
               "text": "guarded(app: Servable, options?: ServeOptions): FetchHandler",

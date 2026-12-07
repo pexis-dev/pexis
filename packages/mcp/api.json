@@ -105,7 +105,7 @@
               "type": "readonly {\n        url: string;\n    }[]",
               "required": false,
               "default": null,
-              "description": "Other apps that serve parts of this site, deployed separately behind one\ndomain (`/bookings/*` here, `/menu/*` there). Their tools are listed here\ntoo, and calls to them are passed on to their own /pexis/mcp, which\nchecks the token and runs the action. Give each area's internal address,\nfrom configuration. Each area runs mcp() itself, with the same origin and,\nfor sign-in, oauthServer() on the same store. Tools that need approval stay\nwith their own area.",
+              "description": "Other apps that serve parts of this site, deployed separately behind one\ndomain (`/bookings/*` here, `/menu/*` there). Their tools are listed here\ntoo, and calls to them are passed on to their own /pexis/mcp, which\nchecks the token and runs the action. Give each area's internal address,\nfrom configuration. Each area runs mcp() itself, with the same origin and,\nfor sign-in, oauthServer() on the same store. Tools that need approval stay\nwith their own area.\n\nA client's token is passed on only to an area whose\n`/.well-known/oauth-protected-resource/pexis/mcp` names this site's own\nendpoint (`<origin>/pexis/mcp`), as oauthServer() does when the area has\nthe same origin. Any other area gets the call without it.",
               "stability": "experimental",
               "deprecated": null
             }

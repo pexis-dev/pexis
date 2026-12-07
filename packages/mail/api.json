@@ -149,7 +149,7 @@
           "stability": "experimental",
           "deprecated": null,
           "summary": "Adds `ctx.mail` to every request, and sends @pexis/auth's sign-in email (password resets) when that plugin is installed too.",
-          "description": "With null (no PEXIS_MAIL_PROVIDER), development uses an outbox: nothing is\nsent, and each email is shown at /pexis/mail, so links in it can be\nfollowed. In production, null or an outbox is an error at startup, so mail\nis never silently dropped.",
+          "description": "With null (no PEXIS_MAIL_PROVIDER), development uses an outbox: nothing is\nsent, and each email is shown at /pexis/mail, so links in it can be\nfollowed. The outbox answers only when the site and the request are on\nlocalhost, and 404 anywhere else. In production, null or an outbox is an\nerror at startup, so mail is never silently dropped.",
           "signatures": [
             {
               "text": "mail(sender: Mailer | null): Plugin",

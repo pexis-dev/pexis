@@ -110,7 +110,7 @@
               "type": "'development' | 'production'",
               "required": true,
               "default": null,
-              "description": "\"production\" sets process.env.NODE_ENV to \"production\", which turns off\ndevelopment-only features. \"development\" also wraps the app in the dev\ntoolbar when @pexis/devtools is installed (not on Cloudflare).",
+              "description": "\"production\" turns off development-only features: it replaces\nprocess.env.NODE_ENV with \"production\" in the bundled code, and on Node\nand Bun the server sets NODE_ENV to \"production\" at start when it is\nunset, for the packages left in node_modules. \"development\" also wraps the\napp in the dev toolbar when @pexis/devtools is installed (not on\nCloudflare).",
               "stability": "stable",
               "deprecated": null
             },

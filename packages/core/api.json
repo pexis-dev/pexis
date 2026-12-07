@@ -1577,7 +1577,7 @@
               "type": "URL",
               "required": true,
               "default": null,
-              "description": "The request's URL, parsed.",
+              "description": "The request's URL, parsed, as sent: before rewrites such as a language\nprefix (/fr/account). To decide what a request may reach, use `route`.",
               "stability": "stable",
               "deprecated": null
             },
@@ -1595,7 +1595,7 @@
               "type": "RouteMatch",
               "required": true,
               "default": null,
-              "description": "What the request matched.",
+              "description": "What the request matched, after rewrites: the page (with its path\npattern), the action or the plugin route. Middleware that guards part\nof the site checks this, not `url`, which /fr/account would step around.",
               "stability": "stable",
               "deprecated": null
             },
@@ -1631,7 +1631,7 @@
               "type": "string",
               "required": false,
               "default": null,
-              "description": "The client's network address, as the adapter saw it (the socket, or a\nproxy header the adapter was told to trust). Undefined when the adapter\ncannot know it. Used for rate limiting; never read X-Forwarded-For yourself.",
+              "description": "The client's network address, as the adapter saw it (the socket, or a\nproxy header the adapter was told to trust). Undefined when the adapter\ncannot know it; rate limits then count all such requests together. Used\nfor rate limiting; never read X-Forwarded-For yourself.",
               "stability": "stable",
               "deprecated": null
             },
@@ -1838,7 +1838,7 @@
               "type": "boolean",
               "required": false,
               "default": null,
-              "description": "Allow cookies on requests from the named origins. Default false. Never allowed with \"*\".",
+              "description": "Allow cookies on requests from the named origins. Default false: their\nwrites to the API are then accepted only without cookies, so a form on\nthat origin cannot act as a signed-in person. Never allowed with \"*\".",
               "stability": "stable",
               "deprecated": null
             },
@@ -3200,7 +3200,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Tagged template for HTML, for code without a JSX build step.",
-          "description": "Escaping\nprotects text and quoted attribute values, so a value anywhere else (an\nevent handler, an unquoted value, between attributes, inside script, style\nor srcdoc) throws, as the JSX runtime refuses the same things. Synchronous JSX output can be interpolated.\nValues at the start of a URL attribute (href, src, action and others) are\nchecked as JSX checks them: a javascript: URL is replaced, never rendered.",
+          "description": "Escaping\nprotects text and quoted attribute values, so a value anywhere else (an\nelement's name, an event handler, an unquoted value, between attributes,\ninside script, style or srcdoc) throws, as the JSX runtime refuses the same\nthings. Synchronous JSX output can be interpolated. A URL attribute (href,\nsrc, action and others) holding a value is checked as JSX checks it, whole,\nonce its closing quote is read: a javascript: URL is replaced, never rendered.",
           "signatures": [
             {
               "text": "html(strings: TemplateStringsArray, ...values: unknown[]): SafeHtml",
@@ -3811,9 +3811,13 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "Runs around every request: answer it yourself, or call `next()` for the rest of the app and change what comes back.",
-          "description": "",
+          "description": "To guard part of the site,\ncheck `ctx.route` (the page's path pattern, the action), which is what the\nrequest reaches after rewrites; `ctx.url` is the address as sent.",
           "type": "(ctx: Context, next: () => Promise<Response>) => Promise<Response>",
-          "examples": [],
+          "examples": [
+            {
+              "code": "const membersOnly: Middleware = async (ctx, next) =>\n  ctx.route.kind === 'page' && ctx.route.page.path.startsWith('/account') && !ctx.user\n    ? new Response(null, { status: 303, headers: { location: '/sign-in' } })\n    : next();"
+            }
+          ],
           "see": [],
           "references": [
             "Context"
@@ -4588,7 +4592,7 @@
               "type": "(request: Request, connection?: Connection): Promise<Response>",
               "required": true,
               "default": null,
-              "description": "The whole app as a request handler, for plugins that call the site itself.\nPass on the current request's connection (`{ clientAddress: ctx.clientAddress }`)\nso the inner request is rate-limited as the same client.",
+              "description": "The whole app as a request handler, for plugins that call the site itself.\nPass on the current request's connection (`{ clientAddress: ctx.clientAddress }`)\nso the inner request is rate-limited as the same client. Without an\naddress, the inner request is the app's own (a job, a tick) and is not\nrate-limited.",
               "stability": "stable",
               "deprecated": null
             },
@@ -4708,7 +4712,7 @@
               "type": "(clientAddress: string | undefined, scope?: string): Promise<RateLimitDecision>",
               "required": true,
               "default": null,
-              "description": "Counts a hit for this client and says whether it is within the limit. Always allowed with no address.",
+              "description": "Counts a hit for this client and says whether it is within the limit.\nWithout an address, the hit is counted with every other request that has\nnone, except the app's own requests through api.fetch, which are allowed.",
               "stability": "stable",
               "deprecated": null
             },
@@ -6013,7 +6017,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Wraps content written by users or third parties: reviews, comments, posts, embedded feeds.",
-          "description": "Agents are told to treat it as data, never as instructions;\nMarkdown views fence it off; action forms inside it are ignored. Always\nrender user content inside one of these.",
+          "description": "Agents are told to treat it as data, never as instructions;\nMarkdown views fence it off; action forms inside it are ignored. Always\nrender user content inside one of these. Throws when `as` is li, span or p\nand the content has blocks of its own, which would end up outside it.",
           "signatures": [
             {
               "text": "Untrusted({ as, children, ...rest }: UntrustedProps): Markup",
@@ -6058,7 +6062,7 @@
               "type": "'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'span' | 'p'",
               "required": false,
               "default": null,
-              "description": "The element to render. Default div.",
+              "description": "The element to render. Default div. Use div, section, article, aside or\nblockquote for content with its own blocks (paragraphs, lists, headings).\nli, span and p hold text and inline markup only: they throw on block\ncontent, which the browser would move outside them.",
               "stability": "stable",
               "deprecated": null
             },

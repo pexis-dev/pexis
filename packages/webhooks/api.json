@@ -50,7 +50,7 @@
           "stability": "experimental",
           "deprecated": null,
           "summary": "Verifies GitHub's `X-Hub-Signature-256` header: an HMAC-SHA256 of the body.",
-          "description": "GitHub signs no timestamp, so repeats are refused by the delivery id\n(`X-GitHub-Delivery`) alone.",
+          "description": "GitHub signs neither a timestamp nor the delivery id (`X-GitHub-Delivery`),\nso repeats are refused by the body as well as the id, and a delivery\nwithout an id is refused.",
           "signatures": [
             {
               "text": "github(secret: string | readonly string[] | undefined): Verifier",

@@ -1730,7 +1730,10 @@ export function nextSteps(target: InfraTarget, tool: InfraTool, p: InfraProject)
   // hosts run several servers or replace them, so say what fixes it up front.
   const shared = `More than one server may run: give sessions, rate limits, approvals${p.jobs ? ' and background jobs (jobStore(db))' : ''} a store from @pexis/data (connect(DATABASE_URL)), or the app warns at startup.`;
   const tls = `Not for real traffic yet: ${EC2_PLAIN_HTTP.join(' ').replace(/^Plain HTTP only: /, 'the server speaks plain HTTP, so ')}`.replace('Parameter Store.', `Parameter Store (/${p.name}/).`);
-  return [...steps(target, tool, p, push, buildFrom, file), ...(target === 'aws-ec2' ? [tls] : [shared])];
+  // With streamed responses, a server that fails to start still answers 200
+  // (a JSON error body), so a status check after a deploy can look fine.
+  const check = 'After each deploy: curl -sI URL should show content-type: text/html. A 200 with application/octet-stream means the server failed to start; read the function\'s logs.';
+  return [...steps(target, tool, p, push, buildFrom, file), ...(target === 'aws-ec2' ? [tls] : [shared]), ...(target === 'aws-lambda' ? [check] : [])];
 }
 
 function steps(target: InfraTarget, tool: InfraTool, p: InfraProject, push: (registry: string) => string, buildFrom: string, file: string): string[] {

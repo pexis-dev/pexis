@@ -335,8 +335,11 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     const back = `${basePath}/password/forgot`;
     if (!(await limits.resetPerClient.hit(ctx.clientAddress, 'reset')).allowed) return tooMany(back);
     const email = normalizeEmail(form.email ?? '');
-    // Looking the account up, making the link and sending it happen after the
-    // answer, so the answer takes as long whether or not the account exists.
+    // On Workers, the lookup and the send happen after the answer, so it takes
+    // as long whether or not the account exists. Elsewhere the answer waits for
+    // them: Node keeps no promise to finish work after a response, and Lambda
+    // freezes the process, so the link could be lost. Sign-up already says
+    // whether an address has an account, so the timing hides little there.
     const work = (async () => {
       const account = isEmail(email) ? await store.byEmail(email) : undefined;
       if (!account) return;
@@ -349,8 +352,9 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
       // A MailError's message has no address or link in it; anything else is named only.
       console.error('[pexis] Sending a password-reset link failed:', error instanceof Error && error.name === 'MailError' ? error.message : error instanceof Error ? error.name : 'error');
     });
-    // On Workers, keep the work alive after the answer is sent.
-    (ctx as { cloudflare?: { waitUntil?: (promise: Promise<unknown>) => void } }).cloudflare?.waitUntil?.(work);
+    const waitUntil = (ctx as { cloudflare?: { waitUntil?: (promise: Promise<unknown>) => void } }).cloudflare?.waitUntil;
+    if (waitUntil) waitUntil(work);
+    else await work;
     // The same answer either way, so the page does not say who has an account.
     return see(`${back}?notice=reset-sent`);
   });

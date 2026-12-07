@@ -46,9 +46,11 @@ import type {
   ErrorPage,
 } from './types.js';
 
-// Written as process.env.NODE_ENV so a production build's define replaces it
-// (Workers have no NODE_ENV at run time); where there is no process at all,
-// the reference throws and this reads as not production.
+// Written as process.env.NODE_ENV so a Workers build, which bundles the
+// packages, can replace it (Workers have no NODE_ENV at run time). A Node or
+// Bun build keeps packages external, so its server sets NODE_ENV before any
+// package loads. Where there is no process at all, the reference throws and
+// this reads as not production.
 declare const process: { env: Record<string, string | undefined> };
 function fromEnv(read: () => string | undefined): string | undefined {
   try {

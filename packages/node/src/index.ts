@@ -229,7 +229,7 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
   if (options.originSecret !== undefined && secret.length < 16) throw new Error('originSecret must be at least 16 characters: a long random value, kept in a secret store.');
   const from = options.clientAddressFrom;
   if (from !== undefined && from !== 'cloudfront' && from !== 'lambda') throw new Error(`clientAddressFrom must be "cloudfront" or "lambda", not "${String(from).slice(0, 40)}".`);
-  if (from && (options.trustedProxies ?? 0) > 0) throw new Error('clientAddressFrom replaces X-Forwarded-For: set trustedProxies (PEXIS_TRUSTED_PROXIES) to 0 or leave it out.');
+  if (from && (options.trustedProxies ?? 0) > 0) throw new Error('clientAddressFrom replaces X-Forwarded-For: set trustedProxies (PEXIS_TRUSTED_PROXIES) to 0 or leave it out. Check the Dockerfile too: an ENV line in the image sets it even when the host does not.');
   // Without the secret, anyone who reaches the server directly could send
   // the header and choose their own address.
   if (from === 'cloudfront' && !secret) throw new Error('clientAddressFrom "cloudfront" needs originSecret, so only requests through CloudFront are read.');

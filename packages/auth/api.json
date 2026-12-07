@@ -129,6 +129,15 @@
               "deprecated": null
             },
             {
+              "name": "updateIfUnchanged",
+              "type": "(id: string, read: Account, patch: Partial<Pick<Account, 'passwordHash' | 'twoFactor' | 'name' | 'emailVerified'>>): Promise<boolean>",
+              "required": true,
+              "default": null,
+              "description": "Changes some of an account's fields only if the stored account is still\nthe one read (`read`, as get() returned it), in one atomic step: true when\nthis call made the change, false when the account changed in between or\nis gone. Used where a value may be used only once, such as a two-factor\ncode, so of two requests at once exactly one wins.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "saveResetToken",
               "type": "(tokenHash: string, accountId: string, expiresAt: number): Promise<void>",
               "required": true,
@@ -143,6 +152,15 @@
               "required": true,
               "default": null,
               "description": "Uses a reset token once: returns its account id and deletes it, or undefined when it is unknown or expired.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "deleteResetTokens",
+              "type": "(accountId: string): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Deletes every reset and set-password token of an account, once its password is set or changed.",
               "stability": "stable",
               "deprecated": null
             }
@@ -1160,7 +1178,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "For the page in front of something sensitive (changing an email, deleting an account): sends people who signed in more than `seconds` ago (default five minutes) to sign in again, and back here afterwards.",
-          "description": "The provider is\nasked to make them enter their credentials again, and providers that speak\nOpenID Connect must prove it. Guard the action itself too, with\npermission: (ctx) => signedInWithin(ctx, 300) from @pexis/sessions.",
+          "description": "The provider is\nasked to make them enter their credentials again, and providers that speak\nOpenID Connect must prove it. A sign-in that proves nothing (GitHub, or any\nprovider not asked to) never counts as recent, so people who sign in only\nthat way cannot pass it: offer a password or an OpenID Connect provider\nwhere it matters. Guard the action itself too, with\npermission: (ctx) => signedInWithin(ctx, 300) from @pexis/sessions.",
           "signatures": [
             {
               "text": "requireRecentSignIn(ctx?: Context, seconds?: number): Redirect | null",

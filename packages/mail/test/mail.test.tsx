@@ -293,6 +293,20 @@ describe('SMTP', () => {
     }
   });
 
+  it('starts TLS with a server named by its IP address', async () => {
+    // Node refuses an IP address as a TLS server name, which used to throw a
+    // TypeError here. Now the handshake starts; this fake then hangs up.
+    const server = await fakeServer({ startTlsInjected: '' });
+    try {
+      const error = await smtp(`smtp://u:p@127.0.0.1:${server.port}`)({ from: 'desk@example.com', to: ['a@example.com'], subject: 'Hi', text: 'x' }).catch((e: unknown) => e);
+      expect(error).not.toBeInstanceOf(TypeError);
+      expect(String((error as Error).message)).not.toMatch(/servername|IP address/i);
+      expect(server.received.commands).toContain('STARTTLS');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('reports a refused recipient by its code alone', async () => {
     const server = await fakeServer({ refuseRecipient: true });
     try {

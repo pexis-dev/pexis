@@ -60,6 +60,13 @@ describe('the container', () => {
     expect(nextSteps('docker', 'docker', project({ context: '../..', app: 'apps/web' }))[0]).toBe('docker build -f apps/web/Dockerfile -t my-site ../..');
   });
 
+  it('tells Lambda users to check the content type after a deploy, since a failed start answers 200', () => {
+    for (const tool of ['terraform', 'cdk', 'sam', 'pulumi', 'cloudformation'] as const) {
+      expect(nextSteps('aws-lambda', tool, project()).join('\n')).toContain('content-type: text/html');
+    }
+    expect(nextSteps('aws-ec2', 'terraform', project()).join('\n')).not.toContain('content-type: text/html');
+  });
+
   it.each(['aws-ec2', 'aws-lambda'] as const)('%s with the CDK leaves cdk.out out of the image, or the CDK copies its output into itself', (target) => {
     // The CDK copies the build folder before building and reads only a plain .dockerignore.
     const program = infraFiles(target, 'cdk', project()).find((f) => f.path === 'infra/app.ts')!.content;
@@ -230,7 +237,7 @@ describe('the practices each template keeps', () => {
   });
 
   it('tells hosts that run several servers to share state through @pexis/data, and leaves EC2 alone', () => {
-    expect(nextSteps('aws-lambda', 'sam', project()).at(-1)).toMatch(/@pexis\/data/);
+    expect(nextSteps('aws-lambda', 'sam', project()).join('\n')).toMatch(/@pexis\/data/);
     expect(nextSteps('cloud-run', 'terraform', project()).at(-1)).toMatch(/@pexis\/data/);
     expect(nextSteps('aws-ec2', 'terraform', project()).join('\n')).not.toMatch(/@pexis\/data/);
   });
