@@ -1,6 +1,6 @@
 {
   "name": "@pexis/decorators",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Annotation-style pages and actions for Pexis: decorated classes that compile to the same definitions.",
   "keywords": [
     "pexis",
@@ -37,6 +37,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.10"
+    "@pexis/core": "0.1.11"
   }
 }

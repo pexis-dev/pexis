@@ -1,6 +1,6 @@
 {
   "name": "@pexis/mcp",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Pexis plugin: the app's actions as Model Context Protocol tools at /pexis/mcp.",
   "keywords": [
     "pexis",
@@ -39,11 +39,11 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.10"
+    "@pexis/core": "0.1.11"
   },
   "devDependencies": {
-    "@pexis/approvals": "0.1.10",
-    "@pexis/auth": "0.1.10",
-    "@pexis/sessions": "0.1.10"
+    "@pexis/approvals": "0.1.11",
+    "@pexis/auth": "0.1.11",
+    "@pexis/sessions": "0.1.11"
   }
 }

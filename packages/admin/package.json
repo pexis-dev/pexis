@@ -1,6 +1,6 @@
 {
   "name": "@pexis/admin",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Pexis admin pages: checks, actions, recent activity, the staff audit log and plugin panels, behind a password; staff changes as people-only actions.",
   "keywords": [
     "pexis",
@@ -38,11 +38,11 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/checks": "0.1.10",
-    "@pexis/core": "0.1.10",
-    "@pexis/sessions": "0.1.10"
+    "@pexis/checks": "0.1.11",
+    "@pexis/core": "0.1.11",
+    "@pexis/sessions": "0.1.11"
   },
   "devDependencies": {
-    "@pexis/auth": "0.1.10"
+    "@pexis/auth": "0.1.11"
   }
 }

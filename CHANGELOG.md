@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.11 (2026-12-07)
+
 A trustworthy visitor address on AWS Lambda, and each action's own confirmation line.
 
 - **Fix: forged visitor addresses on Lambda (`@pexis/node`, PEX-142).** A Lambda function URL passes on only the first `X-Forwarded-For` entry, which the visitor writes. So on Lambda, with or without CloudFront, any `trustedProxies` count above 0 let a visitor choose `ctx.clientAddress` and get around per-address rate limits; 0 put every visitor in one bucket. The 0.1.10 guide's "the visitor is second from the end" was wrong. Found by pexis.dev's smoke test and Cloudology's staging.

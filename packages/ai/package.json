@@ -1,6 +1,6 @@
 {
   "name": "@pexis/ai",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Pexis model providers: one interface for any model, chosen by configuration; each vendor's SDK is installed by the app only when configured. No configuration means no AI.",
   "keywords": [
     "pexis",
