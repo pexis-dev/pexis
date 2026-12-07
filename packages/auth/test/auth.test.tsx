@@ -312,11 +312,13 @@ describe('signing in again before something sensitive', () => {
     const visit = (path: string, init: RequestInit = {}) => app.fetch(new Request(`${origin}${path}`, { ...init, headers: { cookie: session, ...(init.headers ?? {}) } }));
     const del = () => visit('/actions/delete_account', { method: 'POST', headers: { accept: 'application/json', origin, 'content-type': 'application/json' }, body: '{}' });
 
-    // Just signed in: the page opens, and the action is allowed.
-    expect(await (await visit('/settings')).text()).toContain('Settings for Ada');
-    expect((await del()).status).toBe(200);
+    // Just signed in, but the provider was not asked for credentials and may
+    // have remembered the person (a browser left signed in there): signed in,
+    // yet not recently enough for this (a fresh=1 link means signed in).
+    expect((await visit('/settings')).headers.get('location')).toBe(`${origin}/auth/sign-in?fresh=1&returnTo=%2Fsettings`);
+    expect((await del()).status).toBe(403);
 
-    // Ten minutes later: sent to sign in again, and the action refuses.
+    // Ten minutes later: still sent to sign in again, and the action refuses.
     vi.setSystemTime(Date.now() + 10 * 60_000);
     const gate = await visit('/settings');
     expect(gate.headers.get('location')).toBe(`${origin}/auth/sign-in?fresh=1&returnTo=%2Fsettings`);
@@ -347,6 +349,11 @@ describe('signing in again before something sensitive', () => {
     const freshSession = cookies(fresh).find((c) => c.startsWith('__Host-pexis_session='))!;
     const res = await app.fetch(new Request(`${origin}/settings`, { headers: { cookie: freshSession } }));
     expect(await res.text()).toContain('Settings for Ada');
+    const delFresh = () => app.fetch(new Request(`${origin}/actions/delete_account`, { method: 'POST', headers: { cookie: freshSession, accept: 'application/json', origin, 'content-type': 'application/json' }, body: '{}' }));
+    expect((await delFresh()).status).toBe(200);
+    // Ten minutes after that, it is old again.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    expect((await delFresh()).status).toBe(403);
     tamper = (c) => sign(c);
   });
 });

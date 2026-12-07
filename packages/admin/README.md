@@ -44,7 +44,7 @@ export default staffAction({
 });
 ```
 
-- `staff` lists user ids (`ctx.user.id`, such as `google:1098765432`) or email addresses, separated by commas. An email counts only when the sign-in provider verified it. Read it from the environment, never from source code; unset means nobody.
+- `staff` lists user ids (`ctx.user.id`, such as `google:1098765432`) or email addresses, separated by commas. An email counts only when the sign-in provider verified it, even for an app whose user ids are email addresses: an entry with `@` is never matched as an id. Read it from the environment, never from source code; unset means nobody.
 - A staff action is an ordinary action with `agents: false`. It runs only for a signed-in member of the staff list, only from a form a browser submits on the site (Fetch Metadata), and, when its risk is `irreversible`, only within five minutes of signing in. Put `requireRecentSignIn(ctx)` from `@pexis/auth` on the page with the form. `isStaff(ctx)` tells a page whether to show it.
 - Every call is recorded before it runs: who, which action, which record (from `record()`, an id, never personal data), the field names and the outcome. Never the values. The log is at `/pexis/admin/audit`.
 - `auditStore(db)` from `@pexis/data` keeps the log in the database; `memoryAuditStore()` keeps it in memory, for tests.

@@ -22,7 +22,9 @@ ctx.session.set('theme', 'dark');
 if (ctx.user) { /* signed in */ }
 ```
 
-`ctx.session.signedInAt` says when the person last actually signed in, and `signedInWithin(ctx, seconds)` is a permission check for sensitive actions.
+`ctx.session.signedInAt` says when the person last proved who they are, and `signedInWithin(ctx, seconds)` is a permission check for sensitive actions. Only a fresh sign-in counts: code that signs people in passes `ctx.session.signIn(user, { fresh: false })` when the sign-in may have been remembered rather than proved (a provider that did not ask for credentials).
+
+`endSessions(ctx, userId)` (experimental) signs a user out everywhere, from their next request on. Call it when you remove, ban or demote someone: `ctx.user` is a copy made at sign-in, so a change to the person reaches their sessions only when they sign in again. `{ keepCurrent: true }` keeps the session making the request, with a new id, when it is theirs. `@pexis/auth` calls it after a password reset or change and when two-factor sign-in changes. It keeps one small mark per user in the same store, and costs one more store read per signed-in request.
 
 Cookies are `HttpOnly`, `SameSite=Lax` and `__Host-` prefixed on https. The store is keyed by a hash of the session ID, so a leaked store holds no usable IDs, and signing in replaces the ID. Memory store by default; `sessionStore(db)` from `@pexis/data` shares sessions across servers.
 

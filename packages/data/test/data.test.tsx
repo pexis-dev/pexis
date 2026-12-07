@@ -302,7 +302,7 @@ describe('approvalStore', () => {
       servers[i]!.app.fetch(
         new Request(url, {
           method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://example.com', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' },
+          headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://example.com', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
           body: 'decision=approve',
         }),
       );

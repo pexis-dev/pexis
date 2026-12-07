@@ -150,6 +150,14 @@ describe('staff actions', () => {
     expect(changed).toEqual(['b']);
   });
 
+  it('never treat an email address in the list as a user id, so an unverified sign-in with that id is not staff', async () => {
+    const { app, changed } = makeApp();
+    // Apps often use the email as the id; the address here was never verified.
+    const id = await signIn(app, 'Grace@Example.com', { email: 'Grace@Example.com' });
+    expect((await app.fetch(submit('edit_booking', { booking: '1', note: 'a' }, id))).status).toBe(403);
+    expect(changed).toEqual([]);
+  });
+
   it('refuse JSON callers: people only', async () => {
     const { app, audit, changed } = makeApp();
     const ada = await signIn(app, 'test:ada');

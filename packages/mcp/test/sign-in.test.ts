@@ -137,7 +137,7 @@ describe('MCP sign-in', () => {
     const attempt = await app.fetch(
       new Request(staged.approvalUrl, {
         method: 'POST',
-        headers: { ...bearer, 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' },
+        headers: { ...bearer, 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
         body: 'decision=approve',
       }),
     );
@@ -146,7 +146,7 @@ describe('MCP sign-in', () => {
     await app.fetch(
       new Request(staged.approvalUrl, {
         method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' },
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
         body: 'decision=approve',
       }),
     );
@@ -160,7 +160,7 @@ describe('MCP sign-in', () => {
     await app.fetch(
       new Request(staged.approvalUrl, {
         method: 'POST',
-        headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' },
+        headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
         body: 'decision=approve',
       }),
     );

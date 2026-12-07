@@ -15,6 +15,12 @@
 // so it is 256 random bits, stored only as its SHA-256, never logged, kept out
 // of Referer headers and caches, and good for one decision before it expires.
 // When the agent asked while signed in as someone, only that person can approve.
+//
+// Staging is itself checked as the one asking (their session or token): the
+// action's permission must allow them, and without a signed-in requester only
+// actions declared public may be staged. Otherwise anyone could put a request
+// for a protected action, with values of their choosing, in front of someone
+// who may run it, on the real site, as a phishing lure.
 
 import {
   BodyError,
@@ -199,7 +205,7 @@ export function memoryApprovalStore(
   };
 }
 
-import { installUndo, memoryUndoStore, type UndoStore } from './undo.js';
+import { installUndo, memoryUndoStore, withDirective, type UndoStore } from './undo.js';
 
 export { inputHashOf, memoryUndoStore, STUCK_MS, type StoredWrite, type UndoChange, type UndoStatus, type UndoStore } from './undo.js';
 
@@ -267,6 +273,12 @@ const statusOf = (a: StoredApproval, now = Date.now()): ApprovalStatus => (a.sta
 
 const when = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
+// Bidirectional formatting characters can make a value read as something else
+// (an amount or an address shown reversed), so they are shown as their code.
+// eslint-disable-next-line no-control-regex
+const BIDI = /[\u202A-\u202E\u2066-\u2069]/g;
+const visible = (text: string): string => text.replace(BIDI, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase()}]`);
+
 function shown(f: Field, value: unknown): string {
   if (value === undefined || value === null || value === '') return 'Not given';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
@@ -293,8 +305,9 @@ interface ActionReply {
  * Nothing runs before that. On approval the action is called through its own
  * endpoint, as the person, so its permission check and validation apply as
  * for a form. Only actions that need approval (`confirm`, or irreversible
- * ones) can be staged. When the agent asked as a signed-in user, only that
- * person can approve.
+ * ones) can be staged, and only by someone the action's permission allows:
+ * without a signed-in user or a token, only actions declared `public: true`.
+ * When the agent asked as a signed-in user, only that person can approve.
  *
  * It also adds the page at /pexis/approvals/activity where people see what
  * their apps changed and can reverse writes that declare an `undo`.
@@ -363,15 +376,32 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
           if (!ctx.agent.scopes.some((scope) => needed.includes(scope))) return json({ ok: false, message: `The person did not allow this: it needs the ${needed.at(-1)} scope.` }, 403);
         }
 
+        // Asked as whom: a request for a protected action needs someone signed
+        // in whom its permission allows, so a link nobody could have asked for
+        // never reaches a person who can run it.
+        const requester = userIdOf(ctx);
+        if (requester === null && action.public !== true) {
+          return json({ ok: false, message: 'Sign in first: only actions anyone may call can be staged without signing in.' }, 403);
+        }
         // Only the action's own fields are kept, and only valid values are put to a person.
         const kept = Object.fromEntries(Object.entries(input).filter(([name]) => Object.hasOwn(action.input, name)));
         const checked = validate(action.input, kept);
+        // Before any field error: someone who may not run it learns nothing about which values pass.
+        if (action.permission) {
+          let allowed = false;
+          try {
+            allowed = await action.permission(ctx, checked.ok ? checked.value : undefined);
+          } catch (error) {
+            console.error(`[pexis] The permission check of "${action.name}" failed while staging:`, error instanceof Error ? error.name : 'error');
+          }
+          if (!allowed) return json({ ok: false, message: 'You are not allowed to do this.' }, 403);
+        }
         if (!checked.ok) return json({ ok: false, message: 'Some values need fixing.', errors: checked.errors }, 422);
 
         const secret = newSecret();
         const now = Date.now();
         const expiresAt = now + minutes * 60_000;
-        await store.create({ key: await keyOf(secret), action: action.name, input: kept, userId: userIdOf(ctx), status: 'pending', createdAt: now, expiresAt, decidedAt: null, message: null });
+        await store.create({ key: await keyOf(secret), action: action.name, input: kept, userId: requester, status: 'pending', createdAt: now, expiresAt, decidedAt: null, message: null });
         return json(
           {
             ok: true,
@@ -436,7 +466,13 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
             {action && values?.ok ? (
               <Untrusted as="section" aria-label="What will be sent">
                 <dl>
-                  {Object.entries(action.input).map(([name, f]) => [<dt>{f.label}</dt>, <dd>{shown(f, (values.value as Record<string, unknown>)[name])}</dd>])}
+                  {Object.entries(action.input).map(([name, f]) => [
+                    <dt>{f.label}</dt>,
+                    // Isolated, so a right-to-left value cannot reorder the text around it.
+                    <dd>
+                      <bdi>{visible(shown(f, (values.value as Record<string, unknown>)[name]))}</bdi>
+                    </dd>,
+                  ])}
                 </dl>
               </Untrusted>
             ) : (
@@ -482,6 +518,9 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
         const headers = new Headers(response.headers);
         headers.set('cache-control', 'no-store');
         headers.set('referrer-policy', 'no-referrer');
+        // Never framed, so another site cannot dress the buttons up as something else.
+        headers.set('content-security-policy', withDirective(headers.get('content-security-policy') ?? "default-src 'self'", 'frame-ancestors', "'none'"));
+        headers.set('x-frame-options', 'DENY');
         return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
       });
 
@@ -496,7 +535,7 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
         const headers = ctx.request.headers;
         // An agent never decides, even holding the link: not with a token in
         // the request, and not through a plugin acting as one.
-        if (ctx.agent || headers.has('authorization') || headers.get('sec-fetch-site') !== 'same-origin' || headers.get('sec-fetch-mode') !== 'navigate') {
+        if (ctx.agent || headers.has('authorization') || headers.get('sec-fetch-site') !== 'same-origin' || headers.get('sec-fetch-mode') !== 'navigate' || headers.get('sec-fetch-dest') !== 'document') {
           return new Response('Approve or decline on the page, in a web browser.', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
         }
         let decision: string | null;

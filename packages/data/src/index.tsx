@@ -744,6 +744,15 @@ export function accountStore(db: Database): AccountStore {
       }
       throw new Error('accountStore: the account kept changing while it was being updated.');
     },
+    async updateIfUnchanged(id, expected, patch) {
+      await init();
+      const row = await db.get<{ account: string }>(sql`SELECT account FROM pexis_accounts WHERE id = ${id}`);
+      if (!row || canonicalAccount(JSON.parse(row.account)) !== canonicalAccount(expected)) return false;
+      // Conditional on the exact text read, so a change in between makes this a no-op.
+      const next = JSON.stringify({ ...(JSON.parse(row.account) as Account), ...patch });
+      const { changes } = await db.run(sql`UPDATE pexis_accounts SET account = ${next} WHERE id = ${id} AND account = ${row.account}`);
+      return changes === 1;
+    },
     async saveResetToken(tokenHash, accountId, expiresAt) {
       await init();
       await db.run(sql`DELETE FROM pexis_reset_tokens WHERE expires_at <= ${Date.now()}`);
@@ -757,7 +766,27 @@ export function accountStore(db: Database): AccountStore {
       const { changes } = await db.run(sql`DELETE FROM pexis_reset_tokens WHERE hash = ${tokenHash}`);
       return changes === 1 && Number(row.expires_at) > now ? row.account_id : undefined;
     },
+    async deleteResetTokens(accountId) {
+      await init();
+      await db.run(sql`DELETE FROM pexis_reset_tokens WHERE account_id = ${accountId}`);
+    },
   };
+}
+
+/** An account as JSON with its keys in order, so two copies compare equal however they were built. */
+function canonicalAccount(account: unknown): string {
+  const canonical = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(canonical)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+              .map((k) => [k, canonical((value as Record<string, unknown>)[k])]),
+          )
+        : value;
+  return JSON.stringify(canonical(account));
 }
 
 /**

@@ -7,9 +7,9 @@
 // with AES-256-GCM under the app's key, SHA-256 hashes of recovery codes and
 // reset tokens. What is never stored or logged: passwords, codes, tokens.
 
-import { BodyError, definePage, notFound, rateLimiter, readBodyText, type Context, type PluginApi } from '@pexis/core';
-import { randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
-import { isEmail, normalizeEmail, type Account, type AccountStore } from './accounts.js';
+import { BodyError, definePage, notFound, rateLimiter, readBodyText, redirect, type Context, type PluginApi } from '@pexis/core';
+import { endSessions, randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
+import { isEmail, normalizeEmail, type Account, type AccountStore, type TwoFactorState } from './accounts.js';
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, passwordProblem, verifyDecoy, verifyPassword } from './password.js';
 import { matchTotp, newRecoveryCodes, newTotpSecret, openSecret, otpauthUrl, recoveryCodeHash, sealSecret, secretKey } from './totp.js';
 
@@ -73,6 +73,11 @@ interface Pending {
   accountId: string;
   returnTo: string;
   until: number;
+  /**
+   * For a step after the password: which password it was, as a short hash of
+   * its hash. A reset in between ends the step, as it ends sessions.
+   */
+  password?: string;
 }
 interface PendingSetup extends Pending {
   secret: string;
@@ -128,6 +133,9 @@ async function readForm(ctx: Context): Promise<Record<string, string> | null> {
     throw error;
   }
 }
+
+/** Names the account's current password without revealing anything about it. */
+const passwordMark = async (account: Account): Promise<string> => (await sha256(`pexis-step:${account.passwordHash}`)).slice(0, 32);
 
 /** Whether two-factor applies to this user: they turned it on, or the app requires it of them. */
 function requiredFor(options: PasswordOptions, user: User): boolean {
@@ -193,11 +201,11 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
   async function afterPassword(ctx: Context, account: Account, returnTo: string): Promise<Response> {
     const user = toUser(account);
     if (options.twoFactor && account.twoFactor) {
-      ctx.session.set(SECOND, { accountId: account.id, returnTo, until: Date.now() + STEP_MS } satisfies Pending);
+      ctx.session.set(SECOND, { accountId: account.id, returnTo, until: Date.now() + STEP_MS, password: await passwordMark(account) } satisfies Pending);
       return see(`${basePath}/two-factor`);
     }
     if (requiredFor(options, user)) {
-      ctx.session.set(SETUP, { accountId: account.id, returnTo, until: Date.now() + STEP_MS, secret: newTotpSecret(), signInAfter: true } satisfies PendingSetup);
+      ctx.session.set(SETUP, { accountId: account.id, returnTo, until: Date.now() + STEP_MS, secret: newTotpSecret(), signInAfter: true, password: await passwordMark(account) } satisfies PendingSetup);
       return see(`${basePath}/two-factor/setup`);
     }
     ctx.session.signIn(user);
@@ -212,15 +220,23 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     const email = normalizeEmail(form.email ?? '');
     const password = form.password ?? '';
     if (!(await limits.signInPerClient.hit(ctx.clientAddress, 'password')).allowed) return tooMany(back);
-    if (!(await limits.signInPerAccount.hit(await accountKey(email), 'password')).allowed) return tooMany(back);
-    if (!isEmail(email) || !password || [...password].length > MAX_PASSWORD_LENGTH) return see(`${back}&error=invalid`);
+    // Per account, only wrong passwords count: someone else's tries must not
+    // lock out a person who knows their password. Checked before the password,
+    // so a locked account learns nothing from more guesses.
+    const perAccount = await accountKey(email);
+    if (!(await limits.signInPerAccount.check(perAccount, 'password')).allowed) return tooMany(back);
+    const wrong = async () => {
+      await limits.signInPerAccount.hit(perAccount, 'password');
+      return see(`${back}&error=invalid`);
+    };
+    if (!isEmail(email) || !password || [...password].length > MAX_PASSWORD_LENGTH) return wrong();
     const account = await store.byEmail(email);
     if (!account) {
       await verifyDecoy(password);
-      return see(`${back}&error=invalid`);
+      return wrong();
     }
     const { ok, rehash } = await verifyPassword(password, account.passwordHash);
-    if (!ok) return see(`${back}&error=invalid`);
+    if (!ok) return wrong();
     // Stored with an older, cheaper cost: the password is at hand, so store a stronger hash now.
     if (rehash) await store.update(account.id, { passwordHash: await hashPassword(password) });
     return afterPassword(ctx, account, returnTo);
@@ -269,6 +285,16 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     );
   }
 
+  /**
+   * After a password is set or changed: no older link may set it again, and
+   * whoever was signed in with the old one (someone who made the account
+   * first with this address, say) is signed out everywhere.
+   */
+  async function passwordChanged(ctx: Context, accountId: string, keepCurrent: boolean): Promise<void> {
+    await store.deleteResetTokens(accountId);
+    await endSessions(ctx, accountId, { keepCurrent });
+  }
+
   // --- Reset and set-password links -----------------------------------------------------
   //
   // One page and one route serve both: a reset link someone asked for by
@@ -309,19 +335,22 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     const back = `${basePath}/password/forgot`;
     if (!(await limits.resetPerClient.hit(ctx.clientAddress, 'reset')).allowed) return tooMany(back);
     const email = normalizeEmail(form.email ?? '');
-    const account = isEmail(email) ? await store.byEmail(email) : undefined;
-    if (account) {
+    // Looking the account up, making the link and sending it happen after the
+    // answer, so the answer takes as long whether or not the account exists.
+    const work = (async () => {
+      const account = isEmail(email) ? await store.byEmail(email) : undefined;
+      if (!account) return;
       const token = randomToken();
       await store.saveResetToken(await sha256(token), account.id, Date.now() + RESET_MS);
       const link = `${origin}${basePath}/password/reset?token=${token}`;
-      try {
-        if (options.sendResetLink) await options.sendResetLink({ id: account.id, email: account.email, ...(account.name ? { name: account.name } : {}) }, link, ctx);
-        else await outgoing(ctx)!.send(resetEmail(issuer, account.email, link));
-      } catch (error) {
-        // A MailError's message has no address or link in it; anything else is named only.
-        console.error('[pexis] Sending a password-reset link failed:', error instanceof Error && error.name === 'MailError' ? error.message : error instanceof Error ? error.name : 'error');
-      }
-    }
+      if (options.sendResetLink) await options.sendResetLink({ id: account.id, email: account.email, ...(account.name ? { name: account.name } : {}) }, link, ctx);
+      else await outgoing(ctx)!.send(resetEmail(issuer, account.email, link));
+    })().catch((error: unknown) => {
+      // A MailError's message has no address or link in it; anything else is named only.
+      console.error('[pexis] Sending a password-reset link failed:', error instanceof Error && error.name === 'MailError' ? error.message : error instanceof Error ? error.name : 'error');
+    });
+    // On Workers, keep the work alive after the answer is sent.
+    (ctx as { cloudflare?: { waitUntil?: (promise: Promise<unknown>) => void } }).cloudflare?.waitUntil?.(work);
     // The same answer either way, so the page does not say who has an account.
     return see(`${back}?notice=reset-sent`);
   });
@@ -365,6 +394,7 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     // An emailed reset link proves the address; a link the app handed over does not.
     const proved = !token.startsWith(SET_PREFIX);
     await store.update(account.id, { passwordHash: await hashPassword(password), ...(proved ? { emailVerified: true } : {}) });
+    await passwordChanged(ctx, account.id, false);
     return see(`${basePath}/sign-in?notice=${proved ? 'reset-done' : 'password-set'}`);
   });
 
@@ -375,6 +405,28 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
       const value = ctx.session.get<T>(name);
       return value && value.until > Date.now() ? value : null;
     };
+
+    /**
+     * Uses a code from the authenticator app or a recovery code, once: the
+     * account changes only if nobody changed it since it was read, so of two
+     * requests with one code, one wins and the other is refused. The account
+     * as it now is, or null when the code is refused.
+     */
+    async function useCode(account: Account, input: string): Promise<Account | null> {
+      const state = account.twoFactor;
+      const code = input.trim();
+      if (!state || !code) return null;
+      let next: TwoFactorState | null = null;
+      if (/^\d[\d\s]{5,6}$/.test(code)) {
+        const step = await matchTotp(await openSecret(await key!, state.secret, account.id), code, state.lastUsedStep);
+        if (step !== null) next = { ...state, lastUsedStep: step };
+      } else {
+        const hash = await recoveryCodeHash(code);
+        if (state.recoveryCodes.includes(hash)) next = { ...state, recoveryCodes: state.recoveryCodes.filter((h) => h !== hash) };
+      }
+      if (!next || !(await store.updateIfUnchanged(account.id, account, { twoFactor: next }))) return null;
+      return { ...account, twoFactor: next };
+    }
 
     api.page(
       definePage({
@@ -408,24 +460,8 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
       if (!pending) return see(`${basePath}/sign-in?error=step-expired`);
       if (!(await limits.codesPerAccount.hit(`account-${pending.accountId.replace(/[^A-Za-z0-9-]/g, '')}`, 'code')).allowed) return tooMany(`${basePath}/two-factor`);
       const account = await store.get(pending.accountId);
-      if (!account?.twoFactor) return see(`${basePath}/sign-in?error=step-expired`);
-      const code = (form.code ?? '').trim();
-      const state = account.twoFactor;
-      let accepted = false;
-      if (/^\d[\d\s]{5,6}$/.test(code)) {
-        const step = await matchTotp(await openSecret(await key, state.secret, account.id), code, state.lastUsedStep);
-        if (step !== null) {
-          await store.update(account.id, { twoFactor: { ...state, lastUsedStep: step } });
-          accepted = true;
-        }
-      } else if (code) {
-        const hash = await recoveryCodeHash(code);
-        if (state.recoveryCodes.includes(hash)) {
-          await store.update(account.id, { twoFactor: { ...state, recoveryCodes: state.recoveryCodes.filter((h) => h !== hash) } });
-          accepted = true;
-        }
-      }
-      if (!accepted) return see(`${basePath}/two-factor?error=code`);
+      if (!account?.twoFactor || pending.password !== (await passwordMark(account))) return see(`${basePath}/sign-in?error=step-expired`);
+      if (!(await useCode(account, form.code ?? ''))) return see(`${basePath}/two-factor?error=code`);
       ctx.session.delete(SECOND);
       ctx.session.signIn(toUser(account));
       return see(pending.returnTo);
@@ -438,16 +474,24 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
         load: async (ctx) => {
           ctx.response.headers.set('cache-control', 'no-store');
           let setup = pendingOf<PendingSetup>(ctx, SETUP);
+          const fresh = !setup;
           // A signed-in person turning it on themselves.
           if (!setup && ctx.user?.provider === 'password') {
             setup = { accountId: ctx.user.id, returnTo: `${basePath}/account`, until: Date.now() + STEP_MS, secret: newTotpSecret(), signInAfter: false };
-            ctx.session.set(SETUP, setup);
           }
           const account = setup ? await store.get(setup.accountId) : undefined;
+          // Replacing two-factor that is already on needs a recent sign-in,
+          // before a new secret is even shown, and a current code to confirm.
+          const replacing = Boolean(account?.twoFactor);
+          if (setup && replacing && !setup.signInAfter && !signedInWithin(ctx, 300)) {
+            return redirect(`${basePath}/sign-in?fresh=1&returnTo=${encodeURIComponent(`${basePath}/two-factor/setup`)}`);
+          }
+          if (setup && fresh) ctx.session.set(SETUP, setup);
           return {
             secret: setup?.secret ?? null,
             link: setup && account ? otpauthUrl(setup.secret, issuer, account.email) : null,
             required: Boolean(setup?.signInAfter),
+            replacing,
             error: ERRORS[ctx.url.searchParams.get('error') ?? ''] ?? null,
           };
         },
@@ -470,7 +514,10 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
                   <li>Enter the 6-digit code the app shows.</li>
                 </ol>
                 <form method="post" action={`${basePath}/two-factor/confirm`} px-agent="exclude">
-                  <Field id="px-code" label="Code" name="code" type="text" autocomplete="one-time-code" inputmode="numeric" required maxlength={7} />
+                  {data.replacing ? (
+                    <Field id="px-current-code" label="Code from your current authenticator app" hint="Two-factor sign-in is already on. To replace it, enter a code from the app you use now, or one of your recovery codes." name="current" type="text" autocomplete="one-time-code" required maxlength={20} />
+                  ) : null}
+                  <Field id="px-code" label={data.replacing ? 'Code from the new setup' : 'Code'} name="code" type="text" autocomplete="one-time-code" inputmode="numeric" required maxlength={7} />
                   <button type="submit">Turn on two-factor sign-in</button>
                 </form>
               </>
@@ -495,13 +542,24 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
       if (!(await limits.codesPerAccount.hit(`account-${setup.accountId.replace(/[^A-Za-z0-9-]/g, '')}`, 'code')).allowed) return tooMany(`${basePath}/two-factor/setup`);
       const step = await matchTotp(setup.secret, form.code ?? '', -1);
       if (step === null) return see(`${basePath}/two-factor/setup?error=code`);
-      const account = await store.get(setup.accountId);
-      if (!account) return see(`${basePath}/sign-in?error=step-expired`);
+      let account = await store.get(setup.accountId);
+      if (!account || (setup.signInAfter && setup.password !== (await passwordMark(account)))) return see(`${basePath}/sign-in?error=step-expired`);
+      if (account.twoFactor) {
+        // Already on: only its owner, signed in just now and holding a current
+        // code, may replace it. An old session alone never can.
+        if (setup.signInAfter) return see(`${basePath}/sign-in?error=step-expired`);
+        if (!signedInWithin(ctx, 300)) return see(`${basePath}/sign-in?fresh=1&returnTo=${encodeURIComponent(`${basePath}/two-factor/setup`)}`);
+        const used = await useCode(account, form.current ?? '');
+        if (!used) return see(`${basePath}/two-factor/setup?error=code`);
+        account = used;
+      }
       const codes = newRecoveryCodes();
-      await store.update(account.id, {
-        twoFactor: { secret: await sealSecret(await key, setup.secret, account.id), lastUsedStep: step, recoveryCodes: await Promise.all(codes.map(recoveryCodeHash)), enabledAt: Date.now() },
-      });
+      const twoFactor: TwoFactorState = { secret: await sealSecret(await key, setup.secret, account.id), lastUsedStep: step, recoveryCodes: await Promise.all(codes.map(recoveryCodeHash)), enabledAt: Date.now() };
+      // Only over the state just read, so two setups at once cannot both win.
+      if (!(await store.updateIfUnchanged(account.id, account, { twoFactor }))) return see(`${basePath}/two-factor/setup?error=code`);
       ctx.session.delete(SETUP);
+      // Sessions signed in before this change end; this one stays.
+      await endSessions(ctx, account.id, { keepCurrent: true });
       if (setup.signInAfter) ctx.session.signIn(toUser(account));
       ctx.session.set(CODES, { codes, returnTo: setup.returnTo });
       return see(`${basePath}/two-factor/recovery-codes`);
@@ -551,6 +609,7 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
       if (!signedInWithin(ctx, 300)) return see(`${basePath}/sign-in?fresh=1&returnTo=${encodeURIComponent(`${basePath}/account`)}`);
       if (requiredFor(options, ctx.user)) return see(`${basePath}/account?error=required`);
       await store.update(ctx.user.id, { twoFactor: null });
+      await endSessions(ctx, ctx.user.id, { keepCurrent: true });
       return see(`${basePath}/account?notice=two-factor-off`);
     });
   }
@@ -569,6 +628,7 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     const problem = problemCode(form.password ?? '', account.email);
     if (problem) return see(`${back}?error=${problem}`);
     await store.update(account.id, { passwordHash: await hashPassword(form.password ?? '') });
+    await passwordChanged(ctx, account.id, true);
     return see(`${back}?notice=changed`);
   });
 
