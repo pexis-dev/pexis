@@ -59,6 +59,15 @@ describe('openai provider', () => {
     expect(await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).toEqual({ text: '{"bo', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true });
   });
 
+  it('passes the request\'s signal on, so an aborted call is never sent', async () => {
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    const before = seen.length;
+    const controller = new AbortController();
+    controller.abort();
+    await expect(model.generate({ system: '', prompt: 'x', maxTokens: 5, signal: controller.signal })).rejects.toThrow();
+    expect(seen.length).toBe(before);
+  });
+
   it('is loaded from configuration alone', async () => {
     const model = await loadModel({ provider: 'openai', model: 'gpt-model', options: { baseUrl } });
     expect(model?.provider).toBe('openai');

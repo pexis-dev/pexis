@@ -88,6 +88,39 @@ describe('ctx.ai.answer', () => {
     expect((await store.recent(10))[1]).toMatchObject({ kind: 'call', outcome: 'failed' });
   });
 
+  it('cancels a model call when the request runs out of time, and tries no other model', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let seen: AbortSignal | undefined;
+    const slow: Model = {
+      provider: 'slow',
+      model: 'm',
+      generate: (request) =>
+        new Promise((_, reject) => {
+          seen = request.signal;
+          request.signal?.addEventListener('abort', () => reject(request.signal!.reason));
+        }),
+    };
+    const large = scriptedModel(['Too late.']);
+    const answers: Answer<string>[] = [];
+    const page = definePage({
+      path: '/',
+      head: { title: 'Home', description: 'Home page.' },
+      load: async (ctx: Context) => {
+        answers.push(await ctx.ai.answer(summary()));
+        return null;
+      },
+      render: () => <p>Home</p>,
+    });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [models({ small: slow, large })], security: { timeoutSeconds: 0.05 } });
+    expect((await app.fetch(new Request(`${ORIGIN}/`))).status).toBe(503);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    expect(seen?.aborted).toBe(true);
+    expect(answers[0]).toMatchObject({ source: 'fallback', value: '2 reviews.' });
+    expect(large.requests).toEqual([]);
+    // A canceled call is not a provider failing.
+    expect(error.mock.calls.filter(([message]) => String(message).includes('Model call'))).toEqual([]);
+  });
+
   it('reuses an identical reply for a while instead of calling again', async () => {
     const small = scriptedModel(['Guests love the soup.']);
     const { get, answers } = setup({ small });

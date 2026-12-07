@@ -22,6 +22,14 @@ export interface ModelRequest {
   prompt: string;
   /** Upper limit on the reply's length, in tokens. */
   maxTokens: number;
+  /**
+   * Cancels the call when aborted, such as ctx.signal, which is aborted when
+   * the request runs out of time. Providers pass it on to their SDK, so a call
+   * still running stops, and generate() throws.
+   *
+   * @experimental
+   */
+  signal?: AbortSignal;
 }
 
 /** Tokens used by one or more model calls. Every model call reports this. */
@@ -305,7 +313,8 @@ export function hashedEmbedder(dimensions = 256): Embedder & { calls: string[][]
 /**
  * A model that returns fixed replies, for tests and for trying a feature
  * without calling a real model. Each call takes the next reply, and throws
- * when none is left. `requests` records every request it received. Its usage
+ * when none is left, or when the request's signal is aborted. `requests`
+ * records every request it received. Its usage
  * estimates tokens as one per four characters.
  *
  * @param replies The replies in order: a text, or a function that builds one from the request.
@@ -319,6 +328,7 @@ export function scriptedModel(replies: readonly (string | ((request: ModelReques
     async generate(request) {
       const reply = replies[requests.length];
       requests.push(request);
+      request.signal?.throwIfAborted();
       if (reply === undefined) throw new Error('scriptedModel: no reply left for this call.');
       const text = typeof reply === 'function' ? reply(request) : reply;
       return { text, usage: { inputTokens: Math.ceil((request.system.length + request.prompt.length) / 4), outputTokens: Math.ceil(text.length / 4) }, incomplete: false };

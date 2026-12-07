@@ -19,7 +19,7 @@
               "type": "<T>(question: Question<T>): Promise<Answer<T>>",
               "required": true,
               "default": null,
-              "description": "Answers a question from the cheapest source that can: the rule, a kept or\nrecently cached reply, the small model, the large model, then the\nfallback. A model is skipped once the daily token budget is spent, and a\nfailed or rejected call moves on to the next source, so this does not\nthrow because of a model. Every call is recorded with its token use.",
+              "description": "Answers a question from the cheapest source that can: the rule, a kept or\nrecently cached reply, the small model, the large model, then the\nfallback. A model is skipped once the daily token budget is spent, and a\nfailed or rejected call moves on to the next source, so this does not\nthrow because of a model. Every call is recorded with its token use.\nWhen ctx.signal is aborted (the request ran out of time), a model call\nstill running is canceled, no other model is tried, and the answer comes\nfrom the fallback.",
               "stability": "stable",
               "deprecated": null
             },

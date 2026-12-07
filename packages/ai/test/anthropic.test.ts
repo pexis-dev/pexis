@@ -53,6 +53,15 @@ describe('anthropic provider', () => {
     expect((await model.generate({ system: '', prompt: 'x', maxTokens: 5 })).incomplete).toBe(true);
   });
 
+  it('passes the request\'s signal on, so an aborted call is never sent', async () => {
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    const before = seen.length;
+    const controller = new AbortController();
+    controller.abort();
+    await expect(model.generate({ system: '', prompt: 'x', maxTokens: 5, signal: controller.signal })).rejects.toThrow();
+    expect(seen.length).toBe(before);
+  });
+
   it('is loaded from configuration alone', async () => {
     const model = await loadModel({ provider: 'anthropic', model: 'claude-opus-5-5' });
     expect([model?.provider, model?.model]).toEqual(['anthropic', 'claude-opus-5-5']);

@@ -15,6 +15,7 @@ import { defineProvider, type Model } from './index.js';
  * yourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.
  * The `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.
  * A reply that stopped for any reason other than finishing is marked incomplete.
+ * The request's signal is passed on, so aborting it cancels a call still running.
  *
  * @category plugins
  */
@@ -31,7 +32,7 @@ export const provider = defineProvider({
           max_tokens: request.maxTokens,
           system: request.system,
           messages: [{ role: 'user', content: request.prompt }],
-        });
+        }, request.signal ? { signal: request.signal } : undefined);
         const text = response.content
           .filter((block): block is Anthropic.TextBlock => block.type === 'text')
           .map((block) => block.text)

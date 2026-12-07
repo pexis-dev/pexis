@@ -107,6 +107,9 @@ export interface Ai {
    * fallback. A model is skipped once the daily token budget is spent, and a
    * failed or rejected call moves on to the next source, so this does not
    * throw because of a model. Every call is recorded with its token use.
+   * When ctx.signal is aborted (the request ran out of time), a model call
+   * still running is canceled, no other model is tried, and the answer comes
+   * from the fallback.
    */
   answer<T>(question: Question<T>): Promise<Answer<T>>;
   /** Whether any model is configured. Answers work either way. */
@@ -477,7 +480,7 @@ export function models(options: ModelsOptions = {}): Plugin {
     return (await store.tokensOn(dayOf(Date.now()))) >= budget;
   }
 
-  async function answer<T>(question: Question<T>, tally: RequestTally | null): Promise<Answer<T>> {
+  async function answer<T>(question: Question<T>, tally: RequestTally | null, signal: AbortSignal | undefined): Promise<Answer<T>> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(question.task)) throw new Error(`ctx.ai.answer: task "${question.task}" must be lowercase letters, digits and hyphens.`);
     const started = performance.now();
     let usage = noUsage;
@@ -518,13 +521,14 @@ export function models(options: ModelsOptions = {}): Plugin {
           const value = ask.parse(cached.text);
           if (value !== undefined) return done({ value, source: 'cache', model: label(model), usage });
         }
-        if (await overBudget()) break;
+        // A canceled page has no use for an answer from a slower model.
+        if (signal?.aborted || (await overBudget())) break;
         const callStarted = performance.now();
         let outcome: CallRecord['outcome'] = 'failed';
         let callUsage = noUsage;
         let value: T | undefined;
         try {
-          const reply = await model.generate(buildRequest(ask));
+          const reply = await model.generate({ ...buildRequest(ask), ...(signal ? { signal } : {}) });
           callUsage = reply.usage;
           if (reply.incomplete) outcome = 'incomplete';
           else {
@@ -541,7 +545,8 @@ export function models(options: ModelsOptions = {}): Plugin {
           }
         } catch (error) {
           // A provider being down is a reason to fall back, not to fail the page.
-          console.error(`[pexis] Model call for "${question.task}" on ${label(model)} failed:`, (error as Error).message);
+          // A canceled call is not a provider failing, so it is not logged as one.
+          if (!signal?.aborted) console.error(`[pexis] Model call for "${question.task}" on ${label(model)} failed:`, (error as Error).message);
         }
         usage = addUsage(usage, callUsage);
         await record({
@@ -576,7 +581,7 @@ export function models(options: ModelsOptions = {}): Plugin {
 
       api.use(async (ctx, next) => {
         const tally: RequestTally = { answers: 0, sources: { rule: 0, cache: 0, model: 0, fallback: 0 }, usage: noUsage, ms: 0 };
-        ctx.ai = { available: ladder.length > 0, answer: (q) => answer(q, tally) };
+        ctx.ai = { available: ladder.length > 0, answer: (q) => answer(q, tally, ctx.signal) };
         const response = await next();
         if (!timing || tally.answers === 0) return response;
         const s = tally.sources;

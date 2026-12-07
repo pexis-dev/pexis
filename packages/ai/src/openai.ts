@@ -16,7 +16,8 @@ import { defineProvider, type Embedder, type Model } from './index.js';
  * only to pass it to createModel(). The SDK reads OPENAI_API_KEY. The
  * `baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also
  * has embedding models, for loadEmbedder() (experimental). Servers that
- * report no usage are counted as zero tokens.
+ * report no usage are counted as zero tokens. The request's signal is passed
+ * on, so aborting it cancels a call still running.
  *
  * @category plugins
  */
@@ -51,7 +52,7 @@ export const provider = defineProvider({
           ],
           // OpenAI renamed max_tokens; most compatible servers still read the old name.
           ...(compatible ? { max_tokens: request.maxTokens } : { max_completion_tokens: request.maxTokens }),
-        });
+        }, request.signal ? { signal: request.signal } : undefined);
         const choice = response.choices[0];
         return {
           text: choice?.message.content ?? '',

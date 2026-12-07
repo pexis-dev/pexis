@@ -675,6 +675,8 @@ const summary = await ctx.ai.answer({
 
 `keep: true` stores the answer and reuses it until the question changes, so a page costs no tokens per view. Pass `models({ answers: answerStore(db) })` from `@pexis/data` to share kept answers between servers.
 
+A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback.
+
 ### Live regions
 
 Experimental. Part of a page that updates from the server, such as stock or a queue length:
