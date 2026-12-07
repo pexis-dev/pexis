@@ -1,6 +1,6 @@
 import { createApp, defineAction, definePage, field } from '@pexis/core';
 import { describe, expect, it } from 'vitest';
-import { memoryStore, sessions, sha256, signedIn, type SessionStore } from '../src/index.js';
+import { endSessions, memoryStore, sessions, sha256, signedIn, signedInWithin, type SessionStore } from '../src/index.js';
 
 const origin = 'https://example.com';
 
@@ -132,6 +132,120 @@ describe('sessions', () => {
     const cookie = valueOf(cookieOf(await post(app, 'login', { id: 'u1' })));
     await new Promise((r) => setTimeout(r, 1100));
     expect(await (await get(app, '/', cookie)).text()).toContain('anonymous');
+  });
+});
+
+describe('endSessions', () => {
+  function endApp(store: SessionStore = memoryStore()) {
+    const login = defineAction({
+      name: 'login',
+      title: 'Log in',
+      description: 'Signs in a test user.',
+      risk: 'write',
+      public: true,
+      input: { id: field.text({ label: 'Id' }), fresh: field.boolean({ label: 'Fresh', optional: true }) },
+      run: ({ id, fresh }, ctx) => {
+        ctx.session.signIn({ id }, { fresh: fresh !== false });
+        return { message: 'in' };
+      },
+    });
+    const end = defineAction({
+      name: 'end',
+      title: 'End sessions',
+      description: 'Ends every session of a user.',
+      risk: 'write',
+      public: true,
+      input: { id: field.text({ label: 'Id' }), keep: field.boolean({ label: 'Keep', optional: true }) },
+      run: async ({ id, keep }, ctx) => {
+        await endSessions(ctx, id, { keepCurrent: keep === true });
+        return { message: ctx.user ? `still ${ctx.user.id}` : 'out' };
+      },
+    });
+    const recent = definePage({ path: '/recent', head: { title: 'Recent', description: 'Recent.' }, render: ({ ctx }) => <p>{signedInWithin(ctx, 300) ? 'recent' : 'not recent'}</p> });
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: ({ ctx }) => <p>{ctx.user ? `user ${ctx.user.id}` : 'anonymous'}</p> });
+    return createApp({ origin, pages: [page, recent], actions: [login, end], plugins: [sessions({ store })] });
+  }
+  const call = (app: ReturnType<typeof endApp>, action: string, body: Record<string, string>, cookie = '') =>
+    app.fetch(new Request(`${origin}/actions/${action}`, { method: 'POST', body: new URLSearchParams(body), headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) } }));
+  const who = async (app: ReturnType<typeof endApp>, cookie: string) => (await (await app.fetch(new Request(`${origin}/`, { headers: { cookie } }))).text()).match(/<p>(.*?)<\/p>/)![1];
+
+  it("ends every one of that user's sessions, and nobody else's", async () => {
+    const app = endApp();
+    const phone = valueOf(cookieOf(await call(app, 'login', { id: 'ada' })));
+    const laptop = valueOf(cookieOf(await call(app, 'login', { id: 'ada' })));
+    const other = valueOf(cookieOf(await call(app, 'login', { id: 'bob' })));
+    const ended = await call(app, 'end', { id: 'ada' }, laptop);
+    expect(await ended.json()).toMatchObject({ message: 'out' });
+    expect(cookieOf(ended)).toMatch(/Max-Age=0/);
+    expect(await who(app, phone)).toBe('anonymous');
+    expect(await who(app, laptop)).toBe('anonymous');
+    expect(await who(app, other)).toBe('user bob');
+    // Signing in again afterwards works as usual.
+    const again = valueOf(cookieOf(await call(app, 'login', { id: 'ada' })));
+    expect(await who(app, again)).toBe('user ada');
+  });
+
+  it('keeps the current session with a new id when asked, and ends the rest', async () => {
+    const app = endApp();
+    const phone = valueOf(cookieOf(await call(app, 'login', { id: 'ada' })));
+    const laptop = valueOf(cookieOf(await call(app, 'login', { id: 'ada' })));
+    const kept = await call(app, 'end', { id: 'ada', keep: 'true' }, laptop);
+    expect(await kept.json()).toMatchObject({ message: 'still ada' });
+    const renewed = valueOf(cookieOf(kept));
+    expect(renewed).not.toBe(laptop);
+    expect(await who(app, renewed)).toBe('user ada');
+    // Kept sessions survive later requests too, and the old id is gone.
+    expect(await who(app, renewed)).toBe('user ada');
+    expect(await who(app, laptop)).toBe('anonymous');
+    expect(await who(app, phone)).toBe('anonymous');
+  });
+
+  it('keeps its mark under a key no session can have, and costs one read per signed-in request', async () => {
+    const inner = memoryStore();
+    const reads: string[] = [];
+    const writes: string[] = [];
+    const spy: SessionStore = { get: (k) => (reads.push(k), inner.get(k)), set: (k, v, e) => (writes.push(k), inner.set(k, v, e)), delete: (k) => inner.delete(k) };
+    const app = endApp(spy);
+    const cookie = valueOf(cookieOf(await call(app, 'login', { id: 'ada' })));
+    reads.length = 0;
+    await who(app, cookie);
+    expect(reads).toEqual([await sha256(cookie.split('=')[1]!), await sha256('pexis-user:ada')]);
+    writes.length = 0;
+    await call(app, 'end', { id: 'ada' });
+    expect(writes).toEqual([await sha256('pexis-user:ada')]);
+    // The mark is never mistaken for a session: it has no user.
+    expect((await inner.get(await sha256('pexis-user:ada')))!.user).toBeNull();
+  });
+
+  it('fails clearly without sessions()', async () => {
+    const end = defineAction({ name: 'end', title: 'End', description: 'Ends.', risk: 'write', public: true, input: {}, run: async (_i, ctx) => (await endSessions(ctx, 'ada'), { message: 'ok' }) });
+    const app = createApp({ origin, actions: [end] });
+    const res = await app.fetch(new Request(`${origin}/actions/end`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: '{}' }));
+    expect(res.status).toBe(500);
+  });
+});
+
+describe('fresh sign-ins', () => {
+  it('count for signedInWithin only when the sign-in proved the person is here', async () => {
+    const login = defineAction({
+      name: 'login',
+      title: 'Log in',
+      description: 'Signs in a test user.',
+      risk: 'write',
+      public: true,
+      input: { fresh: field.boolean({ label: 'Fresh', optional: true }) },
+      run: ({ fresh }, ctx) => {
+        ctx.session.signIn({ id: 'ada' }, fresh === false ? { fresh: false } : undefined);
+        return { message: 'in' };
+      },
+    });
+    const recent = definePage({ path: '/', head: { title: 'Recent', description: 'Recent.' }, render: ({ ctx }) => <p>{ctx.user ? 'in' : 'out'} {signedInWithin(ctx, 300) ? 'recent' : 'not recent'} {String(ctx.session.signedInAt === null)}</p> });
+    const app = createApp({ origin, pages: [recent], actions: [login], plugins: [sessions()] });
+    const signIn = async (body: Record<string, string>) =>
+      valueOf(cookieOf(await app.fetch(new Request(`${origin}/actions/login`, { method: 'POST', body: new URLSearchParams(body), headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }))));
+    const page = async (cookie: string) => (await (await app.fetch(new Request(`${origin}/`, { headers: { cookie } }))).text()).match(/<p>(.*?)<\/p>/)![1];
+    expect(await page(await signIn({ fresh: 'true' }))).toBe('in recent false');
+    expect(await page(await signIn({ fresh: 'false' }))).toBe('in not recent true');
   });
 });
 

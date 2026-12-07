@@ -27,4 +27,33 @@ describe('accountStore', () => {
     expect(await store.useResetToken('t1', Date.now())).toBeUndefined();
     expect(await store.useResetToken('t2', Date.now())).toBeUndefined();
   });
+
+  it('updates only an unchanged account, so of two requests with one code exactly one wins', async () => {
+    const store = accountStore(sqlite({ file: ':memory:' }));
+    await store.create({ ...account('a', 'ada@example.com'), twoFactor: { secret: 'v1.x.y', lastUsedStep: 5, recoveryCodes: ['h1', 'h2'], enabledAt: 2 } });
+    const read = (await store.get('a'))!;
+    const results = await Promise.all([
+      store.updateIfUnchanged('a', read, { twoFactor: { ...read.twoFactor!, recoveryCodes: ['h2'] } }),
+      store.updateIfUnchanged('a', read, { twoFactor: { ...read.twoFactor!, recoveryCodes: ['h2'] } }),
+    ]);
+    expect(results.sort()).toEqual([false, true]);
+    // A copy with its keys in another order still counts as the same account.
+    const now = (await store.get('a'))!;
+    const reordered = Object.fromEntries(Object.entries(now).reverse()) as typeof now;
+    expect(await store.updateIfUnchanged('a', reordered, { emailVerified: true })).toBe(true);
+    expect(await store.updateIfUnchanged('a', now, { name: 'stale' })).toBe(false);
+    expect(await store.get('a')).toMatchObject({ emailVerified: true, twoFactor: { recoveryCodes: ['h2'] } });
+    expect(await store.updateIfUnchanged('missing', now, { name: 'x' })).toBe(false);
+  });
+
+  it("deletes all of one account's reset tokens", async () => {
+    const store = accountStore(sqlite({ file: ':memory:' }));
+    await store.saveResetToken('t1', 'a', Date.now() + 60_000);
+    await store.saveResetToken('s.t2', 'a', Date.now() + 60_000);
+    await store.saveResetToken('t3', 'b', Date.now() + 60_000);
+    await store.deleteResetTokens('a');
+    expect(await store.useResetToken('t1', Date.now())).toBeUndefined();
+    expect(await store.useResetToken('s.t2', Date.now())).toBeUndefined();
+    expect(await store.useResetToken('t3', Date.now())).toBe('b');
+  });
 });

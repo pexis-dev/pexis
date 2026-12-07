@@ -51,10 +51,36 @@ export interface AccountStore {
   create(account: Account): Promise<Account | null>;
   /** Changes some of an account's fields. */
   update(id: string, patch: Partial<Pick<Account, 'passwordHash' | 'twoFactor' | 'name' | 'emailVerified'>>): Promise<void>;
+  /**
+   * Changes some of an account's fields only if the stored account is still
+   * the one read (`read`, as get() returned it), in one atomic step: true when
+   * this call made the change, false when the account changed in between or
+   * is gone. Used where a value may be used only once, such as a two-factor
+   * code, so of two requests at once exactly one wins.
+   */
+  updateIfUnchanged(id: string, read: Account, patch: Partial<Pick<Account, 'passwordHash' | 'twoFactor' | 'name' | 'emailVerified'>>): Promise<boolean>;
   /** Keeps a reset token's hash for an account until expiresAt (ms since the epoch). */
   saveResetToken(tokenHash: string, accountId: string, expiresAt: number): Promise<void>;
   /** Uses a reset token once: returns its account id and deletes it, or undefined when it is unknown or expired. */
   useResetToken(tokenHash: string, now: number): Promise<string | undefined>;
+  /** Deletes every reset and set-password token of an account, once its password is set or changed. */
+  deleteResetTokens(accountId: string): Promise<void>;
+}
+
+/** An account as text with its keys in order, so two copies compare equal however they were built. */
+export function sameAccount(a: Account, b: Account): boolean {
+  const canonical = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(canonical)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+              .map((k) => [k, canonical((value as Record<string, unknown>)[k])]),
+          )
+        : value;
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
 
 /**
@@ -82,6 +108,12 @@ export function memoryAccountStore(): AccountStore {
       const current = accounts.get(id);
       if (current) accounts.set(id, { ...current, ...structuredClone(patch) });
     },
+    async updateIfUnchanged(id, read, patch) {
+      const current = accounts.get(id);
+      if (!current || !sameAccount(current, read)) return false;
+      accounts.set(id, { ...current, ...structuredClone(patch) });
+      return true;
+    },
     async saveResetToken(tokenHash, accountId, expiresAt) {
       tokens.set(tokenHash, { accountId, expiresAt });
     },
@@ -89,6 +121,9 @@ export function memoryAccountStore(): AccountStore {
       const found = tokens.get(tokenHash);
       tokens.delete(tokenHash);
       return found && found.expiresAt > now ? found.accountId : undefined;
+    },
+    async deleteResetTokens(accountId) {
+      for (const [hash, token] of tokens) if (token.accountId === accountId) tokens.delete(hash);
     },
   };
 }

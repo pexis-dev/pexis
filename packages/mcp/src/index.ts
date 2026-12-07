@@ -21,8 +21,10 @@
 // A site split into separately deployed areas by URL (each its own app) is
 // still one site to agents: the app that serves /pexis/mcp lists the other
 // areas' tools too, from their /pexis/actions.json, and passes a call to one
-// of them on to that area's own /pexis/mcp, with the client's token, so the
-// area checks everything itself. See `areas` below.
+// of them on to that area's own /pexis/mcp, so the area checks everything
+// itself. The client's token goes only to an area that is this same site: one
+// whose published protected-resource metadata names this site's own MCP
+// endpoint, so the token was issued for it anyway. See `areas` below.
 //
 // Signing in: with oauthServer() from @pexis/auth/server, a client may send an
 // OAuth access token. It is checked only here (as ctx.bearer), and the person
@@ -89,6 +91,11 @@ export interface McpOptions {
    * from configuration. Each area runs mcp() itself, with the same origin and,
    * for sign-in, oauthServer() on the same store. Tools that need approval stay
    * with their own area.
+   *
+   * A client's token is passed on only to an area whose
+   * `/.well-known/oauth-protected-resource/pexis/mcp` names this site's own
+   * endpoint (`<origin>/pexis/mcp`), as oauthServer() does when the area has
+   * the same origin. Any other area gets the call without it.
    *
    * @experimental
    */
@@ -244,6 +251,8 @@ const AREA_TIMEOUT_MS = 10_000;
 interface AreaTools {
   at: number;
   tools: Map<string, { area: string; tool: Record<string, unknown> }>;
+  /** Areas that said they are this same site, so may receive the client's token. */
+  sameSite: Set<string>;
 }
 
 /** Parses error and scope from a WWW-Authenticate Bearer challenge. */
@@ -294,8 +303,19 @@ export function mcp(options: McpOptions = {}): Plugin {
       async function readAreas(): Promise<AreaTools> {
         const taken = new Set(localTools().map((t) => t.name as string));
         const found = new Map<string, { area: string; tool: Record<string, unknown> }>();
+        const sameSite = new Set<string>();
+        const resource = `${new URL(api.config.origin).origin}${MCP_PATH}`;
         let complete = true;
         for (const area of areas) {
+          try {
+            // Whether the area is this site: its tokens are for our endpoint.
+            const metadata = await fetch(`${area}/.well-known/oauth-protected-resource${MCP_PATH}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(AREA_TIMEOUT_MS), redirect: 'error' });
+            const described = metadata.ok ? ((await metadata.json().catch(() => null)) as { resource?: unknown } | null) : null;
+            if (described?.resource === resource) sameSite.add(area);
+          } catch (error) {
+            complete = false;
+            console.error(`[pexis] mcp({ areas }): could not read the protected-resource metadata of ${area}:`, (error as Error).message);
+          }
           try {
             const response = await fetch(`${area}/pexis/actions.json`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(AREA_TIMEOUT_MS) });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -327,7 +347,7 @@ export function mcp(options: McpOptions = {}): Plugin {
           }
         }
         // A list with an area missing is tried again on the next request.
-        return { at: complete ? Date.now() : 0, tools: found };
+        return { at: complete ? Date.now() : 0, tools: found, sameSite };
       }
       async function areaTools(): Promise<AreaTools['tools']> {
         if (areas.length === 0) return new Map();
@@ -342,10 +362,15 @@ export function mcp(options: McpOptions = {}): Plugin {
       /** Passes a call on to the area that has the tool: its own endpoint checks and runs it. */
       async function callArea(area: string, params: Params, ctx: Context): Promise<Record<string, unknown>> {
         const headers = new Headers({ 'content-type': 'application/json', accept: 'application/json', 'mcp-protocol-version': AREA_VERSION });
-        // As for this app's own tools: the token, which is for this site's
-        // /pexis/mcp and so for the area's too, or else the client's cookies,
-        // which are this site's (one domain). Never both.
-        const names = ctx.request.headers.has('authorization') ? ['authorization', 'accept-language', 'user-agent'] : ['cookie', 'accept-language', 'user-agent'];
+        // As for this app's own tools: the token, or else the client's
+        // cookies, which are this site's (one domain). Never both. The token is
+        // for this site's /pexis/mcp, so it goes only to an area that said it
+        // is this site; another area gets neither, and asks to sign in itself.
+        const token = ctx.request.headers.has('authorization');
+        if (token && !remote?.sameSite.has(area)) {
+          once(`mcp({ areas }): ${area} does not publish this site's protected-resource metadata (${new URL(api.config.origin).origin}${MCP_PATH}), so tokens are not passed on to it.`);
+        }
+        const names = token ? [...(remote?.sameSite.has(area) ? ['authorization'] : []), 'accept-language', 'user-agent'] : ['cookie', 'accept-language', 'user-agent'];
         for (const name of names) {
           const value = ctx.request.headers.get(name);
           if (value !== null) headers.set(name, value);

@@ -9,6 +9,8 @@
 // - Sessions end after an idle timeout and an absolute lifetime.
 // - Anonymous visitors get no cookie until something is stored.
 // - Responses that used a session are marked private and never cached.
+// - endSessions() ends every session of one user at once: a mark per user,
+//   kept in the same store, says which sign-ins no longer count.
 
 import { definePlugin, type Context, type Plugin } from '@pexis/core';
 
@@ -32,7 +34,12 @@ export interface User {
 export interface Session {
   /** The signed-in user, or null. */
   readonly user: User | null;
-  /** When this person last actually signed in (ms since the epoch), or null. For "sign in again" before sensitive actions. */
+  /**
+   * When this person last proved who they are (ms since the epoch), or null:
+   * a password, or a provider that showed it asked for their credentials just
+   * then. A sign-in with `{ fresh: false }`, such as a provider remembering
+   * them, leaves it null. For "sign in again" before sensitive actions.
+   */
   readonly signedInAt: number | null;
   /** A value kept in the session, or undefined. */
   get<T = unknown>(key: string): T | undefined;
@@ -40,8 +47,13 @@ export interface Session {
   set(key: string, value: unknown): void;
   /** Removes a value. */
   delete(key: string): void;
-  /** Signs a user in, replacing the session ID. */
-  signIn(user: User): void;
+  /**
+   * Signs a user in, replacing the session ID. Pass `{ fresh: false }` when
+   * the sign-in did not prove the person is here now, such as a provider
+   * that may have remembered them: they are signed in, but signedInWithin()
+   * does not count it. Default: fresh.
+   */
+  signIn(user: User, options?: { fresh?: boolean }): void;
   /** Signs out and ends the session, replacing the session ID. */
   signOut(): void;
 }
@@ -69,7 +81,10 @@ export interface StoredSession {
   createdAt: number;
   /** When the session was last used, in ms since the epoch. */
   touchedAt: number;
-  /** When the user last signed in. Missing in sessions stored before it existed. */
+  /**
+   * When the user last proved who they are (a fresh sign-in). Missing when
+   * the sign-in was not fresh, and in sessions stored before it existed.
+   */
   signedInAt?: number;
 }
 
@@ -77,7 +92,11 @@ export interface StoredSession {
 export interface SessionStore {
   /** The session stored under key, or undefined when there is none or it expired. */
   get(key: string): Promise<StoredSession | undefined>;
-  /** Stores a session until expiresAt (ms since the epoch). */
+  /**
+   * Stores a session until expiresAt (ms since the epoch). endSessions() also
+   * keeps a mark per user here, under a key no session can have, shaped like
+   * a session with no user.
+   */
   set(key: string, value: StoredSession, expiresAt: number): Promise<void>;
   /** Removes a session. */
   delete(key: string): Promise<void>;
@@ -121,6 +140,9 @@ export function memoryStore(options: {
         const oldest = entries.keys().next().value;
         if (oldest !== undefined) entries.delete(oldest);
       }
+      // Rewritten entries move to the end, so an endSessions() mark is always
+      // newer than the sessions it ends and is never dropped before them.
+      entries.delete(key);
       entries.set(key, { value: structuredClone(value), expiresAt });
     },
     async delete(key) {
@@ -128,6 +150,22 @@ export function memoryStore(options: {
     },
   };
 }
+
+/** What the middleware shares with endSessions() for one request. */
+interface Handle {
+  store: SessionStore;
+  absolute: number;
+  /** The request's own cookie session; null for an agent's request. */
+  state: SessionState | null;
+}
+const handles = new WeakMap<object, Handle>();
+
+/**
+ * Where a user's "sessions valid after" mark is kept. Session keys are
+ * SHA-256 hashes of base64url tokens, which never contain ':', so no session
+ * key can equal this one.
+ */
+const markKey = (userId: string) => sha256(`pexis-user:${userId}`);
 
 /** What sessions() takes. */
 export interface SessionOptions {
@@ -244,6 +282,8 @@ class SessionState implements Session {
   rotate = false;
   ended = false;
   read = false;
+  /** Users whose sessions endSessions() ended during this request, with the mark's time. */
+  marks = new Map<string, number>();
 
   constructor(stored: StoredSession | undefined) {
     const now = Date.now();
@@ -251,8 +291,9 @@ class SessionState implements Session {
     this.values = stored?.values ?? {};
     this.createdAt = stored?.createdAt ?? now;
     this.touchedAt = stored?.touchedAt ?? now;
-    // Older stored sessions: signing in also started the session.
-    this.signedInAt = stored?.signedInAt ?? (stored?.user ? stored.createdAt : null);
+    // Only a recorded fresh sign-in counts; older sessions, which recorded
+    // every sign-in alike, ask the person to sign in again.
+    this.signedInAt = stored?.user && typeof stored.signedInAt === 'number' ? stored.signedInAt : null;
   }
 
   get<T>(key: string): T | undefined {
@@ -270,11 +311,11 @@ class SessionState implements Session {
       this.changed = true;
     }
   }
-  signIn(user: User): void {
+  signIn(user: User, options: { fresh?: boolean } = {}): void {
     if (!user || typeof user.id !== 'string' || !user.id) throw new Error('session.signIn(user): user.id must be a non-empty string.');
     this.user = { ...user };
     this.createdAt = Date.now();
-    this.signedInAt = this.createdAt;
+    this.signedInAt = options.fresh === false ? null : this.createdAt;
     this.changed = true;
     this.rotate = true;
     this.ended = false;
@@ -333,6 +374,7 @@ export function sessions(options: SessionOptions = {}): Plugin {
             signOut: refuse('sign out; revoke the grant instead'),
           };
           ctx.session = Object.freeze(readOnly);
+          handles.set(ctx, { store, absolute, state: null });
           Object.defineProperty(ctx, 'user', { configurable: true, enumerable: true, value: user });
           const response = await next();
           const headers = new Headers(response.headers);
@@ -351,10 +393,20 @@ export function sessions(options: SessionOptions = {}): Plugin {
             await store.delete(storedKey);
             stored = undefined;
           }
+          // Signed in at or before endSessions() last ran for this user: the
+          // sign-in no longer counts. One read per signed-in request.
+          if (stored?.user && typeof stored.user.id === 'string') {
+            const mark = await store.get(await markKey(stored.user.id));
+            if (mark && stored.createdAt <= mark.createdAt) {
+              await store.delete(storedKey);
+              stored = undefined;
+            }
+          }
         }
 
         const state = new SessionState(stored);
         ctx.session = state;
+        handles.set(ctx, { store, absolute, state });
         Object.defineProperty(ctx, 'user', {
           configurable: true,
           enumerable: true,
@@ -373,6 +425,14 @@ export function sessions(options: SessionOptions = {}): Plugin {
           if (storedKey) await store.delete(storedKey);
           if (token) cookieHeader = sessionCookie(settings, '', 0);
         } else {
+          // A session that outlived endSessions() in this request (kept, or
+          // signed in after it) must count as newer than the mark.
+          const mark = state.user ? state.marks.get(state.user.id) : undefined;
+          if (mark !== undefined && state.createdAt <= mark) {
+            state.createdAt = mark + 1;
+            state.changed = true;
+            state.rotate = true;
+          }
           const stale = stored !== undefined && now - stored.touchedAt > TOUCH_INTERVAL_MS;
           const hasContent = state.user !== null || Object.keys(state.values).length > 0;
           if (hasContent && (state.changed || stale || !stored)) {
@@ -405,6 +465,61 @@ export function sessions(options: SessionOptions = {}): Plugin {
 }
 
 /**
+ * Ends every session of one user, on every device, from the next request on:
+ * after a password reset or change, when two-factor sign-in changes, and when
+ * the app removes, bans or demotes someone. `ctx.user` is a copy made at
+ * sign-in, so a change to the person (a new role, a ban) reaches their
+ * sessions only when they sign in again; end their sessions to make it count
+ * now.
+ *
+ * The session making this request ends too, unless it belongs to that user
+ * and `keepCurrent` is set: then it gets a new id and stays signed in, as
+ * after changing your own password. Grants given to agents (tokens) are not
+ * sessions; revoke them separately.
+ *
+ * @experimental Still being designed: may change without a deprecation period.
+ * @param ctx The request's context.
+ * @param userId The user's id, as in `ctx.user.id`.
+ * @param options Whether to keep the current session when it is that user's.
+ * @example
+ * ```ts
+ * // In a staff action that bans someone:
+ * await ctx.db.run(sql`UPDATE users SET banned = 1 WHERE id = ${input.user}`);
+ * await endSessions(ctx, input.user);
+ * ```
+ */
+export async function endSessions(
+  ctx: Context,
+  userId: string,
+  options: {
+    /**
+     * Keep the session making this request signed in, with a new id, when it is that user's.
+     *
+     * @default false
+     */
+    keepCurrent?: boolean;
+  } = {},
+): Promise<void> {
+  const handle = handles.get(ctx);
+  if (!handle) throw new Error('endSessions(): add sessions() to the app first, before the plugin that calls it.');
+  if (typeof userId !== 'string' || !userId) throw new Error('endSessions(ctx, userId): userId must be a non-empty string.');
+  const now = Date.now();
+  // Every session older than the absolute lifetime has ended anyway, so the mark need not outlast it.
+  await handle.store.set(await markKey(userId), { user: null, values: {}, createdAt: now, touchedAt: now }, now + handle.absolute);
+  const state = handle.state;
+  if (!state) return;
+  if (state.user?.id === userId) {
+    if (options.keepCurrent) {
+      state.changed = true;
+      state.rotate = true;
+    } else {
+      state.signOut();
+    }
+  }
+  state.marks.set(userId, Math.max(now, state.marks.get(userId) ?? 0));
+}
+
+/**
  * For actions: only signed-in users may call it.
  *
  * @param ctx The request's context.
@@ -418,8 +533,10 @@ export function signedIn(ctx: Context): boolean {
 }
 
 /**
- * For sensitive actions: the person signed in within the last `seconds`
- * (default five minutes), not just at some point. Pair it with
+ * For sensitive actions: the person proved who they are within the last
+ * `seconds` (default five minutes), not just at some point. Only a fresh
+ * sign-in counts (see Session.signedInAt): a password, or a provider that
+ * showed it asked for credentials, never one that may have remembered them. Pair it with
  * requireRecentSignIn() from @pexis/auth on the page with the form, so people
  * are asked to sign in again before they get there.
  *

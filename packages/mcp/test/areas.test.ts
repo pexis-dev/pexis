@@ -1,6 +1,6 @@
 // A site split into separately deployed areas: the app serving /pexis/mcp
 // lists the other areas' tools and passes calls to them on to the area.
-import { createApp, defineAction, field } from '@pexis/core';
+import { createApp, defineAction, definePlugin, field } from '@pexis/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mcp } from '../src/index.js';
 
@@ -31,9 +31,18 @@ const order = defineAction({ name: 'order', title: 'Order', description: 'Orders
 // Same name as the front app's own tool: the front app's wins.
 const clash = defineAction({ name: 'search', title: 'Menu search', description: 'Finds dishes.', risk: 'read', input: {}, run: () => ({ message: 'dishes' }) });
 
-function setup(options: { menuDown?: boolean; menuSignIn?: 'required' } = {}) {
+/** What oauthServer() publishes: the MCP endpoint its tokens are for. */
+const resourceMetadata = (resource: string) =>
+  definePlugin({ name: 'resource-metadata', setup: (api) => api.route('GET', '/.well-known/oauth-protected-resource/pexis/mcp', () => Response.json({ resource })) });
+
+function setup(options: { menuDown?: boolean; menuSignIn?: 'required'; menuResource?: string | null } = {}) {
   // The menu area: its own app, same public origin, its own /pexis/mcp.
-  const menu = createApp({ origin: ORIGIN, actions: [checkDish, members, order, clash], plugins: [mcp(options.menuSignIn ? { signIn: options.menuSignIn } : {})] });
+  const resource = options.menuResource === undefined ? `${ORIGIN}/pexis/mcp` : options.menuResource;
+  const menu = createApp({
+    origin: ORIGIN,
+    actions: [checkDish, members, order, clash],
+    plugins: [mcp(options.menuSignIn ? { signIn: options.menuSignIn } : {}), ...(resource ? [resourceMetadata(resource)] : [])],
+  });
   const seen: Request[] = [];
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -97,6 +106,19 @@ describe('mcp areas', () => {
     expect(withCookie.result.content[0].text).toBe('9 euros.');
     passed = seen.filter((r) => r.url.endsWith('/pexis/mcp')).at(-1)!;
     expect(passed.headers.get('cookie')).toBe('sid=member');
+  });
+
+  it('passes the token only to an area that publishes this site’s own endpoint as its resource', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const menuResource of [null, 'https://elsewhere.example/pexis/mcp']) {
+      const { front, seen } = setup({ menuResource });
+      const res = await (await front.fetch(call('tools/call', { name: 'member_price' }, { authorization: 'Bearer member-token', cookie: 'sid=member' }))).json();
+      const passed = seen.filter((r) => r.url.endsWith('/pexis/mcp')).at(-1)!;
+      expect(passed.headers.get('authorization')).toBeNull();
+      expect(passed.headers.get('cookie')).toBeNull();
+      expect(res.result.content[0].text).not.toBe('9 euros.');
+    }
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('tokens are not passed on to it'));
   });
 
   it('answers with the area’s sign-in challenge', async () => {

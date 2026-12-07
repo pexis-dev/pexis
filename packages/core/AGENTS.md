@@ -483,7 +483,17 @@ import { signedInWithin } from '@pexis/sessions';
 // The action itself:        permission: (ctx) => signedInWithin(ctx, 300)
 ```
 
-The provider is asked for the person's credentials again (`prompt=login`), and providers that speak OpenID Connect (Google, Microsoft, Apple, `oidc()`) must prove it with a recent `auth_time`. GitHub does not speak OpenID Connect, so it cannot prove it.
+The provider is asked for the person's credentials again (`prompt=login`), and providers that speak OpenID Connect (Google, Microsoft, Apple, `oidc()`) must prove it with a recent `auth_time`. Only a sign-in that proved it, or a password, counts as recent: an ordinary provider sign-in may have been remembered by the provider, and GitHub does not speak OpenID Connect, so a GitHub sign-in never counts. Code that signs people in itself passes `ctx.session.signIn(user, { fresh: false })` when the sign-in proved nothing.
+
+`ctx.user` is a copy made at sign-in. When you remove, ban or demote someone, end their sessions so the change counts now, not at their next sign-in:
+
+```ts
+import { endSessions } from '@pexis/sessions';
+// In the action that bans someone, after the change:
+// await endSessions(ctx, input.user);
+```
+
+It signs them out everywhere from their next request (experimental). `{ keepCurrent: true }` keeps the session making the request, with a new id, when it is theirs. `@pexis/auth` already does this after a password reset or change and when two-factor sign-in changes.
 
 ### Sign-in with an email and a password
 
@@ -507,8 +517,9 @@ import { configFromEnv, mail, mailer } from '@pexis/mail';
 - **Inviting people, without email:** `const signIn = auth({ … })`, then in a staff action, after creating the account with an empty `passwordHash` (it cannot sign in yet), `await signIn.passwordLink(account.id)` returns a one-time link to choose a password, for 72 hours by default. Show it to staff (`link: { href, text }` in the result) or send it yourself. It does not mark the email verified.
 - **How passwords are kept:** scrypt hashes (`scrypt$N$r$p$salt$hash`), never the password. An account moved from another app in that form signs in as before, and its hash is made stronger at the next sign-in. New passwords need at least 12 characters, with no rules about symbols (NIST's advice). `hashPassword()` makes a hash for accounts you create yourself.
 - **Two-factor sign-in:** codes from an authenticator app (TOTP), with ten one-time recovery codes shown once. Each person's TOTP secret is encrypted with AES-256-GCM under `key`: 32 random bytes from the environment (`openssl rand -base64 32`), never in source code. `required` makes it compulsory for everyone or for some people, such as staff; they set it up on their next sign-in.
-- **Guessing:** sign-in tries are limited per account and per client address, wrong emails and wrong passwords get the same answer in the same time, and reset requests answer the same whether or not the account exists.
-- **Your own users table:** `store` is a small interface (`byEmail`, `get`, `create`, `update`, and two methods for reset tokens), so it can read and write the table you already have instead of `accountStore(db)`. `create` returns the account as stored, so a table that numbers its own rows returns its id, and the person is signed in with that. `passwordProblem(password, email)` gives the same rules for passwords you set on your own pages.
+- **Guessing:** wrong passwords are limited per account and every try per client address, wrong emails and wrong passwords get the same answer in the same time, and reset requests answer the same, in the same time, whether or not the account exists (the link is made and sent after the answer). Each two-factor code and recovery code works once, even for two requests at the same moment.
+- **After a password changes:** a reset, a set-password link or a change cancels every other reset link and signs the account out everywhere else (a change keeps the session that made it). Turning two-factor sign-in on or off does the same. Replacing two-factor that is already on needs a sign-in in the last five minutes and a code from the current app or a recovery code.
+- **Your own users table:** `store` is a small interface (`byEmail`, `get`, `create`, `update`, `updateIfUnchanged`, and three methods for reset tokens), so it can read and write the table you already have instead of `accountStore(db)`. `updateIfUnchanged(id, read, patch)` changes the account only if it is still the one read, in one step (a conditional `UPDATE`), and says whether it did. `create` returns the account as stored, so a table that numbers its own rows returns its id, and the person is signed in with that. `passwordProblem(password, email)` gives the same rules for passwords you set on your own pages.
 
 These are sign-in pages, never actions: actions are offered to agents, and agents are never given passwords.
 
@@ -612,7 +623,7 @@ export default staffAction({
 });
 ```
 
-- The staff list comes from the environment: user ids (`ctx.user.id`, such as `google:1098765432`) or email addresses, which count only when the provider verified them. Ids are safer: they never change hands.
+- The staff list comes from the environment: user ids (`ctx.user.id`, such as `google:1098765432`) or email addresses, which count only when the provider verified them, even where user ids are email addresses. Ids are safer: they never change hands.
 - A staff action is for people only. Agents never see it, JSON calls are refused, and it runs only from a form a browser submits on your site.
 - An irreversible one needs a sign-in in the last five minutes. Put `requireRecentSignIn(ctx)` in the `load` of the page with the form, so staff are asked to sign in again before they get there. `isStaff(ctx)` tells a page whether to show the form.
 - Each call is written to the audit log, at `/pexis/admin/audit`: who, which action, which record (from `record()`), the field names and the outcome, never the values. `record()` should return an id, never personal data.
@@ -719,7 +730,7 @@ import { mcp } from '@pexis/mcp';
 // Without a database, approvals() keeps requests in memory, for one server.
 ```
 
-AI apps connect to `/pexis/mcp` and see the same actions as tools, through the same permission checks. An action with `confirm: true` (or `risk: 'irreversible'`) is offered only with `approvals()`: the call returns a link, and the person approves the exact values on your site before anything runs. The app can then check the outcome with the built-in `pexis-approval-status` tool, which reads only this site's own approval links.
+AI apps connect to `/pexis/mcp` and see the same actions as tools, through the same permission checks. An action with `confirm: true` (or `risk: 'irreversible'`) is offered only with `approvals()`: the call returns a link, and the person approves the exact values on your site before anything runs. Asking is checked like doing: the action's permission must allow whoever asks, and without anyone signed in only `public: true` actions can be staged. The app can then check the outcome with the built-in `pexis-approval-status` tool, which reads only this site's own approval links.
 
 ### Letting AI apps sign in as a person
 
@@ -966,7 +977,7 @@ const res = await fetch(`${process.env.MENU_URL}/actions/check_dish`, {
 const found = (await res.json()) as { ok: boolean; message: string };
 ```
 
-- Agents still see one site. The front app's `mcp()` lists every area's tools and passes calls to the area that has them, with the client's token:
+- Agents still see one site. The front app's `mcp()` lists every area's tools and passes calls to the area that has them, with the client's token. The token goes only to an area whose `/.well-known/oauth-protected-resource/pexis/mcp` names this site's own endpoint, which `oauthServer()` publishes on an area with the same `origin`:
 
 ```ts
 // The front app

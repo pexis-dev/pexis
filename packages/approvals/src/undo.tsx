@@ -231,7 +231,7 @@ const left = (ms: number): string => {
   return `${hours} hour${hours === 1 ? '' : 's'}`;
 };
 
-function withDirective(csp: string, directive: string, sources: string): string {
+export function withDirective(csp: string, directive: string, sources: string): string {
   const parts = csp
     .split(';')
     .map((p) => p.trim())

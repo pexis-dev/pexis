@@ -97,15 +97,19 @@ export interface StaffList {
 /**
  * Reads a staff list such as "google:1098765432, ada@example.com". An entry is
  * a user id (ctx.user.id), or an email address that counts only when the
- * sign-in provider verified it.
+ * sign-in provider verified it. An entry with "@" is always an email address,
+ * even when user ids are email addresses too.
  */
 export function parseStaff(value: string | undefined): StaffList {
   const ids = new Set<string>();
   const emails = new Set<string>();
   for (const entry of (value ?? '').split(/[\s,]+/)) {
     if (entry === '') continue;
-    ids.add(entry);
+    // An email address names a person only through a verified email, never
+    // as an id: apps often use the email as the id, and an unverified one
+    // (a sign-up with someone else's address) must not make anyone staff.
     if (entry.includes('@')) emails.add(entry.toLowerCase());
+    else ids.add(entry);
   }
   return { ids, emails };
 }

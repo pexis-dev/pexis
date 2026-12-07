@@ -233,7 +233,10 @@ export function requireUser(ctx: Context = getContext()): Redirect | null {
  * an account): sends people who signed in more than `seconds` ago (default
  * five minutes) to sign in again, and back here afterwards. The provider is
  * asked to make them enter their credentials again, and providers that speak
- * OpenID Connect must prove it. Guard the action itself too, with
+ * OpenID Connect must prove it. A sign-in that proves nothing (GitHub, or any
+ * provider not asked to) never counts as recent, so people who sign in only
+ * that way cannot pass it: offer a password or an OpenID Connect provider
+ * where it matters. Guard the action itself too, with
  * permission: (ctx) => signedInWithin(ctx, 300) from @pexis/sessions.
  *
  * @param ctx The request's context. Default: the current request's.
@@ -437,14 +440,19 @@ export function auth(options: AuthOptions): AuthPlugin {
           const tokens = (await res.json()) as TokenResponse;
 
           let claims: Claims | undefined;
+          // Whether this sign-in proved the person entered their credentials
+          // just now. Only an OpenID Connect provider asked to (max_age=0,
+          // prompt=login) that reports an auth_time after the start can; a
+          // provider may otherwise have remembered them, and a browser left
+          // signed in there must not pass signedInWithin() here.
+          let fresh = false;
           if (p.oidc) {
             if (!tokens.id_token || !found.keys) throw new Error(`${p.name} returned no ID token.`);
             claims = await verifyJwt(tokens.id_token, found.keys, { issuer: p.issuerCheck ?? p.issuer!, audience: p.clientId, nonce: flow.nonce });
-            // A provider that skipped the credentials (an old session) has not
-            // proved the person is here now: auth_time must be after the start.
             if (flow.fresh) {
               const authTime = typeof claims.auth_time === 'number' ? claims.auth_time * 1000 : 0;
               if (authTime < flow.startedAt - 60_000) return done(failWith('stale', flow.returnTo));
+              fresh = true;
             }
           }
           const profile = await p.profile({ ...(claims ? { claims } : {}), tokens, fetch: doFetch, form: fields });
@@ -459,7 +467,7 @@ export function auth(options: AuthOptions): AuthPlugin {
                 ...(profile.picture ? { picture: profile.picture } : {}),
               } satisfies User);
           if (!user) return done(failWith('refused', flow.returnTo));
-          ctx.session.signIn(user);
+          ctx.session.signIn(user, { fresh });
           return done(new Response(null, { status: 303, headers: { location: flow.returnTo, 'cache-control': 'no-store' } }));
         } catch (error) {
           // Details stay in the server log; the person sees a plain message.
