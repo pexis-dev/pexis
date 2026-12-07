@@ -1,11 +1,12 @@
 // `pexis ci`: each platform's workflow runs the same checks, an app inside a
 // larger repository is handled, and running it again replaces only Pexis's
 // steps; a file someone else wrote is replaced only when the person agrees.
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BEGIN, CI_PLATFORMS, ciFiles, END, existingCi, merge, readCiProject, writeCi, type CiPlatform, type CiProject } from '../src/ci.js';
+import { ACTIONS, BEGIN, CI_PLATFORMS, ciFiles, END, existingCi, merge, readCiProject, writeCi, type CiPlatform, type CiProject } from '../src/ci.js';
 
 const project = (over: Partial<CiProject> = {}): CiProject => ({ manager: 'npm', lockfile: 'package-lock.json', dir: '.', branch: 'main', typescript: true, tests: true, ...over });
 const platforms = Object.keys(CI_PLATFORMS) as CiPlatform[];
@@ -24,7 +25,7 @@ describe('the workflow for each platform', () => {
     const [file] = ciFiles(platform, project());
     expect(file!.path).toBe(CI_PLATFORMS[platform].file);
     const text = file!.content;
-    const order = ['npm ci', 'npx tsc --noEmit', 'npm test', 'npx pexis check', 'npx pexis build', 'npm audit --audit-level=high'].map((step) => text.indexOf(step));
+    const order = ['npm ci', 'npx --no-install tsc --noEmit', 'npm test', 'npx --no-install pexis check', 'npx --no-install pexis build', 'npm audit --audit-level=high'].map((step) => text.indexOf(step));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(text.indexOf(BEGIN)).toBeGreaterThan(0);
@@ -44,9 +45,29 @@ describe('the workflow for each platform', () => {
     expect(dependabot!.content).toContain('package-ecosystem: github-actions');
   });
 
+  it.each(['npm', 'pnpm', 'yarn', 'bun'] as const)('on GitHub with %s: every action is pinned by commit, with its version beside it', (manager) => {
+    const workflow = ciFiles('github', project({ manager }))[0]!.content;
+    const uses = [...workflow.matchAll(/uses: (\S+)(.*)/g)];
+    expect(uses.length).toBeGreaterThanOrEqual(2);
+    // A tag can be moved to other code; a commit cannot.
+    for (const [, action, rest] of uses) {
+      expect(action).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+      expect(rest).toMatch(/^ # v\d+\.\d+\.\d+$/);
+    }
+  });
+
+  it.each(platforms)('%s: runs only installed commands, so a missing package is never fetched in its place', (platform) => {
+    for (const manager of ['npm', 'pnpm', 'yarn', 'bun'] as const) {
+      // The commands, not the comments (which say how to run pexis ci itself).
+      const commands = ciFiles(platform, project({ manager }))[0]!.content.split('\n').filter((line) => !/^\s*(#|\/\/)/.test(line)).join('\n');
+      // Plain npx or bunx would fetch an unrelated "pexis" or "tsc" package from the registry.
+      expect(commands).not.toMatch(/\b(?:npx|bunx) (?:pexis|tsc)\b/);
+    }
+  });
+
   it('uses the package manager the lockfile names', () => {
     const pnpm = ciFiles('github', project({ manager: 'pnpm', lockfile: 'pnpm-lock.yaml' }))[0]!.content;
-    expect(pnpm).toContain('pnpm/action-setup@v4');
+    expect(pnpm).toContain('pnpm/action-setup@');
     expect(pnpm).toContain('version: 10');
     expect(pnpm).toContain("'pnpm install --frozen-lockfile'");
     expect(pnpm).toContain("'pnpm exec pexis check'");
@@ -57,13 +78,13 @@ describe('the workflow for each platform', () => {
     expect(yarn).not.toContain('audit');
     const bun = ciFiles('travis', project({ manager: 'bun', lockfile: 'bun.lock' }))[0]!.content;
     expect(bun).toContain("'bun install --frozen-lockfile'");
-    expect(bun).toContain("'bunx pexis build'");
+    expect(bun).toContain("'bun run pexis build'");
   });
 
   it('runs in the app folder when the app is not the repository root, and skips steps the app has no use for', () => {
     const text = ciFiles('gitlab', project({ dir: 'apps/web', typescript: false, tests: false }))[0]!.content;
     expect(text).toContain("'cd apps/web && npm ci'");
-    expect(text).toContain("'cd apps/web && npx pexis check'");
+    expect(text).toContain("'cd apps/web && npx --no-install pexis check'");
     expect(text).not.toContain('tsc');
     expect(text).not.toContain('npm test');
   });
@@ -126,5 +147,30 @@ describe('running it again', () => {
     expect(files.get('/repo/.gitlab-ci.yml')).toContain(BEGIN);
     const again = await writeCi({ repoRoot: '/repo', platform: 'gitlab', project: project(), ask: null, ...io });
     expect(again.lines).toEqual(['.gitlab-ci.yml is up to date.']);
+  });
+});
+
+describe("this repository's own workflows", () => {
+  const workflow = (name: string) => readFileSync(fileURLToPath(new URL(`../../../.github/workflows/${name}`, import.meta.url)), 'utf8');
+  // The jobs of a workflow, by name: each runs from its own two-space-indented key to the next.
+  const jobs = (text: string) => Object.fromEntries(text.split(/\n(?=  [\w-]+:\n)/).slice(1).map((job) => [job.slice(2, job.indexOf(':')), job]));
+
+  it('pins the same checkout and setup-node commits that apps are given', () => {
+    const own = workflow('ci.yml') + workflow('release.yml');
+    expect(own).toContain(`uses: ${ACTIONS.checkout}`);
+    expect(own).toContain(`uses: ${ACTIONS.setupNode}`);
+  });
+
+  it('runs no dependency code in the release job that can ask for the identity npm trusts', () => {
+    const release = jobs(workflow('release.yml').slice(workflow('release.yml').indexOf('\njobs:\n') + 6));
+    const trusted = Object.entries(release).filter(([, job]) => /id-token: write/.test(job));
+    expect(trusted.map(([name]) => name)).toEqual(['publish']);
+    const publish = trusted[0]![1];
+    // No checkout, install, build or package scripts: only npm publishing the packed tarballs.
+    expect(publish).not.toMatch(/actions\/checkout|npm ci|npm install|npm run|node scripts/);
+    expect(publish).toMatch(/npm publish "tarballs\/\$file" --ignore-scripts --provenance/);
+    expect(release.pack).toContain('npm ci');
+    expect(release.pack).not.toContain('id-token');
+    for (const [, action] of workflow('release.yml').matchAll(/uses: (\S+)/g)) expect(action).toMatch(/@[0-9a-f]{40}$/);
   });
 });

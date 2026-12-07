@@ -47,18 +47,15 @@ jobs:
             (cd "$dir" && npm pack --dry-run 2>&1 | grep -E 'name:|version:|total files:')
           done
 
-  publish:
-    name: Publish to npm
+  # Installing and building run dependency code (install scripts, the
+  # compiler, the test tools), so they happen here, where no id-token can be
+  # requested. This job hands the publish job finished tarballs and nothing else.
+  pack:
+    name: Build and pack
     needs: check
     if: inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Publishing waits for approval in this environment.
-    environment: npm
-    permissions:
-      contents: read
-      # npm provenance, and trusted publishing without a stored token.
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,16 +63,55 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
+          cache: npm
       - run: npm ci
       - run: npm run build
       - run: node scripts/release.mjs check --publish
       - name: Put the license in every package
         run: for dir in packages/*/; do cp LICENSE "$dir"; done
+      - name: Pack every package, and note the order to publish them in
+        run: |
+          mkdir tarballs
+          for dir in $(node scripts/release.mjs order | cut -f2); do
+            (cd "$dir" && npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/tarballs" --json) \
+              | node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename + "\n")' >> tarballs/order.txt
+          done
+          cat tarballs/order.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: tarballs/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish to npm
+    needs: pack
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Publishing waits for approval in this environment.
+    environment: npm
+    permissions:
+      contents: read
+      # npm provenance, and trusted publishing without a stored token.
+      id-token: write
+    # Nothing from the repository or its dependencies runs here: no checkout,
+    # no install, no build, no package scripts. Only npm, publishing the
+    # tarballs the pack job made.
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: tarballs
       # Trusted publishing: npm accepts this workflow's own identity (the
       # id-token above), so no token is stored anywhere.
       - name: Publish, dependencies first
         run: |
-          for dir in $(node scripts/release.mjs order | cut -f2); do
-            (cd "$dir" && npm publish --provenance --access public)
-          done
+          while read -r file; do
+            npm publish "tarballs/$file" --ignore-scripts --provenance --access public
+          done < tarballs/order.txt

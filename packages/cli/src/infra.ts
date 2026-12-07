@@ -5,7 +5,7 @@
 // scanning, and nothing public but the app itself. The part Pexis owns sits
 // between marker lines (managed.ts), so running it again updates only that.
 
-import { begin, END, type ManagedFile } from './managed.js';
+import { begin, END, execLocal, type ManagedFile } from './managed.js';
 
 /** Where the app can run. */
 export const INFRA_TARGETS = {
@@ -79,7 +79,13 @@ const PORT = 8080;
 /** Every file for a target and tool, relative to the app's folder. */
 export function infraFiles(target: InfraTarget, tool: InfraTool, p: InfraProject): ManagedFile[] {
   if (target === 'cloudflare') return [{ path: 'wrangler.toml', content: wrangler(p) }];
-  const files = [{ path: 'Dockerfile', content: dockerfile(target, p) }, { path: 'Dockerfile.dockerignore', content: dockerignore() }];
+  const files = [
+    { path: 'Dockerfile', content: dockerfile(target, p) },
+    { path: 'Dockerfile.dockerignore', content: dockerignore('Dockerfile.dockerignore') },
+    // The legacy builder, docker-py (sam build) and Kaniko read only this one,
+    // from the folder the image is built from.
+    { path: p.context === '.' ? '.dockerignore' : `${p.context}/.dockerignore`, content: dockerignore('.dockerignore') },
+  ];
   if (target === 'docker') return files;
   return [...files, ...iac(target, tool, p)];
 }
@@ -90,8 +96,39 @@ function wrapped(comment: string, body: string[], before: string[] = []): string
 
 // --- The container -----------------------------------------------------------
 
+/**
+ * How the image reads the visitor's address. X-Forwarded-For counts only
+ * where a proxy that appends the real address always sits in front; anywhere
+ * else the visitor writes it, and could choose their own address for rate limits.
+ */
+function clientAddress(target: InfraTarget): string[] {
+  const base = `ENV NODE_ENV=production HOST=0.0.0.0 PORT=${PORT}`;
+  switch (target) {
+    case 'aws-lambda':
+      return [base];
+    case 'cloud-run':
+      return ["# Cloud Run's front end appends the visitor's address to X-Forwarded-For.", `${base} PEXIS_TRUSTED_PROXIES=1`];
+    case 'azure-container-apps':
+      return ["# Container Apps' ingress appends the visitor's address to X-Forwarded-For.", `${base} PEXIS_TRUSTED_PROXIES=1`];
+    case 'aws-ec2':
+      return [
+        '# Nothing sits in front of the server, so X-Forwarded-For is whatever the',
+        '# visitor wrote and is never read. Behind a load balancer that appends the',
+        "# visitor's address, set PEXIS_TRUSTED_PROXIES=1 in Parameter Store instead.",
+        `${base} PEXIS_TRUSTED_PROXIES=0`,
+      ];
+    default:
+      return [
+        '# X-Forwarded-For is not read: with nothing in front, the visitor writes it.',
+        "# Behind one proxy that appends the visitor's address (most hosts and load",
+        '# balancers), run with -e PEXIS_TRUSTED_PROXIES=1.',
+        `${base} PEXIS_TRUSTED_PROXIES=0`,
+      ];
+  }
+}
+
 function dockerfile(target: InfraTarget, p: InfraProject): string {
-  const exec = { npm: 'npx', pnpm: 'pnpm exec', yarn: 'yarn', bun: 'bunx' }[p.manager];
+  const exec = execLocal(p.manager);
   const install = { npm: 'npm ci --no-audit --no-fund', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --immutable', bun: 'bun install --frozen-lockfile' }[p.manager];
   // Leave only what the server needs at run time; yarn and bun have no
   // simple equivalent, so their images keep dev dependencies.
@@ -111,21 +148,42 @@ function dockerfile(target: InfraTarget, p: InfraProject): string {
       ]
     : [];
   const build = p.context === '.' ? 'docker build -t APP .' : `docker build -f ${p.app}/Dockerfile -t APP .  (from ${p.context === '..' ? 'the folder above' : 'the repository root'})`;
+  // The built server reads server.js and public/ in .pexis/build, its
+  // dependencies, and package.json for the module type; nothing else.
+  const runtime = p.context === '.'
+    ? ['package.json', 'node_modules', '.pexis/build'].map((path) => `COPY --from=build --chown=node:node /srv/${path} /srv/${path}`)
+    : ['COPY --from=build --chown=node:node /runtime /srv'];
+  // In a workspace, dependencies may link to the workspace's own packages, so
+  // the folders those links point at come along too.
+  const collect = p.context === '.'
+    ? []
+    : [
+        '# Gather what the server reads at run time: the build, its dependencies and',
+        '# the workspace packages they link to. If it needs another folder, add it here.',
+        'RUN mkdir /runtime && cd /srv \\',
+        ` && for path in package.json node_modules ${appDir}package.json ${appDir}node_modules ${appDir}.pexis/build \\`,
+        `      $(find node_modules ${appDir}node_modules -maxdepth 2 -type l 2>/dev/null | xargs -r realpath --relative-to=/srv 2>/dev/null | grep -v -e '^\\.\\./' -e node_modules); do \\`,
+        '      [ ! -e "$path" ] || cp -a --parents "$path" /runtime/; \\',
+        '    done',
+      ];
   return wrapped('#', [
     `# Build: ${build}`,
     `# Run:   docker run -p ${PORT}:${PORT} -e SITE_ORIGIN=http://localhost:${PORT} APP`,
     'FROM node:24-slim AS build',
     'WORKDIR /srv',
     'COPY . .',
+    // .yarnrc.yml stays out of the build (it can hold a registry token), so
+    // the one setting the server depends on from it is given here.
+    ...(p.manager === 'yarn' ? ['# A node_modules folder, which plain node reads at run time.', 'ENV YARN_NODE_LINKER=node-modules'] : []),
     `RUN ${setup}${install} \\`,
     ` && ${appDir ? `cd ${p.app} && ` : ''}${exec} pexis build${appDir ? ' && cd /srv' : ''}${prune}`,
+    ...collect,
     '',
     'FROM node:24-slim',
     'WORKDIR /srv',
-    ...(target === 'aws-lambda'
-      ? [`ENV NODE_ENV=production HOST=0.0.0.0 PORT=${PORT}`]
-      : ['# Every host here sends requests through one proxy of its own.', `ENV NODE_ENV=production HOST=0.0.0.0 PORT=${PORT} PEXIS_TRUSTED_PROXIES=1`]),
-    'COPY --from=build --chown=node:node /srv /srv',
+    ...clientAddress(target),
+    '# Only what the server reads at run time: no sources, settings or local files.',
+    ...runtime,
     ...lambda,
     '# Not root: a flaw in the app cannot change the image.',
     'USER node',
@@ -134,12 +192,43 @@ function dockerfile(target: InfraTarget, p: InfraProject): string {
   ]);
 }
 
-// Named after the Dockerfile, so Docker reads it beside the Dockerfile even
-// when a workspace builds from the repository root.
-const IGNORED = ['**/node_modules', '**/.pexis', '.git', '**/.env', '**/.env.*', '**/*.pem', '**/infra', '**/.terraform', '**/cdk.out', '**/*.tfstate*'];
+// Kept out of the build context, so they are in no layer of either stage.
+// The CDK reads neither ignore file, so it gets the same list as `exclude`.
+const IGNORED = [
+  '**/node_modules',
+  '**/.pexis',
+  '.git',
+  '**/.env',
+  '**/.env.*',
+  '**/.dev.vars',
+  '**/.dev.vars.*',
+  '**/.npmrc',
+  '**/.yarnrc.yml',
+  '**/*.pem',
+  '**/*.key',
+  '**/*.tfvars',
+  '**/*.tfvars.json',
+  '**/*.tfstate*',
+  '**/*.db',
+  '**/*.db-*',
+  '**/*.sqlite',
+  '**/*.sqlite-*',
+  '**/*.sqlite3',
+  '**/*.sqlite3-*',
+  '**/infra',
+  '**/.terraform',
+  '**/cdk.out',
+];
 
-function dockerignore(): string {
-  return wrapped('#', ['# Never in the image: dependencies are installed fresh, and secrets stay out.', ...IGNORED]);
+function dockerignore(name: 'Dockerfile.dockerignore' | '.dockerignore'): string {
+  return wrapped('#', [
+    name === 'Dockerfile.dockerignore'
+      ? '# BuildKit reads this one, named after the Dockerfile, even when a workspace builds from its root.'
+      : '# For builders that read only .dockerignore (the legacy builder, sam build, Kaniko): the same list as Dockerfile.dockerignore.',
+    '# Never in the image: dependencies are installed fresh, and secrets and local data stay out.',
+    "# A private registry's token in .npmrc or .yarnrc.yml goes in as a build secret, not a file.",
+    ...IGNORED,
+  ]);
 }
 
 // --- Cloudflare ----------------------------------------------------------------
@@ -209,11 +298,14 @@ function userData(v: { image: string; region: string; name: string; origin: stri
     `aws ssm get-parameters-by-path --region "$REGION" --path '/${v.name}/' --recursive --with-decryption --query 'Parameters[].[Name,Value]' --output text \\`,
     `  | while IFS=$'\\t' read -r key value; do printf '%s=%s\\n' "$(basename "$key")" "$value"; done > /etc/app.env`,
     'chmod 600 /etc/app.env',
+    '# The public address: SITE_ORIGIN in Parameter Store (an https:// one, once TLS',
+    "# is in front), or else this server's own.",
+    `grep -q '^SITE_ORIGIN=' /etc/app.env || echo 'SITE_ORIGIN=${v.origin}' >> /etc/app.env`,
     `aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$(echo "$IMAGE" | cut -d/ -f1)"`,
     'docker pull "$IMAGE"',
     'docker rm -f app 2>/dev/null || true',
     '# One long-lived server, so sessions and rate limits may stay in its memory.',
-    `exec docker run --name app --rm -p 80:${PORT} --env-file /etc/app.env -e SITE_ORIGIN='${v.origin}' -e PEXIS_SINGLE_INSTANCE=1 "$IMAGE"`,
+    `exec docker run --name app --rm -p 80:${PORT} --env-file /etc/app.env -e PEXIS_SINGLE_INSTANCE=1 "$IMAGE"`,
     'SCRIPT',
     'chmod 755 /usr/local/bin/app-start',
     `cat > /etc/systemd/system/app.service <<'UNIT'`,
@@ -231,6 +323,22 @@ function userData(v: { image: string; region: string; name: string; origin: stri
     'systemctl enable --now app',
   ];
 }
+
+// The container reaches the instance role only through instance metadata, and
+// only when the hop limit allows one more hop than the host. It needs the role
+// for SES alone: the host, not the container, reads Parameter Store and pulls
+// the image.
+const hopLimit = (p: InfraProject) => (p.ses ? 2 : 1);
+const hopNote = (p: InfraProject) =>
+  p.ses ? 'IMDSv2 only; a hop limit of 2 lets the container reach it, for the role\'s SES permission.' : 'IMDSv2 only; a hop limit of 1 keeps the role out of the container\'s reach.';
+
+/** Why an EC2 server must not take real traffic as it is, and what fixes it. */
+const EC2_PLAIN_HTTP = [
+  'Plain HTTP only: the admin password and session cookies cross the network',
+  'unencrypted. Before real traffic or any sign-in, put TLS in front, with a',
+  'load balancer and an ACM certificate or with CloudFront; then put SITE_ORIGIN',
+  '(the https:// address) and PEXIS_TRUSTED_PROXIES=1 in Parameter Store.',
+];
 
 // Escapes text for a JavaScript template literal, leaving ${…} placeholders alone.
 const jsTemplate = (lines: string[]) => lines.join('\n').replace(/\\/g, '\\\\').replace(/`/g, '\\`');
@@ -312,6 +420,8 @@ function ec2Terraform(p: InfraProject): string {
     '  })',
     '}',
     '',
+    ...EC2_PLAIN_HTTP.map((l) => `# ${l}`),
+    '',
     '# Only the app is public. No SSH port: reach the server with Session Manager.',
     'resource "aws_security_group" "app" {',
     '  name_prefix = "${var.name}-"',
@@ -377,11 +487,11 @@ function ec2Terraform(p: InfraProject): string {
     '  instance_type          = var.instance_type',
     '  iam_instance_profile   = aws_iam_instance_profile.server.name',
     '  vpc_security_group_ids = [aws_security_group.app.id]',
-    '  # IMDSv2 only; a hop limit of 2 lets the container reach it for the role.',
+    `  # ${hopNote(p)}`,
     '  metadata_options {',
     '    http_endpoint               = "enabled"',
     '    http_tokens                 = "required"',
-    '    http_put_response_hop_limit = 2',
+    `    http_put_response_hop_limit = ${hopLimit(p)}`,
     '  }',
     '  root_block_device {',
     '    encrypted   = true',
@@ -409,7 +519,8 @@ function ec2Terraform(p: InfraProject): string {
     '}',
     '',
     'output "url" {',
-    '  value = "http://${aws_eip.app.public_ip}"',
+    '  description = "Plain HTTP: put TLS in front before real traffic (see the note above the security group)."',
+    '  value       = "http://${aws_eip.app.public_ip}"',
     '}',
   ]);
 }
@@ -995,6 +1106,7 @@ function ec2CloudFormation(p: InfraProject): string {
     '      ImageScanningConfiguration: { ScanOnPush: true }',
     '      LifecyclePolicy:',
     '        LifecyclePolicyText: \'{"rules":[{"rulePriority":1,"description":"Keep the last ten images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}\'',
+    ...EC2_PLAIN_HTTP.map((l) => `  # ${l}`),
     '  # Only the app is public. No SSH port: reach the server with Session Manager.',
     '  SecurityGroup:',
     "    Type: 'AWS::EC2::SecurityGroup'",
@@ -1046,7 +1158,8 @@ function ec2CloudFormation(p: InfraProject): string {
     '    Condition: HasImage',
     '    Properties:',
     '      LaunchTemplateData:',
-    '        MetadataOptions: { HttpEndpoint: enabled, HttpTokens: required, HttpPutResponseHopLimit: 2 }',
+    `        # ${hopNote(p)}`,
+    `        MetadataOptions: { HttpEndpoint: enabled, HttpTokens: required, HttpPutResponseHopLimit: ${hopLimit(p)} }`,
     '        BlockDeviceMappings:',
     '          - { DeviceName: /dev/xvda, Ebs: { Encrypted: true, VolumeType: gp3, VolumeSize: 16 } }',
     '        UserData:',
@@ -1075,6 +1188,7 @@ function ec2CloudFormation(p: InfraProject): string {
     '  Registry:',
     "    Value: { 'Fn::GetAtt': [Repository, RepositoryUri] }",
     '  Url:',
+    '    Description: Plain HTTP. Put TLS in front before real traffic (see the note above the security group).',
     "    Value: { 'Fn::Sub': 'http://${Address}' }",
   ]);
 }
@@ -1297,6 +1411,7 @@ function ec2Cdk(p: InfraProject): string {
     `const image = new assets.DockerImageAsset(stack, 'Image', ${imageAsset(p, 'LINUX_ARM64')});`,
     "const vpc = ec2.Vpc.fromLookup(stack, 'Vpc', { isDefault: true });",
     '',
+    ...EC2_PLAIN_HTTP.map((l) => `// ${l}`),
     '// Only the app is public. No SSH port: reach the server with Session Manager.',
     "const web = new ec2.SecurityGroup(stack, 'Web', { vpc, allowAllIpv6Outbound: true });",
     "web.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), 'HTTP');",
@@ -1316,8 +1431,8 @@ function ec2Cdk(p: InfraProject): string {
     '// A fixed address, so SITE_ORIGIN is known before the server starts.',
     "const address = new ec2.CfnEIP(stack, 'Address', { domain: 'vpc' });",
     '',
-    '// IMDSv2 only; a hop limit of 2 lets the container reach it for the role.',
-    "const metadata = new ec2.LaunchTemplate(stack, 'Metadata', { httpTokens: ec2.LaunchTemplateHttpTokens.REQUIRED, httpPutResponseHopLimit: 2 });",
+    `// ${hopNote(p)}`,
+    `const metadata = new ec2.LaunchTemplate(stack, 'Metadata', { httpTokens: ec2.LaunchTemplateHttpTokens.REQUIRED, httpPutResponseHopLimit: ${hopLimit(p)} });`,
     "const server = new ec2.Instance(stack, 'Server', {",
     '  vpc,',
     '  vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },',
@@ -1333,7 +1448,7 @@ function ec2Cdk(p: InfraProject): string {
     '(server.node.defaultChild as ec2.CfnInstance).launchTemplate = { launchTemplateId: metadata.launchTemplateId, version: metadata.latestVersionNumber };',
     "new ec2.CfnEIPAssociation(stack, 'Attach', { allocationId: address.attrAllocationId, instanceId: server.instanceId });",
     '',
-    "new cdk.CfnOutput(stack, 'Url', { value: `http://${address.attrPublicIp}` });",
+    "new cdk.CfnOutput(stack, 'Url', { value: `http://${address.attrPublicIp}`, description: 'Plain HTTP: put TLS in front before real traffic (see the note above the security group).' });",
   ]);
 }
 
@@ -1404,6 +1519,7 @@ function ec2Pulumi(p: InfraProject): string {
     "const ami = aws.ssm.getParameterOutput({ name: '" + AL2023_ARM + "' });",
     'const vpc = aws.ec2.getVpcOutput({ default: true });',
     '',
+    ...EC2_PLAIN_HTTP.map((l) => `// ${l}`),
     '// Only the app is public. No SSH port: reach the server with Session Manager.',
     "const web = new aws.ec2.SecurityGroup('web', {",
     '  vpcId: vpc.id,',
@@ -1432,6 +1548,7 @@ function ec2Pulumi(p: InfraProject): string {
     "const address = new aws.ec2.Eip('address', { domain: 'vpc' });",
     '',
     'export const registry = repository.repositoryUrl;',
+    '// Plain HTTP: put TLS in front before real traffic (see the note above the security group).',
     'export const url = pulumi.interpolate`http://${address.publicIp}`;',
     '',
     'if (image) {',
@@ -1440,8 +1557,8 @@ function ec2Pulumi(p: InfraProject): string {
     "    instanceType: config.get('instanceType') ?? 't4g.small',",
     '    iamInstanceProfile: profile.name,',
     '    vpcSecurityGroupIds: [web.id],',
-    '    // IMDSv2 only; a hop limit of 2 lets the container reach it for the role.',
-    "    metadataOptions: { httpEndpoint: 'enabled', httpTokens: 'required', httpPutResponseHopLimit: 2 },",
+    `    // ${hopNote(p)}`,
+    `    metadataOptions: { httpEndpoint: 'enabled', httpTokens: 'required', httpPutResponseHopLimit: ${hopLimit(p)} },`,
     "    rootBlockDevice: { encrypted: true, volumeType: 'gp3', volumeSize: 16 },",
     `    userData: pulumi.interpolate\`${jsTemplate(script)}\`,`,
     '    // A new image means a new server, started from scratch.',
@@ -1612,7 +1729,8 @@ export function nextSteps(target: InfraTarget, tool: InfraTool, p: InfraProject)
   // The app warns at startup about state kept in one server's memory; these
   // hosts run several servers or replace them, so say what fixes it up front.
   const shared = `More than one server may run: give sessions, rate limits, approvals${p.jobs ? ' and background jobs (jobStore(db))' : ''} a store from @pexis/data (connect(DATABASE_URL)), or the app warns at startup.`;
-  return [...steps(target, tool, p, push, buildFrom, file), ...(target === 'aws-ec2' ? [] : [shared])];
+  const tls = `Not for real traffic yet: ${EC2_PLAIN_HTTP.join(' ').replace(/^Plain HTTP only: /, 'the server speaks plain HTTP, so ')}`.replace('Parameter Store.', `Parameter Store (/${p.name}/).`);
+  return [...steps(target, tool, p, push, buildFrom, file), ...(target === 'aws-ec2' ? [tls] : [shared])];
 }
 
 function steps(target: InfraTarget, tool: InfraTool, p: InfraProject, push: (registry: string) => string, buildFrom: string, file: string): string[] {

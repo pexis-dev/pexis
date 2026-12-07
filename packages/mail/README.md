@@ -34,7 +34,7 @@ Set `PEXIS_MAIL_PROVIDER` to `sendgrid`, `ses`, `resend`, `postmark` or `smtp`, 
 | Postmark | `POSTMARK_SERVER_TOKEN` |
 | SMTP | `PEXIS_MAIL_SMTP_URL`: `smtps://user:password@host:465`, or `smtp://…:587` with STARTTLS |
 
-With no provider set, development uses an outbox: nothing is sent, and each email is shown at `/pexis/mail`, where its links work. In production, no provider is an error at startup, so mail is never dropped silently.
+With no provider set, development uses an outbox: nothing is sent, and each email is shown at `/pexis/mail`, where its links work. The outbox answers only on `localhost`, `127.0.0.1` or `[::1]`, and only outside production; anywhere else it is a 404. In production, no provider is an error at startup, so mail is never dropped silently.
 
 Every email has a plain-text body and a one-line subject, and its addresses are checked. The HTML body is JSX, escaped like a page. SES requests are signed (AWS Signature Version 4) in Web Crypto, so every provider but SMTP runs on Node, Bun and Cloudflare Workers; SMTP needs Node or Bun, and TLS except to a server on the same machine. `send` throws `MailError`, whose message names the provider and status and never an address or the content.
 

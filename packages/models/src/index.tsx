@@ -569,6 +569,9 @@ export function models(options: ModelsOptions = {}): Plugin {
       if (!options.answers) api.memoryState('kept model answers', 'models({ answers: answerStore(db) })');
       const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
       // Per-page usage is for developers; production pages do not describe themselves.
+      // Read from the environment, not replaced by a build's define: this
+      // package stays in node_modules on Node and Bun, where the built server
+      // sets NODE_ENV to production when it is unset.
       const timing = env?.NODE_ENV !== 'production';
 
       api.use(async (ctx, next) => {

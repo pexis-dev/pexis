@@ -22,7 +22,10 @@ declare const process: { env: Record<string, string | undefined> };
 
 function production(): boolean {
   try {
-    // Written out so a production build's define replaces it.
+    // Read from the environment: on Node and Bun this package is not bundled,
+    // so a build's define never reaches it, and the built server sets NODE_ENV
+    // to production when it is unset. Written out in full so a Workers build,
+    // which bundles every package, can replace it.
     return process.env.NODE_ENV === 'production';
   } catch {
     return false;

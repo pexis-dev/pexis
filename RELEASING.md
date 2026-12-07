@@ -28,7 +28,7 @@ The roadmap's 0.1 to 0.5 are planning scopes, not npm versions. Everything built
 
 2. **Dry run.** Actions → Release → Run workflow, with "publish" unticked. It runs the type check, all tests, the install test and the release check, and lists what each package would contain. Nothing is published.
 
-3. **Publish.** Run it again with "publish" ticked, and approve the `npm` environment when asked. Packages are published dependencies first (`node scripts/release.mjs order` shows the order), each with provenance.
+3. **Publish.** Run it again with "publish" ticked, and approve the `npm` environment when asked. A "Build and pack" job installs, builds and packs every package into a tarball; then the publish job, the only one that can ask for the workflow's identity, publishes those tarballs dependencies first (`node scripts/release.mjs order` shows the order), each with provenance. The publish job checks out nothing and installs nothing, so no dependency's code (an install script, the compiler) runs where it could take that identity.
 
 4. **Tag it.** Create the GitHub release `v0.1.0` from that commit, with the changelog section as its notes.
 
