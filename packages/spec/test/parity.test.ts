@@ -15,6 +15,10 @@ const cases: Record<string, Fields> = {
   telephone: { phone: field.text({ label: 'Phone', format: 'tel' }) },
   pattern: { code: field.text({ label: 'Code', pattern: '[A-Z]{3}' }) },
   'multi-line text': { notes: field.text({ label: 'Notes', multiline: true, max: 500, optional: true }) },
+  'text with placeholders': {
+    email: field.text({ label: 'Email', format: 'email', placeholder: 'name@example.com' }),
+    notes: field.text({ label: 'Notes', multiline: true, optional: true, placeholder: 'Anything we should know' }),
+  },
   integer: { guests: field.integer({ label: 'Guests', min: 1, max: 12 }) },
   'decimal number': { tip: field.number({ label: 'Tip', min: 0, max: 100 }) },
   date: { date: field.date({ label: 'Date', min: '2026-12-01', max: '2027-12-01' }) },

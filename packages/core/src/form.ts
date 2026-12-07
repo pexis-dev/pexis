@@ -71,9 +71,9 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
   switch (f.kind) {
     case 'text':
       if (f.multiline) {
-        return html`<textarea${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('autocomplete', f.autocomplete)}>${text}</textarea>`;
+        return html`<textarea${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('autocomplete', f.autocomplete)}${attr('placeholder', f.placeholder)}>${text}</textarea>`;
       }
-      return html`<input type="${inputType(f)}"${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('pattern', f.pattern)}${attr('autocomplete', f.autocomplete)} value="${text}">`;
+      return html`<input type="${inputType(f)}"${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('pattern', f.pattern)}${attr('autocomplete', f.autocomplete)}${attr('placeholder', f.placeholder)} value="${text}">`;
     case 'integer':
       // No step attribute: the HTML default step of 1 means whole numbers only.
       return html`<input type="number" inputmode="numeric"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
@@ -191,20 +191,32 @@ ${rows.map((row, i) => rowBlock(name, f, id, i, row, state.errors, rows.length >
  * tool descriptor as describeAction() returns; the conformance tests check that.
  */
 /**
- * The button that sends the form. An irreversible action asks people first,
+ * The line people read before they confirm on the page, or undefined when the
+ * action has no such step: every irreversible action has one, and a write
+ * action has one when it sets confirm: { text }.
+ */
+function confirmStep(action: Action): string | undefined {
+  if (action.risk === 'irreversible') return action.confirmText ?? 'This cannot be undone. Check the values above before you go on.';
+  return action.risk === 'write' ? action.confirmText : undefined;
+}
+
+/**
+ * The button that sends the form. An action that asks people first does so
  * with no script: the visible control is a <details> disclosure whose panel
- * says it cannot be undone and holds the real submit button. A disabled submit
+ * holds the action's line and the real submit button. A disabled submit
  * button placed first is the form's default button, so pressing Enter in a
  * field sends nothing and cannot skip the step. Agents ask the person
  * themselves (px-confirm); the server checks everything either way.
  */
 function submitControls(action: Action, prefix: string, guarded: boolean): SafeHtml {
-  if (action.risk !== 'irreversible') return html`<button type="submit">${action.title}</button>`;
+  const text = confirmStep(action);
+  if (text === undefined) return html`<button type="submit">${action.title}</button>`;
+  const line = text ? html`<p id="${prefix}-confirm">${text}</p>
+` : '';
   return html`${guarded ? '' : html`<button type="submit" disabled hidden>${action.title}</button>
 `}<details class="px-confirm">
 <summary>${action.title}</summary>
-<p id="${prefix}-confirm">This cannot be undone. Check the values above before you go on.</p>
-<button type="submit" aria-describedby="${prefix}-confirm">Yes, ${action.title.charAt(0).toLowerCase()}${action.title.slice(1)}</button>
+${line}<button type="submit"${text ? html` aria-describedby="${prefix}-confirm"` : ''}>Yes, ${action.title.charAt(0).toLowerCase()}${action.title.slice(1)}</button>
 </details>`;
 }
 
@@ -228,10 +240,10 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   );
   // Pressing Enter in a field "clicks" the form's first submit button. A
   // list's Add and Remove buttons come before the real one, so a hidden copy
-  // of the real one goes first; for an irreversible action, a disabled one,
+  // of the real one goes first; for an action people confirm, a disabled one,
   // so Enter sends nothing and cannot skip the confirmation.
   const hasList = Object.values(action.input).some((f) => f.kind === 'list');
-  const guard = !hasList ? '' : action.risk === 'irreversible' ? html`<button type="submit" disabled hidden>${action.title}</button>
+  const guard = !hasList ? '' : confirmStep(action) !== undefined ? html`<button type="submit" disabled hidden>${action.title}</button>
 ` : html`<button type="submit" hidden>${action.title}</button>
 `;
   const target = options.target === undefined ? '' : html` px-target="${options.target}"`;

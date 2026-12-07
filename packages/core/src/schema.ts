@@ -31,6 +31,12 @@ export interface TextField extends FieldBase {
   multiline?: boolean;
   /** Passed to the HTML autocomplete attribute. Not part of the schema. */
   autocomplete?: string;
+  /**
+   * An example value shown in the empty field, such as `name@example.com`.
+   * It disappears as soon as someone types, so it never replaces the label or
+   * the description. Not part of the schema.
+   */
+  placeholder?: string;
 }
 
 /** A whole number, as a number input. The value is a number. */

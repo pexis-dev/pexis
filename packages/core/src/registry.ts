@@ -99,8 +99,22 @@ export interface ActionDefinition<F extends Fields> {
   input: F;
   /** How much the action changes: `read`, `write` or `irreversible`. Sets the form's method and whether people and agents must confirm. */
   risk: Risk;
-  /** Require the user's approval before an agent submits. Always true for irreversible actions. */
-  confirm?: boolean;
+  /**
+   * Require the user's approval before an agent submits. Always true for
+   * irreversible actions.
+   *
+   * `{ text }` also asks people on the page, with no script: the button opens
+   * a step that shows `text` above a "Yes, …" button. On an irreversible
+   * action, which always has that step, it replaces the default "This cannot
+   * be undone. Check the values above before you go on." An empty text shows
+   * no line, only the button.
+   *
+   * @example
+   * ```ts
+   * confirm: { text: 'You can sign in again at any time.' }
+   * ```
+   */
+  confirm?: boolean | { text: string };
   /**
    * Declares that anyone may call this action, such as a public booking or
    * contact form. The admin warns about actions that change data and have
@@ -194,6 +208,11 @@ export interface UndoDefinition<F extends Fields> {
 export interface Action<F extends Fields = Fields> extends ActionDefinition<F> {
   /** Whether an agent needs the person's approval first: as declared, and always true for irreversible actions. */
   confirm: boolean;
+  /**
+   * The line people read before they confirm on the page, from `confirm: { text }`.
+   * Undefined when the action did not set one.
+   */
+  confirmText?: string;
   /** The form's method: GET for `read` actions, POST otherwise. */
   method: 'GET' | 'POST';
 }
@@ -320,6 +339,13 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
       }
     }
   }
+  const confirm = def.confirm;
+  if (confirm !== undefined && typeof confirm !== 'boolean') {
+    if (typeof confirm !== 'object' || confirm === null || typeof confirm.text !== 'string') {
+      throw new Error(`Action "${def.name}": confirm must be true, false or { text: '...' }.`);
+    }
+    if (def.risk === 'read') throw new Error(`Action "${def.name}" is a read, which changes nothing, so there is nothing for people to confirm. Leave out confirm.text.`);
+  }
   if (def.undo) {
     const u = def.undo;
     if (def.risk !== 'write') throw new Error(`Action "${def.name}" declares an undo, but only write actions can be undone: reads change nothing, and irreversible actions cannot be undone.`);
@@ -338,7 +364,8 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
   return {
     ...def,
     // Irreversible actions cannot opt out of confirmation.
-    confirm: def.risk === 'irreversible' || def.confirm === true,
+    confirm: def.risk === 'irreversible' || (confirm !== undefined && confirm !== false),
+    ...(typeof confirm === 'object' ? { confirmText: confirm.text.trim() } : {}),
     // Reads are safe to repeat, so they use GET like any search form.
     method: def.risk === 'read' ? 'GET' : 'POST',
   };

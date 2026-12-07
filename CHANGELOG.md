@@ -4,12 +4,15 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
-A trustworthy visitor address on AWS Lambda.
+A trustworthy visitor address on AWS Lambda, and each action's own confirmation line.
 
 - **Fix: forged visitor addresses on Lambda (`@pexis/node`, PEX-142).** A Lambda function URL passes on only the first `X-Forwarded-For` entry, which the visitor writes. So on Lambda, with or without CloudFront, any `trustedProxies` count above 0 let a visitor choose `ctx.clientAddress` and get around per-address rate limits; 0 put every visitor in one bucket. The 0.1.10 guide's "the visitor is second from the end" was wrong. Found by pexis.dev's smoke test and Cloudology's staging.
   - New `clientAddressFrom` (experimental), read by the built server from `PEXIS_CLIENT_ADDRESS_FROM`. `"cloudfront"` takes the address from `CloudFront-Viewer-Address`, only on requests that passed `originSecret`, which it requires; a request with the secret but no usable header is answered 502, so a policy that does not forward it shows at once. `"lambda"` takes the caller's address from Lambda Web Adapter's `x-amzn-request-context`, which the adapter always replaces, and only when running on Lambda; without it (the readiness check) the socket's address is used. X-Forwarded-For is not read, and `trustedProxies` must be 0.
   - `pexis infra` for Lambda sets `PEXIS_CLIENT_ADDRESS_FROM=lambda` for every tool, or `cloudfront` with Terraform's `behind_cloudfront`, which now refuses to plan without an `origin_secret` of 16 characters or more. The Lambda image no longer sets `PEXIS_TRUSTED_PROXIES`.
   - **Upgrading:** on Lambda, remove `PEXIS_TRUSTED_PROXIES` (or set it to 0) and set `PEXIS_CLIENT_ADDRESS_FROM` to `lambda`, or to `cloudfront` behind CloudFront with `PEXIS_ORIGIN_SECRET` set; the server refuses to start with both a count and a source. Running `pexis infra` again does this for you. Other hosts are unchanged.
+
+- **Each action's own confirmation line (`@pexis/core`).** `confirm: { text }` sets what people read before they confirm on the page. On a write action it adds the no-script confirmation step, so an action that can be undone, such as signing out, no longer has to claim to be irreversible to ask first; on an irreversible action it replaces "This cannot be undone. Check the values above before you go on."; an empty text shows only the button. It also means agents need approval, like `confirm: true`. Asked for by EchoWings.
+- **Placeholders (`@pexis/core`).** `field.text({ placeholder })` shows an example value in an empty input or textarea. It is not part of the schema, so agents see the same tool.
 
 ## 0.1.10 (2026-12-06)
 

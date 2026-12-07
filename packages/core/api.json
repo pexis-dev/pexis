@@ -24,6 +24,15 @@
               "deprecated": null
             },
             {
+              "name": "confirmText",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The line people read before they confirm on the page, from `confirm: { text }`.\nUndefined when the action did not set one.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "method",
               "type": "'GET' | 'POST'",
               "required": true,
@@ -111,10 +120,10 @@
             },
             {
               "name": "confirm",
-              "type": "boolean",
+              "type": "boolean | {\n        text: string;\n    }",
               "required": false,
               "default": null,
-              "description": "Require the user's approval before an agent submits. Always true for irreversible actions.",
+              "description": "Require the user's approval before an agent submits. Always true for\nirreversible actions.\n\n`{ text }` also asks people on the page, with no script: the button opens\na step that shows `text` above a \"Yes, …\" button. On an irreversible\naction, which always has that step, it replaces the default \"This cannot\nbe undone. Check the values above before you go on.\" An empty text shows\nno line, only the button.",
               "stability": "stable",
               "deprecated": null
             },
@@ -5783,6 +5792,15 @@
               "required": false,
               "default": null,
               "description": "Passed to the HTML autocomplete attribute. Not part of the schema.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "placeholder",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An example value shown in the empty field, such as `name@example.com`.\nIt disappears as soon as someone types, so it never replaces the label or\nthe description. Not part of the schema.",
               "stability": "stable",
               "deprecated": null
             }
