@@ -545,16 +545,16 @@ export const sendReceipt = defineJob({
   },
 });
 
-// app.tsx: plugins: [..., jobs({ jobs: [sendReceipt], store: jobStore(db) })]
+// app.tsx: plugins: [..., jobs({ jobs: [sendReceipt], store: jobStore(db), loadUser: (id) => findUser(db, id) })]
 // In an action's run():
 await ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });
 ```
 
-- **Who it acts for:** the person who enqueued it. In `run`, `ctx.user` is that person as they were when it was enqueued, and `ctx.agent` is set (`clientId` `job:send_receipt`), so a job is treated like an app acting with their permission: actions that need approval, people-only actions and staff actions refuse it. Change the person's things through `ctx.call(action, input)`, so the action's permission check runs as them. A scheduled job acts for no one.
+- **Who it acts for:** the person who enqueued it. Pass `loadUser`, the same loader the app gives `oauthServer`: it looks the person up again before each attempt, so `ctx.user` has their roles as they are now, and when it returns null (an account deleted or banned since) the job fails without running. Without `loadUser`, `ctx.user` is the person as they were when the job was enqueued, even after they lose their roles. `ctx.agent` is set (`clientId` `job:send_receipt`), so a job is treated like an app acting with their permission: actions that need approval, people-only actions and staff actions refuse it. Change the person's things through `ctx.call(action, input)`, so the action's permission check runs as them. A scheduled job acts for no one.
 - **Schedules:** `everySeconds: 3600` runs the job every hour with an empty input, the first time one interval after the app first starts with it. Its fields must all be optional.
 - **At least once:** a failed attempt is tried again 30 seconds later, then 1, 2 and 4 minutes, up to an hour apart (`attempts`, 5 by default). An attempt that runs past `timeoutSeconds` (60 by default) or whose server stops runs again, so make the work safe to repeat: check whether it is already done. `key` stops the same work being enqueued twice for 7 days after it finishes.
 - **Enqueue from actions,** never from a page load: a GET request throws, since browsers prefetch pages. The input is checked against the job's fields, and checked again when it runs.
-- **Values:** the input is kept only until the job finishes. Errors are stored with the input's values removed, and the admin shows counts and the latest failures, never values.
+- **Values:** the input is kept only until the job finishes. A failed attempt is logged and stored by the error's name only, such as `TypeError in job send_receipt (attempt 2)`, never its message, which can quote input values in forms no filter finds (JSON.parse quotes its input; a URL encodes it). The admin shows counts and the latest failures, never values.
 - **Where it runs:** every 30 seconds in each Node or Bun server. On Workers, add a Cron Trigger (`[triggers] crons = ["* * * * *"]`). On AWS Lambda behind Lambda Web Adapter, an EventBridge schedule invokes the function every minute, and the adapter passes it to `/events`, where the app runs due jobs. `pexis infra` adds both the schedule and the Cron Trigger when the app depends on `@pexis/jobs`, and sets the Lambda timeout to 90 seconds; keep it above the longest job's. An app mounted inside another server with `toNodeHandler` calls `app.tick()` on its own timer.
 - **Several servers:** `jobStore(db)` from `@pexis/data` shares the jobs, and each is claimed by one server at a time. Without it, jobs are kept in one server's memory and lost on restart.
 

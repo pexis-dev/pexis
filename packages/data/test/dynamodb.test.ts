@@ -119,6 +119,18 @@ describe.skipIf(!endpoint)('DynamoDB stores (DynamoDB Local)', () => {
     expect((await own.approvals.recent(5)).map((a) => a.status).sort()).toEqual(['done', 'expired']);
   });
 
+  it('refuses a second approval or undo record with the same key', async () => {
+    const { stores: own } = await fresh();
+    const approval = { key: 'dup', action: 'book', input: {}, userId: 'ada', status: 'pending' as const, createdAt: Date.now(), expiresAt: Date.now() + 60_000, decidedAt: null, message: null };
+    await own.approvals.create(approval);
+    await expect(own.approvals.create({ ...approval, userId: 'mallory' })).rejects.toThrow('kept already');
+    expect((await own.approvals.get('dup'))?.userId).toBe('ada');
+    const write = { id: 'dup', userId: 'ada', clientId: 'https://client.example/m.json', action: 'book', actionTitle: 'Book', undoAction: 'cancel', undoTitle: 'Cancel', undoInput: null, inputHash: null, at: Date.now(), expiresAt: Date.now() + 60_000, status: 'pending' as const, message: 'Booked.', outcome: null, decidedAt: null };
+    await own.undo.create(write);
+    await expect(own.undo.create({ ...write, userId: 'mallory' })).rejects.toThrow('kept already');
+    expect((await own.undo.get('dup'))?.userId).toBe('ada');
+  });
+
   it('adds up model tokens per day from several servers, and lists recent use', async () => {
     const { stores: own } = await fresh();
     const now = Date.now();
@@ -143,5 +155,30 @@ describe.skipIf(!endpoint)('DynamoDB stores (DynamoDB Local)', () => {
 describe('dynamoStores()', () => {
   it('needs a table name', () => {
     expect(() => dynamoStores({ table: '' })).toThrow(/table name/);
+  });
+
+  it('refuses a second approval or undo record with the same key, as the SQL stores do, instead of replacing it', async () => {
+    // A stand-in for DynamoDB that honors attribute_not_exists(pk) on PutItem.
+    const kept = new Map<string, unknown>();
+    const client = {
+      async send(command: { constructor: { name: string }; input: { Item?: { pk: { S: string } }; ConditionExpression?: string } }) {
+        if (command.constructor.name === 'QueryCommand') return { Items: [] };
+        if (command.constructor.name !== 'PutItemCommand') return {};
+        const pk = command.input.Item!.pk.S;
+        if (kept.has(pk) && command.input.ConditionExpression === 'attribute_not_exists(pk)') {
+          throw Object.assign(new Error('The conditional request failed'), { name: 'ConditionalCheckFailedException' });
+        }
+        kept.set(pk, command.input.Item);
+        return {};
+      },
+    };
+    const stores = dynamoStores({ table: 't', region, client });
+    const approval = { key: 'k', action: 'book', input: { guests: 2 }, userId: 'ada', status: 'pending' as const, createdAt: Date.now(), expiresAt: Date.now() + 60_000, decidedAt: null, message: null };
+    await stores.approvals.create(approval);
+    await expect(stores.approvals.create({ ...approval, userId: 'mallory' })).rejects.toThrow('a request with this key is kept already');
+    const write = { id: 'w', userId: 'ada', clientId: 'https://client.example/m.json', action: 'book', actionTitle: 'Book', undoAction: 'cancel', undoTitle: 'Cancel', undoInput: null, inputHash: null, at: Date.now(), expiresAt: Date.now() + 60_000, status: 'pending' as const, message: 'Booked.', outcome: null, decidedAt: null };
+    await stores.undo.create(write);
+    await expect(stores.undo.create({ ...write, userId: 'mallory' })).rejects.toThrow('a write with this id is kept already');
+    expect(kept.size).toBe(2);
   });
 });

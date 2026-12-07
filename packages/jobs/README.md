@@ -30,7 +30,7 @@ export const sendReceipt = defineJob({
   },
 });
 
-createApp({ plugins: [data({ db }), sessions(), mail(sender), jobs({ jobs: [sendReceipt], store: jobStore(db) })] });
+createApp({ plugins: [data({ db }), sessions(), mail(sender), jobs({ jobs: [sendReceipt], store: jobStore(db), loadUser: (id) => findUser(db, id) })] });
 
 // In an action's run():
 await ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });
@@ -38,7 +38,9 @@ await ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });
 
 A job runs inside a request the app makes to itself, so `ctx.db`, `ctx.call` and `ctx.mail` work as in an action. It acts for the person who enqueued it: `ctx.user` is that person, and `ctx.agent` says it is a job (`clientId` `job:send_receipt`), so the core refuses actions that need approval or are for people only, and staff actions refuse it. A scheduled job (`everySeconds`) acts for no one.
 
-Jobs run at least once: a failed attempt is retried 30 seconds later, then 1, 2 and 4 minutes, up to an hour apart, five attempts by default; an attempt that runs out of time (`timeoutSeconds`, 60 by default) or whose server stops runs again. Make a job's work safe to repeat. `key` stops the same work being enqueued twice. Input values are deleted when a job finishes, never logged, and removed from stored error messages. The admin shows counts and the latest failures.
+Pass `loadUser`, the same loader the app uses elsewhere (such as `oauthServer({ loadUser })`). It looks the person up again before each attempt: `ctx.user` is them as they are now, and when it returns null, for an account deleted or banned since, the job fails without running. Without `loadUser`, a job runs as the person was when it was enqueued, even after they lose their roles.
+
+Jobs run at least once: a failed attempt is retried 30 seconds later, then 1, 2 and 4 minutes, up to an hour apart, five attempts by default; an attempt that runs out of time (`timeoutSeconds`, 60 by default) or whose server stops runs again. Make a job's work safe to repeat. `key` stops the same work being enqueued twice. Input values are deleted when a job finishes and never logged. A failed attempt is recorded by the error's name only, such as `TypeError in job send_receipt (attempt 2)`, never its message, which can quote input values. The admin shows counts and the latest failures.
 
 Due jobs run on the app's tick: every 30 seconds on Node and Bun, on a Cron Trigger on Cloudflare Workers, and on a scheduled event on AWS Lambda. Pass `store: jobStore(db)` from `@pexis/data` when several servers share the work, or jobs must survive a restart.
 

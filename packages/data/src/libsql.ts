@@ -11,6 +11,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createClient, type InArgs, type ResultSet, type Transaction } from '@libsql/client';
 import { createDatabase, type Database, type Row, type SqlValue } from './index.js';
+import { withoutUrl } from './url-error.js';
 
 /** What libsql() takes. */
 export interface LibsqlOptions {
@@ -36,7 +37,7 @@ const rowsOf = (result: ResultSet): Row[] => result.rows.map((r) => Object.fromE
  * ```
  */
 export function libsql(options: LibsqlOptions): Database {
-  const client = createClient({ url: options.url, ...(options.authToken ? { authToken: options.authToken } : {}) });
+  const client = withoutUrl('libsql', 'libsql://host, https://host or file:path', () => createClient({ url: options.url, ...(options.authToken ? { authToken: options.authToken } : {}) }));
   const owner = new AsyncLocalStorage<{ tx: Transaction; depth: number }>();
   const target = () => owner.getStore()?.tx ?? client;
 

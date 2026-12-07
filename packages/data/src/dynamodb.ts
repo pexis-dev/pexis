@@ -163,6 +163,18 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
       throw error;
     }
   };
+  /**
+   * Writes a new item, refused when one with its key is kept already, as a
+   * SQL store's primary key refuses a second row: a put alone would replace it.
+   */
+  const insert = async (Item: Record<string, Value>, duplicate: string): Promise<void> => {
+    try {
+      await send('PutItem', { Item, ConditionExpression: 'attribute_not_exists(pk)' });
+    } catch (error) {
+      if (conflict(error)) throw new Error(duplicate);
+      throw error;
+    }
+  };
   /** An update that returns the item as it now is, or undefined if its condition failed. */
   const change = async (input: Record<string, unknown>): Promise<Item | undefined> => {
     try {
@@ -268,8 +280,8 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
   const approvals: ApprovalStore = {
     async create(a) {
       const pending = a.status === 'pending';
-      await send('PutItem', {
-        Item: item({
+      await insert(
+        item({
           pk: `approval#${a.key}`,
           action: a.action,
           input: JSON.stringify(a.input),
@@ -286,7 +298,8 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
           gsi2sk: pending ? at(a.expiresAt, a.key) : null,
           ttl: ttl(a.createdAt + APPROVAL_RETENTION_MS),
         }),
-      });
+        'approvals.create(): a request with this key is kept already.',
+      );
       // Now and then: forget the values of requests nobody decided.
       const now = Date.now();
       if (now - approvalSweep > TEN_MINUTES) {
@@ -351,8 +364,8 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
   const writesOf = (userId: string) => query('gsi1', `undo-user#${userId}`);
   const undo: UndoStore = {
     async create(w) {
-      await send('PutItem', {
-        Item: item({
+      await insert(
+        item({
           pk: `undo#${w.id}`,
           userId: w.userId,
           clientId: w.clientId,
@@ -373,7 +386,8 @@ export function dynamoStores(options: DynamoStoresOptions): DynamoStores {
           // An expired write goes, with its values.
           ttl: ttl(w.expiresAt),
         }),
-      });
+        'undo.create(): a write with this id is kept already.',
+      );
     },
     async get(id) {
       const found = await get(`undo#${id}`);

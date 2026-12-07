@@ -12,6 +12,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import client from 'mysql2/promise';
 import { createDatabase, type Database, type Row, type SqlValue } from './index.js';
 import { splitStatements } from './split.js';
+import { withoutUrl } from './url-error.js';
 
 /** What mysql() takes. */
 export interface MysqlOptions {
@@ -34,9 +35,13 @@ const values = (params: SqlValue[]): unknown[] => params.map((p) => (p instanceo
  * @param options The connection string and pool size.
  */
 export function mysql(options: MysqlOptions): Database {
+  const FORM = 'mysql://user:password@host:3306/name';
   // Large integers come back as exact strings rather than rounded numbers.
-  const pool = client.createPool({ uri: options.url, connectionLimit: options.max ?? 10, supportBigNumbers: true, bigNumberStrings: true });
-  const owner = new AsyncLocalStorage<{ connection: client.PoolConnection; depth: number }>();
+  const settings = { uri: options.url, supportBigNumbers: true, bigNumberStrings: true };
+  const pool = withoutUrl('mysql', FORM, () => client.createPool({ ...settings, connectionLimit: options.max ?? 10 }));
+  // The connection this async flow uses, and how many transactions deep it is
+  // on it: 0 for a connection of its own with no transaction open yet.
+  const owner = new AsyncLocalStorage<{ connection: client.Connection; depth: number }>();
   const connection = (): Connection => owner.getStore()?.connection ?? pool;
 
   return createDatabase({
@@ -56,7 +61,7 @@ export function mysql(options: MysqlOptions): Database {
     },
     async transaction(fn) {
       const store = owner.getStore();
-      if (store) {
+      if (store && store.depth > 0) {
         const name = `pexis_sp_${store.depth}`;
         await store.connection.query(`SAVEPOINT ${name}`);
         store.depth += 1;
@@ -69,6 +74,21 @@ export function mysql(options: MysqlOptions): Database {
           throw error;
         } finally {
           store.depth -= 1;
+        }
+      }
+      if (store) {
+        // A connection of its own (the migration lock's): the transaction runs there.
+        await store.connection.beginTransaction();
+        store.depth = 1;
+        try {
+          const result = await fn();
+          await store.connection.commit();
+          return result;
+        } catch (error) {
+          await store.connection.rollback().catch(() => {});
+          throw error;
+        } finally {
+          store.depth = 0;
         }
       }
       const conn = await pool.getConnection();
@@ -89,12 +109,16 @@ export function mysql(options: MysqlOptions): Database {
       // still serves fn. Schema changes commit as they run, so a transaction
       // cannot hold a lock across them; a named lock lasts until released, or
       // until its connection closes.
-      const holder = await client.createConnection({ uri: options.url });
+      // The pool has read the same settings already, so the URL parses here.
+      const holder = await client.createConnection(settings);
       try {
         const [rows] = await holder.query(`SELECT GET_LOCK('pexis_migrations', 3600) AS got`);
         if (Number((rows as Row[])[0]?.got) !== 1) throw new Error('Waited an hour for another server to finish migrating this database.');
         try {
-          return await fn();
+          // The migrations run on this connection too. A store sets up its
+          // table on first use, which may be inside the app's transaction;
+          // there, MySQL's CREATE TABLE would commit the app's half-done work.
+          return await owner.run({ connection: holder, depth: 0 }, fn);
         } finally {
           await holder.query(`SELECT RELEASE_LOCK('pexis_migrations')`).catch(() => {});
         }

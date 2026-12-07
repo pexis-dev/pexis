@@ -9,6 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { createDatabase, type Database, type Row, type SqlValue } from './index.js';
+import { withoutUrl } from './url-error.js';
 
 /** What postgres() takes. */
 export interface PostgresOptions {
@@ -36,7 +37,11 @@ const values = (params: SqlValue[]): unknown[] => params.map((p) => (p instanceo
  * ```
  */
 export function postgres(options: PostgresOptions): Database {
-  const pool = new pg.Pool({ connectionString: options.url, max: options.max ?? 10 });
+  const FORM = 'postgres://user:password@host:5432/name';
+  // The pool reads the URL only when it first connects, so a client is made
+  // (not connected) to read it now, while its errors can still be replaced.
+  withoutUrl('postgres', FORM, () => new pg.Client({ connectionString: options.url }));
+  const pool = withoutUrl('postgres', FORM, () => new pg.Pool({ connectionString: options.url, max: options.max ?? 10 }));
   // An idle connection that fails must not crash the process.
   pool.on('error', (error) => console.error('[pexis] Postgres connection error:', error.message));
   const owner = new AsyncLocalStorage<{ client: pg.PoolClient; depth: number }>();
@@ -90,7 +95,7 @@ export function postgres(options: PostgresOptions): Database {
       // A transaction-scoped lock, because poolers in transaction mode (PgBouncer,
       // Supabase, Neon, Hyperdrive) keep one server connection only for the
       // length of a transaction: a session lock could stay behind on it.
-      const holder = new pg.Client({ connectionString: options.url });
+      const holder = withoutUrl('postgres', FORM, () => new pg.Client({ connectionString: options.url }));
       holder.on('error', (error) => console.error('[pexis] Postgres connection error:', error.message));
       await holder.connect();
       try {

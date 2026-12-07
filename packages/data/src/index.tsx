@@ -108,6 +108,42 @@ declare module '@pexis/core' {
 
 const MIGRATION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
+// A store creates its table on first use and remembers that it did. When the
+// first use is inside db.transaction() (the engine runs it on the
+// transaction's connection, and SQLite has only one), the table is created
+// inside that transaction, and a rollback removes it again. So each
+// transaction keeps a list of what to forget if it rolls back, found through
+// the async flow. Hosts without AsyncLocalStorage (Workers without
+// nodejs_compat) only run D1 there, which has no transactions.
+interface Frame {
+  forget: (() => void)[];
+}
+interface FlowStorage<T> {
+  getStore(): T | undefined;
+  run<R>(store: T, fn: () => R): R;
+}
+const frames: FlowStorage<Frame> | null = (() => {
+  const proc = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
+  const hooks = proc?.getBuiltinModule?.('node:async_hooks') as { AsyncLocalStorage?: new <T>() => FlowStorage<T> } | undefined;
+  return hooks?.AsyncLocalStorage ? new hooks.AsyncLocalStorage<Frame>() : null;
+})();
+
+/** Runs fn as one transaction frame: on rollback its list runs; on commit it joins the enclosing transaction's, which may still roll back. */
+async function inFrame<T>(start: (fn: () => Promise<T>) => Promise<T>, fn: () => Promise<T>): Promise<T> {
+  if (!frames) return start(fn);
+  const parent = frames.getStore();
+  const frame: Frame = { forget: [] };
+  let result: T;
+  try {
+    result = await start(() => frames.run(frame, fn));
+  } catch (error) {
+    for (const forget of frame.forget) forget();
+    throw error;
+  }
+  parent?.forget.push(...frame.forget);
+  return result;
+}
+
 /**
  * A database from a driver: what connect() and the driver functions return.
  * For a database engine Pexis does not have a driver for.
@@ -137,7 +173,7 @@ export function createDatabase(driver: Driver): Database {
       assertQuery(query);
       return driver.run(text(query), query.params);
     },
-    transaction: (fn) => driver.transaction(() => fn(db)),
+    transaction: (fn) => inFrame((inside) => driver.transaction(inside), () => fn(db)),
     async batch(queries) {
       queries.forEach(assertQuery);
       const statements = queries.map((q) => ({ text: text(q), params: q.params }));
@@ -207,10 +243,13 @@ export function createDatabase(driver: Driver): Database {
 
 /**
  * A one-time setup promise that is forgotten if it fails, so the next request
- * tries again instead of failing until the server restarts.
+ * tries again instead of failing until the server restarts. Forgotten too if
+ * it started inside a transaction that then rolls back, taking the setup's
+ * tables with it.
  */
 function retryable<T>(promise: Promise<T>, forget: () => void): Promise<T> {
   promise.catch(forget);
+  frames?.getStore()?.forget.push(forget);
   return promise;
 }
 

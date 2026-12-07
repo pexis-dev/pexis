@@ -1,7 +1,7 @@
 import { createApp, defineAction, definePage, definePlugin, field, renderToString, type Context, type PluginApi } from '@pexis/core';
 import { sessions } from '@pexis/sessions';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { backoffMs, defineJob, jobs, memoryJobStore } from '../src/index.js';
+import { backoffMs, defineJob, jobs, memoryJobStore, type JobsOptions } from '../src/index.js';
 import { checkJobStore } from './store-contract.js';
 
 const ORIGIN = 'https://shop.example';
@@ -13,7 +13,7 @@ afterEach(() => {
 
 type Seen = { user: unknown; agent: Context['agent']; input: unknown; attempt: number };
 
-function makeApp(opts: { memory?: boolean; fail?: (attempt: number) => Error | null; slow?: boolean } = {}) {
+function makeApp(opts: { memory?: boolean; fail?: (attempt: number) => Error | null; slow?: boolean; loadUser?: JobsOptions['loadUser'] } = {}) {
   const seen: Seen[] = [];
   const results: unknown[] = [];
   const peopleOnly = defineAction({ name: 'people_only', title: 'People only', description: 'Only people.', risk: 'write', public: true, agents: false, input: {}, run: () => ({ message: 'ok' }) });
@@ -77,7 +77,7 @@ function makeApp(opts: { memory?: boolean; fail?: (attempt: number) => Error | n
   let api!: PluginApi;
   const peek = definePlugin({ name: 'peek', setup: (a) => void (api = a) });
   const store = memoryJobStore();
-  const app = createApp({ origin: ORIGIN, pages: [page], actions: [login, book, peopleOnly], plugins: [sessions(), jobs({ jobs: [sendReceipt, nightly], ...(opts.memory ? {} : { store }) }), peek] });
+  const app = createApp({ origin: ORIGIN, pages: [page], actions: [login, book, peopleOnly], plugins: [sessions(), jobs({ jobs: [sendReceipt, nightly], ...(opts.memory ? {} : { store }), ...(opts.loadUser ? { loadUser: opts.loadUser } : {}) }), peek] });
   return { app, seen, results, store, api: () => api, sendReceipt };
 }
 
@@ -172,7 +172,7 @@ describe('jobs', () => {
     expect(logged).not.toContain('AST-secret-value');
   });
 
-  it('keeps values in a list’s rows out of stored errors too', async () => {
+  it('keeps values in a list’s rows out of stored errors too, keeping only the error’s name', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const pack = defineJob({
       name: 'pack',
@@ -199,7 +199,7 @@ describe('jobs', () => {
     await post(app, 'order', {});
     await app.tick();
     const summary = await store.summary(5);
-    expect(summary.failures[0]).toMatchObject({ name: 'pack', error: 'Error: no stock for [value removed]' });
+    expect(summary.failures[0]).toMatchObject({ name: 'pack', error: 'Error in job pack (attempt 1)' });
   });
 
   it('retries with backoff, then gives up, keeping errors without the input values', async () => {
@@ -223,10 +223,96 @@ describe('jobs', () => {
 
     summary = await store.summary(5);
     expect(summary.counts.failed).toBe(1);
-    expect(summary.failures[0]).toMatchObject({ name: 'send_receipt', attempts: 2, error: 'Error: could not send [value removed] (try 2)' });
+    expect(summary.failures[0]).toMatchObject({ name: 'send_receipt', attempts: 2, error: 'Error in job send_receipt (attempt 2)' });
     const logged = error.mock.calls.flat().map(String).join(' ');
     expect(logged).toContain('Job "send_receipt"');
     expect(logged).not.toContain('AST-1234');
+  });
+
+  it('keeps and logs no part of an error’s message, so values in any form stay out', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const secret = 'not-a-real-key-9f8e7d6c';
+    const email = 'Ada.Lovelace+vip@Example.com';
+    const failing = {
+      // V8 quotes the start of text it cannot parse.
+      parse: (s: string) => JSON.parse(s),
+      encoded: (s: string) => {
+        throw new Error(`HTTP 404 from https://crm.example/find?email=${encodeURIComponent(s)}`);
+      },
+      lowered: (s: string) => {
+        throw new Error(`No customer ${s.toLowerCase()}`);
+      },
+      named: (s: string) => {
+        throw Object.assign(new Error('x'), { name: s });
+      },
+    };
+    const defs = Object.entries(failing).map(([name, fn]) => defineJob({ name, attempts: 1, input: { value: field.text({ label: 'Value' }) }, run: (_ctx, input) => void fn(input.value) }));
+    const go = defineAction({
+      name: 'go',
+      title: 'Go',
+      description: 'Queues the jobs.',
+      risk: 'write',
+      public: true,
+      input: {},
+      async run(_input, ctx) {
+        for (const d of defs) await ctx.enqueue(d, { value: d.name === 'parse' ? secret : email });
+        return { message: 'queued' };
+      },
+    });
+    let api!: PluginApi;
+    const store = memoryJobStore();
+    const app = createApp({ origin: ORIGIN, actions: [go], plugins: [sessions(), jobs({ jobs: defs, store }), definePlugin({ name: 'peek', setup: (a) => void (api = a) })] });
+    await post(app, 'go', {});
+    await app.tick();
+    const { failures } = await store.summary(10);
+    expect(failures.map((f) => f.error).sort()).toEqual(['Error in job encoded (attempt 1)', 'Error in job lowered (attempt 1)', 'Error in job named (attempt 1)', 'SyntaxError in job parse (attempt 1)']);
+    const panel = api.adminPanels().find((p) => p.path === 'jobs')!;
+    const shown = await renderToString(await panel.render({} as Context));
+    const logged = error.mock.calls.flat().map(String).join(' ');
+    for (const text of [logged, shown]) {
+      expect(text).toContain('in job parse (attempt 1)');
+      expect(text).not.toMatch(/sk_live|lovelace|Lovelace|%40/);
+    }
+  });
+
+  it('acts for the person as loadUser finds them before each attempt, and stops for one it no longer finds', async () => {
+    const people = new Map<string, { id: string; name: string; role?: string } | null>([['ada', { id: 'ada', name: 'Ada', role: 'staff' }]]);
+    const { app, seen, store } = makeApp({ loadUser: async (id) => people.get(id) ?? null });
+    const cookie = await signedIn(app);
+    await post(app, 'book', { booking: 'AST-1', guests: '2' }, cookie);
+    await app.tick();
+    // The fresh record, not the copy kept from the session when it was enqueued.
+    expect(seen[0]).toMatchObject({ user: { id: 'ada', name: 'Ada', role: 'staff' } });
+    expect(seen[0]!.agent).toMatchObject({ user: { id: 'ada', role: 'staff' }, clientId: 'job:send_receipt' });
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await post(app, 'book', { booking: 'AST-2', guests: '2' }, cookie);
+    people.set('ada', null);
+    await app.tick();
+    expect(seen).toHaveLength(1);
+    const { failures, counts } = await store.summary(5);
+    expect(counts).toMatchObject({ done: 1, failed: 1 });
+    expect(failures[0]).toMatchObject({ attempts: 1, error: 'Stopped: loadUser did not find the person it acts for.' });
+  });
+
+  it('tries again later when loadUser itself fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let calls = 0;
+    const { app, seen, store } = makeApp({
+      loadUser: (id) => {
+        if (++calls === 1) throw new TypeError(`database down while reading ${id}`);
+        return { id, name: 'Ada' };
+      },
+    });
+    await post(app, 'book', { booking: 'AST-1', guests: '2' }, await signedIn(app));
+    await app.tick();
+    expect(seen).toEqual([]);
+    const job = (await store.claim(Date.now() + 60_000, { send_receipt: 1 }, 1))[0];
+    expect(job).toMatchObject({ attempts: 2, error: 'TypeError in job send_receipt (attempt 1)' });
+  });
+
+  it('refuses a loadUser that is not a function', () => {
+    expect(() => jobs({ jobs: [], loadUser: 'ada' as never })).toThrow(/loadUser must be a function/);
   });
 
   it('counts an attempt that runs out of time as failed', async () => {
@@ -271,7 +357,7 @@ describe('jobs', () => {
     const text = await renderToString(await panel.render({} as Context));
     expect(panel.title).toBe('Background jobs');
     expect(text).toContain('<caption>Jobs that failed after their last attempt</caption>');
-    expect(text).toContain('Error: nope');
+    expect(text).toContain('Error in job send_receipt (attempt 2)');
     expect(text).not.toContain('AST-777');
   });
 

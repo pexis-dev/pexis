@@ -12,12 +12,16 @@
 //    The request carries an agent identity for the person who enqueued it:
 //    the core then refuses actions that need approval or are for people
 //    only, and staff actions refuse it for having no recent sign-in. A
-//    scheduled job acts for no one.
+//    scheduled job acts for no one. With loadUser, the person is looked up
+//    again before each attempt, so a job stops acting for an account that
+//    was deleted or lost its roles after enqueueing.
 //
 // Delivery is at least once: a job that times out, or whose server dies, runs
 // again, so a job's work should be safe to repeat. Input values are deleted
-// once a job finishes, and never logged; error messages are stored with the
-// input's values removed.
+// once a job finishes, and never logged. A failed attempt is recorded by the
+// error's name only: its message can quote input values in any form
+// (escaped, lowercased, URL-encoded, read back from the database), which no
+// search for the values could find.
 
 import {
   definePlugin,
@@ -57,7 +61,9 @@ export interface JobDefinition<F extends Fields> {
   /**
    * Does the work, inside a request the app makes to itself: ctx.db,
    * ctx.call and ctx.user work as in an action, with ctx.user the person who
-   * enqueued the job (null for a scheduled one). Throw to fail the attempt.
+   * enqueued the job (null for a scheduled one), as jobs({ loadUser }) finds
+   * them now, or else as they were when it was enqueued. Throw to fail the
+   * attempt; only the error's name is kept and logged, never its message.
    * It may run more than once, so make repeating it safe.
    */
   run(ctx: Context, input: Infer<F>, run: JobRun): void | Promise<void>;
@@ -160,7 +166,8 @@ export function defineJob<F extends Fields>(def: JobDefinition<F>): Job<F> {
 export type JobStatus = 'pending' | 'running' | 'done' | 'failed';
 
 /**
- * The person a job acts for, as the app's sign-in knew them when it was enqueued.
+ * The person a job acts for, as the app's sign-in knew them when it was
+ * enqueued. jobs({ loadUser }) looks them up again before each attempt.
  *
  * @experimental
  */
@@ -190,7 +197,7 @@ export interface StoredJob {
   runAt: number;
   /** While running: when its lease ends and another server may claim it. */
   lockedUntil: number | null;
-  /** Why the last attempt failed, with input values removed, or null. */
+  /** Why the last attempt failed, such as "TypeError in job send_receipt (attempt 2)", or null. Never the error's message, which may hold values. */
   error: string | null;
   /** When it was enqueued. */
   createdAt: number;
@@ -392,6 +399,18 @@ export interface JobsOptions {
    * @default memoryJobStore()
    */
   store?: JobStore;
+  /**
+   * Looks up the person a job acts for before each attempt, by their id:
+   * pass the loader the app uses elsewhere, such as oauthServer's. The person
+   * it returns replaces the copy kept when the job was enqueued, so changed
+   * roles count. Return null, for an account that was deleted, banned or
+   * otherwise stopped, and the job fails without running. Without it, a job
+   * runs as the person was when it was enqueued, even after they lose their
+   * roles.
+   *
+   * @experimental
+   */
+  loadUser?: (id: string) => { readonly id: string } | null | Promise<{ readonly id: string } | null>;
 }
 
 /** How many jobs one claim takes, and so how many run at once in a process. */
@@ -400,8 +419,6 @@ const BATCH = 5;
 const TICK_BUDGET_MS = 20_000;
 /** How much longer than its timeout a job's lease lasts, so a slow finish is not run twice. */
 const LEASE_MARGIN_MS = 30_000;
-/** How much of an error message is kept. */
-const MAX_ERROR = 500;
 
 /**
  * How long to wait after a failed attempt before the next: 30 seconds,
@@ -415,20 +432,16 @@ export function backoffMs(attempt: number): number {
   return Math.min(2 ** (attempt - 1) * 30_000, 60 * 60 * 1000);
 }
 
-/** The error's name and message, with the job's input and user values removed, shortened. */
-function scrubbed(error: unknown, values: readonly unknown[]): string {
-  let text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  // However deep: a list's rows hold values too.
-  const leaves = (v: unknown, depth: number): (string | number)[] =>
-    typeof v === 'string' || typeof v === 'number' ? [v] : v && typeof v === 'object' && depth < 5 ? Object.values(v as Record<string, unknown>).flatMap((x) => leaves(x, depth + 1)) : [];
-  const found = values
-    .flatMap((v) => leaves(v, 0))
-    .map((v) => String(v).trim())
-    // Very short values ("2", "no") would erase ordinary words; they say little about a person.
-    .filter((v) => v.length >= 3)
-    .sort((a, b) => b.length - a.length);
-  for (const value of found) text = text.split(value).join('[value removed]');
-  return text.length > MAX_ERROR ? `${text.slice(0, MAX_ERROR - 1)}…` : text;
+/**
+ * What is logged and kept about an attempt that threw: the error's name, the
+ * job and the attempt. Never the message, which can carry input values in a
+ * form no search for them would find (JSON.parse quotes its input, a URL
+ * encodes it, a database error repeats it).
+ */
+function failure(error: unknown, job: string, attempt: number): string {
+  // A name is normally the error's class; anything else could be a value.
+  const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name) ? error.name : 'Error';
+  return `${name} in job ${job} (attempt ${attempt})`;
 }
 
 /** The signed-in person on this request, if any, as a job will act for them. */
@@ -451,20 +464,21 @@ function when(ms: number): string {
  * runs scheduled ones, and adds a Jobs page to the admin.
  *
  * @experimental
- * @param options The app's jobs, and where they live.
+ * @param options The app's jobs, where they live, and how to look up the person each acts for.
  * @example
  * ```ts
  * import { jobs } from '@pexis/jobs';
  * import { jobStore } from '@pexis/data';
  * import { sendReceipt } from './jobs/send-receipt.js';
  *
- * createApp({ plugins: [data({ db }), sessions(), jobs({ jobs: [sendReceipt], store: jobStore(db) })] });
+ * createApp({ plugins: [data({ db }), sessions(), jobs({ jobs: [sendReceipt], store: jobStore(db), loadUser: (id) => findUser(db, id) })] });
  *
  * // In an action's run():
  * await ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });
  * ```
  */
 export function jobs(options: JobsOptions): Plugin {
+  if (options.loadUser !== undefined && typeof options.loadUser !== 'function') throw new Error('jobs(): loadUser must be a function from a user id to the user, or null.');
   const store = options.store ?? memoryJobStore();
   const byName = new Map<string, Job<any>>();
   for (const job of options.jobs) {
@@ -556,16 +570,27 @@ export function jobs(options: JobsOptions): Plugin {
         // Checked again: the job's fields may have changed since it was enqueued.
         const checked = validate(job.input, stored.input);
         if (!checked.ok) return fail(`The stored input no longer fits the job's fields: ${Object.keys(checked.errors).join(', ')}.`, false);
+        let user: JobUser | null = stored.user;
+        if (user && options.loadUser) {
+          let found: { readonly id: string } | null;
+          try {
+            found = await options.loadUser(user.id);
+          } catch (error) {
+            return fail(failure(error, job.name, stored.attempts), true);
+          }
+          if (!found || String(found.id) !== user.id) return fail('Stopped: loadUser did not find the person it acts for.', false);
+          user = { ...found, id: user.id } as JobUser;
+        }
         const headers = { origin: api.config.origin, 'sec-fetch-site': 'same-origin' };
         const request = new Request(new URL(`/pexis/jobs/run/${job.name}`, api.config.origin), { method: 'POST', headers });
         const entry: { job: Job<any>; stored: StoredJob; input: Record<string, unknown>; error?: unknown } = { job, stored, input: checked.value as Record<string, unknown> };
         running.set(request, entry);
-        const agent: AgentIdentity | undefined = stored.user ? { user: stored.user, clientId: `job:${job.name}`, scopes: ['actions:write'], grantId: `job:${stored.id}` } : undefined;
+        const agent: AgentIdentity | undefined = user ? { user, clientId: `job:${job.name}`, scopes: ['actions:write'], grantId: `job:${stored.id}` } : undefined;
         let response: Response;
         try {
           response = await api.fetch(request, agent ? { agent } : {});
         } catch (error) {
-          return fail(scrubbed(error, [stored.input, stored.user]), true);
+          return fail(failure(error, job.name, stored.attempts), true);
         }
         if (response.status >= 200 && response.status < 300) {
           await store.settle(stored.id, stored.attempts, { status: 'done' }, Date.now());
@@ -573,7 +598,7 @@ export function jobs(options: JobsOptions): Plugin {
         }
         const why =
           entry.error !== undefined
-            ? scrubbed(entry.error, [stored.input, stored.user])
+            ? failure(entry.error, job.name, stored.attempts)
             : response.status === 503
               ? `Timed out after ${job.timeoutSeconds} seconds.`
               : `The app answered ${response.status} before the job ran.`;

@@ -8,9 +8,10 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inspect } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../src/connect.js';
-import { answerStore, auditStore, jobStore, webhookStore, oauthStore, rateLimitStore, searchIndex, sessionStore, sql, undoStore, type Database } from '../src/index.js';
+import { answerStore, approvalStore, auditStore, jobStore, webhookStore, oauthStore, rateLimitStore, searchIndex, sessionStore, sql, undoStore, type Database } from '../src/index.js';
 import { checkUndoStore } from '../../approvals/test/undo-store-contract.js';
 import { checkOAuthStore } from '../../auth/test/store-contract.js';
 import { checkJobStore } from '../../jobs/test/store-contract.js';
@@ -161,6 +162,25 @@ for (const target of targets) {
       expect((await db.all<{ v: string }>(sql`SELECT v FROM conf_t`)).map((r) => r.v)).toEqual(['b']);
     });
 
+    it('sets a store up again when its first use was in a transaction that rolled back, and never commits that transaction', async () => {
+      await db.run(sql`DELETE FROM conf_t`);
+      const approvals = approvalStore(db);
+      const request = (key: string) => ({ key, action: 'book', input: {}, userId: null, status: 'pending' as const, createdAt: Date.now(), expiresAt: Date.now() + 60_000, decidedAt: null, message: null });
+      await expect(
+        db.transaction(async (tx) => {
+          await tx.run(sql`INSERT INTO conf_t VALUES (${'half-done'})`);
+          // Inside a savepoint that commits, then the transaction around it rolls back.
+          await tx.transaction(() => approvals.create(request('k1')));
+          throw new Error('card declined');
+        }),
+      ).rejects.toThrow('card declined');
+      // On MySQL, creating the table on the transaction's connection would have committed this.
+      expect(await db.all(sql`SELECT v FROM conf_t`)).toEqual([]);
+      await approvals.create(request('k2'));
+      expect(await approvals.get('k2')).toMatchObject({ key: 'k2', status: 'pending' });
+      expect(await approvals.get('k1')).toBeUndefined();
+    });
+
     it('stores sessions and counts rate limits exactly under concurrency', async () => {
       const sessions = sessionStore(db);
       const value = { data: { user: { id: 'ada' } }, createdAt: 1 } as never;
@@ -196,5 +216,23 @@ describe('connect()', () => {
     const error = await connect('oracle://scott:tiger@db.example/orcl').catch((e: Error) => e);
     expect(String(error)).toMatch(/unknown database URL scheme "oracle"/);
     expect(String(error)).not.toContain('tiger');
+  });
+
+  // Node's URL parser puts the whole URL on its error's `input`, which
+  // console.error prints. A '#' left unencoded in a password is enough.
+  it.each([
+    ['mysql', 'mysql://app:S3cr3t#Pa55@db.internal:3306/shop'],
+    ['postgres', 'postgres://app:S3cr3t#Pa55@db.internal:5432/shop'],
+    ['libsql', 'libsql://app:S3cr3t#Pa55@db.internal'],
+  ])('keeps the password out of %s client setup errors, and out of what console.error prints', async (driver, url) => {
+    const error = await connect(url).then(
+      () => null,
+      (e: Error) => e,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(error!.message).toContain(`${driver}():`);
+    expect(error).not.toHaveProperty('input');
+    expect(error).not.toHaveProperty('cause');
+    expect(inspect(error, { depth: 10, showHidden: true })).not.toMatch(/S3cr3t|Pa55/);
   });
 });
