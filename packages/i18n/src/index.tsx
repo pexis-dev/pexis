@@ -249,6 +249,10 @@ export function i18n(options: I18nOptions): Plugin {
         const lang = byPrefix.get(first);
         if (!lang) return { pathname: url.pathname, context: { lang: defaultLocale, [KEY]: own } };
         const rest = url.pathname.slice(first.length + 1);
+        // Actions and Pexis's own paths have one address, without a language:
+        // /fr/actions/x is not found, so rules written for /actions/ (CORS,
+        // the app's middleware) cannot be stepped around.
+        if (/^\/(?:actions|pexis)(?:\/|$)/.test(rest)) return null;
         return { pathname: rest === '' ? '/' : rest, context: { lang, [KEY]: own } };
       });
 

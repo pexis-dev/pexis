@@ -6,7 +6,7 @@
 // trusted HTML. The type uses a plain brand property instead, so two copies of
 // the package (source and build, or two versions) still agree on the type.
 import { classNames, isStyleSheet } from './styles.js';
-import { BLOCKED_URL, isScriptUrl, URL_ATTRIBUTES } from './urls.js';
+import { BLOCKED_URL, isScriptUrlAttribute, isUrlLikeAttribute } from './urls.js';
 
 const SAFE = Symbol.for('pexis.safe-html');
 
@@ -80,78 +80,270 @@ function render(v: unknown): string {
 }
 
 /**
- * The attribute a value starts, when the text before it ends by opening one:
- * href=" or src=' or action=. A scan from the end rather than a regular
- * expression, so long template text costs one pass.
+ * Where a value lands in the markup written so far: in text, in a tag's name,
+ * inside a tag but outside any attribute value, in a quoted or unquoted
+ * attribute value (and which attribute), or inside <script> or <style>. The
+ * template only sees text, so it works this out the way a browser would read
+ * the markup, enough to refuse the places where escaping does not make a
+ * value safe.
  */
-function attributeOpenedAtEnd(text: string): string | null {
-  let i = text.length - 1;
-  if (text[i] === '"' || text[i] === "'") i--;
-  while (i >= 0 && /\s/.test(text[i]!)) i--;
-  if (text[i] !== '=') return null;
-  i--;
-  while (i >= 0 && /\s/.test(text[i]!)) i--;
-  const end = i + 1;
-  while (i >= 0 && /[a-zA-Z:-]/.test(text[i]!)) i--;
-  return end > i + 1 ? text.slice(i + 1, end).toLowerCase() : null;
+type Place =
+  | { kind: 'text' }
+  | { kind: 'raw-text'; tag: string }
+  | { kind: 'tag-name' }
+  | { kind: 'tag' }
+  | { kind: 'value'; attribute: string; quoted: boolean };
+
+type State =
+  | 'text'
+  | 'tag-open'
+  | 'end-tag-open'
+  | 'end-tag'
+  | 'markup'
+  | 'markup-dash'
+  | 'comment'
+  | 'declaration'
+  | 'tag-name'
+  | 'before-name'
+  | 'name'
+  | 'after-name'
+  | 'before-value'
+  | 'quoted'
+  | 'unquoted'
+  | 'raw-text';
+
+const RAW_TEXT_TAGS = new Set(['script', 'style']);
+const SPACE = /[\t\n\f\r ]/;
+const LETTER = /[a-zA-Z]/;
+
+// The character references that could spell a scheme or hide one, decoded
+// before the javascript: check as the browser decodes attribute values.
+const NAMED_REFERENCES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", colon: ':', tab: '\t', newline: '\n', sol: '/', lpar: '(', rpar: ')' };
+
+function decodeReferences(text: string): string {
+  return text.replace(/&(?:#(\d{1,8})|#x([0-9a-f]{1,8})|([a-z]{2,8}));?/gi, (whole, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+    if (dec !== undefined || hex !== undefined) {
+      const code = dec !== undefined ? Number(dec) : parseInt(hex!, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '�';
+    }
+    return NAMED_REFERENCES[name!.toLowerCase()] ?? whole;
+  });
 }
 
 /**
- * Where a value lands in the markup written so far: in text, inside a tag but
- * outside any attribute value, in a quoted or unquoted attribute value (and
- * which attribute), or inside <script> or <style>. The template only sees
- * text, so it works this out the way a browser would read the markup, enough
- * to refuse the places where escaping does not make a value safe.
+ * One html`` template's markup as it is built, read as a browser's
+ * tokenizer reads it, one character at a time and once only: quotes are
+ * followed, so a ">" inside an earlier quoted value does not end the tag. A
+ * URL attribute's whole value (its literal text and every value in it) is
+ * checked for a javascript: URL once its closing quote is read.
  */
-type Place = { kind: 'text' } | { kind: 'raw-text'; tag: string } | { kind: 'tag' } | { kind: 'value'; attribute: string; quoted: boolean };
+class Template {
+  out = '';
+  private at = 0;
+  private state: State = 'text';
+  private tag = '';
+  private attribute = '';
+  private quote = '';
+  /** The URL attribute being read: where its value starts in out, its text so far, and whether a value from outside the template is in it. */
+  private url: { start: number; text: string; untrusted: boolean } | null = null;
 
-const RAW_TEXT_OPEN = /<(script|style)\b[^>]*>(?![\s\S]*<\/\1\s*>)/i;
+  /** Adds the template's own text. */
+  literal(text: string): void {
+    this.out += text;
+    this.read();
+  }
 
-function placeAtEnd(markup: string): Place {
-  const rawText = RAW_TEXT_OPEN.exec(markup);
-  if (rawText) return { kind: 'raw-text', tag: rawText[1]!.toLowerCase() };
-  const open = markup.lastIndexOf('<');
-  if (open === -1 || markup.lastIndexOf('>') > open || !/^<[a-zA-Z]/.test(markup.slice(open, open + 2))) return { kind: 'text' };
-  // Inside a start tag: walk its attributes, minding quotes, to see where the end is.
-  const tag = markup.slice(open + 1);
-  let i = tag.search(/[\s/]|$/);
-  let name = '';
-  while (i < tag.length) {
-    const c = tag[i]!;
-    if (/[\s/]/.test(c)) {
-      i++;
-      continue;
-    }
-    const nameMatch = /^[^\s/>=]+/.exec(tag.slice(i));
-    name = nameMatch ? nameMatch[0].toLowerCase() : '';
-    i += nameMatch ? nameMatch[0].length : 1;
-    while (i < tag.length && /\s/.test(tag[i]!)) i++;
-    if (tag[i] !== '=') continue;
-    i++;
-    while (i < tag.length && /\s/.test(tag[i]!)) i++;
-    if (i >= tag.length) return { kind: 'value', attribute: name, quoted: false };
-    const quote = tag[i];
-    if (quote === '"' || quote === "'") {
-      const close = tag.indexOf(quote, i + 1);
-      if (close === -1) return { kind: 'value', attribute: name, quoted: true };
-      i = close + 1;
-    } else {
-      const end = tag.slice(i).search(/\s/);
-      if (end === -1) return { kind: 'value', attribute: name, quoted: false };
-      i += end;
+  /** Adds a value, after checking that escaping protects it where it lands. */
+  value(value: unknown): void {
+    const place = this.place();
+    checkPlace(place, value);
+    const rendered = render(value);
+    if (place.kind === 'value' && this.url && rendered !== '' && !isSafeHtml(value) && !isStyleSheet(value)) this.url.untrusted = true;
+    this.out += rendered;
+    this.read();
+  }
+
+  /** The markup, with a URL attribute left open at the end checked too. */
+  finish(): string {
+    if (this.state === 'quoted') this.closeValue(this.out.length);
+    return this.out;
+  }
+
+  private place(): Place {
+    switch (this.state) {
+      case 'tag-open':
+      case 'end-tag-open':
+      case 'end-tag':
+        return { kind: 'tag-name' };
+      case 'tag-name':
+      case 'before-name':
+      case 'name':
+      case 'after-name':
+        return { kind: 'tag' };
+      case 'before-value':
+      case 'unquoted':
+        return { kind: 'value', attribute: this.attribute, quoted: false };
+      case 'quoted':
+        return { kind: 'value', attribute: this.attribute, quoted: true };
+      case 'raw-text':
+        return { kind: 'raw-text', tag: this.tag };
+      default:
+        return { kind: 'text' };
     }
   }
-  return { kind: 'tag' };
+
+  /** The end of a start tag: <script> and <style> hold raw text until their end tag. */
+  private endStartTag(): void {
+    this.state = RAW_TEXT_TAGS.has(this.tag) ? 'raw-text' : 'text';
+  }
+
+  /**
+   * Checks a URL attribute's value, which ends at `end` in out, and replaces
+   * it when it would run as script. Returns where the value now ends.
+   */
+  private closeValue(end: number): number {
+    const url = this.url;
+    this.url = null;
+    if (!url || !url.untrusted || !isScriptUrlAttribute(this.attribute, decodeReferences(url.text))) return end;
+    console.warn('[pexis] Blocked a javascript: URL in an html`` template.');
+    const blocked = escapeHtml(BLOCKED_URL);
+    this.out = this.out.slice(0, url.start) + blocked + this.out.slice(end);
+    return url.start + blocked.length;
+  }
+
+  private read(): void {
+    let i = this.at;
+    while (i < this.out.length) {
+      const c = this.out[i]!;
+      switch (this.state) {
+        case 'text':
+          if (c === '<') this.state = 'tag-open';
+          break;
+        case 'tag-open':
+          if (LETTER.test(c)) {
+            this.state = 'tag-name';
+            this.tag = c.toLowerCase();
+          } else if (c === '/') this.state = 'end-tag-open';
+          else if (c === '!') this.state = 'markup';
+          else if (c === '?') this.state = 'declaration';
+          else {
+            // Not a tag: the "<" was text, and this character is read again as text.
+            this.state = 'text';
+            continue;
+          }
+          break;
+        case 'end-tag-open':
+          if (LETTER.test(c)) this.state = 'end-tag';
+          else if (c === '>') this.state = 'text';
+          else this.state = 'declaration';
+          break;
+        case 'end-tag':
+          if (c === '>') this.state = 'text';
+          break;
+        case 'markup':
+          if (c === '-') {
+            this.state = 'markup-dash';
+            break;
+          }
+          this.state = 'declaration';
+          continue;
+        case 'markup-dash':
+          if (c === '-') {
+            this.state = 'comment';
+            break;
+          }
+          this.state = 'declaration';
+          continue;
+        case 'comment':
+          if (c === '>' && (this.out.slice(i - 2, i) === '--' || this.out.slice(i - 3, i) === '--!')) this.state = 'text';
+          break;
+        case 'declaration':
+          if (c === '>') this.state = 'text';
+          break;
+        case 'tag-name':
+          if (SPACE.test(c) || c === '/') this.state = 'before-name';
+          else if (c === '>') this.endStartTag();
+          else this.tag += c.toLowerCase();
+          break;
+        case 'before-name':
+          if (SPACE.test(c) || c === '/') break;
+          if (c === '>') this.endStartTag();
+          else {
+            this.state = 'name';
+            this.attribute = c.toLowerCase();
+          }
+          break;
+        case 'name':
+          if (SPACE.test(c)) this.state = 'after-name';
+          else if (c === '/') this.state = 'before-name';
+          else if (c === '=') this.state = 'before-value';
+          else if (c === '>') this.endStartTag();
+          else this.attribute += c.toLowerCase();
+          break;
+        case 'after-name':
+          if (SPACE.test(c)) break;
+          if (c === '/') this.state = 'before-name';
+          else if (c === '=') this.state = 'before-value';
+          else if (c === '>') this.endStartTag();
+          else {
+            this.state = 'name';
+            this.attribute = c.toLowerCase();
+          }
+          break;
+        case 'before-value':
+          if (SPACE.test(c)) break;
+          if (c === '"' || c === "'") {
+            this.state = 'quoted';
+            this.quote = c;
+            this.url = isUrlLikeAttribute(this.attribute) ? { start: i + 1, text: '', untrusted: false } : null;
+          } else if (c === '>') this.endStartTag();
+          else {
+            this.state = 'unquoted';
+            continue;
+          }
+          break;
+        case 'quoted':
+          if (c === this.quote) {
+            i = this.closeValue(i);
+            this.state = 'before-name';
+          } else if (this.url) this.url.text += c;
+          break;
+        case 'unquoted':
+          if (SPACE.test(c)) this.state = 'before-name';
+          else if (c === '>') this.endStartTag();
+          break;
+        case 'raw-text': {
+          if (c !== '<') break;
+          // Only "</script" followed by a space, "/" or ">" ends it; wait for more text when it is cut off.
+          const end = this.out.slice(i, i + this.tag.length + 3);
+          if (end.length < this.tag.length + 3) {
+            this.at = i;
+            return;
+          }
+          if (end.slice(0, 2) === '</' && end.slice(2, 2 + this.tag.length).toLowerCase() === this.tag && /[\t\n\f\r />]/.test(end.at(-1)!)) {
+            this.state = 'end-tag';
+            i += 2 + this.tag.length;
+            continue;
+          }
+          break;
+        }
+      }
+      i++;
+    }
+    this.at = i;
+  }
 }
 
 /** Throws when a value would land where escaping does not protect it. */
-function checkPlace(markup: string, value: unknown): void {
+function checkPlace(place: Place, value: unknown): void {
   const empty = value === null || value === undefined || value === false || value === true || value === '';
   if (empty) return;
-  const place = placeAtEnd(markup);
   const trusted = isSafeHtml(value) || isStyleSheet(value);
   if (place.kind === 'raw-text' && !trusted) {
     throw new Error(`html\`\`: a value inside <${place.tag}> is not escaped by the browser, so text there could end the element or run as code. Pass trusted markup with raw(), or build the ${place.tag} another way.`);
+  }
+  if (place.kind === 'tag-name' && !trusted) {
+    throw new Error('html``: a value right after "<" or "</" would be read as the name of an element, such as script. Write element names in the template itself.');
   }
   if (place.kind === 'tag' && !trusted) {
     throw new Error('html``: a value between attributes could add attributes of its own, such as an event handler. Put values inside quoted attribute values, or pass trusted markup such as html`checked`.');
@@ -172,10 +364,11 @@ function checkPlace(markup: string, value: unknown): void {
 /**
  * Tagged template for HTML, for code without a JSX build step. Escaping
  * protects text and quoted attribute values, so a value anywhere else (an
- * event handler, an unquoted value, between attributes, inside script, style
- * or srcdoc) throws, as the JSX runtime refuses the same things. Synchronous JSX output can be interpolated.
- * Values at the start of a URL attribute (href, src, action and others) are
- * checked as JSX checks them: a javascript: URL is replaced, never rendered.
+ * element's name, an event handler, an unquoted value, between attributes,
+ * inside script, style or srcdoc) throws, as the JSX runtime refuses the same
+ * things. Synchronous JSX output can be interpolated. A URL attribute (href,
+ * src, action and others) holding a value is checked as JSX checks it, whole,
+ * once its closing quote is read: a javascript: URL is replaced, never rendered.
  *
  * @param strings The template's literal parts.
  * @param values The values, escaped unless they are trusted markup.
@@ -185,30 +378,13 @@ function checkPlace(markup: string, value: unknown): void {
  * ```
  */
 export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeHtml {
-  let out = strings[0] ?? '';
-  // Text of the URL attribute so far, while it is still made only of values:
-  // the scheme is decided there, so "${''}${'javascript:…'}" is caught too.
-  let urlStart: string | null = null;
+  const template = new Template();
+  template.literal(strings[0] ?? '');
   for (let i = 0; i < values.length; i++) {
-    const before = strings[i] ?? '';
-    if (before !== '' || i === 0) {
-      const opened = attributeOpenedAtEnd(before);
-      urlStart = opened && URL_ATTRIBUTES.has(opened) ? '' : null;
-    }
-    const value = values[i];
-    checkPlace(out, value);
-    let rendered = render(value);
-    if (urlStart !== null && !isSafeHtml(value)) {
-      const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-      if (isScriptUrl(urlStart + text)) {
-        console.warn('[pexis] Blocked a javascript: URL in an html`` template.');
-        rendered = escapeHtml(BLOCKED_URL);
-      }
-      urlStart += text;
-    }
-    out += rendered + (strings[i + 1] ?? '');
+    template.value(values[i]);
+    template.literal(strings[i + 1] ?? '');
   }
-  return safe(out);
+  return safe(template.finish());
 }
 
 /**

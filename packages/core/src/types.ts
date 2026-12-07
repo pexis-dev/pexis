@@ -40,11 +40,18 @@ export type RouteMatch =
 export interface Context {
   /** The incoming request. */
   readonly request: Request;
-  /** The request's URL, parsed. */
+  /**
+   * The request's URL, parsed, as sent: before rewrites such as a language
+   * prefix (/fr/account). To decide what a request may reach, use `route`.
+   */
   readonly url: URL;
   /** The route's parameters: for "/menu/:dish", `{ dish }`. */
   params: Record<string, string>;
-  /** What the request matched. */
+  /**
+   * What the request matched, after rewrites: the page (with its path
+   * pattern), the action or the plugin route. Middleware that guards part
+   * of the site checks this, not `url`, which /fr/account would step around.
+   */
   route: RouteMatch;
   /** The app's settings: origin, language, checks. */
   readonly app: AppConfig;
@@ -59,7 +66,8 @@ export interface Context {
   /**
    * The client's network address, as the adapter saw it (the socket, or a
    * proxy header the adapter was told to trust). Undefined when the adapter
-   * cannot know it. Used for rate limiting; never read X-Forwarded-For yourself.
+   * cannot know it; rate limits then count all such requests together. Used
+   * for rate limiting; never read X-Forwarded-For yourself.
    */
   readonly clientAddress?: string;
   /**
@@ -344,9 +352,18 @@ export interface Page {
 
 /**
  * Runs around every request: answer it yourself, or call `next()` for the
- * rest of the app and change what comes back.
+ * rest of the app and change what comes back. To guard part of the site,
+ * check `ctx.route` (the page's path pattern, the action), which is what the
+ * request reaches after rewrites; `ctx.url` is the address as sent.
  *
  * @category plugins
+ * @example
+ * ```ts
+ * const membersOnly: Middleware = async (ctx, next) =>
+ *   ctx.route.kind === 'page' && ctx.route.page.path.startsWith('/account') && !ctx.user
+ *     ? new Response(null, { status: 303, headers: { location: '/sign-in' } })
+ *     : next();
+ * ```
  */
 export type Middleware = (ctx: Context, next: () => Promise<Response>) => Promise<Response>;
 /**
@@ -509,7 +526,9 @@ export interface PluginApi {
   /**
    * The whole app as a request handler, for plugins that call the site itself.
    * Pass on the current request's connection (`{ clientAddress: ctx.clientAddress }`)
-   * so the inner request is rate-limited as the same client.
+   * so the inner request is rate-limited as the same client. Without an
+   * address, the inner request is the app's own (a job, a tick) and is not
+   * rate-limited.
    */
   fetch(request: Request, connection?: Connection): Promise<Response>;
   /**

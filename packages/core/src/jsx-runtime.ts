@@ -8,7 +8,7 @@
 import { escapeHtml, isSafeHtml, raw, type Markup, type SafeHtml } from './html.js';
 import { peekContext } from './context.js';
 import { classNames, type StyleSheet } from './styles.js';
-import { BLOCKED_URL, isScriptUrl, URL_ATTRIBUTES } from './urls.js';
+import { BLOCKED_URL, isScriptUrl, isScriptUrlAttribute } from './urls.js';
 
 export { BLOCKED_URL, isScriptUrl };
 
@@ -126,7 +126,7 @@ function attributes(tag: string, props: Props): string {
       throw new Error(`<${tag} ${name}>: attribute values must be text, numbers or booleans, not ${typeof value}.`);
     }
     let text = String(value);
-    if (URL_ATTRIBUTES.has(name.toLowerCase()) && isScriptUrl(text)) {
+    if (isScriptUrlAttribute(name, text)) {
       // Never let data become a script URL. Render a harmless address instead.
       console.warn(`[pexis] Blocked a javascript: URL in <${tag} ${name}>.`);
       text = BLOCKED_URL;

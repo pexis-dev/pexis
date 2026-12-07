@@ -661,7 +661,10 @@ export function fromForm(entries: Iterable<[string, FormDataEntryValue]>, fields
       continue;
     }
     if (f && takesMany(f)) ((out[key] ??= []) as unknown[]).push(value);
-    else if (!Object.hasOwn(out, key)) out[key] = value;
+    // Defined, not assigned: assigning "__proto__" would replace the object's
+    // prototype with the sent value (a file, in a multipart body). Defined, it
+    // is an own key like any other, as JSON.parse makes it.
+    else if (!Object.hasOwn(out, key)) Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
   }
   for (const [name, rows] of lists) out[name] = [...rows.keys()].sort((a, b) => a - b).map((i) => rows.get(i)!);
   return out;

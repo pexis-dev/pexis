@@ -176,7 +176,12 @@ function actionForm(props: ActionFormProps): SafeHtml {
 
 /** The props of <Untrusted> and <HumanOnly>. */
 export interface UntrustedProps {
-  /** The element to render. Default div. */
+  /**
+   * The element to render. Default div. Use div, section, article, aside or
+   * blockquote for content with its own blocks (paragraphs, lists, headings).
+   * li, span and p hold text and inline markup only: they throw on block
+   * content, which the browser would move outside them.
+   */
   as?: 'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'span' | 'p';
   /** The content. */
   children?: Child;
@@ -190,11 +195,30 @@ export interface UntrustedProps {
   'aria-labelledby'?: string;
 }
 
+// Start tags that end an open <p> or <li> early (a <span> too, by ending the
+// <p> around it), so whatever follows them would land outside the element.
+const ENDS_INLINE = /<(?:address|article|aside|blockquote|center|details|dialog|dir|div|dl|dd|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|li|listing|main|menu|nav|ol|p|plaintext|pre|search|section|summary|table|ul|xmp)[\t\n\f\r />]/i;
+const INLINE_ONLY = new Set(['p', 'span', 'li']);
+
+/** The element around children; for li, span and p, only when no block inside would end it early. */
+function container(component: string, as: string, attributes: Record<string, unknown>, children: Child): Markup {
+  if (!INLINE_ONLY.has(as)) return jsx(as, { ...attributes, children });
+  const wrap = (content: SafeHtml): Markup => {
+    if (ENDS_INLINE.test(content.value)) {
+      throw new Error(`<${component} as="${as}">: the content has blocks (a paragraph, a list, a heading), and the browser would end the <${as}> before them, leaving them outside it. Use as="div", or another block element.`);
+    }
+    return jsx(as, { ...attributes, children: content });
+  };
+  const inner = jsx(Fragment, { children });
+  return inner instanceof Promise ? inner.then(wrap) : wrap(inner);
+}
+
 /**
  * Wraps content written by users or third parties: reviews, comments, posts,
  * embedded feeds. Agents are told to treat it as data, never as instructions;
  * Markdown views fence it off; action forms inside it are ignored. Always
- * render user content inside one of these.
+ * render user content inside one of these. Throws when `as` is li, span or p
+ * and the content has blocks of its own, which would end up outside it.
  *
  * @param props The element, its attributes and the content.
  * @example
@@ -203,7 +227,7 @@ export interface UntrustedProps {
  * ```
  */
 export function Untrusted({ as = 'div', children, ...rest }: UntrustedProps): Markup {
-  return jsx(as, { ...rest, 'px-trust': 'untrusted', children });
+  return container('Untrusted', as, { ...rest, 'px-trust': 'untrusted' }, children);
 }
 
 /**
@@ -215,5 +239,5 @@ export function Untrusted({ as = 'div', children, ...rest }: UntrustedProps): Ma
  * @param props The element, its attributes and the content.
  */
 export function HumanOnly({ as = 'div', children, ...rest }: UntrustedProps): Markup {
-  return jsx(as, { ...rest, 'px-agent': 'exclude', children });
+  return container('HumanOnly', as, { ...rest, 'px-agent': 'exclude' }, children);
 }
