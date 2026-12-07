@@ -192,6 +192,8 @@ describe('pexis new', () => {
     for (const [, range] of ours) expect(range).toBe(`^${own}`);
     // pexis dev adds the toolbar, so a production install leaves it out.
     expect(Object.keys(pkg.devDependencies)).toContain('@pexis/devtools');
+    // npm 11 runs esbuild's install script, which @pexis/cli brings, without a warning; nothing else.
+    expect(pkg.allowScripts).toEqual({ esbuild: true });
   });
 
   it('adds a bridge file only for assistants that do not read AGENTS.md themselves', () => {

@@ -26,6 +26,10 @@ const files = (name: string): Record<string, string> => ({
       dependencies: Object.fromEntries(['@pexis/core', '@pexis/markdown', '@pexis/node', '@pexis/openapi', '@pexis/site-files'].map((name) => [name, `^${cliVersion}`])),
       // The dev toolbar is added by pexis dev, so a production install leaves it out.
       devDependencies: { '@pexis/cli': `^${cliVersion}`, '@pexis/devtools': `^${cliVersion}`, '@types/node': '^26.6.11', typescript: '^7.0.2' },
+      // npm 11 skips dependencies' install scripts unless allowScripts names them, and warns.
+      // esbuild (through @pexis/cli) is the only one; its binary runs on every build anyway,
+      // so its postinstall check adds no trust. By name, not version, so an upgrade does not warn again.
+      allowScripts: { esbuild: true },
     },
     null,
     2,
