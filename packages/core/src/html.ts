@@ -216,9 +216,20 @@ class Template {
     while (i < this.out.length) {
       const c = this.out[i]!;
       switch (this.state) {
-        case 'text':
-          if (c === '<') this.state = 'tag-open';
+        case 'text': {
+          // Most of a page is text: jump to the next "<" instead of reading
+          // every character, so wrapping a large body in a layout stays fast.
+          if (c !== '<') {
+            const next = this.out.indexOf('<', i);
+            if (next === -1) {
+              i = this.out.length;
+              continue;
+            }
+            i = next;
+          }
+          this.state = 'tag-open';
           break;
+        }
         case 'tag-open':
           if (LETTER.test(c)) {
             this.state = 'tag-name';
@@ -302,12 +313,19 @@ class Template {
             continue;
           }
           break;
-        case 'quoted':
-          if (c === this.quote) {
-            i = this.closeValue(i);
-            this.state = 'before-name';
-          } else if (this.url) this.url.text += c;
+        case 'quoted': {
+          // The value runs to the matching quote: take it in one step.
+          const close = this.out.indexOf(this.quote, i);
+          const end = close === -1 ? this.out.length : close;
+          if (this.url) this.url.text += this.out.slice(i, end);
+          if (close === -1) {
+            i = end;
+            continue;
+          }
+          i = this.closeValue(close);
+          this.state = 'before-name';
           break;
+        }
         case 'unquoted':
           if (SPACE.test(c)) this.state = 'before-name';
           else if (c === '>') this.endStartTag();

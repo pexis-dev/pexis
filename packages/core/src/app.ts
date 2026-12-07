@@ -3,7 +3,7 @@ import { createCors } from './cors.js';
 import { crossSiteRefusal, isSafeMethod } from './csrf.js';
 import { renderForm, TARGET_ID, type FormState } from './form.js';
 import { IN_PLACE, type InPlaceRender } from './components.js';
-import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
+import { escapeHtml, html, isSafeHtml, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { INTERNAL_REQUEST, isInternalRequest, rateLimiter, type RateLimiter } from './rate-limit.js';
@@ -502,7 +502,10 @@ function decodeNotice(value: string | undefined, origin: string): Notice | null 
   }
 }
 
-const defaultLayout: Layout = { kind: 'layout', render: ({ children }) => html`<main>${children}</main>` };
+// The page body is already trusted markup, so it is joined, not read again
+// through an html`` template, which would read the whole page to place it.
+const inMain = (body: SafeHtml): SafeHtml => raw(`<main>${body.value}</main>`);
+const defaultLayout: Layout = { kind: 'layout', render: ({ children }) => (isSafeHtml(children) ? inMain(children) : children.then(inMain)) };
 
 /**
  * Builds the app: pages, actions, layout, plugins, and security and
