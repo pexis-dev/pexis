@@ -70,6 +70,9 @@ function interpolate(strings: TemplateStringsArray, values: unknown[]): string {
     else if (typeof value === 'string') {
       // Values are for tokens such as colors and sizes, never structure.
       if (/[{};<>]|\/\*/.test(value)) throw new Error(`css\`\`: the value "${value.slice(0, 40)}" contains characters that could change the CSS structure.`);
+      // Quotes and backslashes could end a string or escape its end, and url(
+      // makes the browser fetch an address: none of them belong in a token.
+      if (/["'\\]|url\(/i.test(value)) throw new Error(`css\`\`: the value "${value.slice(0, 40)}" contains a quote, a backslash or url(, which could end a string or load an address. Write strings and url() in the template itself.`);
       out += value;
     } else if (isStyleSheet(value)) out += `.${value.className}`;
     else throw new Error(`css\`\`: interpolate strings, numbers or other css\`\` classes, not ${typeof value}.`);

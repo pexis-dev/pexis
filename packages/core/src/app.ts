@@ -6,7 +6,7 @@ import { IN_PLACE, type InPlaceRender } from './components.js';
 import { escapeHtml, html, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
-import { rateLimiter, type RateLimiter } from './rate-limit.js';
+import { INTERNAL_REQUEST, isInternalRequest, rateLimiter, type RateLimiter } from './rate-limit.js';
 import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
 import { checkFileContents, hasRequestOptions, isFieldKey, listBounds, loadOptions, unknownKeys, validate } from './schema.js';
 import { updateRows } from './rows.js';
@@ -246,6 +246,18 @@ function json(body: unknown, status = 200): Response {
 }
 
 /**
+ * href resolved against base, when it is a page of base's site; otherwise
+ * null. Checked after resolving: "/.//evil.example", "/a/..//evil.example",
+ * "/%2e//evil.example" and a tab in "/\t/evil.example" all resolve to a path
+ * starting "//", which a browser reads as another host.
+ */
+function onSite(href: string, base: URL | string): URL | null {
+  if (href.startsWith('//') || href.includes('\\') || !URL.canParse(href, base)) return null;
+  const url = new URL(href, base);
+  return url.origin === new URL(base).origin && !url.pathname.startsWith('//') ? url : null;
+}
+
+/**
  * The result with its link kept only when it stays on this site: a path, or a
  * URL on the app's own origin, stored as a path. Anything else (another site,
  * javascript:, a malformed URL, empty text) is a mistake in the action, so it
@@ -259,15 +271,8 @@ function withSafeLink(action: Action, result: ActionResult, ctx: Context): Actio
   const { link, ...rest } = result;
   const href = typeof link?.href === 'string' ? link.href : '';
   const text = typeof link?.text === 'string' ? link.text.trim() : '';
-  let url: URL | null = null;
-  if (text && text.length <= 200 && !href.startsWith('//') && !href.includes('\\')) {
-    try {
-      url = new URL(href, ctx.url);
-    } catch {
-      url = null;
-    }
-  }
-  if (!url || url.origin !== ctx.url.origin) {
+  const url = text && text.length <= 200 ? onSite(href, ctx.url) : null;
+  if (!url) {
     console.error(`[pexis] Action "${action.name}" returned a link that is not on this site, or has no text; it was dropped${rest.redirect ? ', and the person stays on the result' : ''}.`);
     const { redirect: _, ...kept } = rest;
     return kept;
@@ -278,6 +283,31 @@ function withSafeLink(action: Action, result: ActionResult, ctx: Context): Actio
 /** A result's link as an absolute URL, for agents and JSON. */
 function absoluteLink(result: ActionResult, ctx: Context): { link: ResultLink } | Record<string, never> {
   return result.link ? { link: { href: new URL(result.link.href, ctx.url).href, text: result.link.text } } : {};
+}
+
+/**
+ * What a request matched, for logs: the page's or route's pattern, never the
+ * address itself, which can hold a secret (an approval link's token) or
+ * what a visitor typed.
+ */
+function routeLabel(route: RouteMatch): string {
+  switch (route.kind) {
+    case 'page':
+      return route.page.path;
+    case 'route':
+      return route.path;
+    case 'action':
+      return `/actions/${route.action.name}`;
+    case 'builtin':
+      return route.name === 'tools' ? TOOLS_PATH : ROWS_PATH;
+    case 'none':
+      return '(no page)';
+  }
+}
+
+/** An error's name, for logs where its message could quote values. */
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
 }
 
 function wantsJson(ctx: Context): boolean {
@@ -360,12 +390,20 @@ function readCookie(header: string | null, name: string): string | undefined {
   return undefined;
 }
 
-/** The page a people-only form was sent from, when it is a page of this site. */
-function returnPage(ctx: Context): string | null {
+/** Paths where a visit has an effect or is private: never a page to go back to, and never reached through a rewrite. */
+function isReserved(pathname: string): boolean {
+  return pathname.startsWith('/actions/') || pathname.startsWith('/pexis/');
+}
+
+/**
+ * The page a people-only form was sent from, when it is a page of this site.
+ * routed gives the path an address is served from after rewrites (with a
+ * language prefix removed), which must not be reserved either.
+ */
+function returnPage(ctx: Context, routed: (url: URL) => string): string | null {
   const referer = ctx.request.headers.get('referer');
-  if (!referer || !URL.canParse(referer)) return null;
-  const url = new URL(referer);
-  if (url.origin !== ctx.url.origin || url.pathname.startsWith('/actions/') || url.pathname.startsWith('/pexis/')) return null;
+  const url = referer ? onSite(referer, ctx.url) : null;
+  if (!url || isReserved(url.pathname) || isReserved(routed(url))) return null;
   return url.pathname + url.search;
 }
 
@@ -432,26 +470,28 @@ export function setNotice(
   let link: ResultLink | undefined;
   if (notice.link !== undefined) {
     const { href, text } = notice.link;
-    const url = typeof href === 'string' && !href.startsWith('//') && !href.includes('\\') && URL.canParse(href, ctx.url) ? new URL(href, ctx.url) : null;
-    if (!url || url.origin !== ctx.url.origin || typeof text !== 'string' || !text.trim()) throw new Error('setNotice(): a link must be a path or URL on this site, with text.');
+    const url = typeof href === 'string' ? onSite(href, ctx.url) : null;
+    if (!url || typeof text !== 'string' || !text.trim()) throw new Error('setNotice(): a link must be a path or URL on this site, with text.');
     link = { href: url.pathname + url.search + url.hash, text: text.trim().slice(0, 200) };
   }
   const value = encodeNotice({ message: message.slice(0, NOTICE_MAX), ...(link ? { link } : {}), ...(notice.error ? { error: true as const } : {}) });
   ctx.response.headers.append('set-cookie', noticeCookie(ctx.app.origin, value, 60));
 }
 
-function decodeNotice(value: string | undefined): Notice | null {
+function decodeNotice(value: string | undefined, origin: string): Notice | null {
   if (!value || value.length > NOTICE_MAX * 2 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   try {
     const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/'));
     const parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))) as Record<string, unknown>;
     if (typeof parsed.message !== 'string' || !parsed.message) return null;
     const link = parsed.link as Record<string, unknown> | undefined;
-    // A link is rendered only as a path on this site, whatever the cookie says.
-    const safe = link && typeof link.href === 'string' && typeof link.text === 'string' && link.href.startsWith('/') && !link.href.startsWith('//') && !link.href.includes('\\');
+    // A link is rendered only as a path on this site, whatever the cookie
+    // says: resolved as a browser would (dropping tabs and newlines), then
+    // written back as a path.
+    const url = link && typeof link.href === 'string' && typeof link.text === 'string' && link.href.startsWith('/') ? onSite(link.href, origin) : null;
     return {
       message: parsed.message.slice(0, NOTICE_MAX),
-      ...(safe ? { link: { href: link.href as string, text: (link.text as string).slice(0, 200) } } : {}),
+      ...(url ? { link: { href: url.pathname + url.search + url.hash, text: (link!.text as string).slice(0, 200) } } : {}),
       ...(parsed.error === true ? { error: true as const } : {}),
       ...(typeof parsed.near === 'string' && NEAR.test(parsed.near) ? { near: parsed.near } : {}),
     };
@@ -491,8 +531,9 @@ export function createApp(options: AppOptions): App {
     checks: options.checks ?? {},
   });
   const cors = options.security?.cors ? createCors(options.security.cors) : null;
-  // Origins allowed to write through CORS are trusted by the CSRF check too.
-  const trusted = new Set([config.origin, ...(options.trustedOrigins ?? []).map((o) => new URL(o).origin), ...(cors?.writers ?? [])]);
+  // Origins CORS lets write are trusted by the CSRF check only per request,
+  // on the paths CORS covers (trustedFor below).
+  const trusted = new Set([config.origin, ...(options.trustedOrigins ?? []).map((o) => new URL(o).origin)]);
   const appLayout = options.layout === undefined ? defaultLayout : options.layout;
   const globalStyles = options.styles ?? [];
   const cspExtra = options.security?.csp;
@@ -536,7 +577,12 @@ export function createApp(options: AppOptions): App {
   const applyRewrites = (url: URL): { pathname: string; context: Record<string, unknown> } => {
     for (const rewrite of rewrites) {
       const result = rewrite(url);
-      if (result) return { pathname: result.pathname, context: result.context ?? {} };
+      if (!result) continue;
+      // Actions and /pexis/ answer at their own address only, where the rules
+      // that protect them by prefix (CORS, prefetching, return pages, the
+      // app's middleware) see them: "/fr/actions/x" is not found.
+      if (result.pathname !== url.pathname && isReserved(result.pathname)) return { pathname: url.pathname, context: result.context ?? {} };
+      return { pathname: result.pathname, context: result.context ?? {} };
     }
     return { pathname: url.pathname, context: {} };
   };
@@ -595,7 +641,7 @@ export function createApp(options: AppOptions): App {
       trusted.add(new URL(origin).origin);
     },
     entries: () => entries(),
-    fetch: (request, connection) => app!.fetch(request, connection),
+    fetch: (request, connection) => serve(request, connection ?? {}, true),
     tick: (work) => {
       ticks.push(work);
     },
@@ -763,7 +809,7 @@ export function createApp(options: AppOptions): App {
   async function streamingResponse(ctx: Context, doc: DocumentOptions): Promise<Response> {
     const { head } = doc;
     if (!head.title?.trim() || !head.description?.trim()) {
-      throw new Error(`The page at ${ctx.url.pathname} needs a non-empty head title and description.`);
+      throw new Error(`The page ${routeLabel(ctx.route)} needs a non-empty head title and description.`);
     }
     const shell = doc.layout ? await renderToString(doc.layout.render({ children: raw(MARKER), ctx })) : MARKER;
     const at = shell.indexOf(MARKER);
@@ -781,7 +827,7 @@ export function createApp(options: AppOptions): App {
           content = await renderToString(doc.body);
         } catch (error) {
           // The status has already gone out: say so in the page instead.
-          console.error(`[pexis] Streaming ${ctx.url.pathname} failed after it started:`, error);
+          console.error(`[pexis] Streaming ${routeLabel(ctx.route)} failed after it started:`, error);
           content = '<p role="alert">Part of this page could not be shown. Please try again in a moment.</p>';
         }
         const late = usedStyles(ctx, hasContextStorage()).filter((s) => !sentStyles.has(s));
@@ -798,7 +844,7 @@ export function createApp(options: AppOptions): App {
   async function documentResponse(ctx: Context, doc: DocumentOptions): Promise<Response> {
     const { head } = doc;
     if (!head.title?.trim() || !head.description?.trim()) {
-      throw new Error(`The page at ${ctx.url.pathname} needs a non-empty head title and description.`);
+      throw new Error(`The page ${routeLabel(ctx.route)} needs a non-empty head title and description.`);
     }
     const body = await renderToString(doc.body);
     const inner = doc.layout ? await renderToString(doc.layout.render({ children: raw(body), ctx })) : body;
@@ -836,12 +882,13 @@ export function createApp(options: AppOptions): App {
   }
 
   async function signalResponse(signal: Signal, ctx: Context): Promise<Response> {
+    // The messages never quote the target: it may come from what a visitor sent, and errors are logged.
     if (signal.pexisSignal === 'not-found') return notFoundResponse(ctx);
-    if (!URL.canParse(signal.location, ctx.url)) throw new Error(`redirect(): "${signal.location}" is not a valid URL.`);
+    if (!URL.canParse(signal.location, ctx.url)) throw new Error('redirect(): the target is not a valid URL.');
     const target = new URL(signal.location, ctx.url);
     if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new Error(`redirect(): only http and https targets are allowed.`);
     if (target.origin !== ctx.url.origin && !signal.external) {
-      throw new Error(`redirect(): ${target.origin} is another site. Pass { external: true } if that is intended and the URL is not from user input.`);
+      throw new Error('redirect(): the target is on another site. Pass { external: true } if that is intended and the URL is not from user input.');
     }
     return new Response(null, { status: signal.status, headers: { location: target.href } });
   }
@@ -863,7 +910,7 @@ export function createApp(options: AppOptions): App {
     // Only a navigation shows it: when the in-place script's fetch follows a
     // redirect, the page it then loads must still have the notice.
     const mode = ctx.request.headers.get('sec-fetch-mode');
-    const notice = ctx.request.method === 'GET' && (mode === null || mode === 'navigate') ? decodeNotice(readCookie(ctx.request.headers.get('cookie'), noticeCookieName(config.origin))) : null;
+    const notice = ctx.request.method === 'GET' && (mode === null || mode === 'navigate') ? decodeNotice(readCookie(ctx.request.headers.get('cookie'), noticeCookieName(config.origin)), config.origin) : null;
     if (notice) {
       const link = notice.link ? html` <a href="${notice.link.href}">${notice.link.text}</a>` : '';
       const shown = html`<p class="px-notice"${notice.error ? raw(' data-kind="error"') : ''} tabindex="-1" autofocus>${notice.message}${link}</p>`;
@@ -902,9 +949,8 @@ export function createApp(options: AppOptions): App {
    */
   async function renderRegion(path: string, ctx: Context, region: string, form?: InPlaceRender['form'], withMiddleware = false): Promise<string | null> {
     // Only a path on this site: "//host" or "https://host" would resolve elsewhere.
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || path.length > 2048) return null;
-    const url = new URL(path, ctx.url);
-    if (url.origin !== ctx.url.origin) return null;
+    const url = path.startsWith('/') && path.length <= 2048 ? onSite(path, ctx.url) : null;
+    if (!url) return null;
     const rewritten = applyRewrites(url);
     const found = matchPage(rewritten.pathname);
     if (!found) return null;
@@ -956,7 +1002,8 @@ export function createApp(options: AppOptions): App {
       if (action.permission && !(await action.permission(ctx, valid ? checked.value : undefined))) return { kind: 'forbidden' };
       const contents = checked.ok ? await checkFileContents(action.input, checked.value as Record<string, unknown>) : {};
       if (!checked.ok || unknown.length > 0 || Object.keys(contents).length > 0) {
-        const errors = { ...(checked.ok ? contents : checked.errors) };
+        // No prototype: an unknown key sent as "__proto__" is reported like any other.
+        const errors: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, checked.ok ? contents : checked.errors);
         for (const key of unknown) errors[key] = 'Not a field of this action.';
         return { kind: 'invalid', message: SOME_VALUES, errors, values: input };
       }
@@ -1020,7 +1067,8 @@ export function createApp(options: AppOptions): App {
     try {
       await recorder!.record(write);
     } catch (error) {
-      console.error(`[pexis] Could not record the agent write "${action.name}":`, (error as Error).message);
+      // The name only: a recorder's message can quote the values it was given.
+      console.error(`[pexis] Could not record the agent write "${action.name}":`, errorName(error));
     }
   }
 
@@ -1031,7 +1079,7 @@ export function createApp(options: AppOptions): App {
     try {
       await recorder.undone({ userId, undoAction: action.name, undoInput: input });
     } catch (error) {
-      console.error(`[pexis] Could not mark writes undone after "${action.name}":`, (error as Error).message);
+      console.error(`[pexis] Could not mark writes undone after "${action.name}":`, errorName(error));
     }
   }
 
@@ -1041,7 +1089,7 @@ export function createApp(options: AppOptions): App {
         return { message: outcome.result.message.slice(0, NOTICE_MAX), ...(outcome.result.link ? { link: outcome.result.link } : {}) };
       case 'invalid': {
         // The page's own form shows no errors from here, so each is named in the notice.
-        const fields = Object.entries(outcome.errors).map(([name, problem]) => `${action.input[name]?.label ?? name}: ${problem}`);
+        const fields = Object.entries(outcome.errors).map(([name, problem]) => `${(Object.hasOwn(action.input, name) ? action.input[name]!.label : undefined) ?? name}: ${problem}`);
         return { message: [outcome.message, ...fields].join(' ').slice(0, NOTICE_MAX), error: true };
       }
       case 'forbidden':
@@ -1146,9 +1194,11 @@ export function createApp(options: AppOptions): App {
     // Reads and writes count separately, so heavy searching never locks a client out of booking.
     // An agent with a token is counted per grant, so the people using one
     // hosted client do not share a single address's allowance.
+    // Without an address, requests share one count, except the app's own
+    // (api.fetch from a plugin or a job), which a limited request started.
     const limitKey = ctx.agent ? `grant-${ctx.agent.grantId}` : ctx.clientAddress;
     const target = fragmentTarget(ctx, action);
-    const limited = await actionLimiter?.hit(limitKey, action.risk === 'read' ? 'actions:read' : 'actions:write');
+    const limited = limitKey === undefined && isInternalRequest(ctx) ? undefined : await actionLimiter?.hit(limitKey, action.risk === 'read' ? 'actions:read' : 'actions:write');
     if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, limited.retryAfter, target));
     if (ctx.agent) {
       // Whatever the Accept header says: the request is known to be an agent's.
@@ -1198,7 +1248,7 @@ export function createApp(options: AppOptions): App {
     // A result with redirect: true sends a person to its link, with the
     // message shown there; agents and scripts get the link in the JSON.
     const forward = !viaJson && outcome.kind === 'done' && outcome.result.redirect === true && outcome.result.link ? outcome.result.link.href : null;
-    const back = forward ?? (!viaJson && action.agents === false && goesBack ? returnPage(ctx) : null);
+    const back = forward ?? (!viaJson && action.agents === false && goesBack ? returnPage(ctx, (url) => applyRewrites(url).pathname) : null);
     const near = typeof input['px-near'] === 'string' && NEAR.test(input['px-near']) ? input['px-near'] : null;
     const notice = forward && outcome.kind === 'done'
       ? encodeNotice({ message: outcome.result.message.slice(0, NOTICE_MAX) })
@@ -1350,7 +1400,7 @@ export function createApp(options: AppOptions): App {
       clearTimeout(timer);
     }
     controller.abort(new Error(`The request took more than ${timeout} seconds.`));
-    console.error(`[pexis] ${ctx.request.method} ${ctx.url.pathname} took more than ${timeout} seconds; answered 503.`);
+    console.error(`[pexis] ${ctx.request.method} ${routeLabel(ctx.route)} took more than ${timeout} seconds; answered 503.`);
     const message = 'This took too long. Please try again in a moment.';
     const target = ctx.route.kind === 'action' ? fragmentTarget(ctx, ctx.route.action) : null;
     const response = target
@@ -1401,7 +1451,30 @@ export function createApp(options: AppOptions): App {
 
   const chain = [...pluginMiddleware, ...(options.middleware ?? [])];
 
-  async function fetch(request: Request, connection: Connection = {}): Promise<Response> {
+  /**
+   * The origins the CSRF check trusts for this request. An origin CORS lets
+   * write is trusted only on the API paths CORS covers, at the address sent
+   * and the one routed to. Without credentials: true, only for a request
+   * with no cookies, so a form on that origin (often a subdomain, which
+   * shares SameSite=Lax cookies) cannot act as the person on this site.
+   */
+  function trustedFor(request: Request, url: URL, routed: string): ReadonlySet<string> {
+    if (!cors || cors.writers.length === 0 || !cors.covers(url.pathname) || !cors.covers(routed)) return trusted;
+    if (!cors.credentials && request.headers.has('cookie')) return trusted;
+    return new Set([...trusted, ...cors.writers]);
+  }
+
+  function fetch(request: Request, connection: Connection = {}): Promise<Response> {
+    return serve(request, connection, false);
+  }
+
+  /**
+   * One request. internal is true for the app's own requests through
+   * api.fetch (plugins calling the site, background jobs): without a client
+   * address, those are not rate-limited, while other requests without one
+   * share a single count.
+   */
+  async function serve(request: Request, connection: Connection, internal: boolean): Promise<Response> {
     const url = new URL(request.url);
     // A path with an empty segment ("//evil.example/x") is read as a host by
     // anything that resolves it against the site (links, redirects, canonical
@@ -1413,6 +1486,11 @@ export function createApp(options: AppOptions): App {
     if (preflight) return preflight;
     const method = request.method === 'HEAD' ? 'GET' : request.method;
     const rewritten = applyRewrites(url);
+    // A prefix kept from prefetching (noPrefetch) is kept at every address
+    // that leads there: the browser's rules see only the address, such as /fr/auth/.
+    if (rewritten.pathname !== url.pathname && /\bprefetch\b/i.test(request.headers.get('sec-purpose') ?? '') && [...prefetchExclusions].some((prefix) => rewritten.pathname.startsWith(prefix))) {
+      return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
     const route = matchRoute(method, rewritten.pathname);
     const controller = new AbortController();
     let calls = 0;
@@ -1433,18 +1511,20 @@ export function createApp(options: AppOptions): App {
       },
       ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
       ...(connection.agent ? { agent: Object.freeze({ ...connection.agent, scopes: Object.freeze([...connection.agent.scopes]) }) } : {}),
+      // Enumerable, so copies of the context (a rewritten page's) keep it.
+      ...(internal ? { [INTERNAL_REQUEST]: true } : {}),
     };
 
     let response = await runWithContext(ctx, async () => {
       try {
         if (!isSafeMethod(request.method)) {
-          const refused = crossSiteRefusal(request, url, trusted);
+          const refused = crossSiteRefusal(request, url, trustedFor(request, url, rewritten.pathname));
           if (refused) return refused;
         }
         const dispatch = (i: number): Promise<Response> => (i < chain.length ? chain[i]!(ctx, () => dispatch(i + 1)) : handle(ctx).then((r) => withContextResponse(ctx, r)));
         return await withinTime(ctx, controller, dispatch(0));
       } catch (error) {
-        console.error(`[pexis] ${request.method} ${url.pathname} failed:`, error);
+        console.error(`[pexis] ${request.method} ${routeLabel(ctx.route)} failed:`, error);
         const custom = options.errorPages?.serverError;
         const fallback = { head: { title: 'Something went wrong', description: 'The server hit an error.' }, body: html`<h1>Something went wrong</h1><p>Please try again in a moment.</p>` };
         // Your error page in the site layout first; if that is what failed,
@@ -1505,19 +1585,27 @@ export function createApp(options: AppOptions): App {
  * The rest of the message and the stack stay, for debugging.
  */
 function withoutValues(error: unknown, input: Record<string, unknown>): string {
+  const values = [...new Set(leafValues(input).map((v) => String(v).trim()))].filter(Boolean).sort((a, b) => b.length - a.length);
+  const removed = (text: string, short: boolean): string => {
+    for (const value of values) {
+      if (value.length >= 3) text = text.split(value).join('[value removed]');
+      // A short value ("2", "no") goes only where it stands alone, so it
+      // does not erase parts of words; never in stack frames, whose line
+      // numbers it would erase.
+      else if (short) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), '[value removed]');
+    }
+    return text;
+  };
   let text = '';
   for (let e: unknown = error, depth = 0; e !== undefined && depth < 5; depth++) {
     if (depth > 0) text += '\nCaused by: ';
-    text += e instanceof Error ? (e.stack ?? `${e.name}: ${e.message}`) : String(e);
+    if (e instanceof Error) {
+      const head = `${e.name}: ${e.message}`;
+      const stack = e.stack ?? head;
+      text += stack.startsWith(head) ? removed(head, true) + removed(stack.slice(head.length), false) : `${removed(head, true)}\n${removed(stack, true)}`;
+    } else text += removed(String(e), true);
     e = e instanceof Error ? e.cause : undefined;
   }
-  const values = leafValues(input)
-    .map(String)
-    .map((v) => v.trim())
-    // Very short values ("2", "no") would erase ordinary words; they say little about a person.
-    .filter((v) => v.length >= 3)
-    .sort((a, b) => b.length - a.length);
-  for (const value of values) text = text.split(value).join('[value removed]');
   return text;
 }
 
@@ -1543,9 +1631,10 @@ function editRows(action: Action, input: Record<string, unknown>): Record<string
   return { ...input, [name]: rows };
 }
 
-/** Every string and number in a value, however deep: a list's rows hold values too. */
+/** Every string and number in a value, however deep (a list's rows hold values too), and the names of files. */
 function leafValues(value: unknown, depth = 0): (string | number)[] {
   if (typeof value === 'string' || typeof value === 'number') return [value];
+  if (typeof File !== 'undefined' && value instanceof File) return [value.name];
   if (depth > 4 || typeof value !== 'object' || value === null) return [];
   return Object.values(value as Record<string, unknown>).flatMap((v) => leafValues(v, depth + 1));
 }

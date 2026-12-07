@@ -1,5 +1,5 @@
 import { checkSite } from '@pexis/checks';
-import { createApp, definePage } from '@pexis/core';
+import { createApp, defineAction, definePage, type Middleware, type PluginApi, type Rewrite } from '@pexis/core';
 import { markdown } from '@pexis/markdown';
 import { siteFiles } from '@pexis/site-files';
 import { describe, expect, it, vi } from 'vitest';
@@ -100,5 +100,31 @@ describe('i18n plugin', () => {
   it('refuses invalid setups', () => {
     expect(() => i18n({ locales: ['en', 'not a tag!'], defaultLocale: 'en', messages: {} })).toThrow(/BCP 47/);
     expect(() => i18n({ locales: ['en'], defaultLocale: 'fr', messages: {} })).toThrow(/must be one of/);
+  });
+});
+
+describe('language prefixes and the paths that have one address', () => {
+  const ping = defineAction({ name: 'ping', title: 'Ping', description: 'Pings.', risk: 'write', public: true, input: {}, run: () => ({ message: 'pong' }) });
+  const account = definePage({ path: '/account', head: { title: 'Account', description: 'Your account.' }, render: () => <p>Private</p> });
+  // Guards by what the request reaches, as the guide says, so /fr/account is guarded too.
+  const guard: Middleware = async (ctx, next) => (ctx.route.kind === 'page' && ctx.route.page.path.startsWith('/account') ? new Response('Sign in first.', { status: 403 }) : next());
+  const app = createApp({ origin, pages: [menu, account], actions: [ping], middleware: [guard], plugins: [i18n({ locales: ['en', 'fr'], defaultLocale: 'en', messages })] });
+  const fetchPath = (path: string) => app.fetch(new Request(`${origin}${path}`));
+
+  it('never rewrites into /actions/ or /pexis/: those are not found under a language', async () => {
+    const rewrites: Rewrite[] = [];
+    i18n({ locales: ['en', 'fr'], defaultLocale: 'en', messages }).setup({ rewrite: (fn: Rewrite) => void rewrites.push(fn), transformEntries: () => {}, head: () => {} } as unknown as PluginApi);
+    for (const path of ['/fr/actions/ping', '/fr/actions', '/fr/pexis/actions.json', '/FR/pexis/admin']) expect(rewrites[0]!(new URL(path, origin)), path).toBeNull();
+    expect(rewrites[0]!(new URL('/fr/menu', origin))?.pathname).toBe('/menu');
+
+    const post = await app.fetch(new Request(`${origin}/fr/actions/ping`, { method: 'POST', body: '', headers: { origin, accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }));
+    expect(post.status).toBe(404);
+    expect((await fetchPath('/fr/pexis/actions.json')).status).toBe(404);
+  });
+
+  it('lets middleware guard a page by ctx.route at every language\'s address', async () => {
+    expect((await fetchPath('/account')).status).toBe(403);
+    expect((await fetchPath('/fr/account')).status).toBe(403);
+    expect((await fetchPath('/fr/menu')).status).toBe(200);
   });
 });

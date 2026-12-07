@@ -2,7 +2,9 @@
 // and /pexis/actions.json. Off unless configured. Pages are never shared.
 //
 // Rules:
-// - Named origins may read and write, optionally with cookies.
+// - Named origins may read and write, optionally with cookies. The CSRF check
+//   trusts them only on the API paths, and without cookies unless
+//   credentials is set.
 // - "*" means anyone may read (GET), never with cookies. Writes from another
 //   site always need that site named, because a write is what CSRF abuses.
 // - Only the Content-Type and Accept request headers are allowed.
@@ -16,7 +18,11 @@
 export interface CorsOptions {
   /** Origins allowed to call the API from a browser, such as "https://app.example.com", or "*" for read-only access from anywhere. */
   origins: string[];
-  /** Allow cookies on requests from the named origins. Default false. Never allowed with "*". */
+  /**
+   * Allow cookies on requests from the named origins. Default false: their
+   * writes to the API are then accepted only without cookies, so a form on
+   * that origin cannot act as a signed-in person. Never allowed with "*".
+   */
   credentials?: boolean;
   /** How long browsers may cache a preflight answer. Default 600 seconds. */
   maxAgeSeconds?: number;
@@ -29,8 +35,10 @@ export interface Cors {
   preflight(request: Request, pathname: string): Response | null;
   /** Adds CORS headers to a response, when the request's origin is allowed. */
   decorate(request: Request, pathname: string, response: Response): Response;
-  /** Origins that may also send state-changing requests, for the CSRF check. */
+  /** Origins that may also send state-changing requests, for the CSRF check, on the paths this covers. */
   writers: readonly string[];
+  /** Whether the writers may send cookies. Without, the CSRF check trusts them only for requests with no cookies. */
+  credentials: boolean;
 }
 
 const API_PATH = /^\/(?:actions\/[a-z][a-z0-9_]{0,63}|pexis\/actions\.json|pexis\/openapi\.json)$/;
@@ -74,6 +82,7 @@ export function createCors(options: CorsOptions): Cors {
 
   return {
     writers: named,
+    credentials,
     covers: (pathname) => API_PATH.test(pathname),
     preflight(request, pathname) {
       if (request.method !== 'OPTIONS' || !API_PATH.test(pathname)) return null;

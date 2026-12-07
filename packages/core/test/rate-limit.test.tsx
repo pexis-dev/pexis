@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clientKey, createApp, defineAction, definePage, field, forwardedClient, memoryRateStore, rateLimiter } from '../src/index.js';
+import { clientKey, createApp, defineAction, definePage, definePlugin, field, forwardedClient, memoryRateStore, rateLimiter } from '../src/index.js';
 
 const origin = 'https://example.com';
 const ping = defineAction({ name: 'ping', title: 'Ping', description: 'Says pong.', risk: 'write', public: true, input: { note: field.text({ label: 'Note', optional: true }) }, run: () => ({ message: 'pong' }) });
@@ -39,12 +39,58 @@ describe('action rate limiting', () => {
     expect((await call(app, '2001:db8:1:3::1')).status).toBe(200);
   });
 
-  it('limits nothing without a client address, and can be turned off', async () => {
-    const tight = { rateLimit: { actions: { limit: 1, windowSeconds: 60 } } };
+  it('counts requests without a client address together, rather than not at all', async () => {
+    const tight = { rateLimit: { actions: { limit: 2, windowSeconds: 60 } } };
     const app = createApp({ origin, pages: [home], actions: [ping], security: tight });
-    for (let i = 0; i < 3; i++) expect((await call(app)).status).toBe(200);
+    expect((await call(app)).status).toBe(200);
+    expect((await call(app)).status).toBe(200);
+    expect((await call(app)).status).toBe(429);
+    // A client with an address has its own count.
+    expect((await call(app, '203.0.113.7')).status).toBe(200);
+  });
+
+  it('does not count the app\'s own requests through api.fetch without an address, but does count them with one', async () => {
+    const tight = { rateLimit: { actions: { limit: 1, windowSeconds: 60 } } };
+    let inner: ((clientAddress?: string) => Promise<Response>) | undefined;
+    const caller = definePlugin({
+      name: 'caller',
+      setup: (api) => {
+        inner = (clientAddress) =>
+          api.fetch(new Request(`${origin}/actions/ping`, { method: 'POST', body: new URLSearchParams({ note: 'job' }), headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }), clientAddress ? { clientAddress } : {});
+      },
+    });
+    const app = createApp({ origin, pages: [home], actions: [ping], plugins: [caller], security: tight });
+    // Outside traffic without an address has used up the shared count...
+    expect((await call(app)).status).toBe(200);
+    expect((await call(app)).status).toBe(429);
+    // ...but a job or plugin calling the site still works.
+    for (let i = 0; i < 3; i++) expect((await inner!()).status).toBe(200);
+    // Passing the visitor's address on counts it as that visitor.
+    expect((await inner!('198.51.100.9')).status).toBe(200);
+    expect((await inner!('198.51.100.9')).status).toBe(429);
+  });
+
+  it('applies to plugin rate limiters too: no address shares one count, the app\'s own requests are not counted', async () => {
+    const limiter = rateLimiter({ limit: 1, windowSeconds: 60 });
+    let internal: (() => Promise<Response>) | undefined;
+    const limited = definePlugin({
+      name: 'limited',
+      setup: (api) => {
+        api.route('GET', '/limited', async (ctx) => new Response(null, { status: (await limiter.hit(ctx.clientAddress, 'x')).allowed ? 204 : 429 }));
+        internal = () => api.fetch(new Request(`${origin}/limited`));
+      },
+    });
+    const app = createApp({ origin, pages: [home], plugins: [limited] });
+    expect((await app.fetch(new Request(`${origin}/limited`))).status).toBe(204);
+    expect((await app.fetch(new Request(`${origin}/limited`))).status).toBe(429);
+    expect((await internal!()).status).toBe(204);
+    expect((await internal!()).status).toBe(204);
+  });
+
+  it('can be turned off', async () => {
     const off = createApp({ origin, pages: [home], actions: [ping], security: { rateLimit: false } });
     for (let i = 0; i < 3; i++) expect((await call(off, '203.0.113.7')).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await call(off)).status).toBe(200);
   });
 
   it('puts the address on the context for pages and plugins', async () => {

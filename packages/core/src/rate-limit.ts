@@ -2,8 +2,26 @@
 //
 // The client address comes from the adapter (the socket, or a proxy header the
 // adapter was told to trust), never from a request header the app reads
-// itself, so a client cannot claim to be someone else. With no address (an
-// adapter that cannot know it), nothing is limited.
+// itself, so a client cannot claim to be someone else. Requests with no
+// address (an adapter that cannot know it) share one count, so a limit still
+// holds rather than failing open. The app's own requests through api.fetch
+// (a plugin calling the site, a background job) are the exception: without an
+// address they are not counted, since a request or job that was itself
+// limited started them.
+
+import { peekContext } from './context.js';
+import type { Context } from './types.js';
+
+/** Set on the context of the app's own requests, made through api.fetch. Registered, so two copies of the core agree. */
+export const INTERNAL_REQUEST = Symbol.for('pexis.internal-request');
+
+/** Whether a request is the app's own, made through api.fetch. */
+export function isInternalRequest(ctx: Context | undefined): boolean {
+  return ctx !== undefined && (ctx as unknown as Record<symbol, unknown>)[INTERNAL_REQUEST] === true;
+}
+
+/** The count requests without a client address share. */
+const NO_ADDRESS = 'no-address';
 //
 // The default store keeps counts in memory, per process. Several processes or
 // servers each count separately; pass a shared store to count across them.
@@ -51,7 +69,11 @@ export interface RateLimitDecision {
  * @category plugins
  */
 export interface RateLimiter {
-  /** Counts a hit for this client and says whether it is within the limit. Always allowed with no address. */
+  /**
+   * Counts a hit for this client and says whether it is within the limit.
+   * Without an address, the hit is counted with every other request that has
+   * none, except the app's own requests through api.fetch, which are allowed.
+   */
   hit(clientAddress: string | undefined, scope?: string): Promise<RateLimitDecision>;
   /** Whether this client is already over the limit, without counting a hit. */
   check(clientAddress: string | undefined, scope?: string): Promise<RateLimitDecision>;
@@ -169,15 +191,20 @@ export function rateLimiter(rule: RateLimitRule, store: RateLimitStore = memoryR
     allowed: count <= rule.limit,
     retryAfter: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
   });
+  // null: the app's own request, not counted.
+  const keyOf = (clientAddress: string | undefined): string | null =>
+    clientAddress ? clientKey(clientAddress) : isInternalRequest(peekContext()) ? null : NO_ADDRESS;
   return {
     async hit(clientAddress, scope = '') {
-      if (!clientAddress) return { allowed: true, retryAfter: 0 };
-      const { count, resetAt } = await store.hit(`${scope}|${clientKey(clientAddress)}`, windowMs);
+      const key = keyOf(clientAddress);
+      if (key === null) return { allowed: true, retryAfter: 0 };
+      const { count, resetAt } = await store.hit(`${scope}|${key}`, windowMs);
       return decide(count, resetAt);
     },
     async check(clientAddress, scope = '') {
-      if (!clientAddress) return { allowed: true, retryAfter: 0 };
-      const entry = await store.get(`${scope}|${clientKey(clientAddress)}`);
+      const key = keyOf(clientAddress);
+      if (key === null) return { allowed: true, retryAfter: 0 };
+      const entry = await store.get(`${scope}|${key}`);
       // At the limit already means the next attempt would be over it.
       return entry ? decide(entry.count + 1, entry.resetAt) : { allowed: true, retryAfter: 0 };
     },
