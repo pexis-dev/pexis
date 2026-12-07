@@ -31,6 +31,7 @@ function failure(error: unknown): unknown {
  * marks the reply incomplete with `stopped: 'refusal'`. The request's signal is passed
  * on, so aborting it cancels a call still running. Refused credentials, rate
  * limits, outages and cancellations are thrown as a ModelError that names them.
+ * It cannot search the web: a request with `webSearch` throws.
  *
  * @category plugins
  */
@@ -57,6 +58,8 @@ export const provider = defineProvider({
       provider: 'openai',
       model,
       async generate(request) {
+        // Chat completions search only with special models and options; a provider of your own can do that.
+        if (request.webSearch) throw new Error('The openai provider cannot search the web. Use the anthropic provider, or a provider of your own made with defineProvider().');
         const response = await client.chat.completions
           .create(
             {

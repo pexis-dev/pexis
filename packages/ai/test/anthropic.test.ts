@@ -1,9 +1,10 @@
+import Anthropic from '@anthropic-ai/sdk';
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createModel, loadModel, ModelError } from '../src/index.js';
+import { createModel, defineProvider, loadModel, ModelError, type Model } from '../src/index.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { provider } from '../src/anthropic.js';
 
@@ -13,6 +14,8 @@ let server: Server;
 let baseUrl: string;
 const seen: { path: string; auth: string | undefined; body: Record<string, unknown> }[] = [];
 let reply: Record<string, unknown>;
+// Replies to send before falling back to `reply`, one per request.
+let queue: Record<string, unknown>[] = [];
 // Set to answer with an error instead; retry-after-ms keeps the SDK's retries quick.
 let status = 200;
 
@@ -23,7 +26,7 @@ beforeAll(async () => {
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       seen.push({ path: req.url ?? '', auth: req.headers.authorization, body: JSON.parse(raw) });
-      res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' }).end(JSON.stringify(status === 200 ? reply : { type: 'error', error: { type: 'x', message: 'no' } }));
+      res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' }).end(JSON.stringify(status === 200 ? (queue.shift() ?? reply) : { type: 'error', error: { type: 'x', message: 'no' } }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -48,6 +51,46 @@ describe('anthropic provider', () => {
     expect(seen[0]!.path).toBe('/v1/messages');
     expect(seen[0]!.auth).toBe('Bearer test-key');
     expect(seen[0]!.body).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 500, system: 'Translate.', messages: [{ role: 'user', content: '{"book":"Book"}' }] });
+    expect(seen[0]!.body).not.toHaveProperty('tools');
+  });
+
+  const searched = (stop_reason: string, content: unknown[], webSearches = 1) => ({
+    ...message('', stop_reason),
+    content,
+    usage: { input_tokens: 100, output_tokens: 20, server_tool_use: { web_search_requests: webSearches, web_fetch_requests: 0 } },
+  });
+  const search = [
+    { type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'two-bedroom rentals' } },
+    { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', url: 'https://listings.example/1', title: 'A flat', encrypted_content: 'e', page_age: null }] },
+  ];
+
+  it('searches the web when asked, and keeps only the text after the last search', async () => {
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    reply = searched('end_turn', [{ type: 'text', text: 'I will search for listings.' }, ...search, { type: 'text', text: 'Found ' }, { type: 'text', text: 'one flat.' }]);
+    const result = await model.generate({ system: 'Find rentals.', prompt: 'Two bedrooms.', maxTokens: 500, webSearch: { maxUses: 3, allowedDomains: ['listings.example'] } });
+    expect(result).toEqual({ text: 'Found one flat.', usage: { inputTokens: 100, outputTokens: 20, serverToolCalls: 1 }, incomplete: false });
+    expect(seen.at(-1)!.body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, allowed_domains: ['listings.example'] }]);
+  });
+
+  it('resumes a turn the API paused during searches, adding up its usage', async () => {
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    const before = seen.length;
+    queue = [searched('pause_turn', [{ type: 'text', text: 'Searching.' }, ...search])];
+    reply = searched('end_turn', [{ type: 'text', text: 'Three flats.' }]);
+    const result = await model.generate({ system: 'Find rentals.', prompt: 'Two bedrooms.', maxTokens: 500, webSearch: { maxUses: 5 } });
+    expect(result).toEqual({ text: 'Three flats.', usage: { inputTokens: 200, outputTokens: 40, serverToolCalls: 2 }, incomplete: false });
+    expect(seen.length - before).toBe(2);
+    // The paused turn goes back as it was, with no extra "continue" message.
+    expect(seen.at(-1)!.body.messages).toEqual([
+      { role: 'user', content: 'Two bedrooms.' },
+      { role: 'assistant', content: [{ type: 'text', text: 'Searching.' }, ...search] },
+    ]);
+
+    // A turn that keeps pausing is given up after four resumes.
+    const start = seen.length;
+    reply = searched('pause_turn', search);
+    expect(await model.generate({ system: '', prompt: 'x', maxTokens: 50, webSearch: { maxUses: 50 } })).toMatchObject({ incomplete: true, stopped: 'pause', usage: { serverToolCalls: 5 } });
+    expect(seen.length - start).toBe(5);
   });
 
   it('marks cut-off, declined and paused replies as incomplete, and says which', async () => {
@@ -118,6 +161,50 @@ describe('anthropic provider', () => {
     } finally {
       vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     }
+  });
+
+  it('runs the guide’s provider of your own as written, with tools only for a question that searches', async () => {
+    vi.stubEnv('ANTHROPIC_BASE_URL', baseUrl);
+    // Copied from "Searching the web" in packages/core/AGENTS.md.
+
+    const research = defineProvider({
+      name: 'research',
+      create(model): Model {
+        const client = new Anthropic();
+        return {
+          provider: 'research',
+          model,
+          async generate(request) {
+            const search = request.webSearch;
+            const tools: Anthropic.ToolUnion[] = search
+              ? [
+                  { type: 'web_search_20260209', name: 'web_search', max_uses: search.maxUses },
+                  { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: search.maxUses },
+                ]
+              : [];
+            const response = await client.messages
+              .create({ model, max_tokens: request.maxTokens, system: request.system, messages: [{ role: 'user', content: request.prompt }], ...(search ? { tools } : {}) }, { signal: request.signal })
+              .catch((error) => {
+                throw error instanceof Anthropic.RateLimitError ? new ModelError('rate-limit', error.message, { cause: error }) : error;
+              });
+            const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+            const searches = (response.usage.server_tool_use?.web_search_requests ?? 0) + (response.usage.server_tool_use?.web_fetch_requests ?? 0);
+            const usage = { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, serverToolCalls: searches };
+            return response.stop_reason === 'end_turn' ? { text, usage, incomplete: false } : { text, usage, incomplete: true, stopped: response.stop_reason === 'refusal' ? 'refusal' : 'other' };
+          },
+        };
+      },
+    });
+    const model = createModel({ provider: 'research', model: 'claude-opus-5-5' }, [research])!;
+    reply = message('Plain.', 'end_turn');
+    expect((await model.generate({ system: 's', prompt: 'p', maxTokens: 50 })).text).toBe('Plain.');
+    expect(seen.at(-1)!.body).not.toHaveProperty('tools');
+    reply = { ...message('Two flats.', 'end_turn'), usage: { input_tokens: 9, output_tokens: 3, server_tool_use: { web_search_requests: 2, web_fetch_requests: 1 } } };
+    expect(await model.generate({ system: 's', prompt: 'p', maxTokens: 50, webSearch: { maxUses: 4 } })).toEqual({ text: 'Two flats.', usage: { inputTokens: 9, outputTokens: 3, serverToolCalls: 3 }, incomplete: false });
+    expect((seen.at(-1)!.body.tools as { type: string }[]).map((t) => t.type)).toEqual(['web_search_20260209', 'web_fetch_20260209']);
+    status = 429;
+    await expect(model.generate({ system: 's', prompt: 'p', maxTokens: 50 })).rejects.toMatchObject({ failure: 'rate-limit' });
+    status = 200;
   });
 
   it('is loaded from configuration alone', async () => {

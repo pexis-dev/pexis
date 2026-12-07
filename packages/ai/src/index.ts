@@ -30,6 +30,28 @@ export interface ModelRequest {
    * @experimental
    */
   signal?: AbortSignal;
+  /**
+   * Lets the model search the web while it answers, with a search the
+   * provider runs on its own servers: nothing runs in the app, and nothing
+   * changes. Results are written by third parties, so the reply is even less
+   * trusted than usual. A provider that cannot search throws. Unset: no search.
+   *
+   * @experimental
+   */
+  webSearch?: WebSearch;
+}
+
+/**
+ * Web search for one model call, run by the provider. Each search is billed
+ * per use and reported in Usage.serverToolCalls.
+ *
+ * @experimental
+ */
+export interface WebSearch {
+  /** The most searches the model may run in this call: a whole number, 1 or more. */
+  maxUses: number;
+  /** Only results from these sites, such as "example.com" (its subdomains included). Default: any site. */
+  allowedDomains?: readonly string[];
 }
 
 /** Tokens used by one or more model calls. Every model call reports this. */

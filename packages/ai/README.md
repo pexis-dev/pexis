@@ -20,7 +20,9 @@ import { configFromEnv, loadModel } from '@pexis/ai';
 const model = await loadModel(configFromEnv(process.env)); // null when nothing is configured
 ```
 
-Anthropic and OpenAI are built in, each on its vendor's SDK, which you install only if you configure that provider. API keys stay in each provider's own environment variable. Add others with `defineProvider()`. A failed call throws a `ModelError` (experimental) whose `failure` names the reason: `credentials`, `rate-limit`, `unavailable`, `canceled` or `error`; a provider of your own throws one too. Most apps use models through `@pexis/models`, not directly.
+Anthropic and OpenAI are built in, each on its vendor's SDK, which you install only if you configure that provider. API keys stay in each provider's own environment variable. Add others with `defineProvider()`. A failed call throws a `ModelError` (experimental) whose `failure` names the reason: `credentials`, `rate-limit`, `unavailable`, `canceled` or `error`; a provider of your own throws one too.
+
+A request can let the model search the web (`webSearch: { maxUses, allowedDomains }`, experimental), with a search the provider runs: the Anthropic provider can, the OpenAI provider cannot. Models never call your app's code. For other vendor tools, such as fetching pages, call the SDK inside a provider made with `defineProvider()`, the one place an app calls a model SDK itself; the guide shows how. Most apps use models through `@pexis/models`, not directly.
 
 Embeddings, experimental: `loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'))` builds an embedding model from `PEXIS_AI_EMBED_PROVIDER` and `PEXIS_AI_EMBED_MODEL` (OpenAI, or a compatible server such as Ollama through `PEXIS_AI_EMBED_BASE_URL`; Anthropic has no embedding models). `hashedEmbedder()` needs no model, for tests. Used by `searchIndex` in `@pexis/data`.
 

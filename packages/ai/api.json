@@ -517,11 +517,22 @@
               "description": "Cancels the call when aborted, such as ctx.signal, which is aborted when\nthe request runs out of time. Providers pass it on to their SDK, so a call\nstill running stops, and generate() throws.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "webSearch",
+              "type": "WebSearch",
+              "required": false,
+              "default": null,
+              "description": "Lets the model search the web while it answers, with a search the\nprovider runs on its own servers: nothing runs in the app, and nothing\nchanges. Results are written by third parties, so the reply is even less\ntrusted than usual. A provider that cannot search throws. Unset: no search.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "WebSearch"
+          ]
         },
         {
           "name": "ModelResult",
@@ -722,6 +733,37 @@
           "examples": [],
           "see": [],
           "references": []
+        },
+        {
+          "name": "WebSearch",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Web search for one model call, run by the provider.",
+          "description": "Each search is billed\nper use and reported in Usage.serverToolCalls.",
+          "members": [
+            {
+              "name": "maxUses",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The most searches the model may run in this call: a whole number, 1 or more.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "allowedDomains",
+              "type": "readonly string[]",
+              "required": false,
+              "default": null,
+              "description": "Only results from these sites, such as \"example.com\" (its subdomains included). Default: any site.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         }
       ]
     },
@@ -734,7 +776,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "Anthropic models (Claude), through the official `@anthropic-ai/sdk`, which the app installs.",
-          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"anthropic\"; import it\nyourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.\nThe `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.\nA reply that stopped for any reason other than finishing is marked\nincomplete, with `stopped` saying why: cut off, declined or paused.\nThe request's signal is passed on, so aborting it cancels a call still running.\nMissing or refused credentials, rate limits, outages and cancellations are\nthrown as a ModelError that names them.",
+          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"anthropic\"; import it\nyourself only to pass it to createModel(). The SDK reads ANTHROPIC_API_KEY.\nThe `baseUrl` option (PEXIS_AI_BASE_URL) points it at a gateway or proxy.\nA reply that stopped for any reason other than finishing is marked\nincomplete, with `stopped` saying why: cut off, declined or paused.\nThe request's signal is passed on, so aborting it cancels a call still running.\nMissing or refused credentials, rate limits, outages and cancellations are\nthrown as a ModelError that names them. A request's `webSearch` turns on\nAnthropic's web search tool (`web_search_20250305`, which every Claude\nmodel has); a turn the API pauses during searches is resumed up to four\ntimes, and the reply is the text after the last search.",
           "type": "import(\"./index.js\").Provider",
           "examples": [],
           "see": [],
@@ -751,7 +793,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "OpenAI models, through the official `openai` SDK, which the app installs, and any server that speaks the same chat format, such as Ollama.",
-          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"openai\"; import it yourself\nonly to pass it to createModel(). The SDK reads OPENAI_API_KEY. The\n`baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also\nhas embedding models, for loadEmbedder() (experimental). Servers that\nreport no usage are counted as zero tokens. A refusal or a content filter\nmarks the reply incomplete with `stopped: 'refusal'`. The request's signal is passed\non, so aborting it cancels a call still running. Refused credentials, rate\nlimits, outages and cancellations are thrown as a ModelError that names them.",
+          "description": "loadModel() uses it when PEXIS_AI_PROVIDER is \"openai\"; import it yourself\nonly to pass it to createModel(). The SDK reads OPENAI_API_KEY. The\n`baseUrl` option (PEXIS_AI_BASE_URL) points it at another server. It also\nhas embedding models, for loadEmbedder() (experimental). Servers that\nreport no usage are counted as zero tokens. A refusal or a content filter\nmarks the reply incomplete with `stopped: 'refusal'`. The request's signal is passed\non, so aborting it cancels a call still running. Refused credentials, rate\nlimits, outages and cancellations are thrown as a ModelError that names them.\nIt cannot search the web: a request with `webSearch` throws.",
           "type": "import(\"./index.js\").Provider",
           "examples": [],
           "see": [],

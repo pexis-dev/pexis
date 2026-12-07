@@ -33,6 +33,8 @@ An answer from the fallback carries `reason`, so a page can tell missing credent
 
 The same question asked again within 10 minutes (the same task, instructions, prompt and untrusted content, on the same model) gets the same reply with no new call. Add `cache: false` when the answer must be fresh every time, such as a web search for new listings.
 
+`ask.webSearch: { maxUses, allowedDomains }` lets the model search the web while it answers, with a search the provider runs (Anthropic's provider can). Results are third-party content: the reply still goes through `parse`, and the page renders it inside `<Untrusted>`. Searches show in the spend report.
+
 For content that rarely changes, add `keep: true`: the answer is generated once and reused until the question (task, instructions, prompt or untrusted content) changes, across restarts and, with `models({ answers: answerStore(db) })` from `@pexis/data`, across servers. Switching models does not regenerate kept answers, and a kept reply is checked by `parse` again every time it is used.
 
 ## More

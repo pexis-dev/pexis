@@ -17,7 +17,7 @@ These keep a Pexis site correct for people, search engines and agents at once. C
 7. **Never `alert()`, `confirm()` or `prompt()`.** Use `<Dialog>` from `@pexis/components`.
 8. **Styles with `css` and `globalCss`.** They carry the Content Security Policy nonce for you. An inline `<script>` or `<style>` written another way needs `nonce={ctx.nonce}`.
 9. **Secrets come from environment variables,** never source code. Never log form values, tokens or session IDs.
-10. **AI is optional and last.** Answer from data and rules first. When a model can help, use `ctx.ai.answer()` from `@pexis/models`, which needs a fallback that works without AI. Do not call a model SDK directly. Render model text inside `<Untrusted>`.
+10. **AI is optional and last.** Answer from data and rules first. When a model can help, use `ctx.ai.answer()` from `@pexis/models`, which needs a fallback that works without AI. Do not call a model SDK directly, except inside a provider made with `defineProvider()` from `@pexis/ai`. Render model text inside `<Untrusted>`.
 11. **Accessible by default.** Every control has a label (fields do this for you), every image has alt text, headings go in order from one `<h1>`, and everything works from the keyboard.
 12. **Fix the page, not the check.** When `pexis check` reports an error, change the page. Turning a rule off needs a reason a person agreed to.
 
@@ -676,6 +676,67 @@ const summary = await ctx.ai.answer({
 The same question asked again within 10 minutes gets the same model reply without a new call, even without `keep`; add `cache: false` when the answer must be fresh every time, such as a web search. `keep: true` stores the answer and reuses it until the question changes, so a page costs no tokens per view. Pass `models({ answers: answerStore(db) })` from `@pexis/data` to share kept answers between servers.
 
 A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback. When `summary.source` is `'fallback'`, `summary.reason` says why: `'no-model'`, `'budget'`, `'rejected'`, `'incomplete'`, `'refused'`, `'credentials'`, `'rate-limit'`, `'unavailable'`, `'canceled'` or `'error'`. Show people a plain message for it, never the provider's error.
+
+#### Searching the web
+
+A question can let the model search the web while it answers. The provider runs the search on its own servers (Anthropic's provider can; OpenAI's cannot, so its call fails and the fallback answers), and each search counts in `usage.serverToolCalls` and the admin's spend report.
+
+```tsx
+const listings = await ctx.ai.answer({
+  task: 'rental-search',
+  ask: {
+    system: 'Find rental listings that match. Reply with one listing per line: the address, the rent and the URL.',
+    prompt: 'Two-bedroom flats in Leeds under £1,200 a month.',
+    webSearch: { maxUses: 5, allowedDomains: ['rightmove.co.uk', 'zoopla.co.uk'] },
+    maxTokens: 2_000,
+    parse: text({ max: 4_000 }),
+  },
+  fallback: () => 'Search is not available right now.',
+  cache: false, // fresh results every time
+});
+// <Untrusted as="pre">{listings.value}</Untrusted>
+```
+
+Search results are written by strangers, so the reply is untrusted twice over: check it in `parse`, render it inside `<Untrusted>`, and never turn a URL from it into a link without checking it.
+
+Models in Pexis never call your code. There are no tools that run in your app, because a model choosing to run code would be a second way to act that skips the action registry, its permission checks and its approvals. When an AI should act on your site, let it call your actions over MCP (see "Agents outside the browser").
+
+When a feature needs more than `webSearch` from a vendor, such as fetching pages, a newer search tool or another vendor's search, call the SDK inside a provider made with `defineProvider()`. It is the one place an app calls a model SDK itself. Turn the extra tools on only when the request has `webSearch`, so other questions stay without them, and pass on `request.signal`:
+
+```ts
+import Anthropic from '@anthropic-ai/sdk';
+import { createModel, defineProvider, ModelError, type Model } from '@pexis/ai';
+
+const research = defineProvider({
+  name: 'research',
+  create(model): Model {
+    const client = new Anthropic();
+    return {
+      provider: 'research',
+      model,
+      async generate(request) {
+        const search = request.webSearch;
+        const tools: Anthropic.ToolUnion[] = search
+          ? [
+              { type: 'web_search_20260209', name: 'web_search', max_uses: search.maxUses },
+              { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: search.maxUses },
+            ]
+          : [];
+        const response = await client.messages
+          .create({ model, max_tokens: request.maxTokens, system: request.system, messages: [{ role: 'user', content: request.prompt }], ...(search ? { tools } : {}) }, { signal: request.signal })
+          .catch((error) => {
+            throw error instanceof Anthropic.RateLimitError ? new ModelError('rate-limit', error.message, { cause: error }) : error;
+          });
+        const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+        const searches = (response.usage.server_tool_use?.web_search_requests ?? 0) + (response.usage.server_tool_use?.web_fetch_requests ?? 0);
+        const usage = { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, serverToolCalls: searches };
+        return response.stop_reason === 'end_turn' ? { text, usage, incomplete: false } : { text, usage, incomplete: true, stopped: response.stop_reason === 'refusal' ? 'refusal' : 'other' };
+      },
+    };
+  },
+});
+// plugins: [models({ large: createModel({ provider: 'research', model: 'claude-opus-5-5' }, [research]) })]
+```
 
 ### Live regions
 

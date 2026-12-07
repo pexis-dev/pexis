@@ -300,6 +300,20 @@ describe('reply checks and requests', () => {
   });
 });
 
+describe('web search', () => {
+  it('passes the search to the model, keeps search and no-search replies apart, and checks maxUses', async () => {
+    const small = scriptedModel(['Without a search.', 'With a search.']);
+    let searching = false;
+    const { get, answers } = setup({ small }, () => summary({ ask: { ...summary().ask!, ...(searching ? { webSearch: { maxUses: 2, allowedDomains: ['listings.example'] } } : {}) } }));
+    await get();
+    searching = true;
+    await get();
+    expect(answers.map((a) => a.value)).toEqual(['Without a search.', 'With a search.']);
+    expect(small.requests.map((r) => r.webSearch)).toEqual([undefined, { maxUses: 2, allowedDomains: ['listings.example'] }]);
+    expect(() => buildRequest({ system: 's', prompt: 'p', parse: (t) => t, webSearch: { maxUses: 0 } })).toThrow(/maxUses/);
+  });
+});
+
 describe('kept answers', () => {
   it('generates once, then answers from storage across restarts, and again when the question changes', async () => {
     const answers: AnswerStore = memoryAnswerStore();

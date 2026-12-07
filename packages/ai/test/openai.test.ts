@@ -109,6 +109,13 @@ describe('openai provider', () => {
     await expect(unreachable.generate({ system: '', prompt: 'x', maxTokens: 5 })).rejects.toMatchObject({ failure: 'unavailable' });
   }, 20_000);
 
+  it('refuses a web search before sending anything', async () => {
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    const before = seen.length;
+    await expect(model.generate({ system: '', prompt: 'x', maxTokens: 5, webSearch: { maxUses: 2 } })).rejects.toThrow(/cannot search the web/);
+    expect(seen.length).toBe(before);
+  });
+
   it('is loaded from configuration alone', async () => {
     const model = await loadModel({ provider: 'openai', model: 'gpt-model', options: { baseUrl } });
     expect(model?.provider).toBe('openai');

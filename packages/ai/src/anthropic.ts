@@ -6,7 +6,10 @@
 // proxy instead of the Anthropic API.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { defineProvider, ModelError, type Model, type ModelResult, type Usage } from './index.js';
+import { addUsage, defineProvider, ModelError, type Model, type ModelResult, type Usage } from './index.js';
+
+// A turn the API paused (pause_turn, after many searches) is resumed this many times at most.
+const MAX_RESUMES = 4;
 
 // Every reason other than finishing, named the way ModelResult says it.
 const STOPPED: Partial<Record<Anthropic.StopReason, ModelResult['stopped']>> = {
@@ -49,7 +52,10 @@ function usageOf(u: Anthropic.Usage): Usage {
  * incomplete, with `stopped` saying why: cut off, declined or paused.
  * The request's signal is passed on, so aborting it cancels a call still running.
  * Missing or refused credentials, rate limits, outages and cancellations are
- * thrown as a ModelError that names them.
+ * thrown as a ModelError that names them. A request's `webSearch` turns on
+ * Anthropic's web search tool (`web_search_20250305`, which every Claude
+ * model has); a turn the API pauses during searches is resumed up to four
+ * times, and the reply is the text after the last search.
  *
  * @category plugins
  */
@@ -61,24 +67,31 @@ export const provider = defineProvider({
       provider: 'anthropic',
       model,
       async generate(request) {
-        const response = await client.messages
-          .create(
-            {
-              model,
-              max_tokens: request.maxTokens,
-              system: request.system,
-              messages: [{ role: 'user', content: request.prompt }],
-            },
-            request.signal ? { signal: request.signal } : undefined,
-          )
-          .catch((error: unknown) => {
-            throw failure(error);
-          });
+        const search = request.webSearch;
+        const tools: Anthropic.ToolUnion[] | undefined = search
+          ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: search.maxUses, ...(search.allowedDomains ? { allowed_domains: [...search.allowedDomains] } : {}) }]
+          : undefined;
+        const messages: Anthropic.MessageParam[] = [{ role: 'user', content: request.prompt }];
+        let usage: Usage | undefined;
+        let response: Anthropic.Message;
+        for (let resumes = 0; ; resumes++) {
+          response = await client.messages
+            .create({ model, max_tokens: request.maxTokens, system: request.system, messages, ...(tools ? { tools } : {}) }, request.signal ? { signal: request.signal } : undefined)
+            .catch((error: unknown) => {
+              throw failure(error);
+            });
+          usage = usage ? addUsage(usage, usageOf(response.usage)) : usageOf(response.usage);
+          if (response.stop_reason !== 'pause_turn' || resumes === MAX_RESUMES) break;
+          // Sending the paused turn back resumes it where it stopped; the API joins consecutive assistant messages.
+          messages.push({ role: 'assistant', content: response.content });
+        }
+        // Text written before or between searches ("I'll search for…") is not the answer.
+        const last = response.content.findLastIndex((block) => block.type !== 'text');
         const text = response.content
+          .slice(last + 1)
           .filter((block): block is Anthropic.TextBlock => block.type === 'text')
           .map((block) => block.text)
           .join('');
-        const usage = usageOf(response.usage);
         if (response.stop_reason === 'end_turn' || response.stop_reason === 'stop_sequence') return { text, usage, incomplete: false };
         // Cut off, declined or paused: the text may be partial.
         return { text, usage, incomplete: true, stopped: (response.stop_reason && STOPPED[response.stop_reason]) || 'other' };

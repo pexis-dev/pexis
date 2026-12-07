@@ -603,11 +603,22 @@
               "description": "Turns the reply into a value, or undefined to reject it. The reply is untrusted: check it.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "webSearch",
+              "type": "WebSearch",
+              "required": false,
+              "default": null,
+              "description": "Lets the model search the web while it answers, with a search the\nprovider runs (Anthropic's; the OpenAI provider cannot, so its call\nfails and the next source answers). Search results are third-party\ncontent, like `untrusted`: the reply still goes through `parse`, and the\npage renders it inside <Untrusted>. Usually with `cache: false` on the\nquestion, so results are fresh.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "WebSearch"
+          ]
         },
         {
           "name": "models",
