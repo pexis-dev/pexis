@@ -95,9 +95,17 @@ describe('the practices each template keeps', () => {
     expect(text('aws-lambda', tool)).toMatch(/PEXIS_ORIGIN_HOSTS\s*[:=]\s*["']\*\.on\.aws["']/);
   });
 
-  it('Lambda with Terraform counts both proxies and takes the origin secret behind CloudFront', () => {
+  it.each(iacTools('aws-lambda'))('Lambda with %s reads the visitor’s address from the platform, never X-Forwarded-For', (tool) => {
+    const all = text('aws-lambda', tool);
+    // A function URL passes on only the first, visitor-written entry.
+    expect(all).not.toContain('PEXIS_TRUSTED_PROXIES');
+    expect(all).toMatch(/PEXIS_CLIENT_ADDRESS_FROM\s*[:=]\s*["']?lambda/);
+  });
+
+  it('Lambda with Terraform takes the visitor’s address and the origin secret from CloudFront behind it', () => {
     const tf = text('aws-lambda', 'terraform');
-    expect(tf).toContain('PEXIS_TRUSTED_PROXIES = var.behind_cloudfront ? "2" : "1"');
+    expect(tf).toContain('PEXIS_CLIENT_ADDRESS_FROM = var.behind_cloudfront ? "cloudfront" : "lambda"');
+    expect(tf).toMatch(/precondition \{\s*condition\s*= !var\.behind_cloudfront \|\| length\(var\.origin_secret\) >= 16/);
     expect(tf).toMatch(/variable "origin_secret" \{[^}]*sensitive\s*= true/);
     expect(tf).toContain('PEXIS_ORIGIN_SECRET = var.origin_secret');
     expect(tf).toContain('output "origin_domain"');

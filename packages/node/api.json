@@ -222,8 +222,17 @@
               "type": "number",
               "required": false,
               "default": null,
-              "description": "How many proxies (load balancers, CDNs) sit in front of this server and\nappend to X-Forwarded-For. The client's address, used for rate limiting,\nis read that many entries from the right. Default 0: the socket's\naddress. Set it only to the exact number, or clients can forge their address.",
+              "description": "How many proxies (load balancers, CDNs) sit in front of this server and\nappend to X-Forwarded-For. The client's address, used for rate limiting,\nis read that many entries from the right. Default 0: the socket's\naddress. Set it only to the exact number, or clients can forge their address.\nNot on AWS Lambda, where only the first, client-written entry reaches the\nserver: use clientAddressFrom there.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clientAddressFrom",
+              "type": "'cloudfront' | 'lambda'",
+              "required": false,
+              "default": null,
+              "description": "Where the client's address comes from on hosts whose X-Forwarded-For\ncannot be trusted at any count of trustedProxies, as on AWS Lambda.\n\n- `\"cloudfront\"`: CloudFront's `CloudFront-Viewer-Address` header. Needs\n  originSecret, so only requests that came through CloudFront are read.\n  A request with the secret but without the header is answered 502: the\n  origin request policy does not forward it.\n- `\"lambda\"`: the caller's address that Lambda Web Adapter passes in\n  `x-amzn-request-context`, for a function URL with nothing in front.\n  Read only when running on Lambda; requests without it, such as the\n  adapter's readiness check, use the socket's address.\n\nX-Forwarded-For is not used, so trustedProxies must be 0.",
+              "stability": "experimental",
               "deprecated": null
             },
             {
@@ -240,7 +249,7 @@
               "type": "string",
               "required": false,
               "default": null,
-              "description": "A secret the proxy in front sends in the `x-pexis-origin-secret` header,\nas a CloudFront origin custom header. Requests without it are refused,\nso nobody can reach the server around the proxy, and its\nX-Forwarded-For can be trusted. The header never reaches the app.",
+              "description": "A secret the proxy in front sends in the `x-pexis-origin-secret` header,\nas a CloudFront origin custom header. Requests without it are refused,\nso nobody can reach the server around the proxy. The header never\nreaches the app.",
               "stability": "stable",
               "deprecated": null
             },

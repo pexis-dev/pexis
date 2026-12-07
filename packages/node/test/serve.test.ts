@@ -175,6 +175,83 @@ describe('serve: behind a proxy that sends its own host name', () => {
   });
 });
 
+describe('serve: client address from the proxy or the platform', () => {
+  const secret = 'a-long-random-origin-secret';
+  const start = async (options: Parameters<typeof serve>[1]) => {
+    const seen: (string | undefined)[] = [];
+    const server = serve((_request, connection) => {
+      seen.push(connection?.clientAddress);
+      return new Response('ok');
+    }, { port: 0, hostname: '127.0.0.1', ...options });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    const get = (headers: Record<string, string>) => new Promise<string>((resolve, reject) => {
+      const extra = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+      const socket = connect(port, '127.0.0.1', () => socket.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n${extra}Connection: close\r\n\r\n`));
+      let data = '';
+      socket.on('data', (c) => (data += c));
+      socket.on('end', () => resolve(data.slice(9, 12)));
+      socket.on('error', reject);
+    });
+    return { seen, get, close: () => new Promise((r) => server.close(r)) };
+  };
+
+  it('reads CloudFront-Viewer-Address behind CloudFront, never X-Forwarded-For', async () => {
+    const s = await start({ originSecret: secret, clientAddressFrom: 'cloudfront' });
+    const via = (address: string, more: Record<string, string> = {}) => s.get({ 'x-pexis-origin-secret': secret, 'cloudfront-viewer-address': address, ...more });
+    expect(await via('198.51.100.10:46532', { 'x-forwarded-for': '192.0.2.1, 198.51.100.10' })).toBe('200');
+    expect(await via('2001:db8:85a3::8a2e:370:7334:443')).toBe('200');
+    expect(await via('[2001:db8::1]:443')).toBe('200');
+    expect(s.seen).toEqual(['198.51.100.10', '2001:db8:85a3::8a2e:370:7334', '2001:db8::1']);
+    await s.close();
+  });
+
+  it('refuses with 502 when CloudFront sends no usable address, rather than sharing one', async () => {
+    const s = await start({ originSecret: secret, clientAddressFrom: 'cloudfront' });
+    expect(await s.get({ 'x-pexis-origin-secret': secret })).toBe('502');
+    // No port, a name, or a second value appended to the first: none is CloudFront's form.
+    for (const address of ['198.51.100.10', 'evil.example:443', '192.0.2.1:1, 198.51.100.10:2', '[nope]:443']) {
+      expect(await s.get({ 'x-pexis-origin-secret': secret, 'cloudfront-viewer-address': address })).toBe('502');
+    }
+    // Without the secret the header is never read.
+    expect(await s.get({ 'cloudfront-viewer-address': '192.0.2.1:1' })).toBe('403');
+    expect(s.seen).toHaveLength(0);
+    await s.close();
+  });
+
+  it('on Lambda, reads the caller from Lambda Web Adapter’s request context', async () => {
+    vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'site');
+    try {
+      const s = await start({ clientAddressFrom: 'lambda' });
+      const context = (sourceIp: unknown) => JSON.stringify({ accountId: 'anonymous', http: { method: 'GET', path: '/', sourceIp } });
+      expect(await s.get({ 'x-amzn-request-context': context('203.0.113.7'), 'x-forwarded-for': '192.0.2.1' })).toBe('200');
+      // The readiness check and anything without a usable context fall back to the socket.
+      expect(await s.get({})).toBe('200');
+      expect(await s.get({ 'x-amzn-request-context': context('not an address') })).toBe('200');
+      expect(await s.get({ 'x-amzn-request-context': '{' })).toBe('200');
+      expect(s.seen[0]).toBe('203.0.113.7');
+      for (const address of s.seen.slice(1)) expect(address).toMatch(/127\.0\.0\.1$/);
+      await s.close();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('off Lambda, never trusts a request context a client sends', async () => {
+    const s = await start({ clientAddressFrom: 'lambda' });
+    await s.get({ 'x-amzn-request-context': JSON.stringify({ http: { sourceIp: '192.0.2.1' } }) });
+    expect(s.seen[0]).toMatch(/127\.0\.0\.1$/);
+    await s.close();
+  });
+
+  it('refuses settings that would let a client choose its address', () => {
+    const handler = () => new Response('ok');
+    expect(() => serve(handler, { port: 0, clientAddressFrom: 'cloudfront' })).toThrow(/needs originSecret/);
+    expect(() => serve(handler, { port: 0, originSecret: secret, clientAddressFrom: 'cloudfront', trustedProxies: 2 })).toThrow(/trustedProxies/);
+    expect(() => serve(handler, { port: 0, clientAddressFrom: 'fastly' as 'lambda' })).toThrow(/"cloudfront" or "lambda"/);
+  });
+});
+
 describe('serve: streamed responses', () => {
   it('cancels the body when the client goes away', async () => {
     let canceled = false;

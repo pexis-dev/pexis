@@ -154,13 +154,13 @@ Needs an AWS account, the `aws` command signed in (`aws login`, or `aws sso logi
    aws lambda create-function --function-name pexis-trial --package-type Image --code ImageUri=ACCOUNT.dkr.ecr.us-east-1.amazonaws.com/pexis-trial:latest --role arn:aws:iam::ACCOUNT:role/pexis-trial-lambda --memory-size 512 --timeout 30
    ```
 
-3. Give it a public address that streams, allow anyone to call it, and set `SITE_ORIGIN` to that address. `PEXIS_TRUSTED_PROXIES=1` lets the server see the visitor's address through the function URL:
+3. Give it a public address that streams, allow anyone to call it, and set `SITE_ORIGIN` to that address. `PEXIS_CLIENT_ADDRESS_FROM=lambda` lets the server see the visitor's address through the function URL, which passes on only the first, visitor-written `X-Forwarded-For` entry:
 
    ```bash
    aws lambda create-function-url-config --function-name pexis-trial --auth-type NONE --invoke-mode RESPONSE_STREAM
    aws lambda add-permission --function-name pexis-trial --statement-id public-url --action lambda:InvokeFunctionUrl --principal "*" --function-url-auth-type NONE
    aws lambda add-permission --function-name pexis-trial --statement-id public-url-invoke --action lambda:InvokeFunction --principal "*" --invoked-via-function-url
-   aws lambda update-function-configuration --function-name pexis-trial --environment "Variables={SITE_ORIGIN=https://THE-ADDRESS.lambda-url.us-east-1.on.aws,PEXIS_TRUSTED_PROXIES=1}"
+   aws lambda update-function-configuration --function-name pexis-trial --environment "Variables={SITE_ORIGIN=https://THE-ADDRESS.lambda-url.us-east-1.on.aws,PEXIS_TRUSTED_PROXIES=0,PEXIS_CLIENT_ADDRESS_FROM=lambda}"
    node scripts/smoke.mjs https://THE-ADDRESS.lambda-url.us-east-1.on.aws
    ```
 

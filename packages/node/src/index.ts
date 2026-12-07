@@ -4,6 +4,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { forwardedClient, hostFromHeader, setContextStorage, type Connection, type Context } from '@pexis/core';
 import { publicFiles } from './static.js';
@@ -58,8 +59,28 @@ export interface ServeOptions {
    * append to X-Forwarded-For. The client's address, used for rate limiting,
    * is read that many entries from the right. Default 0: the socket's
    * address. Set it only to the exact number, or clients can forge their address.
+   * Not on AWS Lambda, where only the first, client-written entry reaches the
+   * server: use clientAddressFrom there.
    */
   trustedProxies?: number;
+  /**
+   * Where the client's address comes from on hosts whose X-Forwarded-For
+   * cannot be trusted at any count of trustedProxies, as on AWS Lambda.
+   *
+   * - `"cloudfront"`: CloudFront's `CloudFront-Viewer-Address` header. Needs
+   *   originSecret, so only requests that came through CloudFront are read.
+   *   A request with the secret but without the header is answered 502: the
+   *   origin request policy does not forward it.
+   * - `"lambda"`: the caller's address that Lambda Web Adapter passes in
+   *   `x-amzn-request-context`, for a function URL with nothing in front.
+   *   Read only when running on Lambda; requests without it, such as the
+   *   adapter's readiness check, use the socket's address.
+   *
+   * X-Forwarded-For is not used, so trustedProxies must be 0.
+   *
+   * @experimental
+   */
+  clientAddressFrom?: 'cloudfront' | 'lambda';
   /**
    * Host names a proxy in front sends in place of the public one, such as a
    * Lambda function URL's own name behind CloudFront. Requests for them are
@@ -71,8 +92,8 @@ export interface ServeOptions {
   /**
    * A secret the proxy in front sends in the `x-pexis-origin-secret` header,
    * as a CloudFront origin custom header. Requests without it are refused,
-   * so nobody can reach the server around the proxy, and its
-   * X-Forwarded-For can be trusted. The header never reaches the app.
+   * so nobody can reach the server around the proxy. The header never
+   * reaches the app.
    */
   originSecret?: string;
   /**
@@ -84,6 +105,35 @@ export interface ServeOptions {
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 const ORIGIN_SECRET = 'x-pexis-origin-secret';
+const VIEWER_ADDRESS = 'cloudfront-viewer-address';
+const REQUEST_CONTEXT = 'x-amzn-request-context';
+
+/**
+ * The address from CloudFront-Viewer-Address, which is the address and the
+ * port: "198.51.100.10:46532", or an IPv6 address with the port after its
+ * last colon, bracketed or not. Anything else, such as two values joined by
+ * a comma, gives undefined.
+ */
+function viewerAddress(value: string | string[] | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const v = value.trim();
+  const bracketed = /^\[([^\]]+)\]:\d{1,5}$/.exec(v);
+  const port = v.lastIndexOf(':');
+  const host = bracketed ? bracketed[1]! : port > 0 && /^\d{1,5}$/.test(v.slice(port + 1)) ? v.slice(0, port) : '';
+  return isIP(host) ? host : undefined;
+}
+
+/** The caller's address from Lambda Web Adapter's request context, as JSON. */
+function lambdaCaller(value: string | string[] | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const context = JSON.parse(value) as { http?: { sourceIp?: unknown }; identity?: { sourceIp?: unknown } } | null;
+    const address = context?.http?.sourceIp ?? context?.identity?.sourceIp;
+    return typeof address === 'string' && isIP(address) ? address : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Compares in time that does not depend on where the strings differ. */
 function sameSecret(given: string, expected: string): boolean {
@@ -145,10 +195,26 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
   const viaProxy = (host: string) => proxyNames.some((name) => (name.startsWith('*.') ? host.endsWith(name.slice(1)) && host.length > name.length - 1 : host === name));
   const secret = options.originSecret ?? '';
   if (options.originSecret !== undefined && secret.length < 16) throw new Error('originSecret must be at least 16 characters: a long random value, kept in a secret store.');
+  const from = options.clientAddressFrom;
+  if (from !== undefined && from !== 'cloudfront' && from !== 'lambda') throw new Error(`clientAddressFrom must be "cloudfront" or "lambda", not "${String(from).slice(0, 40)}".`);
+  if (from && (options.trustedProxies ?? 0) > 0) throw new Error('clientAddressFrom replaces X-Forwarded-For: set trustedProxies (PEXIS_TRUSTED_PROXIES) to 0 or leave it out.');
+  // Without the secret, anyone who reaches the server directly could send
+  // the header and choose their own address.
+  if (from === 'cloudfront' && !secret) throw new Error('clientAddressFrom "cloudfront" needs originSecret, so only requests through CloudFront are read.');
+  // Off Lambda nothing replaces a client's own x-amzn-request-context.
+  const onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
   const files = options.publicDir ? publicFiles(options.publicDir) : null;
 
-  /** The request's origin, or a reason to refuse it. */
-  function baseOf(req: IncomingMessage): { base: string } | { refuse: number; message: string } {
+  /** The client's address, or null when the proxy left out the header it must send. */
+  function clientOf(req: IncomingMessage): string | undefined | null {
+    if (from === 'cloudfront') return viewerAddress(req.headers[VIEWER_ADDRESS]) ?? null;
+    if (from === 'lambda') return (onLambda ? lambdaCaller(req.headers[REQUEST_CONTEXT]) : undefined) ?? req.socket.remoteAddress;
+    const forwarded = req.headers['x-forwarded-for'];
+    return forwardedClient(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? null), options.trustedProxies ?? 0);
+  }
+
+  /** The request's origin and client address, or a reason to refuse it. */
+  function baseOf(req: IncomingMessage): { base: string; clientAddress: string | undefined } | { refuse: number; message: string } {
     if (secret) {
       const given = req.headers[ORIGIN_SECRET];
       if (typeof given !== 'string' || !sameSecret(given, secret)) return { refuse: 403, message: 'Blocked request: this server answers only through its proxy.' };
@@ -160,14 +226,16 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
     // Only origin-form targets ("/path?query"). Proxy-style absolute URLs and
     // "*" are refused, so the URL is always built from a checked host.
     if (!req.url?.startsWith('/')) return { refuse: 400, message: 'Bad request target.' };
+    const clientAddress = clientOf(req);
+    // Refused rather than counted under one shared address, so a policy that
+    // does not forward the header shows up on the first request.
+    if (clientAddress === null) return { refuse: 502, message: 'Bad gateway: CloudFront did not send CloudFront-Viewer-Address. Forward it in the origin request policy, as the managed AllViewerExceptHostHeader policy does.' };
     // The Host header has passed the allowlist above, so it can name the base.
-    return { base: publicOrigin && (host === publicOrigin.hostname.toLowerCase() || viaProxy(host)) ? publicOrigin.origin : `http://${String(req.headers.host).trim().toLowerCase()}` };
+    return { clientAddress, base: publicOrigin && (host === publicOrigin.hostname.toLowerCase() || viaProxy(host)) ? publicOrigin.origin : `http://${String(req.headers.host).trim().toLowerCase()}` };
   }
 
-  async function respond(req: IncomingMessage, res: ServerResponse, base: string): Promise<void> {
+  async function respond(req: IncomingMessage, res: ServerResponse, base: string, clientAddress: string | undefined): Promise<void> {
     try {
-      const forwarded = req.headers['x-forwarded-for'];
-      const clientAddress = forwardedClient(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? null), options.trustedProxies ?? 0);
       const request = toRequest(req, base);
       const response = (files && (await files(request))) ?? (await handler(request, clientAddress ? { clientAddress } : {}));
       const cookies = response.headers.getSetCookie();
@@ -249,7 +317,7 @@ export function serve(app: Servable, options: ServeOptions = {}): Server {
     }
     const at = node.baseOf(req);
     if ('refuse' in at) return node.refuse(res, at.refuse, at.message);
-    void node.respond(req, res, at.base);
+    void node.respond(req, res, at.base, at.clientAddress);
   });
   if (tick && !lambdaEvents) {
     // Background work for a long-running server. unref() lets the process
@@ -311,7 +379,7 @@ export function toNodeHandler(app: Servable, options: NodeHandlerOptions = {}): 
         const ours = (matches ? matches(probe) : true) || (node.files ? Boolean(await node.files(probe)) : false);
         if (!ours) return next();
       }
-      await node.respond(req, res, at.base);
+      await node.respond(req, res, at.base, at.clientAddress);
     })();
   };
 }
