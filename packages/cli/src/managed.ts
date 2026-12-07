@@ -43,6 +43,16 @@ export function merge(existing: string | undefined, generated: string): Merge {
   return content === existing ? { kind: 'same' } : { kind: 'update', content };
 }
 
+/**
+ * How generated files run an installed package's command, never fetching one:
+ * plain `npx pexis` or `bunx tsc` downloads an unrelated package of that name
+ * when the real one is missing. pnpm exec and yarn run only what is
+ * installed, and bun run looks in node_modules/.bin without installing.
+ */
+export function execLocal(manager: 'npm' | 'pnpm' | 'yarn' | 'bun'): string {
+  return { npm: 'npx --no-install', pnpm: 'pnpm exec', yarn: 'yarn', bun: 'bun run' }[manager];
+}
+
 /** The questions a command asks; replaced in tests. Null means no one can answer. */
 export type Ask = ((question: string) => Promise<string>) | null;
 

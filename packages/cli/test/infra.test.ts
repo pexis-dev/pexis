@@ -38,7 +38,7 @@ describe('the container', () => {
     const [dockerfile, ignore] = infraFiles('docker', 'docker', project());
     expect(dockerfile!.path).toBe('Dockerfile');
     expect(dockerfile!.content).toContain('npm ci');
-    expect(dockerfile!.content).toContain('npx pexis build');
+    expect(dockerfile!.content).toContain('npx --no-install pexis build');
     expect(dockerfile!.content).toContain('npm prune --omit=dev');
     expect(dockerfile!.content).toContain('USER node');
     expect(dockerfile!.content).toContain('CMD ["node", ".pexis/build/server.js"]');
@@ -53,6 +53,10 @@ describe('the container', () => {
     expect(dockerfile).toContain('corepack enable && pnpm install --frozen-lockfile');
     expect(dockerfile).toContain('cd apps/web && pnpm exec pexis build');
     expect(dockerfile).toContain('CMD ["node", "apps/web/.pexis/build/server.js"]');
+    // What the server reads, and the workspace packages its dependencies link to.
+    expect(dockerfile).toContain('for path in package.json node_modules apps/web/package.json apps/web/node_modules apps/web/.pexis/build');
+    expect(dockerfile).toContain('find node_modules apps/web/node_modules -maxdepth 2 -type l');
+    expect(dockerfile).toContain('COPY --from=build --chown=node:node /runtime /srv');
     expect(nextSteps('docker', 'docker', project({ context: '../..', app: 'apps/web' }))[0]).toBe('docker build -f apps/web/Dockerfile -t my-site ../..');
   });
 
@@ -60,6 +64,66 @@ describe('the container', () => {
     // The CDK copies the build folder before building and reads only a plain .dockerignore.
     const program = infraFiles(target, 'cdk', project()).find((f) => f.path === 'infra/app.ts')!.content;
     expect(program).toMatch(/exclude: \[[^\]]*'\*\*\/cdk\.out'[^\]]*'\*\*\/node_modules'|exclude: \[[^\]]*'\*\*\/node_modules'[^\]]*'\*\*\/cdk\.out'/);
+    for (const kept of ['**/.npmrc', '**/*.tfvars', '**/*.db']) expect(program).toContain(`'${kept}'`);
+  });
+
+  it.each(['npm', 'pnpm', 'yarn', 'bun'] as const)('with %s, runs the installed pexis and never fetches a package of that name', (manager) => {
+    const dockerfile = infraFiles('docker', 'docker', project({ manager }))[0]!.content;
+    expect(dockerfile).toContain({ npm: 'npx --no-install pexis build', pnpm: 'pnpm exec pexis build', yarn: 'yarn pexis build', bun: 'bun run pexis build' }[manager]);
+    const commands = dockerfile.split('\n').filter((line) => !line.startsWith('#')).join('\n');
+    expect(commands).not.toMatch(/\b(?:npx|bunx) pexis\b/);
+    // .yarnrc.yml stays out of the build, so the setting the server needs from it is given.
+    if (manager === 'yarn') expect(dockerfile).toContain('ENV YARN_NODE_LINKER=node-modules');
+  });
+
+  it('copies only what the server reads at run time into the image', () => {
+    const dockerfile = infraFiles('aws-ec2', 'terraform', project())[0]!.content;
+    const final = dockerfile.slice(dockerfile.lastIndexOf('FROM node:24-slim'));
+    const copies = final.split('\n').filter((line) => line.startsWith('COPY'));
+    expect(copies).toEqual([
+      'COPY --from=build --chown=node:node /srv/package.json /srv/package.json',
+      'COPY --from=build --chown=node:node /srv/node_modules /srv/node_modules',
+      'COPY --from=build --chown=node:node /srv/.pexis/build /srv/.pexis/build',
+    ]);
+  });
+
+  it.each(['docker', 'aws-ec2', 'aws-lambda', 'cloud-run', 'azure-container-apps'] as const)('%s: keeps secrets and local data out of the build, for every builder', (target) => {
+    const tool = iacTools(target)[0]!;
+    const files = infraFiles(target, tool, project());
+    const ignores = files.filter((f) => f.path.endsWith('.dockerignore'));
+    // BuildKit reads the one named for the Dockerfile; the legacy builder, sam build and Kaniko only .dockerignore.
+    expect(ignores.map((f) => f.path)).toEqual(['Dockerfile.dockerignore', '.dockerignore']);
+    const matches = (patterns: string[], file: string) =>
+      patterns.some((pattern) => new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\0').replace(/\*/g, '[^/]*').replace(/\0/g, '(?:.*/)?')}$`).test(file));
+    for (const ignore of ignores) {
+      const patterns = ignore.content.split('\n').filter((line) => line && !line.startsWith('#'));
+      for (const secret of ['.env', '.env.production', '.npmrc', 'apps/web/.yarnrc.yml', '.dev.vars', 'prod.tfvars', 'infra/terraform.tfstate', 'server.key', 'cert.pem', 'data.db', 'data.db-wal', 'local.sqlite', 'local.sqlite3', 'local.sqlite3-shm', '.git', 'node_modules']) {
+        expect(matches(patterns, secret), `${ignore.path}: ${secret}`).toBe(true);
+      }
+      for (const source of ['app.tsx', 'pages/index.tsx', 'package.json', 'package-lock.json', 'public/logo.svg']) expect(matches(patterns, source), source).toBe(false);
+    }
+  });
+
+  it('writes .dockerignore where a workspace builds from, and asks before replacing one it did not write', async () => {
+    const files = infraFiles('docker', 'docker', project({ context: '../..', app: 'apps/web' }));
+    expect(files.map((f) => f.path)).toContain('../../.dockerignore');
+    const disk = new Map<string, string>([['/repo/.dockerignore', 'dist\n']]);
+    const asked: string[] = [];
+    const result = await writeManaged({ command: 'infra', base: '/repo/apps/web', files, ask: async (q) => (asked.push(q), 'n'), read: (path) => disk.get(path), write: (path, content) => void disk.set(path, content) });
+    expect(result.ok).toBe(false);
+    expect(asked.some((q) => q.includes('../../.dockerignore exists and was not written by pexis infra'))).toBe(true);
+    expect(disk.get('/repo/.dockerignore')).toBe('dist\n');
+    expect(disk.get('/repo/apps/web/Dockerfile.dockerignore')).toContain('**/*.tfvars');
+  });
+
+  it.each([
+    ['docker', '0'],
+    ['aws-ec2', '0'],
+    ['cloud-run', '1'],
+    ['azure-container-apps', '1'],
+  ] as const)('%s: trusts X-Forwarded-For only behind a proxy that always appends the visitor’s address (PEXIS_TRUSTED_PROXIES=%s)', (target, count) => {
+    const dockerfile = infraFiles(target, iacTools(target)[0]!, project())[0]!.content;
+    expect(dockerfile.match(/^ENV .*PEXIS_TRUSTED_PROXIES=\d/gm)?.map((line) => line.at(-1))).toEqual([count]);
   });
 
   it('adds Lambda Web Adapter only for Lambda', () => {
@@ -73,11 +137,25 @@ describe('the practices each template keeps', () => {
   it.each(iacTools('aws-ec2'))('EC2 with %s: IMDSv2 only, an encrypted disk, no SSH port, settings from Parameter Store, one server', (tool) => {
     const all = text('aws-ec2', tool);
     expect(all).toMatch(/http_tokens\s*= "required"|HttpTokens: required|httpTokens: 'required'|LaunchTemplateHttpTokens\.REQUIRED/);
-    expect(all).toMatch(/hop_limit\s*= 2|HopLimit: 2/);
+    // The host reads Parameter Store and pulls the image; the container needs the role only for SES.
+    expect(all).toMatch(/hop_limit\s*= 1|HopLimit: 1/);
+    expect(all).not.toMatch(/hop_limit\s*= 2|HopLimit: 2/);
+    expect(text('aws-ec2', tool, { ses: true })).toMatch(/hop_limit\s*= 2|HopLimit: 2/);
     expect(all).toMatch(/encrypted\s*[:=] true|Encrypted: true/);
     expect(all).not.toMatch(/\b22\b/);
     expect(all).toContain('aws ssm get-parameters-by-path');
     expect(all).toContain('PEXIS_SINGLE_INSTANCE=1');
+  });
+
+  it.each(iacTools('aws-ec2'))('EC2 with %s says it is plain HTTP and must get TLS before real traffic, and takes SITE_ORIGIN from Parameter Store', (tool) => {
+    const all = text('aws-ec2', tool);
+    expect(all).toContain('Plain HTTP only: the admin password and session cookies cross the network');
+    expect(all).toContain('ACM certificate or with CloudFront');
+    // The https:// address set in Parameter Store wins over the server's own.
+    expect(all).toContain("grep -q '^SITE_ORIGIN=' /etc/app.env || echo 'SITE_ORIGIN=http://");
+    expect(all).toMatch(/exec docker run --name app/);
+    expect(all).not.toMatch(/exec docker run[^\n]*-e SITE_ORIGIN/);
+    expect(nextSteps('aws-ec2', tool, project()).at(-1)).toMatch(/^Not for real traffic yet: .*plain HTTP.*SITE_ORIGIN.*PEXIS_TRUSTED_PROXIES=1 in Parameter Store \(\/my-site\/\)\.$/);
   });
 
   it.each(['terraform', 'cloudformation', 'pulumi'] as const)('EC2 with %s scans images on push', (tool) => {

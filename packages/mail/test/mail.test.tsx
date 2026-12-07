@@ -339,6 +339,30 @@ describe('the plugin', () => {
     expect(page).toContain('<h1>Outbox</h1>');
   });
 
+  it('shows the outbox only on localhost and outside production, and says once that it is for development', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // A production build started without NODE_ENV, on a server with a public address.
+    vi.stubEnv('NODE_ENV', undefined);
+    const box = outbox();
+    const server = createApp({ origin: 'http://203.0.113.7', plugins: [mail(box)], pages: [] });
+    await box.send({ to: 'ada@example.com', subject: 'Sign in', text: 'Open http://203.0.113.7/auth/link?token=secret' });
+    for (const url of ['http://203.0.113.7/pexis/mail', 'http://localhost/pexis/mail', 'http://127.0.0.1/pexis/mail']) {
+      const response = await server.fetch(new Request(url));
+      expect(response.status, url).toBe(404);
+      expect(await response.text()).not.toContain('secret');
+    }
+    expect(warn.mock.calls.filter(([m]) => String(m).includes('development outbox'))).toHaveLength(1);
+
+    const local = createApp({ origin: 'http://localhost:3000', plugins: [mail(box)], pages: [] });
+    for (const url of ['http://localhost:3000/pexis/mail', 'http://127.0.0.1:3000/pexis/mail', 'http://[::1]:3000/pexis/mail']) expect((await local.fetch(new Request(url))).status, url).toBe(200);
+    // A request for another name (a tunnel, a LAN address) does not see it.
+    expect((await local.fetch(new Request('http://192.168.1.20:3000/pexis/mail'))).status).toBe(404);
+    // Nor once the environment says production.
+    vi.stubEnv('NODE_ENV', 'production');
+    expect((await local.fetch(new Request('http://localhost:3000/pexis/mail'))).status).toBe(404);
+    warn.mockRestore();
+  });
+
   it('refuses to start in production without a provider', () => {
     vi.stubEnv('NODE_ENV', 'production');
     expect(() => createApp({ origin: 'https://example.com', plugins: [mail(null)] })).toThrow(/no mail provider is configured/);

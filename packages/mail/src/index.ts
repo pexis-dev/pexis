@@ -198,11 +198,15 @@ declare module '@pexis/core' {
 }
 
 const OUTBOX_PATH = '/pexis/mail';
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 declare const process: { env: Record<string, string | undefined> };
 
 function production(): boolean {
   try {
-    // Written out so a production build's define replaces it.
+    // Read from the environment, not replaced by a build: on Node and Bun this
+    // package is not bundled, so a build's define never reaches it, and the
+    // built server sets NODE_ENV to production when it is unset. Written out in
+    // full so a Workers build, which bundles every package, can replace it.
     return process.env.NODE_ENV === 'production';
   } catch {
     return false;
@@ -215,8 +219,9 @@ function production(): boolean {
  *
  * With null (no PEXIS_MAIL_PROVIDER), development uses an outbox: nothing is
  * sent, and each email is shown at /pexis/mail, so links in it can be
- * followed. In production, null or an outbox is an error at startup, so mail
- * is never silently dropped.
+ * followed. The outbox answers only when the site and the request are on
+ * localhost, and 404 anywhere else. In production, null or an outbox is an
+ * error at startup, so mail is never silently dropped.
  *
  * @experimental
  * @param sender From mailer(), or outbox() in tests.
@@ -245,14 +250,21 @@ export function mail(sender: Mailer | null): Plugin {
       const kept = (chosen as { sent?: OutgoingEmail[] }).sent;
       if (chosen.provider === 'outbox' && kept) {
         api.memoryState('mail (the development outbox)', 'set PEXIS_MAIL_PROVIDER');
-        api.route('GET', OUTBOX_PATH, (ctx) => outboxPage(kept, ctx));
+        console.warn(`[pexis] mail: no PEXIS_MAIL_PROVIDER, so email is kept in a development outbox at ${OUTBOX_PATH} and never sent. It is a development feature: it answers only on localhost, and never in production.`);
+        // Its emails hold sign-in and reset links, so it stays out of reach of
+        // anyone but the developer even if NODE_ENV was left unset on a server:
+        // the site and the request must both be on this machine.
+        const siteIsLocal = LOCAL_HOSTS.has(new URL(api.config.origin).hostname);
+        api.route('GET', OUTBOX_PATH, (ctx) =>
+          !production() && siteIsLocal && LOCAL_HOSTS.has(ctx.url.hostname) ? outboxPage(kept, ctx) : new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } }),
+        );
       }
     },
   });
 }
 
 // The development outbox: newest first, bodies as text, with this site's links
-// made followable. Never registered in production.
+// made followable. Never registered in production, and shown only on localhost.
 async function outboxPage(sent: readonly OutgoingEmail[], ctx: Context): Promise<Response> {
   const origin = ctx.url.origin;
   const linked = (text: string) =>

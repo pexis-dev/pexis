@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { begin, END, merge, writeManaged, type Ask, type Merge } from './managed.js';
+import { begin, END, execLocal, merge, writeManaged, type Ask, type Merge } from './managed.js';
 
 /** The CI services `pexis ci` writes for. */
 export const CI_PLATFORMS = {
@@ -112,9 +112,19 @@ interface Step {
 
 const NODE = '24';
 
+// Pinned by commit, so a moved tag cannot change what runs; the version is in
+// the comment, and Dependabot (written beside the workflow) proposes updates.
+// checkout and setup-node are the ones this repository's own workflows use.
+export const ACTIONS = {
+  checkout: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
+  setupNode: 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
+  pnpm: 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1',
+  bun: 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0',
+} as const;
+
 /** The checks, in order, as shell commands run in the app's folder. */
 function steps(p: CiProject): Step[] {
-  const exec = { npm: 'npx', pnpm: 'pnpm exec', yarn: 'yarn', bun: 'bunx' }[p.manager];
+  const exec = execLocal(p.manager);
   const install = { npm: 'npm ci', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --immutable', bun: 'bun install --frozen-lockfile' }[p.manager];
   const test = { npm: 'npm test', pnpm: 'pnpm test', yarn: 'yarn test', bun: 'bun run test' }[p.manager];
   // npm and pnpm report advisories with a severity threshold; yarn's audit
@@ -173,8 +183,8 @@ export function ciFiles(platform: CiPlatform, p: CiProject): { path: string; con
   const setup = managerSetup(p);
   switch (platform) {
     case 'github': {
-      const pnpm = p.manager === 'pnpm' ? [`      - uses: pnpm/action-setup@v4`, ...(p.pnpmVersion ? [] : ['        with:', '          version: 10'])] : [];
-      const bun = p.manager === 'bun' ? ['      - uses: oven-sh/setup-bun@v2'] : [];
+      const pnpm = p.manager === 'pnpm' ? [`      - uses: ${ACTIONS.pnpm}`, ...(p.pnpmVersion ? [] : ['        with:', '          version: 10'])] : [];
+      const bun = p.manager === 'bun' ? [`      - uses: ${ACTIONS.bun}`] : [];
       const yarn = p.manager === 'yarn' ? ['      - run: corepack enable'] : [];
       const cache = p.manager === 'bun' ? [] : [`          cache: ${p.manager}`, `          cache-dependency-path: ${p.lockfile}`];
       const workflow = [
@@ -197,12 +207,12 @@ export function ciFiles(platform: CiPlatform, p: CiProject): { path: string; con
         '    timeout-minutes: 20',
         '    steps:',
         `      # ${BEGIN}`,
-        '      - uses: actions/checkout@v4',
+        `      - uses: ${ACTIONS.checkout}`,
         '        with:',
         '          persist-credentials: false',
         ...pnpm,
         ...yarn,
-        '      - uses: actions/setup-node@v4',
+        `      - uses: ${ACTIONS.setupNode}`,
         '        with:',
         `          node-version: ${NODE}`,
         ...cache,

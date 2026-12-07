@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -225,6 +226,44 @@ describe('build targets', () => {
     expect(bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' }).jsxImportSource).toBe('@pexis/core');
   });
 
+  it('a production server sets NODE_ENV before any package in node_modules reads it, when it is not set', async () => {
+    // Packages stay external on Node, so the define never reaches them: a
+    // server started without NODE_ENV once served the development outbox.
+    const esbuild = await import('esbuild');
+    const { bundleOptions } = await import('../src/project.js');
+    const root = temp();
+    const write = (file: string, text: string) => {
+      mkdirSync(join(root, file, '..'), { recursive: true });
+      writeFileSync(join(root, file), text);
+    };
+    write('package.json', '{"type":"module"}');
+    write('node_modules/probe/package.json', '{"name":"probe","type":"module","exports":"./index.js"}');
+    write('node_modules/probe/index.js', 'export const seen = process.env.NODE_ENV;\n');
+    // Stands in for @pexis/node: reports what the app and the package saw, then stops.
+    write('node_modules/@pexis/node/package.json', '{"name":"@pexis/node","type":"module","exports":"./index.js"}');
+    write('node_modules/@pexis/node/index.js', 'export function serve(app) { console.log(JSON.stringify(app)); process.exit(0); }\n');
+    write('app.ts', "import { seen } from 'probe';\nexport default { seen, own: process.env.NODE_ENV };\n");
+    const outDir = join(root, '.pexis', 'build');
+    const options = bundleOptions({ root, appFile: join(root, 'app.ts'), outDir, mode: 'production' });
+    expect(options.plugins!.map((p) => p.name)).toEqual(['pexis-raw', 'pexis-production-env']);
+    await esbuild.build(options);
+    // Its own import, first: imports run before the module's own code.
+    expect(readFileSync(join(outDir, 'server.js'), 'utf8')).toMatch(/^(?:\/\/[^\n]*\n)*import "\.\/production-env\.js";/);
+    const run = (env: Record<string, string>) => {
+      const clean = { ...process.env };
+      delete clean.NODE_ENV;
+      const result = spawnSync(process.execPath, [join(outDir, 'server.js')], { cwd: root, env: { ...clean, ...env }, encoding: 'utf8' });
+      expect(result.stderr).toBe('');
+      return JSON.parse(result.stdout) as { seen: string; own: string };
+    };
+    expect(run({})).toEqual({ seen: 'production', own: 'production' });
+    // A NODE_ENV set on purpose is left alone.
+    expect(run({ NODE_ENV: 'staging' }).seen).toBe('staging');
+    // Development builds and Workers (which bundle every package) do without it.
+    expect(readFileSync((bundleOptions({ root, appFile: join(root, 'app.ts'), outDir: join(root, '.pexis', 'dev'), mode: 'development' }).entryPoints as Record<string, string>).server!, 'utf8')).not.toContain('production-env');
+    expect(readFileSync((bundleOptions({ root, appFile: join(root, 'app.ts'), outDir: join(root, '.pexis', 'cloudflare'), mode: 'production', target: 'cloudflare' }).entryPoints as Record<string, string>).worker!, 'utf8')).not.toContain('production-env');
+  });
+
   it('builds JSX with the core and serves with @pexis/node', async () => {
     const { bundleOptions } = await import('../src/project.js');
     const root = temp();
@@ -255,7 +294,8 @@ describe('text files with ?raw (PEX-128)', () => {
     const { bundleOptions } = await import('../src/project.js');
     const root = temp();
     touch(root, 'app.tsx');
-    expect(bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' }).plugins!.map((p) => p.name)).toEqual(['pexis-raw']);
+    expect(bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'build'), mode: 'production' }).plugins!.map((p) => p.name)).toContain('pexis-raw');
+    expect(bundleOptions({ root, appFile: join(root, 'app.tsx'), outDir: join(root, '.pexis', 'dev'), mode: 'development' }).plugins!.map((p) => p.name)).toEqual(['pexis-raw']);
     const app = join(temp(), 'app');
     scaffold(app);
     expect(JSON.parse(readFileSync(join(app, 'tsconfig.json'), 'utf8')).compilerOptions.types).toEqual(['node', '@pexis/cli/raw']);
