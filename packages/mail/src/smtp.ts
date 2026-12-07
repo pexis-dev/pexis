@@ -38,6 +38,8 @@ class Conversation {
   private failure: Error | null = null;
   private fail: ((error: Error) => void) | null = null;
   private lines: string[] = [];
+  // A whole reply arrived that no command was waiting for.
+  private unasked = false;
   private socket!: Socket;
 
   constructor(socket: Socket) {
@@ -60,7 +62,8 @@ class Conversation {
           this.lines = [];
           const resolve = this.waiting;
           this.waiting = null;
-          resolve?.(reply);
+          if (resolve) resolve(reply);
+          else this.unasked = true;
         }
       }
     });
@@ -76,8 +79,21 @@ class Conversation {
     socket.on('close', () => stop(new MailError('The SMTP server closed the connection.')));
   }
 
-  /** Detaches from the plain socket before TLS takes it over. */
+  /**
+   * Detaches from the plain socket before TLS takes it over. Anything the
+   * server sent after its last reply is an error, never kept: it came before
+   * TLS, so anyone on the network could have written it, and it would be read
+   * as the server's first replies over TLS (CVE-2011-0411 and its kin).
+   */
   release(): Socket {
+    const leftover = this.unasked || this.buffer !== '' || this.lines.length > 0;
+    this.buffer = '';
+    this.lines = [];
+    this.unasked = false;
+    if (leftover) {
+      this.socket.destroy();
+      throw new MailError('The SMTP server sent more after agreeing to STARTTLS, so the connection was closed before TLS.');
+    }
     this.socket.removeAllListeners('data');
     this.socket.removeAllListeners('error');
     this.socket.removeAllListeners('timeout');

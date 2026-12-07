@@ -6,13 +6,14 @@
 // Only files inside the folder, and only these:
 // - no path with "..", a backslash or a NUL, and nothing a link points to
 //   outside the folder (checked on the real path);
-// - no dotfiles or dotfolders (.env, .git);
+// - no dotfiles or dotfolders (.env, .git), on the request's path and again
+//   on the real path;
 // - no HTML: a page belongs in pages/, where it gets the Content Security
 //   Policy, head tags and the checks. An .html file here would skip all three.
 
 import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
-import { extname, join, sep } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 
 const TYPES: Record<string, string> = {
@@ -101,6 +102,10 @@ export function publicFiles(dir: string): PublicFiles {
       return null;
     }
     if (!file.startsWith(base + sep)) return null;
+    // The same rules again on the path that will be read: a link inside the
+    // folder, or a Windows short name (GIT~1 for .git), can lead to a
+    // dotfile or an HTML file that the request's own path did not name.
+    if (relative(base, file).split(sep).some((s) => s.startsWith('.')) || REFUSED.has(extname(file).toLowerCase())) return null;
     const info = await stat(file).catch(() => null);
     if (!info?.isFile()) return null;
 

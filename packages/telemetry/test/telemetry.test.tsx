@@ -96,12 +96,14 @@ describe('the plugin', () => {
       actions: [note],
       plugins: [telemetry({ env, export: async (batch) => void spans.push(...batch), batchSize: 1 }), data({ db }), models({ large: scriptedModel(['Tasty.']), store: usage })],
     });
-    await app.fetch(new Request(`${ORIGIN}/menu/soup?email=secret@example.com`, { headers: { traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' } }));
+    await app.fetch(new Request(`${ORIGIN}/menu/secret-dish?email=secret@example.com`, { headers: { traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' } }));
     await app.fetch(new Request(`${ORIGIN}/actions/note`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json', origin: ORIGIN }, body: '{"text":"secret-value"}' }));
     await vi.waitFor(() => expect(spans.length).toBeGreaterThanOrEqual(4));
 
     const request = spans.find((s) => s.name === 'GET /menu/:dish')!;
-    expect(request).toMatchObject({ kind: 2, traceId: '4bf92f3577b34da6a3ce929d0e0e4736', parentSpanId: '00f067aa0ba902b7', attributes: { 'http.route': '/menu/:dish', 'url.path': '/menu/soup', 'http.response.status_code': 200 } });
+    expect(request).toMatchObject({ kind: 2, traceId: '4bf92f3577b34da6a3ce929d0e0e4736', parentSpanId: '00f067aa0ba902b7', attributes: { 'http.route': '/menu/:dish', 'http.response.status_code': 200 } });
+    // The path's values never leave: only the route pattern does.
+    expect(request.attributes).not.toHaveProperty('url.path');
     const query = spans.find((s) => s.name === 'db SELECT')!;
     expect(query).toMatchObject({ kind: 3, traceId: request.traceId, parentSpanId: request.spanId, attributes: { 'db.system.name': 'sqlite', 'db.operation.name': 'SELECT' } });
     const model = spans.find((s) => s.name.startsWith('chat '))!;
@@ -111,7 +113,7 @@ describe('the plugin', () => {
     expect(action.attributes).toMatchObject({ 'pexis.action': 'note', 'pexis.action.outcome': 'done', 'pexis.action.via': 'json' });
 
     const all = JSON.stringify(spans, (_k, v) => (typeof v === 'bigint' ? String(v) : v));
-    for (const secret of ['secret@example.com', 'secret-param', 'secret-prompt', 'secret-value', 'Tasty']) expect(all).not.toContain(secret);
+    for (const secret of ['secret@example.com', 'secret-dish', 'secret-param', 'secret-prompt', 'secret-value', 'Tasty']) expect(all).not.toContain(secret);
     db.close();
   });
 

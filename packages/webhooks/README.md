@@ -32,7 +32,7 @@ export const payments = defineWebhook({
 createApp({ plugins: [webhooks({ webhooks: [payments], store: webhookStore(db) })] });
 ```
 
-Verifiers for Stripe (`stripe()`), GitHub (`github()`) and Standard Webhooks (`standardWebhooks()`, used by Svix, Resend, Clerk and others) are built in. Each takes the secret from an environment variable, or several secrets while you rotate. The signature is checked over the raw body, within the app's body limit, in constant time. A delivery signed more than five minutes ago is refused. Each event id is handled once, so retries and replays don't run twice. A handler that throws answers 500 and gives the event back, so the service's retry runs it.
+Verifiers for Stripe (`stripe()`), GitHub (`github()`) and Standard Webhooks (`standardWebhooks()`, used by Svix, Resend, Clerk and others) are built in. Each takes the secret from an environment variable, or several secrets while you rotate. The signature is checked over the raw body, within the app's body limit, in constant time. A delivery signed more than five minutes ago is refused. Each event is handled once, by its id and by its body, so retries and replays don't run twice, even under a new GitHub delivery id (GitHub signs neither the id nor a timestamp, so a GitHub delivery without an id is refused). A handler that throws answers 500 and gives the event back, so the service's retry runs it.
 
 Webhooks are not actions: they have no form, no agent tool and no person, and the signature is their only permission. A webhook without a secret answers 503 in development and stops the app from starting in production. Bodies are never logged, and error messages have the body's values removed. Services wait only seconds, so put slow work in a background job (`@pexis/jobs`).
 

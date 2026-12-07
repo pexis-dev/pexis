@@ -73,10 +73,41 @@ export function hostAllowed(request: Request, allowed: ReadonlySet<string>): boo
 }
 
 /**
+ * The request with its URL's host taken from the checked Host header, or null
+ * when the two cannot be made one URL (a port past 65535, another scheme).
+ * Bun builds request.url itself, and from a proxy-style target
+ * ("GET http://evil.example/ HTTP/1.1") its host would be the client's
+ * choice, not the one the allowlist checked.
+ */
+function withCheckedHost(request: Request): Request | null {
+  let url: URL;
+  let checked: URL;
+  try {
+    url = new URL(request.url);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    checked = new URL(`${url.protocol}//${(request.headers.get('host') ?? '').trim().toLowerCase()}`);
+  } catch {
+    return null;
+  }
+  if (checked.port === '0') return null;
+  if (url.host === checked.host) return request;
+  // Concatenated, not resolved, so a path such as "//evil.example/x" stays a path.
+  const init: RequestInit & { duplex?: 'half' } = { method: request.method, headers: request.headers, signal: request.signal, redirect: request.redirect };
+  if (request.body) {
+    init.body = request.body;
+    init.duplex = 'half';
+  }
+  return new Request(`${checked.origin}${url.pathname}${url.search}`, init);
+}
+
+/**
  * Wraps an app's fetch with Host checking. Exported for tests and custom servers.
  *
- * Requests for other hosts get a 403. When `publicDir` is set, files from that
- * folder are answered after the host check and before the app.
+ * Requests for other hosts get a 403, and a Host header with a port no URL
+ * can hold gets a 400. The app sees a URL whose host is the checked Host
+ * header, never one from a proxy-style request target. When `publicDir` is
+ * set, files from that folder are answered after the host check and before
+ * the app.
  *
  * @category plugins
  * @param app The app from `createApp()`, or a bare fetch handler.
@@ -95,9 +126,11 @@ export function guarded(app: Servable, options: ServeOptions = {}): FetchHandler
         headers: { 'content-type': 'text/plain; charset=utf-8' },
       });
     }
+    const checked = withCheckedHost(request);
+    if (!checked) return new Response('Bad request.', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     // Files from public/ first, after the host check, as on Node.
-    const file = files ? await files(request) : null;
-    return file ?? handler(request, connection);
+    const file = files ? await files(checked) : null;
+    return file ?? handler(checked, connection);
   };
 }
 

@@ -5,9 +5,13 @@
 //    checked over exactly those bytes with the shared secret, in constant time
 //    (crypto.subtle.verify). Schemes with a timestamp refuse deliveries more
 //    than five minutes off, so a captured call cannot be sent again later.
-// 2. The event id is claimed in a store, so a delivery seen before (a retry,
-//    or a replay inside the five minutes) is answered without running again.
-//    A handler that fails gives the id back, so the sender's retry runs it.
+// 2. The event id, and a SHA-256 of the body, are claimed in a store, so a
+//    delivery seen before (a retry, or a replay inside the five minutes) is
+//    answered without running again. The body counts because an id outside
+//    the signature (GitHub's X-GitHub-Delivery) can be changed by whoever
+//    replays it, and GitHub signs no timestamp, so its signed body would
+//    otherwise run again under any new id. A handler that fails gives both
+//    back, so the sender's retry runs it.
 // 3. The app's handler runs with the full ctx. Webhooks are not actions:
 //    they have no form, no agent tool and no person; the signature is their
 //    only permission, so a webhook with no secret answers nothing.
@@ -166,8 +170,9 @@ function eventId(body: string): string | null {
 
 /**
  * Verifies GitHub's `X-Hub-Signature-256` header: an HMAC-SHA256 of the body.
- * GitHub signs no timestamp, so repeats are refused by the delivery id
- * (`X-GitHub-Delivery`) alone.
+ * GitHub signs neither a timestamp nor the delivery id (`X-GitHub-Delivery`),
+ * so repeats are refused by the body as well as the id, and a delivery
+ * without an id is refused.
  *
  * @experimental
  * @param secret The webhook's secret, from an environment variable. Several during a rotation.
@@ -185,9 +190,9 @@ export function github(secret: string | readonly string[] | undefined): Verifier
     async verify(request, body) {
       const header = request.headers.get('x-hub-signature-256') ?? '';
       const signature = header.startsWith('sha256=') ? hexBytes(header.slice(7)) : null;
-      if (!signature || !(await anyMatches(await keys(), [signature], body))) return { ok: false, reason: 'signature' };
-      const id = request.headers.get('x-github-delivery');
-      return { ok: true, id: id && id.length <= 200 ? id : null };
+      const id = request.headers.get('x-github-delivery') ?? '';
+      if (!signature || id === '' || id.length > 200 || !(await anyMatches(await keys(), [signature], body))) return { ok: false, reason: 'signature' };
+      return { ok: true, id };
     },
   };
 }
@@ -387,6 +392,12 @@ function scrubbed(error: unknown, json: unknown, text: string): string {
   return message.length > MAX_ERROR ? `${message.slice(0, MAX_ERROR - 1)}…` : message;
 }
 
+/** A SHA-256 of the body, in hex: what makes a delivery the same delivery, whatever its unsigned headers say. */
+async function bodyDigest(body: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(body)));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 const text = (body: string, status: number) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
 /**
@@ -437,7 +448,13 @@ export function webhooks(options: WebhooksOptions): Plugin {
             return text(verified.reason === 'expired' ? 'The signature is too old. Send a new delivery.' : 'The signature did not verify.', 401);
           }
           const key = verified.id === null ? null : `${hook.name}:${verified.id}`;
-          if (key !== null && !(await store.claim(key, now + SEEN_RETENTION_MS, now))) return text('Already received.', 200);
+          const sameBody = `${hook.name}:sha256:${await bodyDigest(body)}`;
+          const until = now + SEEN_RETENTION_MS;
+          if (key !== null && !(await store.claim(key, until, now))) return text('Already received.', 200);
+          if (!(await store.claim(sameBody, until, now))) {
+            if (key !== null) await store.release(key).catch(() => {});
+            return text('Already received.', 200);
+          }
           let json: unknown;
           try {
             json = JSON.parse(body);
@@ -450,6 +467,7 @@ export function webhooks(options: WebhooksOptions): Plugin {
           } catch (error) {
             // Given back, so the service's retry runs it.
             if (key !== null) await store.release(key).catch(() => {});
+            await store.release(sameBody).catch(() => {});
             console.error(`[pexis] Webhook "${hook.name}" failed${verified.id ? ` for event ${verified.id.slice(0, 100)}` : ''}: ${scrubbed(error, json, body)}`);
             return text('The event could not be handled. Try again later.', 500);
           }

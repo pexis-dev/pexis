@@ -17,6 +17,11 @@ writeFileSync(join(dir, '.git', 'config'), '[core]');
 writeFileSync(join(dir, 'notes.unknownext'), 'x');
 writeFileSync(join(root, 'outside.txt'), 'private');
 symlinkSync(join(root, 'outside.txt'), join(dir, 'link.txt'));
+// Links that stay inside the folder but lead to what its rules refuse, as a
+// Windows short name (GIT~1 for .git) does.
+symlinkSync(join(dir, '.git'), join(dir, 'GIT~1'));
+symlinkSync(join(dir, '.env'), join(dir, 'ENV~1.txt'));
+symlinkSync(join(dir, 'page.html'), join(dir, 'page.png'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const files = publicFiles(dir);
@@ -53,6 +58,11 @@ describe('publicFiles', () => {
       expect(await get(path), path).toBeNull();
     }
     expect(await get('/img/logo.png', { method: 'POST' })).toBeNull();
+  });
+
+  it('checks the real path too, so another name for a dotfile or an HTML file is refused', async () => {
+    for (const path of ['/GIT~1/config', '/ENV~1.txt', '/page.png']) expect(await get(path), path).toBeNull();
+    expect(await get('/img/logo.png')).not.toBeNull();
     expect(await publicFiles(join(root, 'no-such-folder'))(new Request('https://example.com/x.png'))).toBeNull();
   });
 });

@@ -101,6 +101,13 @@ describe('a list in a form', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('asks with the rows the form will send', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, message: 'Ordered.' }), { status: 200 }));
+    const confirm = vi.fn(() => true);
+    await callTool('order', { name: 'Ada', lines: [{ product: 'tea', quantity: 2, extras: ['bow'] }] }, { fetch, confirm });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ name: 'order' }), { name: 'Ada', lines: [{ product: 'tea', quantity: '2', extras: ['bow'] }], note: '' });
+  });
+
   it('shows each row the person approves, by its labels', async () => {
     const tool = formToTool(document.querySelector('form')!);
     const decided = confirmDialog(tool, { name: 'Ada', lines: [{ product: 'tea', quantity: 2, extras: ['card', 'bow'] }] });

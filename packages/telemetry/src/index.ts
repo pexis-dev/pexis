@@ -268,7 +268,8 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
           return response;
         } finally {
           if (span.sampled) {
-            // The route pattern, never the query string: values stay out of telemetry.
+            // The route pattern, never the path or the query string: a path
+            // can hold a secret (an approval link) or an email address.
             const route = ctx.route.kind === 'page' ? ctx.route.page.path : ctx.route.kind === 'action' ? `/actions/${ctx.route.action.name}` : ctx.route.kind === 'route' ? ctx.route.path : null;
             push({
               traceId,
@@ -280,7 +281,6 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
               endNs: nowNs(),
               attributes: {
                 'http.request.method': ctx.request.method,
-                'url.path': ctx.url.pathname,
                 ...(route ? { 'http.route': route } : {}),
                 'http.response.status_code': status,
                 ...(ctx.agent ? { 'pexis.agent': true } : {}),

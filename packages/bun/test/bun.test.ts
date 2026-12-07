@@ -16,6 +16,28 @@ describe('@pexis/bun', () => {
     for (const bad of ['evil.example', 'localhost.evil.com']) expect((await handler(req(bad))).status, bad).toBe(403);
   });
 
+  it('gives the app a URL with the checked host, never one from the request target', async () => {
+    const seen: string[] = [];
+    const handler = guarded((request) => (seen.push(request.url), new Response('ok')));
+    // As Bun would build request.url from "GET http://evil.example/a?b=1 HTTP/1.1" with "Host: localhost:3000".
+    expect((await handler(new Request('http://evil.example/a?b=1', { headers: { host: 'localhost:3000' } }))).status).toBe(200);
+    expect(seen.pop()).toBe('http://localhost:3000/a?b=1');
+    // A path that looks like a host stays a path.
+    await handler(new Request('http://evil.example//other.example/x', { headers: { host: 'localhost' } }));
+    expect(seen.pop()).toBe('http://localhost//other.example/x');
+    // A request whose URL already matches passes through unchanged, body and all.
+    const post = new Request('http://localhost:3000/form', { method: 'POST', headers: { host: 'localhost:3000' }, body: 'a=1' });
+    const echo = guarded(async (request) => new Response(`${request.url} ${await request.text()}`));
+    expect(await (await echo(post)).text()).toBe('http://localhost:3000/form a=1');
+    const moved = new Request('http://evil.example/form', { method: 'POST', headers: { host: 'localhost' }, body: 'a=2' });
+    expect(await (await echo(moved)).text()).toBe('http://localhost/form a=2');
+  });
+
+  it('refuses a Host header whose port no URL can hold', async () => {
+    const handler = guarded(app);
+    for (const host of ['localhost:99999', 'localhost:0', '[::1]:65536']) expect((await handler(req(host))).status, host).toBe(400);
+  });
+
   it('serves through Bun.serve with the guarded handler', async () => {
     type Server = { requestIP(r: Request): { address: string } | null };
     let captured: { port: number; hostname: string; fetch: (r: Request, server: Server) => Response | Promise<Response> } | undefined;

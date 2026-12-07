@@ -33,6 +33,9 @@ describe('live regions', () => {
     expect(await res.text()).toBe('<p>soup: 1 left</p>');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    // Inert when opened as a document, and never framed.
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'");
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect((await app.fetch(new Request(`${ORIGIN}${LIVE_PATH}/nope`))).status).toBe(404);
     const script = await (await app.fetch(new Request(`${ORIGIN}${LIVE_SCRIPT_PATH}`))).text();
     expect(script).toContain("const SELECTOR = '[px-live],[data-px-live]';");

@@ -28,7 +28,7 @@ createApp({
 
 Configured by the standard variables: `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, and `OTEL_TRACES_SAMPLER` with `OTEL_TRACES_SAMPLER_ARG`. Without an endpoint it sends nothing. Spans go over OTLP/HTTP as JSON, with no SDK to install, and incoming `traceparent` headers link each request to its callers.
 
-Each request is a span with its route pattern, status and action outcome. Each query is a child span with its operation, and each model call is a child span with its token counts (OpenTelemetry's `gen_ai` attributes), so spend reaches the collector. Never recorded: query strings, form or JSON values, cookies, SQL text or values, prompts, replies, user ids. A collector that is down never affects the site.
+Each request is a span with its route pattern, status and action outcome. Each query is a child span with its operation, and each model call is a child span with its token counts (OpenTelemetry's `gen_ai` attributes), so spend reaches the collector. Never recorded: paths (only the route pattern, such as `/menu/:dish`), query strings, form or JSON values, cookies, SQL text or values, prompts, replies, user ids. A collector that is down never affects the site.
 
 ## More
 

@@ -279,7 +279,8 @@ function inline(nodes: Node[], ctx: Ctx): string {
         break;
       }
       case 'img': {
-        const alt = (node.attrs.alt ?? '').trim();
+        // One line: a line break in alt text would let it start a heading.
+        const alt = (node.attrs.alt ?? '').replace(/\s+/g, ' ').trim();
         const url = safeUrl(node.attrs.src, ctx.base);
         // Images with empty alt text are decorative and add nothing for a reader.
         if (alt && url) out += `![${escapeText(alt)}](${url})`;
@@ -292,11 +293,21 @@ function inline(nodes: Node[], ctx: Ctx): string {
   return out;
 }
 
+/**
+ * A line that starts like a heading, list item, quote, rule, fence or a
+ * heading's underline would be read as one: escape it. Every line, not just
+ * the first, since a line break (<br>) inside text people wrote starts a new
+ * line in the Markdown.
+ */
+function escapeLineStart(line: string): string {
+  const ordered = /^(\d{1,9})[.)](?:\s|$)/.exec(line);
+  if (ordered) return `${ordered[1]}\\${line.slice(ordered[1]!.length)}`;
+  return /^(?:#{1,6}(?:\s|$)|[-+](?:\s|$)|>|=+\s*$|-+\s*$|~{3})/.test(line) ? `\\${line}` : line;
+}
+
 function paragraph(s: string): string {
   const text = s.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
-  // A paragraph that starts like a heading, list item or quote would be read
-  // as one; escape the first character.
-  return /^(#{1,6}\s|[-+]\s|\d+[.)]\s|>)/.test(text) ? `\\${text}` : text;
+  return text.split('\n').map(escapeLineStart).join('\n');
 }
 
 const BLOCK = new Set([

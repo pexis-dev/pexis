@@ -36,13 +36,13 @@ for (const [net, prefix] of [
 ] as const) {
   blocked4.addSubnet(net, prefix, 'ipv4');
 }
-// IPv6: unspecified, loopback, IPv4-mapped (which would reach any IPv4
-// address), NAT64, discard, Teredo, documentation, 6to4, unique local
-// (including the EC2 metadata address fd00:ec2::254), link-local, the old
-// site-local and multicast.
+// IPv6: unspecified, loopback, IPv4-compatible (::7f00:1 is 127.0.0.1 to
+// some stacks), IPv4-mapped (which would reach any IPv4 address), NAT64,
+// discard, Teredo, documentation (2001:db8::/32 and 3fff::/20), 6to4,
+// segment routing (5f00::/16), unique local (including the EC2 metadata
+// address fd00:ec2::254), link-local, the old site-local and multicast.
 for (const [net, prefix] of [
-  ['::', 128],
-  ['::1', 128],
+  ['::', 96],
   ['::ffff:0:0', 96],
   ['64:ff9b::', 96],
   ['64:ff9b:1::', 48],
@@ -50,6 +50,8 @@ for (const [net, prefix] of [
   ['2001::', 32],
   ['2001:db8::', 32],
   ['2002::', 16],
+  ['3fff::', 20],
+  ['5f00::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['fec0::', 10],
