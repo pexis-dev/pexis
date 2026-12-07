@@ -31,6 +31,8 @@ User content goes to the model as marked-off data it is told never to follow, an
 
 An answer from the fallback carries `reason`, so a page can tell missing credentials (`credentials`) from a rate limit (`rate-limit`), a refusal (`refused`) or a spent budget (`budget`). It is a name, never the error's text. Prompts are never stored, and replies only when a question asks to keep them.
 
+The same question asked again within 10 minutes (the same task, instructions, prompt and untrusted content, on the same model) gets the same reply with no new call. Add `cache: false` when the answer must be fresh every time, such as a web search for new listings.
+
 For content that rarely changes, add `keep: true`: the answer is generated once and reused until the question (task, instructions, prompt or untrusted content) changes, across restarts and, with `models({ answers: answerStore(db) })` from `@pexis/data`, across servers. Switching models does not regenerate kept answers, and a kept reply is checked by `parse` again every time it is used.
 
 ## More

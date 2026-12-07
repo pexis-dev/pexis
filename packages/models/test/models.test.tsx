@@ -171,6 +171,32 @@ describe('ctx.ai.answer', () => {
     expect(small.requests).toHaveLength(1);
   });
 
+  it('keeps a reply for 10 minutes, and calls every time with cache: false', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const small = scriptedModel(['First.', 'Second.', 'Third.']);
+      const { get, answers } = setup({ small });
+      await get();
+      vi.advanceTimersByTime(9 * 60_000);
+      await get();
+      vi.advanceTimersByTime(2 * 60_000);
+      await get();
+      expect(answers.map((a) => [a.source, a.value])).toEqual([['model', 'First.'], ['cache', 'First.'], ['model', 'Second.']]);
+
+      // The same question with cache: false twice, then without it: a fresh
+      // question leaves no reply behind for one that allows the cache.
+      const fresh = scriptedModel(['New listings.', 'Newer listings.', 'Newest listings.']);
+      let asked = 0;
+      const uncached = setup({ small: fresh }, () => summary(asked++ < 2 ? { cache: false } : {}));
+      await uncached.get();
+      await uncached.get();
+      await uncached.get();
+      expect(uncached.answers.map((a) => [a.source, a.value])).toEqual([['model', 'New listings.'], ['model', 'Newer listings.'], ['model', 'Newest listings.']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stops calling models once the day’s budget is spent', async () => {
     const small = scriptedModel(['One.', 'Two.']);
     let n = 0;

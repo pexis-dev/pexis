@@ -91,6 +91,17 @@ export interface Question<T> {
    * @experimental
    */
   keep?: boolean;
+  /**
+   * Answers the same question asked again within 10 minutes with the same
+   * model reply, with no new call: the same task, instructions, prompt and
+   * untrusted content on the same model. Set false when the answer must be
+   * fresh each time, such as a web search for new listings. Does not change
+   * `keep`.
+   *
+   * @default true
+   * @experimental
+   */
+  cache?: boolean;
 }
 
 /**
@@ -123,9 +134,9 @@ export interface Answer<T> {
  */
 export interface Ai {
   /**
-   * Answers a question from the cheapest source that can: the rule, a kept or
-   * recently cached reply, the small model, the large model, then the
-   * fallback. A model is skipped once the daily token budget is spent, and a
+   * Answers a question from the cheapest source that can: the rule, a kept
+   * reply, a reply to the same question in the last 10 minutes (unless
+   * `cache: false`), the small model, the large model, then the fallback. A model is skipped once the daily token budget is spent, and a
    * failed or rejected call moves on to the next source, so this does not
    * throw because of a model. Every call is recorded with its token use.
    * When ctx.signal is aborted (the request ran out of time), a model call
@@ -528,7 +539,7 @@ export function models(options: ModelsOptions = {}): Plugin {
   const ladder = [options.small, options.large].filter((m, i, all): m is Model => !!m && all.indexOf(m) === i);
   const budget = options.tokensPerDay;
   if (budget !== undefined && (!Number.isInteger(budget) || budget < 0)) throw new Error('models({ tokensPerDay }) must be a whole number of tokens, 0 or more.');
-  // Identical questions within a few minutes get the same reply without another call.
+  // Identical questions within 10 minutes get the same reply without another call, unless asked with cache: false.
   const cache = new Map<string, { text: string; at: number }>();
 
   const label = (m: Model) => `${m.provider}/${m.model}`;
@@ -579,8 +590,8 @@ export function models(options: ModelsOptions = {}): Plugin {
     }
     if (ask) {
       for (const model of ladder) {
-        const key = await sha256(JSON.stringify([label(model), ask.system, ask.prompt, ask.untrusted ?? [], ask.maxTokens ?? 400]));
-        const cached = cache.get(key);
+        const key = question.cache === false ? null : await sha256(JSON.stringify([label(model), ask.system, ask.prompt, ask.untrusted ?? [], ask.maxTokens ?? 400]));
+        const cached = key ? cache.get(key) : undefined;
         if (cached && Date.now() - cached.at < CACHE_MS) {
           const value = ask.parse(cached.text);
           if (value !== undefined) return done({ value, source: 'cache', model: label(model), usage });
@@ -606,8 +617,10 @@ export function models(options: ModelsOptions = {}): Plugin {
             value = ask.parse(reply.text);
             outcome = value === undefined ? (reason = 'rejected') : 'accepted';
             if (value !== undefined) {
-              if (cache.size >= CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
-              cache.set(key, { text: reply.text, at: Date.now() });
+              if (key) {
+                if (cache.size >= CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+                cache.set(key, { text: reply.text, at: Date.now() });
+              }
               if (keepKey && reply.text.length <= MAX_KEPT_CHARS) {
                 // Losing a kept answer costs a model call later, never this answer.
                 await kept.set(keepKey, { text: reply.text, model: label(model), at: Date.now() }).catch((error: Error) => console.error('[pexis] Could not keep an answer:', error.message));
