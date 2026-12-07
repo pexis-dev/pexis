@@ -1298,6 +1298,48 @@
           "references": []
         },
         {
+          "name": "sameAccount",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Whether two copies of an account hold the same values, whatever order their keys are in and however they were built (fields set to undefined count as absent).",
+          "description": "This is the comparison `updateIfUnchanged()` makes between the\nstored account and the one read, so a custom `AccountStore` over its own\ntable matches Pexis's stores exactly. Compare the account as read from your\ntable, then make the update conditional on the row being unchanged (for\nexample `UPDATE … WHERE id = ? AND version = ?`), so the check and the write\nare one step.",
+          "signatures": [
+            {
+              "text": "sameAccount(a: Account, b: Account): boolean",
+              "parameters": [
+                {
+                  "name": "a",
+                  "type": "Account",
+                  "required": true,
+                  "default": null,
+                  "description": "The account as stored now.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "b",
+                  "type": "Account",
+                  "required": true,
+                  "default": null,
+                  "description": "The account as read earlier, such as the `read` given to `updateIfUnchanged()`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Account"
+          ]
+        },
+        {
           "name": "signEs256",
           "kind": "function",
           "stability": "plugins",

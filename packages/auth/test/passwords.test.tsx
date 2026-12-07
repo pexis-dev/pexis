@@ -5,7 +5,7 @@ import { createApp, definePage } from '@pexis/core';
 import { mail, outbox } from '@pexis/mail';
 import { memoryStore, sessions } from '@pexis/sessions';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { auth, hashPassword, memoryAccountStore, verifyPassword, type AccountStore } from '../src/index.js';
+import { auth, hashPassword, memoryAccountStore, sameAccount, verifyPassword, type Account, type AccountStore } from '../src/index.js';
 import { base32Encode, currentStep, matchTotp, openSecret, sealSecret, secretKey, totpCode } from '../src/totp.js';
 
 const origin = 'https://app.example';
@@ -115,6 +115,28 @@ async function until(check: () => boolean): Promise<void> {
 }
 
 const at = (res: Response) => res.headers.get('location');
+
+describe('sameAccount', () => {
+  const account: Account = { id: 'a1', email: 'ada@example.com', emailVerified: false, passwordHash: 'scrypt$1$1$1$s$h', createdAt: 1 };
+
+  it('matches copies built in any key order, with undefined fields left out', () => {
+    const reordered = { createdAt: 1, passwordHash: 'scrypt$1$1$1$s$h', emailVerified: false, email: 'ada@example.com', id: 'a1', name: undefined } as unknown as Account;
+    expect(sameAccount(account, reordered)).toBe(true);
+    expect(sameAccount(account, JSON.parse(JSON.stringify(account)) as Account)).toBe(true);
+  });
+
+  it('tells apart accounts that differ in any value, nested ones included', async () => {
+    expect(sameAccount(account, { ...account, emailVerified: true })).toBe(false);
+    expect(sameAccount(account, { ...account, twoFactor: null })).toBe(false);
+    const store = memoryAccountStore();
+    await store.create(account);
+    const read = (await store.get('a1'))!;
+    // The comparison updateIfUnchanged() makes: equal to what get() returned, until it changes.
+    expect(sameAccount((await store.get('a1'))!, read)).toBe(true);
+    await store.update('a1', { name: 'Ada' });
+    expect(sameAccount((await store.get('a1'))!, read)).toBe(false);
+  });
+});
 
 describe('signing up and in with a password', () => {
   it('creates an account, signs in, and refuses a wrong password without saying whether the email exists', async () => {

@@ -67,7 +67,20 @@ export interface AccountStore {
   deleteResetTokens(accountId: string): Promise<void>;
 }
 
-/** An account as text with its keys in order, so two copies compare equal however they were built. */
+/**
+ * Whether two copies of an account hold the same values, whatever order their
+ * keys are in and however they were built (fields set to undefined count as
+ * absent). This is the comparison `updateIfUnchanged()` makes between the
+ * stored account and the one read, so a custom `AccountStore` over its own
+ * table matches Pexis's stores exactly. Compare the account as read from your
+ * table, then make the update conditional on the row being unchanged (for
+ * example `UPDATE … WHERE id = ? AND version = ?`), so the check and the write
+ * are one step.
+ *
+ * @param a The account as stored now.
+ * @param b The account as read earlier, such as the `read` given to `updateIfUnchanged()`.
+ * @experimental
+ */
 export function sameAccount(a: Account, b: Account): boolean {
   const canonical = (value: unknown): unknown =>
     Array.isArray(value)

@@ -21,7 +21,7 @@ import { DONE_RETENTION_MS, FAILED_RETENTION_MS, type JobStatus, type JobStore, 
 import type { SessionStore, StoredSession } from '@pexis/sessions';
 import type { WebhookStore } from '@pexis/webhooks';
 import type { CodeDetails, OAuthGrant, OAuthStore, SecretKind, StoredSecret } from '@pexis/auth/server';
-import type { Account, AccountStore } from '@pexis/auth';
+import { sameAccount, type Account, type AccountStore } from '@pexis/auth';
 import { splitStatements } from './split.js';
 import { isSql, render, sql, type Dialect, type Sql, type SqlValue } from './sql.js';
 
@@ -811,7 +811,7 @@ export function accountStore(db: Database): AccountStore {
     async updateIfUnchanged(id, expected, patch) {
       await init();
       const row = await db.get<{ account: string }>(sql`SELECT account FROM pexis_accounts WHERE id = ${id}`);
-      if (!row || canonicalAccount(JSON.parse(row.account)) !== canonicalAccount(expected)) return false;
+      if (!row || !sameAccount(JSON.parse(row.account) as Account, expected)) return false;
       // Conditional on the exact text read, so a change in between makes this a no-op.
       const next = JSON.stringify({ ...(JSON.parse(row.account) as Account), ...patch });
       const { changes } = await db.run(sql`UPDATE pexis_accounts SET account = ${next} WHERE id = ${id} AND account = ${row.account}`);
@@ -837,21 +837,6 @@ export function accountStore(db: Database): AccountStore {
   };
 }
 
-/** An account as JSON with its keys in order, so two copies compare equal however they were built. */
-function canonicalAccount(account: unknown): string {
-  const canonical = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(canonical)
-      : value && typeof value === 'object'
-        ? Object.fromEntries(
-            Object.keys(value)
-              .sort()
-              .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
-              .map((k) => [k, canonical((value as Record<string, unknown>)[k])]),
-          )
-        : value;
-  return JSON.stringify(canonical(account));
-}
 
 /**
  * Keeps @pexis/auth/server grants, codes and tokens in the database:

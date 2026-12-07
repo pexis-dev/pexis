@@ -29,7 +29,7 @@ import { ERRORS as PASSWORD_ERRORS, NOTICES as PASSWORD_NOTICES, PasswordSignIn,
 
 export { apple, github, google, microsoft, oidc, type AppleOptions, type OidcOptions, type Profile, type Provider, type TokenResponse } from './providers.js';
 export { decodeJwt, verifyJwt, KeySet, JwtError, signEs256, base64urlEncode, type Claims, type Jwk } from './jwt.js';
-export { memoryAccountStore, type Account, type AccountStore, type TwoFactorState } from './accounts.js';
+export { memoryAccountStore, sameAccount, type Account, type AccountStore, type TwoFactorState } from './accounts.js';
 export { hashPassword, verifyPassword, passwordProblem, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from './password.js';
 export type { PasswordOptions, TwoFactorOptions } from './passwords.js';
 
