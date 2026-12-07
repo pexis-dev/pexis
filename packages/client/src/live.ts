@@ -171,8 +171,18 @@ export function live(regions: readonly Live[]): Plugin {
         if (!region) return new Response('No such live region.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         const params = Object.fromEntries(ctx.url.searchParams);
         const body = await renderToString(region.render(ctx, params));
-        // A fragment for the page's script, not a page: never cached or indexed.
-        return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+        // A fragment for the page's script, not a page: never cached or
+        // indexed. Its own policy keeps it inert if it is ever opened as a
+        // document or framed, as the core's in-place fragments are.
+        return new Response(body, {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+            'x-robots-tag': 'noindex',
+            'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+            'x-frame-options': 'DENY',
+          },
+        });
       });
       api.bodyEnd((ctx) => (usedOn.has(ctx) ? raw(`<script type="module" src="${LIVE_SCRIPT_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
     },

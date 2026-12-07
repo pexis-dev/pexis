@@ -34,6 +34,13 @@ async function toMarkdown(page: Response, url: URL): Promise<Response> {
   const markdown = htmlToMarkdown(await page.text(), { url: url.href });
   const canonical = /^url: "(.*)"$/m.exec(markdown)?.[1];
   const headers = new Headers({ 'content-type': 'text/markdown; charset=utf-8' });
+  // The same caching as the page it comes from: a signed-in person's page is
+  // "private, no-store" and varies by Cookie, and a shared cache must never
+  // hand their Markdown copy to someone else.
+  const cacheControl = page.headers.get('cache-control');
+  if (cacheControl) headers.set('cache-control', cacheControl);
+  const vary = page.headers.get('vary');
+  if (vary) headers.set('vary', vary);
   // Another view of the same page: search engines should credit the HTML page.
   if (canonical) headers.set('link', `<${canonical}>; rel="canonical"`);
   addVary(headers, 'Accept');

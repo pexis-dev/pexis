@@ -4,7 +4,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connect } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, defineAction, definePage, field } from '@pexis/core';
 import { toNodeHandler } from '../src/index.js';
 
@@ -61,6 +62,88 @@ describe('toNodeHandler', () => {
   it('answers the wrong method on its own path itself, with 405', async () => {
     const res = await fetch(`${base}/book`, { method: 'DELETE', headers: { origin: 'http://localhost' } });
     expect(res.status).toBe(405);
+  });
+});
+
+describe('toNodeHandler: requests that must not end the process', () => {
+  const rawRequest = (port: number, lines: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const socket = connect(port, '127.0.0.1', () => socket.write(`${lines}\r\nConnection: close\r\n\r\n`));
+      let data = '';
+      socket.on('data', (c) => (data += c));
+      socket.on('end', () => resolve(data));
+      socket.on('error', reject);
+    });
+  const mount = async (handler: ReturnType<typeof toNodeHandler>) => {
+    const outer = createServer((req, res) => handler(req, res, () => res.end('The existing site')));
+    await new Promise<void>((resolve) => outer.listen(0, '127.0.0.1', resolve));
+    return { port: (outer.address() as { port: number }).port, close: () => new Promise<void>((resolve) => outer.close(() => resolve())) };
+  };
+
+  it('passes on a Host header whose port no URL can hold', async () => {
+    const app = createApp({ origin: 'http://localhost', pages: [page] });
+    const { port, close } = await mount(toNodeHandler(app));
+    try {
+      expect(await rawRequest(port, 'GET /book HTTP/1.1\r\nHost: localhost:99999')).toMatch(/The existing site$/);
+      expect(await rawRequest(port, `GET /book HTTP/1.1\r\nHost: localhost:${port}`)).toContain('<h1>Book with Pexis</h1>');
+    } finally {
+      await close();
+    }
+    // Without next(), it is refused with 400.
+    const alone = createServer(toNodeHandler(app));
+    await new Promise<void>((resolve) => alone.listen(0, '127.0.0.1', resolve));
+    try {
+      expect(await rawRequest((alone.address() as { port: number }).port, 'GET /book HTTP/1.1\r\nHost: localhost:99999')).toMatch(/^HTTP\/1\.1 400/);
+    } finally {
+      await new Promise<void>((resolve) => alone.close(() => resolve()));
+    }
+  });
+
+  it('answers an error before the response with 500 and no stack trace', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = {
+      fetch: () => new Response('ok'),
+      matches: (): boolean => {
+        throw new TypeError('broken route table');
+      },
+    };
+    const { port, close } = await mount(toNodeHandler(app));
+    try {
+      const reply = await rawRequest(port, 'GET /book HTTP/1.1\r\nHost: localhost');
+      expect(reply).toMatch(/^HTTP\/1\.1 500/);
+      expect(reply).toMatch(/Internal server error$/);
+      expect(reply).not.toContain('broken route table');
+      expect(errors).toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+      await close();
+    }
+  });
+
+  it('never runs a request without the address of a client that reset the connection', async () => {
+    const seen: (string | undefined)[] = [];
+    const { port, close } = await mount(toNodeHandler((_request, connection) => {
+      seen.push(connection?.clientAddress);
+      return new Response('ok');
+    }));
+    try {
+      for (let i = 0; i < 40; i++) {
+        await new Promise<void>((resolve) => {
+          const socket = connect(port, '127.0.0.1', () => {
+            socket.write('POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n');
+            socket.resetAndDestroy();
+            setTimeout(resolve, 2);
+          });
+          socket.on('error', () => {});
+        });
+      }
+      await new Promise((r) => setTimeout(r, 100));
+      for (const address of seen) expect(address).toMatch(/127\.0\.0\.1$/);
+      await fetch(`http://127.0.0.1:${port}/`);
+      expect(seen.at(-1)).toMatch(/127\.0\.0\.1$/);
+    } finally {
+      await close();
+    }
   });
 });
 

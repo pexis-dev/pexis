@@ -45,6 +45,28 @@ describe('markdown plugin', () => {
   });
 });
 
+describe('Markdown views of a personal page', () => {
+  it('keep the page’s caching, so a shared cache never serves one person’s copy to another', async () => {
+    const account = definePage({
+      path: '/account',
+      head: { title: 'Account', description: 'Your account.' },
+      load: (ctx) => {
+        ctx.response.headers.set('cache-control', 'private, no-store');
+        ctx.response.headers.set('vary', 'Cookie');
+        return 'Ada';
+      },
+      render: ({ data }) => <h1>Account of {data}</h1>,
+    });
+    const app = createApp({ origin, pages: [account], plugins: [markdown()] });
+    for (const [path, accept] of [['/account.md', 'text/html'], ['/account', 'text/markdown']] as const) {
+      const res = await app.fetch(new Request(`${origin}${path}`, { headers: { accept } }));
+      expect(await res.text(), path).toContain('# Account of Ada');
+      expect(res.headers.get('cache-control'), path).toBe('private, no-store');
+      expect(res.headers.get('vary'), path).toBe('Cookie, Accept');
+    }
+  });
+});
+
 describe('Markdown views and the app’s own middleware', () => {
   it('give an agent only what the same visitor could see as HTML', async () => {
     const secret = definePage({ path: '/members', head: { title: 'Members', description: 'For members only, behind a middleware check.' }, render: () => <p>The members-only offer is twenty percent off.</p> });

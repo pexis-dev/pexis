@@ -1,4 +1,5 @@
-import { connect } from 'node:net';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { connect, Socket } from 'node:net';
 import { createApp, definePage, definePlugin, redirect } from '@pexis/core';
 import { describe, expect, it, vi } from 'vitest';
 import { hostName, serve } from '../src/index.js';
@@ -62,6 +63,25 @@ describe('serve: client address', () => {
     await s.close();
   });
 
+  it('never runs a request without the address of a client that reset the connection', async () => {
+    const s = await start();
+    const port = Number(/:(\d+)\//.exec((await s.get()).url)![1]);
+    s.seen.length = 0;
+    for (let i = 0; i < 40; i++) {
+      await new Promise<void>((resolve) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.write('POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n');
+          socket.resetAndDestroy();
+          setTimeout(resolve, 2);
+        });
+        socket.on('error', () => {});
+      });
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    for (const address of s.seen) expect(address).toMatch(/127\.0\.0\.1$/);
+    await s.close();
+  });
+
   it('reads the client behind the trusted number of proxies', async () => {
     const s = await start(1);
     await s.get('6.6.6.6, 203.0.113.7');
@@ -98,6 +118,25 @@ describe('serve: request URL', () => {
     expect(await rawRequest(port, 'GET /gate HTTP/1.1\r\nHost: localhost:80@evil.example')).toMatch(/^HTTP\/1\.1 403/);
     expect(await rawRequest(port, 'GET http://evil.example/gate HTTP/1.1\r\nHost: localhost')).toMatch(/^HTTP\/1\.1 400/);
     await new Promise((r) => server.close(r));
+  });
+
+  it('refuses a Host header whose port no URL can hold, with 400 and no stack trace', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const server = serve(() => new Response('ok'), { port: 0, hostname: '127.0.0.1' });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      for (const host of ['localhost:99999', 'localhost:0', '127.0.0.1:65536', '[::1]:70000']) {
+        const reply = await rawRequest(port, `GET / HTTP/1.1\r\nHost: ${host}`);
+        expect(reply, host).toMatch(/^HTTP\/1\.1 400/);
+        expect(reply, host).not.toMatch(/at |TypeError/);
+      }
+      expect(await rawRequest(port, 'GET / HTTP/1.1\r\nHost: localhost:65535')).toMatch(/^HTTP\/1\.1 200/);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+      await new Promise((r) => server.close(r));
+    }
   });
 });
 
@@ -300,6 +339,37 @@ function rawPost(port: number, path: string, host: string): Promise<number> {
   });
 }
 
+describe('serve: backpressure', () => {
+  it('reads no further ahead of a client that stops reading than the socket can hold', async () => {
+    const chunk = new Uint8Array(64 * 1024);
+    let produced = 0;
+    const server = serve(() => {
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          // 256 MB at most, so a server that ignores backpressure still ends.
+          if (produced >= 256 * 1024 * 1024) return controller.close();
+          produced += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      });
+      return new Response(body, { headers: { 'content-type': 'application/octet-stream' } });
+    }, { port: 0, hostname: '127.0.0.1' });
+    await new Promise((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    const socket = connect(port, '127.0.0.1', () => socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n'));
+    socket.pause();
+    socket.on('error', () => {});
+    try {
+      await new Promise((r) => setTimeout(r, 500));
+      expect(produced).toBeGreaterThan(0);
+      expect(produced).toBeLessThan(16 * 1024 * 1024);
+    } finally {
+      socket.destroy();
+      server.close();
+    }
+  });
+});
+
 describe('serve: background work', () => {
   const tickingApp = () => {
     let ticks = 0;
@@ -337,6 +407,17 @@ describe('serve: background work', () => {
       // Only from the adapter on the same machine, and only on that path.
       expect(await rawPost(port, '/events', 'shop.example')).not.toBe(204);
       expect(await rawPost(port, '/other', `127.0.0.1:${port}`)).not.toBe(204);
+      expect(ticks()).toBe(1);
+      // A loopback Host header from another machine is not the adapter.
+      const socket = new Socket();
+      Object.defineProperty(socket, 'remoteAddress', { value: '203.0.113.9' });
+      const req = new IncomingMessage(socket);
+      Object.assign(req, { method: 'POST', url: '/events', headers: { host: `127.0.0.1:${port}`, 'content-length': '0' } });
+      const res = new ServerResponse(req);
+      server.emit('request', req, res);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(res.writableEnded).toBe(true);
+      expect(res.statusCode).toBe(403);
       expect(ticks()).toBe(1);
     } finally {
       server.close();

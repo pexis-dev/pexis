@@ -215,13 +215,16 @@ describe("Amazon SES with the host's role", () => {
 
 describe('SMTP', () => {
   // A small SMTP server on this machine: plain connections are allowed only to such a server.
-  async function fakeServer(options: { refuseRecipient?: boolean } = {}) {
+  async function fakeServer(options: { refuseRecipient?: boolean; startTlsInjected?: string } = {}) {
     const received: { commands: string[]; data: string } = { commands: [], data: '' };
     const server = createServer((socket: Socket) => {
       let inData = false;
       let buffer = '';
       socket.write('220 test ESMTP\r\n');
+      let tlsStarted = false;
       socket.on('data', (chunk) => {
+        // This fake speaks no TLS: a client that starts it is hung up on.
+        if (tlsStarted) return void socket.destroy();
         buffer += chunk.toString('utf8');
         let end: number;
         while ((end = buffer.indexOf('\r\n')) !== -1) {
@@ -235,7 +238,12 @@ describe('SMTP', () => {
             continue;
           }
           received.commands.push(line);
-          if (line.startsWith('EHLO')) socket.write('250-test\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n');
+          if (line.startsWith('EHLO')) socket.write(`250-test\r\n${options.startTlsInjected === undefined ? '' : '250-STARTTLS\r\n'}250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n`);
+          else if (line === 'STARTTLS') {
+            // The agreement and, in the same packet, what someone on the network added.
+            socket.write(`220 go ahead\r\n${options.startTlsInjected}`);
+            tlsStarted = true;
+          }
           else if (line.startsWith('AUTH PLAIN')) socket.write('235 ok\r\n');
           else if (line.startsWith('MAIL FROM')) socket.write('250 ok\r\n');
           else if (line.startsWith('RCPT TO')) socket.write(options.refuseRecipient ? '550 no such user\r\n' : '250 ok\r\n');
@@ -267,6 +275,21 @@ describe('SMTP', () => {
       expect(server.received.data).toContain('Content-Type: multipart/alternative');
     } finally {
       await server.close();
+    }
+  });
+
+  it('closes the connection when plain text follows the server’s agreement to STARTTLS', async () => {
+    // Whole replies, and a part of one.
+    for (const injected of ['250-test\r\n250 AUTH PLAIN\r\n', '250-AUTH PL']) {
+      const server = await fakeServer({ startTlsInjected: injected });
+      try {
+        const error = await smtp(`smtp://u:p@localhost:${server.port}`)({ from: 'desk@example.com', to: ['a@example.com'], subject: 'Hi', text: 'x' }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(MailError);
+        expect((error as MailError).message).toMatch(/more after agreeing to STARTTLS/);
+        expect(server.received.commands.some((c) => c.startsWith('AUTH'))).toBe(false);
+      } finally {
+        await server.close();
+      }
     }
   });
 

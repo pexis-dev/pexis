@@ -19,6 +19,14 @@ describe('isPublicAddress', () => {
     }
     for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '2a00:1450:4009:81f::200e']) expect(isPublicAddress(address), address).toBe(true);
   });
+
+  it('refuses IPv4-compatible IPv6, segment routing and the newer documentation range', () => {
+    for (const address of ['::7f00:1', '::127.0.0.1', '::a9fe:a9fe', '::8.8.8.8', '5f00::1', '5f00:1234::1', '3fff::1', '3fff:fff:ffff::1']) {
+      expect(isPublicAddress(address), address).toBe(false);
+    }
+    // Just outside those ranges.
+    for (const address of ['5f01::1', '3fff:1000::1', '1::1']) expect(isPublicAddress(address), address).toBe(true);
+  });
 });
 
 describe('publicFetch', () => {

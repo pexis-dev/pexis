@@ -130,6 +130,39 @@ describe('webhooks', () => {
     expect(handled.map((e) => e.id)).toEqual(['abc-123']);
   });
 
+  it('refuses a GitHub body sent again under a new delivery id, or with none', async () => {
+    const { app, handled } = makeApp();
+    const body = JSON.stringify({ action: 'opened', number: 7 });
+    const signed = { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${hmac(GITHUB_SECRET, body, 'hex')}` };
+    const send = (headers: Record<string, string>) => app.fetch(new Request(`${ORIGIN}/webhooks/github`, { method: 'POST', body, headers }));
+    expect((await send({ ...signed, 'x-github-delivery': 'first' })).status).toBe(200);
+    // The delivery id is not signed, so a replay can choose any.
+    expect(await (await send({ ...signed, 'x-github-delivery': 'made-up' })).text()).toBe('Already received.');
+    expect((await send(signed)).status).toBe(401);
+    expect(handled.map((e) => e.id)).toEqual(['first']);
+  });
+
+  it('refuses a signed body sent again when the scheme gives no event id', async () => {
+    // A Stripe body without an id, replayed inside the five minutes with a new signature.
+    const { app, handled } = makeApp();
+    const body = JSON.stringify({ type: 'ping' });
+    expect((await app.fetch(stripeRequest(body))).status).toBe(200);
+    expect(await (await app.fetch(stripeRequest(body, { at: seconds() + 1 }))).text()).toBe('Already received.');
+    expect(handled).toHaveLength(1);
+  });
+
+  it('gives the body back too when a handler fails, so a GitHub redelivery runs', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { app, handled, recover } = makeApp({ fail: true });
+    const body = JSON.stringify({ action: 'closed' });
+    const send = () => app.fetch(new Request(`${ORIGIN}/webhooks/github`, { method: 'POST', body, headers: { 'x-github-delivery': 'd-9', 'x-hub-signature-256': `sha256=${hmac(GITHUB_SECRET, body, 'hex')}` } }));
+    expect((await send()).status).toBe(500);
+    recover();
+    expect((await send()).status).toBe(200);
+    expect(await (await send()).text()).toBe('Already received.');
+    expect(handled).toHaveLength(2);
+  });
+
   it('verifies Standard Webhooks deliveries', async () => {
     const { app, handled } = makeApp();
     const body = JSON.stringify({ type: 'email.delivered' });

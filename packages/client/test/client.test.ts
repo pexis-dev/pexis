@@ -90,7 +90,8 @@ describe('callTool', () => {
     const result = await callTool('book', input, { fetch, confirm });
 
     expect(result).toEqual({ ok: true, status: 200, message: 'Booked.', data: { reference: 'AST-1' } });
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ name: 'book' }), input);
+    // The approval shows what the form will send, as the form sends it.
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ name: 'book' }), { name: 'Ada', guests: '2', seating: 'terrace', highchair: false });
     expect((document.querySelector('#n') as HTMLInputElement).value).toBe('Ada');
 
     const [url, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit];
@@ -117,6 +118,34 @@ describe('callTool', () => {
     const result = await callTool('book', { ...input, price: 0 }, { fetch, confirm: () => true });
     expect(result).toMatchObject({ ok: false, reason: 'invalid', errors: { price: expect.any(String) } });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports inherited names as unknown inputs, never as inputs', async () => {
+    const fetch = vi.fn();
+    const result = await callTool('book', { ...input, constructor: 'x', toString: 'y', __proto__: { hasOwnProperty: 1 } } as Record<string, unknown>, { fetch, confirm: () => true });
+    expect(result).toMatchObject({ ok: false, reason: 'invalid', errors: { constructor: expect.any(String), toString: expect.any(String) } });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports a value the form cannot send, rather than sending nothing behind the approval', async () => {
+    document.body.insertAdjacentHTML('beforeend', `
+<form method="post" action="/actions/order" aria-label="Order" px-action="order" px-description="Orders." px-risk="write" px-confirm>
+  <label for="t">Table</label><select id="t" name="table"><option value="">Choose</option><option value="1">1</option><option value="2">2</option></select>
+  <fieldset><legend>Extras</legend>
+    <label><input type="checkbox" name="extras" value="bread"> Bread</label>
+    <label><input type="checkbox" name="extras" value="water"> Water</label>
+  </fieldset>
+</form>`);
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, message: 'Ordered.' }), { status: 200 }));
+    const confirm = vi.fn(() => true);
+    expect(await callTool('order', { table: '9' }, { fetch, confirm })).toMatchObject({ ok: false, reason: 'invalid', errors: { table: expect.any(String) } });
+    expect(await callTool('book', { ...input, seating: 'roof' }, { fetch, confirm })).toMatchObject({ ok: false, reason: 'invalid', errors: { seating: expect.any(String) } });
+    expect(await callTool('order', { table: '2', extras: ['bread', 'wine'] }, { fetch, confirm })).toMatchObject({ ok: false, reason: 'invalid', errors: { extras: expect.any(String) } });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    // Values it can take are sent, and shown as sent.
+    expect(await callTool('order', { table: 2, extras: ['water'] }, { fetch, confirm })).toMatchObject({ ok: true });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ name: 'order' }), { table: '2', extras: ['water'] });
   });
 
   it('passes server validation errors through', async () => {

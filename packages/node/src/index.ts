@@ -4,7 +4,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { isIP } from 'node:net';
+import { isIP, type Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { forwardedClient, hostFromHeader, setContextStorage, type Connection, type Context } from '@pexis/core';
 import { publicFiles } from './static.js';
@@ -149,6 +149,38 @@ const isLoopback = (host: string | undefined): boolean => {
   const name = hostFromHeader(host);
   return name !== null && LOOPBACK.includes(name);
 };
+const isLoopbackAddress = (address: string | undefined): boolean =>
+  address !== undefined && (address === '::1' || /^(?:::ffff:)?127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/i.test(address));
+
+/** The port in a Host header that hostFromHeader() accepted, or undefined without one. */
+function portOf(host: string): number | undefined {
+  const match = /:(\d{1,5})$/.exec(host.trim());
+  return match ? Number(match[1]) : undefined;
+}
+
+/**
+ * Whether the client reset a TCP connection before its request was answered.
+ * Its address can no longer be read (often not even when the connection is
+ * accepted), so running the request would skip the rate limits that count
+ * by address, and the answer could not be delivered anyway. A Unix socket
+ * has neither address, and is not this.
+ */
+const peerGone = (socket: Socket): boolean => !socket.remoteAddress && Boolean(socket.localAddress);
+
+/** Waits until a response can take more data, or is closed. */
+function drained(res: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      res.off('drain', done);
+      res.off('close', done);
+      res.off('error', done);
+      resolve();
+    };
+    res.on('drain', done);
+    res.on('close', done);
+    res.on('error', done);
+  });
+}
 
 /**
  * The host name from a Host header, without the port, lowercased; null if the
@@ -223,6 +255,9 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
     if (!host || !(allowed.has(host) || viaProxy(host))) {
       return { refuse: 403, message: `Blocked request: this server does not answer to the host "${String(req.headers.host ?? '').slice(0, 100)}". Add it to allowedHosts if it is yours.` };
     }
+    // The URL parser refuses a port past 65535, and would throw later.
+    const port = portOf(String(req.headers.host));
+    if (port !== undefined && (port < 1 || port > 65535)) return { refuse: 400, message: 'Bad request: the Host header has no valid port.' };
     // Only origin-form targets ("/path?query"). Proxy-style absolute URLs and
     // "*" are refused, so the URL is always built from a checked host.
     if (!req.url?.startsWith('/')) return { refuse: 400, message: 'Bad request target.' };
@@ -253,8 +288,10 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
         try {
           for (;;) {
             const { done, value } = await reader.read();
-            if (done) break;
-            res.write(value);
+            if (done || res.destroyed) break;
+            // A client that stops reading must not make the server hold the
+            // whole body in memory: wait until the socket takes more.
+            if (!res.write(value)) await drained(res);
           }
         } finally {
           res.off('close', cancel);
@@ -309,7 +346,10 @@ export function serve(app: Servable, options: ServeOptions = {}): Server {
   // requests (a schedule) to this path on the loopback address instead.
   const lambdaEvents = process.env.AWS_LAMBDA_FUNCTION_NAME ? (process.env.AWS_LWA_PASS_THROUGH_PATH ?? '/events') : null;
   const server = createServer((req, res) => {
-    if (tick && lambdaEvents && req.method === 'POST' && req.url === lambdaEvents && isLoopback(req.headers.host)) {
+    if (peerGone(req.socket)) return void req.socket.destroy();
+    // The Host header alone is the client's to choose: the event must also
+    // come from this machine, where Lambda Web Adapter runs.
+    if (tick && lambdaEvents && req.method === 'POST' && req.url === lambdaEvents && isLoopback(req.headers.host) && isLoopbackAddress(req.socket.remoteAddress)) {
       // Ticks only run work that is due, so a stray call does no harm.
       req.resume();
       void tick().finally(() => res.writeHead(204).end());
@@ -368,18 +408,28 @@ export function toNodeHandler(app: Servable, options: NodeHandlerOptions = {}): 
   const node = nodeResponder(app, options);
   const matches = typeof app === 'function' || !app.matches ? null : app.matches.bind(app);
   return (req, res, next) => {
+    // Checked before any await, as in serve().
+    if (peerGone(req.socket)) return void req.socket.destroy();
     const at = node.baseOf(req);
     if ('refuse' in at) {
       if (next) return next();
       return node.refuse(res, at.refuse, at.message);
     }
-    void (async () => {
+    // Nothing a request does may become an unhandled rejection, which would
+    // end the whole process and every other request with it.
+    (async () => {
       if (next) {
         const probe = new Request(new URL(`${at.base}${req.url}`), { method: req.method ?? 'GET' });
         const ours = (matches ? matches(probe) : true) || (node.files ? Boolean(await node.files(probe)) : false);
         if (!ours) return next();
       }
       await node.respond(req, res, at.base, at.clientAddress);
-    })();
+    })().catch((error: unknown) => {
+      console.error(error);
+      if (res.headersSent) return void res.destroy();
+      res.statusCode = 500;
+      res.setHeader('content-type', 'text/plain; charset=utf-8');
+      res.end('Internal server error');
+    });
   };
 }

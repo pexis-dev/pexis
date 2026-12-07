@@ -58,6 +58,10 @@ export type CallResult =
 /**
  * Asks the user whether an agent may call a tool with this input. Return or
  * resolve true only when the user approved. confirmDialog() is the built-in one.
+ *
+ * callTool() passes what the filled form will send, read back from the form
+ * rather than taken from the agent's call: text as sent, true or false for a
+ * checkbox, a list of values for a multiple choice, and rows for a list.
  */
 export type ConfirmFn = (tool: ToolDescriptor, input: Record<string, unknown>) => boolean | Promise<boolean>;
 
@@ -464,14 +468,22 @@ function setControls(controls: Control[], key: string, schema: Record<string, un
     return;
   }
   const chosen = many ? (value as unknown[]).map(String) : [];
+  // The values a select, radio group or set of checkboxes can send. A value
+  // outside them would be sent as nothing, so it is an error, never silently
+  // dropped behind the person's approval.
+  const offered: string[] = [];
   for (const el of controls.filter((c) => c.name === key)) {
     const type = typeOf(el);
+    if (type === 'select') offered.push(...Array.from((el as HTMLSelectElement).options, (o) => o.value));
+    else if (many || type === 'radio') offered.push((el as HTMLInputElement).value);
     if (many && type === 'select') for (const o of Array.from((el as HTMLSelectElement).options)) o.selected = chosen.includes(o.value);
     else if (many) (el as HTMLInputElement).checked = chosen.includes((el as HTMLInputElement).value);
     else if (type === 'checkbox') (el as HTMLInputElement).checked = value === true;
     else if (type === 'radio') (el as HTMLInputElement).checked = (el as HTMLInputElement).value === String(value);
     else el.value = value === null || value === undefined ? '' : String(value);
   }
+  const wanted = many ? chosen : value === null || value === undefined || value === '' ? [] : [String(value)];
+  if (offered.length > 0 && wanted.some((v) => !offered.includes(v))) errors[key] = 'This value is not one of the options.';
 }
 
 function isListSchema(schema: Record<string, unknown> | undefined): boolean {
@@ -527,8 +539,10 @@ function fill(form: HTMLFormElement, tool: ToolDescriptor, input: Record<string,
   // never values left over from an earlier call or half-typed by a person.
   form.reset();
   const errors: Record<string, string> = {};
+  // Own names only: "constructor" or "toString" is no input, whatever an
+  // object inherits.
   for (const key of Object.keys(input)) {
-    if (!(key in tool.inputSchema.properties)) errors[key] = 'This action has no input with that name.';
+    if (!Object.hasOwn(tool.inputSchema.properties, key)) errors[key] = 'This action has no input with that name.';
   }
   // A list holds exactly the rows the call gives, none when it gives none.
   for (const list of listsOf(form)) {
@@ -555,17 +569,43 @@ function fill(form: HTMLFormElement, tool: ToolDescriptor, input: Record<string,
       }
       const controls = Array.from(row.querySelectorAll('input, select, textarea')).filter(isControl);
       for (const [sub, value] of Object.entries(values as Record<string, unknown>)) {
-        if (!(sub in fields)) errors[`${name}.${i}.${sub}`] = 'This action has no input with that name.';
+        if (!Object.hasOwn(fields, sub)) errors[`${name}.${i}.${sub}`] = 'This action has no input with that name.';
         else setControls(controls, `${name}.${i}.${sub}`, fields[sub], value, errors);
       }
     });
   }
   const controls = controlsOf(form).filter((el) => !el.closest(LIST));
   for (const [key, value] of Object.entries(input)) {
-    if (!(key in tool.inputSchema.properties) || isListSchema(tool.inputSchema.properties[key])) continue;
+    if (!Object.hasOwn(tool.inputSchema.properties, key) || isListSchema(tool.inputSchema.properties[key])) continue;
     setControls(controls, key, tool.inputSchema.properties[key], value, errors);
   }
   return errors;
+}
+
+function sentValue(data: FormData, key: string, schema: Record<string, unknown> | undefined): unknown {
+  if (schema?.type === 'array') return data.getAll(key).filter((v) => typeof v === 'string');
+  if (schema?.type === 'boolean') return data.has(key);
+  const value = data.get(key);
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * What the filled form will send, by input name: read back from the form,
+ * not taken from the call, so the approval dialog shows what is submitted.
+ */
+function sentValues(form: HTMLFormElement, tool: ToolDescriptor): Record<string, unknown> {
+  const data = new FormData(form);
+  const values: Record<string, unknown> = {};
+  for (const [name, schema] of Object.entries(tool.inputSchema.properties)) {
+    if (!isListSchema(schema)) {
+      values[name] = sentValue(data, name, schema);
+      continue;
+    }
+    const fields = (schema.items as { properties: Record<string, Record<string, unknown>> }).properties;
+    const list = listsOf(form).find((l) => pxAttr(l, 'list') === name);
+    values[name] = (list ? rowsOf(list) : []).map((_row, i) => Object.fromEntries(Object.entries(fields).map(([sub, field]) => [sub, sentValue(data, `${name}.${i}.${sub}`, field)])));
+  }
+  return values;
 }
 
 function checkValidity(form: HTMLFormElement, tool: ToolDescriptor): Record<string, string> {
@@ -573,7 +613,8 @@ function checkValidity(form: HTMLFormElement, tool: ToolDescriptor): Record<stri
   for (const el of controlsOf(form)) {
     // A row's control counts under the list it belongs to, by the name it sends.
     const list = el.closest(LIST);
-    const owned = list ? isListSchema(tool.inputSchema.properties[pxAttr(list, 'list') ?? '']) : el.name in tool.inputSchema.properties;
+    const listName = list ? (pxAttr(list, 'list') ?? '') : '';
+    const owned = list ? Object.hasOwn(tool.inputSchema.properties, listName) && isListSchema(tool.inputSchema.properties[listName]) : Object.hasOwn(tool.inputSchema.properties, el.name);
     if (!owned || el.name in errors) continue;
     if (!el.checkValidity()) errors[el.name] = el.validationMessage || 'This value is not valid.';
   }
@@ -585,9 +626,11 @@ function checkValidity(form: HTMLFormElement, tool: ToolDescriptor): Record<stri
  * constraints, get the user's approval if required, then submit and return the
  * server's JSON reply. Dispatches a "pexis:result" event on the form.
  *
- * The form is reset first, so only the values given are sent. A call that
- * fails returns a result saying why; it throws only when the form itself is
- * not a valid action.
+ * The form is reset first, so only the values given are sent. An input the
+ * action does not have, or a value a select, radio group or checkbox cannot
+ * take, is an error, so nothing is dropped silently. The approval shows what
+ * the filled form will send. A call that fails returns a result saying why; it
+ * throws only when the form itself is not a valid action.
  *
  * @param name The action's name.
  * @param input The values, by input name. A list input takes an array; a checkbox takes true or false.
@@ -622,7 +665,7 @@ export async function callTool(
           message: `"${tool.title}" needs the user's approval, and no way to ask was provided.`,
         };
       }
-      if (!(await options.confirm(tool, input))) {
+      if (!(await options.confirm(tool, sentValues(form, tool)))) {
         return { ok: false, reason: 'declined', message: 'The user did not approve this action.' };
       }
     }
@@ -748,17 +791,17 @@ export function confirmDialog(tool: ToolDescriptor, input: Record<string, unknow
   intro.textContent = tool.risk === 'irreversible' ? 'This cannot be undone. It will submit:' : 'It will submit:';
   const list = doc.createElement('dl');
   for (const [name, value] of Object.entries(input)) {
+    const schema = Object.hasOwn(tool.inputSchema.properties, name) ? tool.inputSchema.properties[name] : undefined;
     const term = doc.createElement('dt');
-    term.textContent = String(tool.inputSchema.properties[name]?.title ?? name);
+    term.textContent = String(schema?.title ?? name);
     const detail = doc.createElement('dd');
-    const schema = tool.inputSchema.properties[name];
     if (isListSchema(schema) && Array.isArray(value)) {
       // One line per row, each value by its label, so the person sees every row they approve.
       const fields = (schema!.items as { properties: Record<string, { title?: unknown }> }).properties;
       const rows = doc.createElement('ol');
       for (const row of value) {
         const item = doc.createElement('li');
-        item.textContent = Object.entries((row ?? {}) as Record<string, unknown>).map(([k, v]) => `${String(fields[k]?.title ?? k)}: ${display(v)}`).join(', ');
+        item.textContent = Object.entries((row ?? {}) as Record<string, unknown>).map(([k, v]) => `${String((Object.hasOwn(fields, k) ? fields[k]?.title : undefined) ?? k)}: ${display(v)}`).join(', ');
         rows.append(item);
       }
       detail.append(value.length ? rows : doc.createTextNode('(none)'));
