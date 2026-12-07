@@ -1,4 +1,4 @@
-import { scriptedModel } from '@pexis/ai';
+import { scriptedModel, type Model } from '@pexis/ai';
 import { createApp, defineAction, definePage, field, type Context } from '@pexis/core';
 // From source, like the other packages' tests, so one Context type is in play.
 import { connect } from '../../data/src/connect.js';
@@ -75,6 +75,27 @@ describe('OTLP/HTTP JSON', () => {
 });
 
 describe('the plugin', () => {
+  it('counts prompt-cache tokens in a model span the OpenTelemetry way', async () => {
+    const spans: SpanData[] = [];
+    const cached: Model = { provider: 'p', model: 'm', generate: async () => ({ text: 'Tasty.', usage: { inputTokens: 10, outputTokens: 4, cacheReadTokens: 300, cacheWriteTokens: 20 }, incomplete: false }) };
+    const page = definePage({
+      path: '/',
+      head: { title: 'Home', description: 'Home page.' },
+      load: (ctx: Context) => ctx.ai.answer({ task: 'blurb', ask: { system: 'Describe.', prompt: 'Describe.', parse: text({ max: 50 }) }, fallback: () => 'A dish.' }),
+      render: ({ data: a }) => <p>{a.value}</p>,
+    });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env, export: async (batch) => void spans.push(...batch), batchSize: 1 }), models({ large: cached, store: tracedUsage(memoryUsageStore()) })] });
+    await app.fetch(new Request(`${ORIGIN}/`));
+    await vi.waitFor(() => expect(spans.some((s) => s.name.startsWith('chat '))).toBe(true));
+    // input_tokens includes cached input; the cache counts are also given apart.
+    expect(spans.find((s) => s.name.startsWith('chat '))!.attributes).toMatchObject({
+      'gen_ai.usage.input_tokens': 330,
+      'gen_ai.usage.output_tokens': 4,
+      'gen_ai.usage.cache_read.input_tokens': 300,
+      'gen_ai.usage.cache_creation.input_tokens': 20,
+    });
+  });
+
   it('traces requests, actions, queries and model calls, without any values', async () => {
     const spans: SpanData[] = [];
     const db = tracedDatabase(await connect(`file:${join(dir, 'a.db')}`));
