@@ -50,10 +50,10 @@ jobs:
   # Installing and building run dependency code (install scripts, the
   # compiler, the test tools), so they happen here, where no id-token can be
   # requested. This job hands the publish job finished tarballs and nothing else.
+  # It runs on dry runs too, so a dry run tries the same publish command.
   pack:
     name: Build and pack
     needs: check
-    if: inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -77,6 +77,14 @@ jobs:
               | node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename + "\n")' >> tarballs/order.txt
           done
           cat tarballs/order.txt
+      # The publish job's command, with --dry-run. The "./" matters: npm reads
+      # "tarballs/name.tgz" as a GitHub repository ("user/repo") and tries to
+      # clone it.
+      - name: Try publishing every tarball, without publishing
+        run: |
+          while read -r file; do
+            npm publish "./tarballs/$file" --dry-run --ignore-scripts --access public
+          done < tarballs/order.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -113,5 +121,5 @@ jobs:
       - name: Publish, dependencies first
         run: |
           while read -r file; do
-            npm publish "tarballs/$file" --ignore-scripts --provenance --access public
+            npm publish "./tarballs/$file" --ignore-scripts --provenance --access public
           done < tarballs/order.txt

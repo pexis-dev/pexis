@@ -168,9 +168,21 @@ describe("this repository's own workflows", () => {
     const publish = trusted[0]![1];
     // No checkout, install, build or package scripts: only npm publishing the packed tarballs.
     expect(publish).not.toMatch(/actions\/checkout|npm ci|npm install|npm run|node scripts/);
-    expect(publish).toMatch(/npm publish "tarballs\/\$file" --ignore-scripts --provenance/);
+    expect(publish).toMatch(/npm publish "\.\/tarballs\/\$file" --ignore-scripts --provenance/);
     expect(release.pack).toContain('npm ci');
     expect(release.pack).not.toContain('id-token');
     for (const [, action] of workflow('release.yml').matchAll(/uses: (\S+)/g)) expect(action).toMatch(/@[0-9a-f]{40}$/);
+  });
+
+  // 0.1.12's first publish failed: npm read "tarballs/x.tgz" as a GitHub
+  // repository, and the dry run had never run the publish command.
+  it('publishes tarballs by a path npm cannot take for a repository, and tries it on dry runs', () => {
+    const text = workflow('release.yml');
+    const release = jobs(text.slice(text.indexOf('\njobs:\n') + 6));
+    const commands = [...text.matchAll(/npm publish (\S+)/g)].map(([, target]) => target);
+    expect(commands.length).toBeGreaterThan(1);
+    for (const target of commands) expect(target).toMatch(/^"\.\//);
+    expect(release.pack).not.toMatch(/\n    if:/);
+    expect(release.pack).toMatch(/npm publish "\.\/tarballs\/\$file" --dry-run/);
   });
 });
