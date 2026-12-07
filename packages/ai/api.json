@@ -447,7 +447,7 @@
               "type": "(failure: ModelFailure, message: string, options?: {\n        cause?: unknown;\n    })",
               "required": true,
               "default": null,
-              "description": "",
+              "description": "Names why a model call failed.",
               "stability": "stable",
               "deprecated": null
             }

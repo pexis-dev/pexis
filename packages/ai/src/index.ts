@@ -131,6 +131,8 @@ export class ModelError extends Error {
   /** Why the call failed. */
   readonly failure: ModelFailure;
   /**
+   * Names why a model call failed.
+   *
    * @param failure Why the call failed.
    * @param message What happened, for logs. Never the prompt, the reply or a key.
    * @param options The error that caused it, if any.
