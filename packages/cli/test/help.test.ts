@@ -32,3 +32,39 @@ describe('pexis <command> --help', () => {
     for (const command of COMMANDS) expect(result.stdout).toMatch(new RegExp(`^  ${command}\\b`, 'm'));
   });
 });
+
+describe('pexis <command> with an option it does not take', () => {
+  for (const command of COMMANDS) {
+    it(`${command} names the option, points to its help, exits 2 and does nothing else`, () => {
+      const result = run(command, '--nope');
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(`pexis ${command}: unknown option --nope.`);
+      expect(result.stderr).toContain(`pexis ${command} --help`);
+      expect(result.stdout).toBe('');
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  }
+
+  it('catches a misspelled option, a single-dash one, and one written with =', () => {
+    expect(run('build', '--minfy').stderr).toContain('unknown option --minfy.');
+    expect(run('check', '-j').stderr).toContain('unknown option -j.');
+    const equals = run('dev', '--port=4000');
+    expect(equals.status).toBe(2);
+    expect(equals.stderr).toContain('Write --port 4000');
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('refuses an option that needs a value and has none', () => {
+    const result = run('dev', '--port');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('pexis dev: --port needs a value');
+    expect(run('translate', '--from', '--dir', 'x').stderr).toContain('--from needs a value');
+  });
+
+  it('lets the options a command takes through', () => {
+    // No app here, so the command stops on that, not on its options.
+    const result = run('routes', '--app', 'missing.tsx');
+    expect(result.stderr).not.toContain('unknown option');
+    expect(result.stderr).not.toContain('needs a value');
+  });
+});

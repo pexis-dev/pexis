@@ -23,6 +23,8 @@ npx pexis ci              # a CI workflow that type-checks, tests, runs pexis ch
 npx pexis infra           # a Dockerfile and the infrastructure to run it (Terraform, CDK, Pulumi, CloudFormation, SAM or Bicep; EC2, Lambda, Cloud Run, Azure or Workers)
 ```
 
+`npx pexis <command> --help` prints a command's options and runs nothing. An option a command does not take, such as a misspelled `--minfy`, stops it with a short message and exit code 2, rather than being ignored.
+
 Pages are files in `pages/` (the file name is the URL) and actions are files in `actions/` (named like the action). An optional `pexis.config.ts`, with `files()` and `controllers()` from `@pexis/cli/config`, lets areas of an app keep them elsewhere, and `module()` gives a team its own folder with pages, actions and migrations (experimental). Compiles with esbuild.
 
 ## More

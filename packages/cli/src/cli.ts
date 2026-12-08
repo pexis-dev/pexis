@@ -382,25 +382,34 @@ async function check(): Promise<void> {
 
 // Each command's usage and what it does: the general help lists them all,
 // and `pexis <command> --help` prints one, without running anything.
-const COMMANDS: Record<string, { usage: string; text: string[] }> = {
+// flags are options alone; values are options followed by a value. Anything
+// else that starts with "-" is refused before the command runs.
+const COMMANDS: Record<string, { usage: string; text: string[]; flags?: string[]; values?: string[] }> = {
   new: {
     usage: 'new <folder> [--agent claude|gemini|none] [--no-install]',
+    flags: ['no-install'],
+    values: ['agent'],
     text: ['Create a starter app, with AGENTS.md for coding agents,', 'install it with the package manager you ran this from,', 'and offer to start it'],
   },
   dev: {
     usage: 'dev [--port 3000]',
+    values: ['port'],
     text: ['Build, run, rebuild and restart on every change, and', 'reload open pages (with the dev toolbar plugin)'],
   },
   build: {
     usage: 'build [--minify] [--target node|bun|cloudflare]',
+    flags: ['minify'],
+    values: ['target'],
     text: ['Build for production (default target: node)'],
   },
   check: {
     usage: 'check [--json] [--browser]',
+    flags: ['json', 'browser'],
     text: ['Build, then check every page; exits 1 on errors. With', '--browser, also loads each page in Chromium (Playwright,', 'installed by the app) for Core Web Vitals and contrast'],
   },
   infra: {
     usage: 'infra [--target <host>] [--tool <iac>]',
+    values: ['target', 'tool'],
     text: [
       'Write the files to run the app on a host: a Dockerfile,',
       'and its infrastructure in Terraform/OpenTofu, AWS CDK,',
@@ -411,6 +420,7 @@ const COMMANDS: Record<string, { usage: string; text: string[] }> = {
   },
   ci: {
     usage: 'ci [--platform <name>]',
+    values: ['platform'],
     text: [
       'Write a CI workflow that installs, type-checks, tests,',
       'runs pexis check, builds and audits on every push: github,',
@@ -424,6 +434,7 @@ const COMMANDS: Record<string, { usage: string; text: string[] }> = {
   },
   translate: {
     usage: 'translate --from <lang> [--dir messages]',
+    values: ['from', 'dir'],
     text: [
       'Fill missing messages in <dir>/<lang>.json files with the',
       'model named by PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, into',
@@ -446,6 +457,34 @@ ${Object.values(COMMANDS)
 
 ${APP_OPTION}`;
 
+/**
+ * Why the command's arguments cannot be run as given, or null: an option it
+ * does not take (a typo would otherwise be ignored, and the command run
+ * without it), or one that needs a value and has none.
+ */
+function badOption(name: string, args: string[]): string | null {
+  const { flags = [], values = [] } = COMMANDS[name]!;
+  const takes = [...flags, ...values, ...(READS_APP.has(name) ? ['app'] : [])];
+  const see = `See pexis ${name} --help.`;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (!arg.startsWith('-')) continue;
+    const option = arg.replace(/^--?/, '');
+    if (arg.startsWith('--') && values.concat(READS_APP.has(name) ? ['app'] : []).includes(option)) {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('-')) return `pexis ${name}: --${option} needs a value. ${see}`;
+      i++;
+      continue;
+    }
+    if (arg.startsWith('--') && flags.includes(option)) continue;
+    const [before, after] = option.split(/=(.*)/s);
+    const hint = arg.startsWith('--') && after !== undefined && takes.includes(before!) ? ` Write --${before} ${after}, with a space.` : '';
+    const list = takes.length ? ` It takes ${takes.map((t) => `--${t}`).join(', ')}.` : ' It takes no options.';
+    return `pexis ${name}: unknown option ${arg}.${hint}${list} ${see}`;
+  }
+  return null;
+}
+
 /** One command's help. */
 function commandHelp(name: string): string {
   const { usage, text } = COMMANDS[name]!;
@@ -459,6 +498,8 @@ try {
     console.log(commandHelp(helpFor));
     process.exit(0);
   }
+  const refused = command && Object.hasOwn(COMMANDS, command) ? badOption(command, rest) : null;
+  if (refused) fail(refused, 2);
   switch (command) {
     case 'new': {
       const target = rest.find((a) => !a.startsWith('--'));
