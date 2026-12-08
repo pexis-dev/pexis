@@ -1744,6 +1744,15 @@
               "description": "Runs another action of this app, the way a form or an agent would: its\npermission check (as the person making this request, never with more\nrights), validation and an action event, but no rate limit, since this\nrequest was already counted. For one team's code to use another team's\naction without reaching into its files.\n\nA call cannot carry more risk than the request it runs in: a page or a\nGET request calls only read actions, an action calls only actions of\nthe same risk or lower, and an action that needs approval only from one\nthat needs it too. Breaking these throws, since it is a mistake in code.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "partial",
+              "type": "(text: string): void",
+              "required": true,
+              "default": null,
+              "description": "Shows text while an action is still running, in the region its form\nupdates in place: the text so far, each call replacing the last, such as\na model's answer as it is written (`onText: ctx.partial` on a question\nfor ctx.ai.answer). Shown as escaped text, marked as untrusted, until the\naction's result replaces the region. Does nothing anywhere else (a page,\na form sent without JavaScript, a script, an agent), so an action that\ncalls it works the same everywhere.\n\nOnce text has gone out, the reply's headers have too: a cookie set after\nit, such as a new session, does not reach the browser.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],

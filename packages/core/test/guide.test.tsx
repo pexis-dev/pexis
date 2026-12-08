@@ -476,3 +476,49 @@ describe('the guide’s assistant', () => {
     expect(sent.system).toContain('in their own words');
   });
 });
+
+describe('the guide on showing an answer as it is written', () => {
+  it('streams the reply into the region, then the saved answer', async () => {
+    expect(guide).toContain('      onText: ctx.partial, // the reply so far, shown as plain text while it is written');
+    const origin = 'http://localhost:3000';
+    const replies: string[] = [];
+    const saveReply = async (_ctx: unknown, _question: string, reply: string) => { replies.push(reply); };
+    const model = scriptedModel([
+      (request) => {
+        request.onText?.('Maple Street ');
+        request.onText?.('Maple Street has the best yield.');
+        return 'Maple Street has the best yield.';
+      },
+    ]);
+    const askAssistant = defineAction({
+      name: 'ask_assistant',
+      title: 'Ask the assistant',
+      description: 'Answers a question about your saved listings.',
+      risk: 'write',
+      public: true, // the guide's app has accounts; this one has none
+      input: { message: field.text({ label: 'Your question', max: 2_000 }) },
+      timeoutSeconds: 90,
+      run: async (input, ctx) => {
+        const reply = await ctx.ai.answer({
+          task: 'assistant',
+          ask: { system: 'You help investors compare the listings given.', prompt: "Answer the person's request.", request: input.message, maxTokens: 800, parse: text({ max: 4_000 }) },
+          fallback: () => 'The assistant is not available right now.',
+          cache: false,
+          onText: ctx.partial,
+        });
+        await saveReply(ctx, input.message, reply.value);
+        return { message: 'Answered.' };
+      },
+    });
+    const page = definePage({ path: '/assistant', head: { title: 'Assistant', description: 'Assistant.' }, render: () => <Region id="chat"><ActionForm action={askAssistant} target="chat" /></Region> });
+    const app = createApp({ origin, pages: [page], actions: [askAssistant], plugins: [models({ large: model })] });
+    const res = await app.fetch(new Request(`${origin}/actions/ask_assistant`, { method: 'POST', body: new URLSearchParams({ message: 'Which has the best yield?' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'chat', 'px-page': '/assistant', 'px-stream': '1' } }));
+    expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
+    const body = await res.text();
+    expect(body).toContain('event: append\ndata: "Maple Street "');
+    expect(body).toContain('event: append\ndata: "has the best yield."');
+    expect(body).toContain('event: done');
+    expect(body).toContain('Answered.');
+    expect(replies).toEqual(['Maple Street has the best yield.']);
+  });
+});

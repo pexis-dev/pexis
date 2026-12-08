@@ -370,6 +370,7 @@ On submit, a small script (sent only to pages with a region) sends the same form
 - A form post refused by the rate limit (60 changes a minute per visitor by default, `security.rateLimit`) is answered with 429 and the action's form, filled in as the person left it, under a message that says how many seconds to wait, so they send it again without retyping. The values go back in that one answer and are kept nowhere. A people-only action's post goes back to its page the same way instead, with the wait in an error notice and nothing typed: its form is your page's own, which may hold what the generated form lacks, such as a captcha whose token works once. So does any post when filling the form in would cost much (a body over 64 KB, a multipart form, options loaded per request, or a request without Fetch Metadata). Scripts and agents get 429 with `Retry-After`.
 - Invalid field values from a people-only action show the action's own form, with each error under its field and the values kept. A hand-written form cannot show those, so set `errorsGoBack: true` on the action: the person goes back to the page with each problem named in the message.
 - On a long page, a hand-written form can name where the message goes: `<input type="hidden" name="px-near" value="car-12">` puts it just before the element with `id="car-12"`, focused, so the page opens there. (Not a `#car-12` address: browsers skip focusing the message when there is one.)
+- An action that takes a while can show text while it runs: `ctx.partial(text)` with the text so far, each call replacing the last. With JavaScript on, it appears in the region just before the form, as plain text marked untrusted, and the action's result replaces it; style it with `.px-partial`. With JavaScript off, for scripts and for agents, it does nothing, and the result comes whole. It is not read aloud piece by piece: the region stays `aria-busy` until the result, and focus then moves to the message. The reply's headers go with the first text, so a cookie set after it (a new session) does not reach the browser: start the session first. "Showing the answer as it is written" under AI shows it with a model.
 - `css` classes the page did not use when it loaded, such as those on the first row of a list that was empty, arrive with the reply: the script adds their rules to the page once, with the page's nonce. `globalCss` and a stylesheet of your own are on every page already.
 
 The notice after a people-only action has no look of its own either: the core sends no styles, so unstyled it is a line of plain text above the page, easy to miss over a dark hero. Style it once for the whole site, and give errors their own color:
@@ -739,6 +740,35 @@ const reply = await ctx.ai.answer({
 ```
 
 The model is told to do what the request asks within your instructions, which it cannot change, and to treat `untrusted` text as data. Only the signed-in person's own words go in `request`: an email, a listing or another person's message is `untrusted`, even when the person pasted it. The reply is untrusted as always: check it in `parse` and render it escaped. The request gives the person no new powers: if the reply suggests doing something, offer your action's form, which runs as them, with its permission check.
+
+#### Showing the answer as it is written
+
+Experimental. A long answer can show as the model writes it. In an action whose form updates a region in place, pass `onText: ctx.partial`:
+
+```tsx
+export const askAssistant = defineAction({
+  name: 'ask_assistant',
+  title: 'Ask the assistant',
+  description: 'Answers a question about your saved listings.',
+  risk: 'write',
+  input: { message: field.text({ label: 'Your question', max: 2_000 }) },
+  timeoutSeconds: 90,
+  run: async (input, ctx) => {
+    const reply = await ctx.ai.answer({
+      task: 'assistant',
+      ask: { system: 'You help investors compare the listings given.', prompt: "Answer the person's request.", request: input.message, maxTokens: 800, parse: text({ max: 4_000 }) },
+      fallback: () => 'The assistant is not available right now.',
+      cache: false,
+      onText: ctx.partial, // the reply so far, shown as plain text while it is written
+    });
+    await saveReply(ctx, input.message, reply.value);
+    return { message: 'Answered.' };
+  },
+});
+// In the page: <Region id="chat">{replies}<ActionForm action={askAssistant} target="chat" /></Region>
+```
+
+The text appears in the region as plain text while the model writes, then the region shows the page as it renders the saved answer. Everything else is as without it: the rule, the cache, the budget, usage records, `parse`, the fallback and `ctx.signal`. The streamed text is the raw reply, before `parse`, so it is shown only as escaped text, marked untrusted. Both built-in providers stream; a provider that cannot sends the whole reply at the end. With JavaScript off, the form gets the whole answer on the result page. Give the action a `timeoutSeconds` long enough for its slowest answer.
 
 #### Letting people choose the model
 

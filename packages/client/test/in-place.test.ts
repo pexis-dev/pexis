@@ -104,7 +104,7 @@ describe('updateInPlace', () => {
     expect(url.href).toBe(`${location.origin}/actions/save_note`);
     expect(init.method).toBe('POST');
     // Px-Page: the page the form is on, so the server can render the region again.
-    expect(init.headers).toEqual({ accept: 'text/html', 'px-target': 'note', 'px-page': location.pathname + location.search, 'px-form': '0' });
+    expect(init.headers).toEqual({ accept: 'text/html', 'px-target': 'note', 'px-page': location.pathname + location.search, 'px-form': '0', 'px-stream': '1' });
     expect(init.credentials).toBe('same-origin');
     expect(init.cache).toBe('no-store');
     expect(String(init.body)).toBe('title=Shopping&intent=save');
@@ -298,5 +298,86 @@ describe('updateInPlace', () => {
     await settle();
     await settle();
     expect(document.head.querySelector('style[px-sheets="px-planted"]')).toBeNull();
+  });
+
+  // A reply streamed as server-sent events: text while the action runs, then the fragment.
+  function streamed(target = 'note') {
+    let push!: (text: string) => void;
+    let end!: () => void;
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = (text) => controller.enqueue(encoder.encode(text));
+        end = () => controller.close();
+      },
+    });
+    const res = new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'px-target': target } });
+    const event = (name: string, data: unknown) => push(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+    return { res, event, push, end };
+  }
+
+  it('shows streamed text as escaped, untrusted text before the form, then swaps in the result', async () => {
+    const s = streamed();
+    fetchMock.mockResolvedValue(s.res);
+    submit('#note form');
+    await settle();
+    s.event('append', 'Maple ');
+    s.event('append', 'Street <img src=x onerror=alert(1)>');
+    await settle();
+    await settle();
+    const region = document.getElementById('note')!;
+    const partial = region.querySelector<HTMLElement>('.px-partial')!;
+    expect(partial.textContent).toBe('Maple Street <img src=x onerror=alert(1)>');
+    expect(partial.querySelector('img')).toBeNull();
+    expect(partial.getAttribute('px-trust')).toBe('untrusted');
+    // Not read out piece by piece: no live region, and the region is busy.
+    expect(partial.getAttribute('aria-live')).toBeNull();
+    expect(partial.getAttribute('role')).toBeNull();
+    expect(region.getAttribute('aria-busy')).toBe('true');
+    expect(partial.nextElementSibling).toBe(region.querySelector('form'));
+    s.event('replace', 'Oak');
+    // A comment line keeps the connection; it shows nothing.
+    s.push(': keep-alive\n\n');
+    await settle();
+    await settle();
+    expect(partial.textContent).toBe('Oak');
+    s.event('done', { status: 200, swap: 'region', url: null, html: `<style px-sheets="px-new2">.px-new2{color:red}</style><p class="px-result" data-kind="ok" tabindex="-1">Answered.</p>${fragmentForm('x')}` });
+    s.end();
+    await settle();
+    await settle();
+    expect(region.querySelector('.px-partial')).toBeNull();
+    expect(region.getAttribute('aria-busy')).toBeNull();
+    expect(document.activeElement).toBe(region.querySelector('.px-result'));
+    expect(document.head.querySelector('style[px-sheets="px-new2"]')).not.toBeNull();
+    document.head.innerHTML = '';
+  });
+
+  it('says the result is unconfirmed when the stream ends without its result, and never resends', async () => {
+    const s = streamed();
+    fetchMock.mockResolvedValue(s.res);
+    submit('#note form');
+    await settle();
+    s.event('append', 'Half an answer');
+    s.end();
+    await settle();
+    await settle();
+    await settle();
+    const region = document.getElementById('note')!;
+    expect(region.querySelector('.px-partial')).toBeNull();
+    expect(region.querySelector('.px-result')!.textContent).toContain('We could not confirm this was done.');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the status of an invalid result from the end of the stream, and focuses the field', async () => {
+    const s = streamed();
+    fetchMock.mockResolvedValue(s.res);
+    submit('#note form');
+    await settle();
+    s.event('append', 'Checking');
+    s.event('done', { status: 422, swap: 'region', url: null, html: `<p class="px-result" data-kind="error" tabindex="-1">Fix it.</p>${fragmentForm('', true)}` });
+    s.end();
+    await settle();
+    await settle();
+    expect(document.activeElement).toBe(document.getElementById('note-title'));
   });
 });

@@ -365,6 +365,92 @@ function fragment(ctx: Context, target: string, status: number, body: SafeHtml):
   });
 }
 
+/**
+ * Text shown while an action runs (ctx.partial), for an in-place request
+ * whose script reads streams (Px-Stream: 1). Nothing goes out until the
+ * action shows text, so one that finishes first is answered as always. Then
+ * the headers go at once, the text follows as server-sent events (only the
+ * added part while it grows), and the action's fragment comes last, after
+ * the whole request has run, middleware included.
+ */
+function partialStream() {
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let closed = false;
+  let sent = '';
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let begin!: () => void;
+  const started = new Promise<void>((resolve) => (begin = resolve));
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => void (controller = c),
+    // The person left: the action still finishes, and its later text is dropped.
+    cancel: () => close(),
+  });
+  const write = (text: string): void => {
+    if (closed) return;
+    try {
+      controller!.enqueue(encoder.encode(text));
+    } catch {
+      close();
+    }
+  };
+  const event = (name: string, data: unknown): void => write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  function close(): void {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    try {
+      controller?.close();
+    } catch {
+      // already closed by the reader
+    }
+  }
+  return {
+    started,
+    /** ctx.partial: the text so far. */
+    push(text: string): void {
+      if (typeof text !== 'string') throw new TypeError('ctx.partial(text): text must be a string.');
+      if (closed || text === sent) return;
+      // JSON keeps each event on one line, whatever the text holds.
+      if (text.startsWith(sent)) event('append', text.slice(sent.length));
+      else event('replace', text);
+      sent = text;
+      begin();
+    },
+    /** Once the action finishes first: nothing more goes out. */
+    discard(): void {
+      closed = true;
+    },
+    /** The reply, sent now; the request's own response follows as the last event. */
+    respond(work: Promise<Response>, target: string, action: string): Response {
+      // A comment now and then, so a proxy does not close a quiet connection (a long web search).
+      heartbeat = setInterval(() => write(': keep-alive\n\n'), 15_000);
+      void work
+        .then(async (final) => {
+          if (final.headers.has('set-cookie')) {
+            console.warn(`[pexis] Action "${action}" set a cookie after it began showing text, so the browser did not get it. Start a session before an action that streams.`);
+          }
+          const html = final.headers.get('px-target') === target && (final.headers.get('content-type') ?? '').startsWith('text/html') ? await final.text() : null;
+          event('done', { status: final.status, swap: final.headers.get('px-swap'), url: final.headers.get('px-url'), html });
+        })
+        .catch(() => event('done', { status: 500, swap: null, url: null, html: null }))
+        .finally(close);
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-robots-tag': 'noindex',
+          'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+          // Proxies that buffer replies (nginx) would hold the text back.
+          'x-accel-buffering': 'no',
+          'px-target': target,
+        },
+      });
+    },
+  };
+}
+
 /** A message alone, for refusals made before the input was read: the page keeps its form. */
 function messageFragment(ctx: Context, target: string, status: number, message: string): Response {
   return fragment(ctx, target, status, html`<p class="px-result" data-kind="error" tabindex="-1">${message}</p>`);
@@ -1598,6 +1684,7 @@ export function createApp(options: AppOptions): App {
       call(action, input) {
         return callAction(this ?? ctx, action as unknown as Action, input as Record<string, unknown>, () => ++calls);
       },
+      partial: () => {},
       ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
       ...(connection.waitUntil ? { waitUntil: connection.waitUntil } : {}),
       ...(connection.agent ? { agent: Object.freeze({ ...connection.agent, scopes: Object.freeze([...connection.agent.scopes]) }) } : {}),
@@ -1605,7 +1692,12 @@ export function createApp(options: AppOptions): App {
       ...(internal ? { [INTERNAL_REQUEST]: true } : {}),
     };
 
-    let response = await runWithContext(ctx, async () => {
+    // Text shown while an action runs goes only to the in-place script that asked for it.
+    const streamTarget = route.kind === 'action' && request.headers.get('px-stream') === '1' ? fragmentTarget(ctx, route.action) : null;
+    const partial = streamTarget ? partialStream() : null;
+    if (partial) ctx.partial = partial.push;
+
+    const work = runWithContext(ctx, async () => {
       try {
         if (!isSafeMethod(request.method)) {
           const refused = crossSiteRefusal(request, url, trustedFor(request, url, rewritten.pathname));
@@ -1634,6 +1726,12 @@ export function createApp(options: AppOptions): App {
         return new Response('Something went wrong.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
     });
+    let response: Response;
+    if (partial && streamTarget && route.kind === 'action') {
+      const first = await Promise.race([work, partial.started.then(() => null)]);
+      if (first) partial.discard();
+      response = first ?? partial.respond(work, streamTarget, route.action.name);
+    } else response = await work;
     response = withBaselineHeaders(response);
     if (cors) response = cors.decorate(request, url.pathname, response);
     if (request.method === 'HEAD') response = new Response(null, { status: response.status, headers: response.headers });

@@ -138,6 +138,22 @@ export interface Context {
    * ```
    */
   call<F extends Fields>(action: Action<F>, input: Infer<F>): Promise<CallResult>;
+  /**
+   * Shows text while an action is still running, in the region its form
+   * updates in place: the text so far, each call replacing the last, such as
+   * a model's answer as it is written (`onText: ctx.partial` on a question
+   * for ctx.ai.answer). Shown as escaped text, marked as untrusted, until the
+   * action's result replaces the region. Does nothing anywhere else (a page,
+   * a form sent without JavaScript, a script, an agent), so an action that
+   * calls it works the same everywhere.
+   *
+   * Once text has gone out, the reply's headers have too: a cookie set after
+   * it, such as a new session, does not reach the browser.
+   *
+   * @experimental
+   * @param text The text so far.
+   */
+  partial(text: string): void;
 }
 
 /**

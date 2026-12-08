@@ -1,7 +1,7 @@
 // In-place updates: forms name a <Region> as their target, and the action
 // endpoint answers a person's Px-Target request with that region as the page
 // now renders it, through the same registry, checks and events as a page.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp, definePlugin } from '../src/app.js';
 import { ActionForm, Region, hasInPlaceForms } from '../src/components.js';
 import { raw } from '../src/html.js';
@@ -498,5 +498,100 @@ describe('styles for content that is new to the page', () => {
     saved.length = 1;
     const res = await styled.fetch(new Request(`${origin}/rows`, { headers: { 'px-target': 'list', 'px-sheets': heading.className } }));
     expect(await res.text()).toMatch(new RegExp(`^<style px-sheets="${row.className}">`));
+  });
+});
+
+// An action that shows its text as it goes: in place, with JavaScript on.
+describe('text shown while an action runs', () => {
+  let cookie = false;
+  let wait = 0;
+  const steps = defineAction({
+    name: 'ask_assistant',
+    title: 'Ask',
+    description: 'Answers a question.',
+    risk: 'write',
+    public: true,
+    timeoutSeconds: 0.2,
+    input: { question: field.text({ label: 'Question', max: 200 }) },
+    run: async (input, ctx) => {
+      if (input.question === 'quick') return { message: 'Quick answer.' };
+      ctx.partial('Maple');
+      ctx.partial('Maple Street <b>');
+      ctx.partial('Oak');
+      if (cookie) ctx.response.headers.append('set-cookie', 'late=1; Path=/');
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      return { message: `Answered ${input.question}.` };
+    },
+  });
+  const assistantPage = definePage({ path: '/assistant', head: { title: 'Assistant', description: 'Assistant.' }, render: () => <Region id="chat"><ActionForm action={steps} target="chat" /></Region> });
+  const streamed = createApp({ origin, pages: [assistantPage], actions: [steps] });
+  const ask = (question: string, headers: Record<string, string> = {}) =>
+    streamed.fetch(new Request(`${origin}/actions/ask_assistant`, { method: 'POST', body: form({ question }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'chat', 'px-page': '/assistant', 'px-stream': '1', ...headers } }));
+  const eventsOf = (text: string) => text.split('\n\n').filter(Boolean).filter((b) => !b.startsWith(':')).map((b) => {
+    const [event, data] = b.split('\n');
+    return [event!.replace('event: ', ''), JSON.parse(data!.replace('data: ', ''))] as const;
+  });
+
+  it('streams the text as it changes, then the region as the page renders it', async () => {
+    const res = await ask('yield');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
+    expect(res.headers.get('px-target')).toBe('chat');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'");
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    const events = eventsOf(await res.text());
+    // Only the added text while it grows; the whole text when it starts over.
+    expect(events.slice(0, 3)).toEqual([['append', 'Maple'], ['append', ' Street <b>'], ['replace', 'Oak']]);
+    const [kind, done] = events[3]!;
+    expect(kind).toBe('done');
+    expect(done.status).toBe(200);
+    expect(done.swap).toBe('region');
+    // The same fragment the action sends without streaming.
+    const plain = await (await ask('yield', { 'px-stream': '' })).text();
+    expect(done.html).toBe(plain);
+    expect(done.html).toContain('Answered yield.');
+    expect(events).toHaveLength(4);
+  });
+
+  it('answers as before when the action finishes without text, or the script cannot read a stream', async () => {
+    const quick = await ask('quick');
+    expect(quick.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(await quick.text()).toContain('Quick answer.');
+    const plain = await ask('yield', { 'px-stream': '' });
+    expect(plain.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    // A form sent without JavaScript, a script asking for JSON, an agent: the whole result, no text on the way.
+    const noScript = await streamed.fetch(new Request(`${origin}/actions/ask_assistant`, { method: 'POST', body: form({ question: 'yield' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'px-stream': '1' } }));
+    expect(noScript.headers.get('content-type')).not.toContain('event-stream');
+    const json = await ask('yield', { accept: 'application/json' });
+    expect(await json.json()).toMatchObject({ ok: true, message: 'Answered yield.' });
+  });
+
+  it('ends with the time limit’s message when the action runs too long', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    wait = 400;
+    try {
+      const events = eventsOf(await (await ask('slow')).text());
+      expect(events.at(-1)![0]).toBe('done');
+      expect(events.at(-1)![1]).toMatchObject({ status: 503 });
+      expect(events.at(-1)![1].html).toContain('This took too long.');
+    } finally {
+      wait = 0;
+      error.mockRestore();
+    }
+  });
+
+  it('says so when a cookie was set after the text went out, without its value', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    cookie = true;
+    try {
+      await (await ask('yield')).text();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0])).toContain('ask_assistant');
+      expect(String(warn.mock.calls[0])).not.toContain('late=1');
+    } finally {
+      cookie = false;
+      warn.mockRestore();
+    }
   });
 });

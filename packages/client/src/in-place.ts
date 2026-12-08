@@ -97,21 +97,102 @@ export function updateInPlace(doc: Document = document): void {
     else region.prepend(content);
   }
 
+  // The end of a streamed reply: the fragment and what its headers would have said.
+  interface Done {
+    status: number;
+    swap: string | null;
+    url: string | null;
+    html: string;
+  }
+
+  // Text an action shows while it runs (ctx.partial), as server-sent events:
+  // "append" and "replace" carry text, "done" the fragment. The text goes in
+  // as textContent, so it is never markup, into one element marked untrusted
+  // (it is usually a model's raw reply), just before the form that was sent.
+  // It is not a live region, and the region stays aria-busy, so a screen
+  // reader does not read it piece by piece: focus moves to the result at the
+  // end, as without streaming. It is painted at most once a frame.
+  async function readStream(stream: ReadableStream<Uint8Array>, region: HTMLElement, form: HTMLFormElement, shown: { el: HTMLElement | null; over: boolean }, alive: () => void): Promise<Done | null> {
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let text = '';
+    let frame = false;
+    const paint = (): void => {
+      frame = false;
+      // A frame that comes after the result has nothing left to show.
+      if (shown.over) return;
+      if (!shown.el) {
+        const el = doc.createElement('div');
+        el.className = 'px-partial';
+        el.setAttribute('px-trust', 'untrusted');
+        el.style.whiteSpace = 'pre-wrap';
+        if (form.isConnected && region.contains(form)) form.before(el);
+        else region.prepend(el);
+        shown.el = el;
+      }
+      shown.el.textContent = text;
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return null;
+      alive();
+      buffer += decoder.decode(value, { stream: true });
+      let end: number;
+      while ((end = buffer.indexOf('\n\n')) !== -1) {
+        const block = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        let name = '';
+        let data = '';
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event: ')) name = line.slice(7);
+          else if (line.startsWith('data: ')) data += line.slice(6);
+        }
+        if (!name) continue;
+        const parsed: unknown = JSON.parse(data);
+        if (name === 'done') {
+          const d = parsed as Partial<Done>;
+          return typeof d.status === 'number' && typeof d.html === 'string' ? { status: d.status, swap: typeof d.swap === 'string' ? d.swap : null, url: typeof d.url === 'string' ? d.url : null, html: d.html } : null;
+        }
+        if (typeof parsed !== 'string') continue;
+        if (name === 'append') text += parsed;
+        else if (name === 'replace') text = parsed;
+        else continue;
+        if (!frame) {
+          frame = true;
+          // A window without animation frames (a test's) paints at once.
+          const raf = win!.requestAnimationFrame as ((callback: () => void) => number) | undefined;
+          if (raf) raf.call(win, paint);
+          else paint();
+        }
+      }
+    }
+  }
+
   async function send(region: HTMLElement, form: HTMLFormElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams, submitter: Submitter | null, index: number): Promise<void> {
     busy.add(region);
     region.setAttribute('aria-busy', 'true');
     // aria-disabled, not disabled: a disabled button loses focus.
     submitter?.setAttribute('aria-disabled', 'true');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 60_000);
+    // Gives up after a minute without a word from the server; a streamed
+    // reply that is still sending text, or keep-alive comments, is alive.
+    let timer = setTimeout(() => controller.abort(), 60_000);
+    const alive = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), 60_000);
+    };
     let response: Response | null = null;
     let body: string | null = null;
+    let done: Done | null = null;
+    const shown: { el: HTMLElement | null; over: boolean } = { el: null, over: false };
     try {
       // Px-Page names the page the form is on, so the server can render the
       // region again as that page now shows it. no-store: a page and its
       // region share an address, so a cached copy of either must never answer.
       const page = win!.location.pathname + win!.location.search;
-      const headers: Record<string, string> = { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-form': String(index) };
+      // Px-Stream: this script can show text the action sends while it runs.
+      const headers: Record<string, string> = { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-form': String(index), 'px-stream': '1' };
       // The sheets the page has, so the reply brings only rules it lacks;
       // left out when too long for a header, and the reply brings them all.
       const held = [...sheetsHeld()].join(' ');
@@ -122,10 +203,17 @@ export function updateInPlace(doc: Document = document): void {
       // Only a reply meant for this region counts: a proxy's error page or a
       // sign-in page reached by a redirect is not one.
       const type = response.headers.get('content-type') ?? '';
-      if (response.headers.get('px-target') === id && !response.redirected && type.startsWith('text/html')) body = await response.text();
+      if (response.headers.get('px-target') === id && !response.redirected) {
+        if (type.startsWith('text/html')) body = await response.text();
+        else if (type.startsWith('text/event-stream') && response.body) {
+          done = await readStream(response.body, region, form, shown, alive);
+          body = done ? done.html : null;
+        }
+      }
     } catch {
       body = null;
     } finally {
+      shown.over = true;
       clearTimeout(timer);
       region.removeAttribute('aria-busy');
       submitter?.removeAttribute('aria-disabled');
@@ -133,6 +221,7 @@ export function updateInPlace(doc: Document = document): void {
     }
 
     if (body === null) {
+      shown.el?.remove();
       if (response?.redirected && new URL(response.url).origin === win!.location.origin) {
         win!.location.assign(response.url);
         return;
@@ -156,21 +245,23 @@ export function updateInPlace(doc: Document = document): void {
     template.innerHTML = body;
     const content = template.content;
     adoptStyles(content);
-    const status = response!.status;
+    const status = done ? done.status : response!.status;
     // A page sent in place (a search that goes to a page) names its address,
     // so the address bar, a reload and a shared link show the same results.
-    const shown = response!.headers.get('px-url');
-    if (shown && shown.startsWith('/') && !shown.startsWith('//')) {
-      const next = new URL(shown, win!.location.href);
+    const address = done ? done.url : response!.headers.get('px-url');
+    if (address && address.startsWith('/') && !address.startsWith('//')) {
+      const next = new URL(address, win!.location.href);
       if (next.origin === win!.location.origin) win!.history.replaceState(win!.history.state, '', next.href);
     }
-    const whole = response!.headers.get('px-swap') === 'region';
+    const whole = (done ? done.swap : response!.headers.get('px-swap')) === 'region';
     // Which field had focus, so a search that goes to a page keeps it in the
     // new copy of that field instead of losing it.
     const focusedId = (doc.activeElement as HTMLElement | null)?.id;
     const update = (): void => {
       // The region as the page renders it, or a fragment with a form, replaces
       // the region; a message alone keeps the form.
+      // The text shown while the action ran goes as its result arrives.
+      shown.el?.remove();
       if (whole || content.querySelector('form')) region.replaceChildren(content);
       else showMessage(region, content, form);
     };

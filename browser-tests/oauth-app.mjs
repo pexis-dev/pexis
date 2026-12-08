@@ -9,6 +9,7 @@ import { oauthServer } from '@pexis/auth/server';
 import { defineLive, live } from '@pexis/client/live';
 import { ActionForm, createApp, css, defineAction, definePage, definePlugin, field, globalCss, html, Region } from '@pexis/core';
 import { inPlace } from '@pexis/client/plugin';
+import { models, text } from '@pexis/models';
 import { serve } from '@pexis/node';
 import { sessions } from '@pexis/sessions';
 
@@ -178,13 +179,57 @@ const firstLivePage = definePage({
   render: async ({ ctx }) => html`<h1>First live</h1>${await news.Region({ label: 'News', params: { board: ctx.url.searchParams.get('board') ?? 'none' } })}`,
 });
 
+// An assistant whose answer shows as it is written: a model that writes in
+// three pieces, through ctx.ai.answer({ onText: ctx.partial }).
+const writer = {
+  provider: 'test',
+  model: 'writer',
+  async generate(request) {
+    let written = '';
+    for (const piece of ['Maple Street ', '<b>has</b> the best ', 'yield.']) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      request.onText?.((written += piece));
+    }
+    return { text: written, usage: { inputTokens: 10, outputTokens: 10 }, incomplete: false };
+  },
+};
+const answerStyle = css`color: rgb(0, 100, 0);`;
+const conversations = new Map();
+const askAssistant = defineAction({
+  name: 'ask_assistant',
+  title: 'Ask the assistant',
+  description: 'Answers a question about the listings.',
+  risk: 'write',
+  public: true,
+  input: { board: field.text({ label: 'Board', max: 40, hidden: true }), question: field.text({ label: 'Your question', max: 200 }) },
+  run: async ({ board, question }, ctx) => {
+    const reply = await ctx.ai.answer({
+      task: 'assistant',
+      ask: { system: 'You compare listings.', prompt: 'Answer the request.', request: question, parse: text({ max: 500 }) },
+      fallback: () => 'The assistant is not available.',
+      cache: false,
+      onText: ctx.partial,
+    });
+    conversations.set(board, [...(conversations.get(board) ?? []), reply.value]);
+    return { message: 'Answered.' };
+  },
+});
+const assistantPage = definePage({
+  path: '/assistant',
+  head: { title: 'Assistant', description: 'Ask about the listings.' },
+  render: ({ ctx }) => {
+    const board = ctx.url.searchParams.get('board') ?? 'none';
+    return html`<h1>Assistant</h1>${Region({ id: 'chat', children: [html`${(conversations.get(board) ?? []).map((a) => html`<p class="${answerStyle}">${a}</p>`)}`, ActionForm({ action: askAssistant, target: 'chat', values: { board } })] })}`;
+  },
+});
+
 const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage],
-  actions: [touch, postIt, saveListing, shortlistDeal, moveBack, addRow],
-  plugins: [live([counter, news]), inPlace(), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, assistantPage],
+  actions: [touch, postIt, saveListing, shortlistDeal, moveBack, addRow, askAssistant],
+  plugins: [live([counter, news]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
 const server = serve(app, { port });
