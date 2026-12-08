@@ -391,34 +391,50 @@ const home = definePage({
 const earlierMenus = ['Spring greens and lamb', 'Asparagus and trout', 'Peas and mint', 'Tomatoes and bream', 'Mushrooms and game', 'Squash and pork', 'Roots and beef'];
 const EARLIER_PER_PAGE = 2;
 
-function EarlierMenus({ page }: { page: number }) {
-  const pages = Math.ceil(earlierMenus.length / EARLIER_PER_PAGE);
+// The search sits outside the region it updates: a GET form that goes to a
+// page brings back no message, so it can be anywhere on the page, and keeps
+// what the person typed. It filters a list for people, not a capability for
+// agents, which read the list and its links, so it is excluded from their tools.
+function EarlierMenus({ page, q }: { page: number; q: string }) {
+  const found = earlierMenus.filter((m) => m.toLowerCase().includes(q.toLowerCase()));
+  const pages = Math.max(1, Math.ceil(found.length / EARLIER_PER_PAGE));
   const n = Math.min(Math.max(1, page), pages);
-  const shown = earlierMenus.slice((n - 1) * EARLIER_PER_PAGE, n * EARLIER_PER_PAGE);
+  const shown = found.slice((n - 1) * EARLIER_PER_PAGE, n * EARLIER_PER_PAGE);
+  const at = (to: number) => `/menu?${new URLSearchParams({ ...(q ? { q } : {}), earlier: String(to) })}#earlier`;
   return (
-    <Region id="earlier">
+    <>
       <h2>Earlier menus</h2>
-      <ul>
-        {shown.map((m) => (
-          <li>{m}</li>
-        ))}
-      </ul>
-      <nav aria-label="Earlier menus pages">
-        <p>
-          Page {n} of {pages}
-        </p>
-        {n > 1 ? (
-          <a href={`/menu?earlier=${n - 1}#earlier`} px-target="earlier">
-            Newer menus
-          </a>
-        ) : null}{' '}
-        {n < pages ? (
-          <a href={`/menu?earlier=${n + 1}#earlier`} px-target="earlier">
-            Older menus
-          </a>
-        ) : null}
-      </nav>
-    </Region>
+      <form method="get" action="/menu#earlier" role="search" aria-label="Earlier menus" px-target="earlier" px-agent="exclude">
+        <label for="earlier-q">Search earlier menus</label> <input id="earlier-q" name="q" type="search" value={q} />{' '}
+        <button type="submit">Search</button>
+      </form>
+      <Region id="earlier">
+        {shown.length ? (
+          <ul>
+            {shown.map((m) => (
+              <li>{m}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>No earlier menu matches “{q}”.</p>
+        )}
+        <nav aria-label="Earlier menus pages">
+          <p>
+            Page {n} of {pages}
+          </p>
+          {n > 1 ? (
+            <a href={at(n - 1)} px-target="earlier">
+              Newer menus
+            </a>
+          ) : null}{' '}
+          {n < pages ? (
+            <a href={at(n + 1)} px-target="earlier">
+              Older menus
+            </a>
+          ) : null}
+        </nav>
+      </Region>
+    </>
   );
 }
 
@@ -466,7 +482,7 @@ const menu = definePage({
           { title: 'Is the terrace heated?', content: <p>Yes, from October to April.</p> },
         ]}
       />
-      <EarlierMenus page={Number(ctx.url.searchParams.get('earlier') ?? '1') || 1} />
+      <EarlierMenus page={Number(ctx.url.searchParams.get('earlier') ?? '1') || 1} q={(ctx.url.searchParams.get('q') ?? '').slice(0, 100)} />
     </>
   ),
 });

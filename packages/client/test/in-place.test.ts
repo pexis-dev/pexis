@@ -462,6 +462,46 @@ describe('updateInPlace: links', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('updates the region from a link outside it, and moves focus to what changed', async () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    fetchMock.mockResolvedValue(regionReply(2));
+    const outer = document.getElementById('outer')!;
+    outer.focus();
+    expect(click(outer)).toBe(false);
+    await settle();
+    await settle();
+    expect((fetchMock.mock.calls[0]![1] as RequestInit & { headers: Record<string, string> }).headers['px-target']).toBe('deals');
+    expect(document.querySelector('#deals li')!.textContent).toBe('Deal 2');
+    expect(push).toHaveBeenCalledTimes(1);
+    // The link stays where it was; the person lands on the list it changed.
+    expect(outer.isConnected).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById('deals'));
+  });
+
+  it('updates the region from a search form outside it, but leaves an action’s form outside its region to the browser', async () => {
+    document.body.insertAdjacentHTML(
+      'afterbegin',
+      `<form id="find" method="get" action="/deals" role="search" px-target="deals"><label for="q">Search deals</label><input id="q" name="q" value="tea"><button>Search</button></form>
+<form id="act" method="get" action="/actions/find" px-action="find" px-description="Finds." px-target="deals"><button>Find</button></form>`,
+    );
+    const submitForm = (form: HTMLFormElement) => form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: form.querySelector('button') }));
+    expect(submitForm(document.querySelector<HTMLFormElement>('#act')!)).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValue(regionReply(3));
+    expect(submitForm(document.querySelector<HTMLFormElement>('#find')!)).toBe(false);
+    await settle();
+    await settle();
+    const [url, init] = fetchMock.mock.calls[0]! as [URL, RequestInit & { headers: Record<string, string> }];
+    expect(String(url)).toBe(`${location.origin}/deals?q=tea`);
+    expect(init.headers['px-target']).toBe('deals');
+    // A form that goes to a page has no copies to tell apart.
+    expect(init.headers['px-form']).toBeUndefined();
+    expect(document.querySelector('#deals li')!.textContent).toBe('Deal 3');
+    // The search keeps what the person typed.
+    expect(document.querySelector<HTMLInputElement>('#q')!.value).toBe('tea');
+    expect(document.activeElement).toBe(document.getElementById('deals'));
+  });
+
   it('renders the region again for the address Back or Forward goes to', async () => {
     fetchMock.mockResolvedValue(regionReply(2));
     click(next());
@@ -493,8 +533,6 @@ describe('updateInPlace: links', () => {
   it('leaves alone clicks meant for a new tab, another frame, a download, another site or this page, and planted links', () => {
     for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) expect(click(next(), init)).toBe(true);
     expect(click(document.querySelector('#planted a')!)).toBe(true);
-    // Outside its region: the reply could not hold it again.
-    expect(click(document.getElementById('outer')!)).toBe(true);
     const link = next() as HTMLAnchorElement;
     for (const [name, value] of [['target', '_blank'], ['download', '']] as const) {
       link.setAttribute(name, value);

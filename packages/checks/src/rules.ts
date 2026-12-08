@@ -679,19 +679,29 @@ const targetRegion = page({
   evidence: 'pexis',
   // The form still works without its region, as a full page load: a warning.
   severity: 'warning',
-  summary: 'A form or link with a target is inside the region it names.',
+  summary: 'A form or link with a target names a region it can update: one around it, or, for a link or a GET form that goes to a page, one anywhere on the page.',
   check: ({ document }) =>
     all(document, TARGETED)
       .filter((el) => !el.closest(UNTRUSTED))
-      .filter((el) => {
+      .flatMap((el) => {
         const id = el.getAttribute('px-target') ?? el.getAttribute('data-px-target') ?? '';
         const region = document.getElementById(id);
-        return !region || !region.contains(el);
-      })
-      .map((el) => ({
-        message: `This ${el.tagName === 'A' ? 'link' : 'form'}'s target "${el.getAttribute('px-target') ?? el.getAttribute('data-px-target')}" is not the id of an element around it, so it cannot update in place and loads a new page. Wrap it in <Region id="..."> with that id.`,
-        element: describeElement(el),
-      })),
+        const kind = el.tagName === 'A' ? 'link' : 'form';
+        // An action's form, or any POST, comes back in the reply with its message, so it must be inside.
+        const action = el.tagName === 'FORM' && (el.hasAttribute('px-action') || el.hasAttribute('data-px-action') || (el.getAttribute('method') ?? 'get').toLowerCase() !== 'get');
+        if (region && region.closest(UNTRUSTED)) {
+          return [{ message: `This ${kind}'s target "${id}" is inside content marked untrusted, so it is never updated in place and loads a new page. Give the region an id outside it.`, element: describeElement(el) }];
+        }
+        if (region && (region.contains(el) || !action)) return [];
+        return [
+          {
+            message: action
+              ? `This form's target "${id}" is not the id of an element around it, so it cannot update in place and loads a new page. Wrap it in <Region id="..."> with that id. To update another part of the page too, name that part in also.`
+              : `This ${kind}'s target "${id}" is not the id of an element on this page, so it cannot update in place and loads a new page. Wrap the part it updates in <Region id="${id}">.`,
+            element: describeElement(el),
+          },
+        ];
+      }),
 });
 
 const alsoRegion = page({

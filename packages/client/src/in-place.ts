@@ -113,6 +113,16 @@ export function updateInPlace(doc: Document = document): void {
   // other, and not one in content from users, where an id could be planted.
   const apart = (el: Element, region: HTMLElement): boolean => !el.contains(region) && !region.contains(el) && !el.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]');
 
+  // The region a form or link updates: around it, or, for a link or a GET
+  // form that goes to a page (no px-action, so no message or errors come back
+  // with it), anywhere on the page, such as a search box in the header for
+  // the results below. Never one in content from users, where an id could be planted.
+  function regionFor(el: Element, id: string, anywhere: boolean): HTMLElement | null {
+    const region = doc.getElementById(id);
+    if (!region || region.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) return null;
+    return region.contains(el) || anywhere ? region : null;
+  }
+
   // Other regions a form or link updates with its own (px-also), each once, at most 8.
   function othersOf(el: Element, region: HTMLElement, id: string): string[] {
     const ids: string[] = [];
@@ -306,8 +316,9 @@ export function updateInPlace(doc: Document = document): void {
     const address = done ? done.url : response!.headers.get('px-url');
     if (address && address.startsWith('/') && !address.startsWith('//') && mode !== 'none') {
       const next = new URL(address, win!.location.href);
-      // The link's own #fragment, which the request could not carry.
-      if (mode === 'push') next.hash = url.hash;
+      // The link's or form's own #fragment, which the request could not
+      // carry, as the address a page load would show.
+      next.hash = url.hash;
       if (next.origin === win!.location.origin) {
         if (mode === 'push') {
           // The entry being left is marked too, so Back to it is handled here.
@@ -368,8 +379,8 @@ export function updateInPlace(doc: Document = document): void {
     if (!link) return;
     const id = attr(link, 'target');
     if (!id || !ID.test(id)) return;
-    const region = doc.getElementById(id);
-    if (!region || !region.contains(link)) return;
+    const region = regionFor(link, id, true);
+    if (!region) return;
     // A link inside content from users could have been planted: never enhanced.
     if (link.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) return;
     if (link.getAttribute('target') || link.hasAttribute('download')) return;
@@ -402,8 +413,6 @@ export function updateInPlace(doc: Document = document): void {
     if (event.defaultPrevented || form?.tagName !== 'FORM') return;
     const id = attr(form, 'target');
     if (!id || !ID.test(id)) return;
-    const region = doc.getElementById(id);
-    if (!region || !region.contains(form)) return;
     // A form inside content from users could have been planted: never enhanced.
     if (form.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) return;
     const submitter = ((event as SubmitEvent).submitter ?? null) as Submitter | null;
@@ -414,6 +423,8 @@ export function updateInPlace(doc: Document = document): void {
     if (submitter?.name === 'px-add' || submitter?.name === 'px-remove') return;
     const method = (submitter?.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toLowerCase();
     if (method !== 'get' && method !== 'post') return;
+    const region = regionFor(form, id, method === 'get' && !attr(form, 'action'));
+    if (!region) return;
     const enctype = (submitter?.getAttribute('formenctype') ?? form.getAttribute('enctype') ?? 'application/x-www-form-urlencoded').toLowerCase();
     if (method === 'post' && enctype !== 'application/x-www-form-urlencoded') return;
     const url = new URL(submitter?.getAttribute('formaction') ?? form.getAttribute('action') ?? '', doc.baseURI);
@@ -427,8 +438,9 @@ export function updateInPlace(doc: Document = document): void {
     // Which copy of this action's form in the region was sent (Px-Form), in
     // page order, so the server shows the person's values on that copy only.
     // The server counts the same way: forms for this action that name this region.
+    // A form that goes to a page has no copies to tell apart.
     const name = attr(form, 'action');
-    const index = Array.from(region.querySelectorAll('form')).filter((f) => attr(f, 'action') === name && attr(f, 'target') === id).indexOf(form);
-    void send(region, form, id, method, url, params, submitter, Math.max(index, 0), 'replace', othersOf(form, region, id));
+    const index = name ? Math.max(Array.from(region.querySelectorAll('form')).filter((f) => attr(f, 'action') === name && attr(f, 'target') === id).indexOf(form), 0) : null;
+    void send(region, form, id, method, url, params, submitter, index, 'replace', othersOf(form, region, id));
   });
 }

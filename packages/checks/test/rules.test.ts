@@ -303,6 +303,17 @@ describe('prompt injection rules', () => {
     expect(rule(`<div id="b">${inner}</div>`)).toEqual([]);
     expect(rule(inner)[0]?.message).toMatch(/<Region id=/);
     expect(rule(`<div id="b"></div>${inner}`)).toHaveLength(1);
+    expect(rule(`<div id="b"></div>${inner}`)[0]?.message).toMatch(/name that part in also/);
+  });
+
+  it('lets a link or a form that goes to a page name a region anywhere on the page, but not in untrusted content', () => {
+    const search = '<form method="get" action="/menu" role="search" px-target="b"><label for="q">Search</label><input id="q" name="q"></form>';
+    const link = '<a href="/deals?page=2#b" px-target="b">Next</a>';
+    const rule = (body: string) => run2(`${body}<script type="module" src="/pexis/in-place.js"></script>`).filter((f) => f.rule === 'agents/target-region');
+    expect(rule(`${search}<div id="b"></div>`)).toEqual([]);
+    expect(rule(`<nav>${link}</nav><div id="b"></div>`)).toEqual([]);
+    expect(rule(search)[0]?.message).toMatch(/^This form's target "b" is not the id of an element on this page/);
+    expect(rule(`${link}<div px-trust="untrusted"><div id="b"></div></div>`)[0]?.message).toMatch(/inside content marked untrusted/);
   });
 
   it('warns when a form has a target but nothing updates it in place', () => {
@@ -319,7 +330,7 @@ describe('prompt injection rules', () => {
     const link = '<a href="/deals?page=2#b" px-target="b">Next</a>';
     const found = (body: string, script = true) => rulesOf(run2(`${body}${script ? '<script type="module" src="/pexis/in-place.js"></script>' : ''}`));
     expect(found(`<div id="b">${link}</div>`)).not.toContain('agents/target-region');
-    expect(run2(`<div id="b"></div>${link}<script type="module" src="/pexis/in-place.js"></script>`).find((f) => f.rule === 'agents/target-region')?.message).toMatch(/^This link's target "b"/);
+    expect(run2(`<div id="x"></div>${link}<script type="module" src="/pexis/in-place.js"></script>`).find((f) => f.rule === 'agents/target-region')?.message).toMatch(/^This link's target "b"/);
     expect(run2(`<div id="b">${link}</div>`).find((f) => f.rule === 'agents/in-place-script')?.message).toMatch(/^This link has a target/);
     expect(found(`<div id="b">${link}</div>`)).not.toContain('agents/in-place-script');
   });
