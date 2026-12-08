@@ -229,11 +229,13 @@ For a GET to a page, the fragment is the region's content as the page renders it
 
 The reply echoes `Px-Target: <id>`, has `Content-Type: text/html`, must not be cached (`Cache-Control: no-store`), and should carry `X-Robots-Tag: noindex` and a Content Security Policy that keeps it inert if opened as a document (`default-src 'none'`).
 
+A page sends only the scoped styles its own content uses, so a fragment can use a class the page has no rules for, such as the first row of a list that was empty when the page loaded. A page should name the scoped style sheets each of its `<style>` elements holds in a `px-sheets` attribute (class names, separated by spaces). A client should send the names of the sheets the page holds in a `Px-Sheets` request header, leaving it out when it would be long. A server may begin the fragment with one `<style px-sheets="<name>">` element for each sheet the fragment's content uses and the header does not name.
+
 ### Applying the response
 
 A client must accept a reply only when it echoes the same `Px-Target`, is `text/html` and was not redirected. Then:
 
-1. It parses the fragment without running scripts in it. A reply with `Px-Swap: region`, or a fragment with a form, replaces the region's content. A message alone replaces any earlier message in the region, goes just before the form that was sent, and leaves the form as it is.
+1. It parses the fragment without running scripts in it. It takes the `<style px-sheets="<name>">` elements at the start of the fragment out of it, and adds each to the document's head unless an element there already names that sheet, since a second copy would change the order of the cascade. It gives each one the nonce of the page's own scripts or styles, so the page's Content Security Policy allows it. It must take no other `<style>` from the fragment. A reply with `Px-Swap: region`, or a fragment with a form, replaces the region's content. A message alone replaces any earlier message in the region, goes just before the form that was sent, and leaves the form as it is.
 2. When the reply carries `Px-Url` with a path on the page's own origin, it should replace the address in the address bar with it, without adding a history entry, so a reload or a shared link shows the same content.
 3. It should run the change inside a view transition where the browser has them, unless the person asks for reduced motion.
 4. It must move focus, because the control that had it may be gone: to the first field with `aria-invalid="true"` for a 422 reply, otherwise to the message. With no message (a GET to a page), it should keep focus on the new copy of the field that had it, if there is one, otherwise move it to the region. It should scroll no further than needed to show the element it focuses.

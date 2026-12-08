@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { oauthServer } from '@pexis/auth/server';
 import { defineLive, live } from '@pexis/client/live';
-import { ActionForm, createApp, defineAction, definePage, definePlugin, field, globalCss, html, Region } from '@pexis/core';
+import { ActionForm, createApp, css, defineAction, definePage, definePlugin, field, globalCss, html, Region } from '@pexis/core';
 import { inPlace } from '@pexis/client/plugin';
 import { serve } from '@pexis/node';
 import { sessions } from '@pexis/sessions';
@@ -134,13 +134,57 @@ const dealsPage = definePage({
   },
 });
 
+// A list that is empty when the page loads, so the page has no rules for its
+// rows' class until the first row arrives in place (or in a live region).
+// Each test run names its own board (?board=).
+const rowStyle = css`color: rgb(102, 51, 153); border-left: 4px solid rgb(102, 51, 153);`;
+const firstRows = new Map();
+const addRow = defineAction({
+  name: 'add_first_row',
+  title: 'Add a row',
+  description: 'Adds a row to a list.',
+  risk: 'write',
+  public: true,
+  input: { board: field.text({ label: 'Board', max: 40, hidden: true }), title: field.text({ label: 'Row title', max: 40 }) },
+  run: ({ board, title }) => {
+    firstRows.set(board, [...(firstRows.get(board) ?? []), title]);
+    return { message: `Added ${title}.` };
+  },
+});
+const firstRowPage = definePage({
+  path: '/first-row',
+  head: { title: 'First row', description: 'A list that starts empty.' },
+  render: ({ ctx }) => {
+    const board = ctx.url.searchParams.get('board') ?? 'none';
+    const rows = firstRows.get(board) ?? [];
+    return html`<h1>First row</h1>${Region({ id: 'rows', children: [html`<ul>${rows.map((t) => html`<li class="${rowStyle}">${t}</li>`)}</ul>`, ActionForm({ action: addRow, target: 'rows', values: { board } })] })}`;
+  },
+});
+// A live region that is empty in the page and shows a styled row from its
+// first update on.
+const liveRenders = new Map();
+const news = defineLive({
+  name: 'first-news',
+  every: 5,
+  render: (_ctx, params) => {
+    const n = liveRenders.get(params.board) ?? 0;
+    liveRenders.set(params.board, n + 1);
+    return n === 0 ? null : html`<p class="${rowStyle}">News ${n}</p>`;
+  },
+});
+const firstLivePage = definePage({
+  path: '/first-live',
+  head: { title: 'First live', description: 'A live region that starts empty.' },
+  render: async ({ ctx }) => html`<h1>First live</h1>${await news.Region({ label: 'News', params: { board: ctx.url.searchParams.get('board') ?? 'none' } })}`,
+});
+
 const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage],
-  actions: [touch, postIt, saveListing, shortlistDeal, moveBack],
-  plugins: [live([counter]), inPlace(), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage],
+  actions: [touch, postIt, saveListing, shortlistDeal, moveBack, addRow],
+  plugins: [live([counter, news]), inPlace(), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
 const server = serve(app, { port });

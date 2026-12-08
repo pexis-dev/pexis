@@ -148,3 +148,26 @@ test('a toggle flips in place and shows the new setting', async ({ page }) => {
   await expect(region.getByLabel('Send me the menu every Monday')).not.toBeChecked();
   await expect(page).toHaveURL(/\/menu$/);
 });
+
+// A list empty at load: the page has no rules for its rows' class until the
+// first row arrives. The reply brings them, and the script adds them to the
+// head with the page's nonce, so the CSP allows them.
+test('the first row of a list that was empty arrives styled', async ({ page }) => {
+  const problems = watchForProblems(page);
+  const board = `b${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  await page.goto(`http://localhost:3932/first-row?board=${board}`);
+  await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+  await page.getByLabel('Row title').fill('Maple Street');
+  await page.getByRole('button', { name: 'Add a row' }).click();
+  const row = page.locator('#rows li', { hasText: 'Maple Street' });
+  await expect(row).toBeVisible();
+  await expect(row).toHaveCSS('color', 'rgb(102, 51, 153)');
+  await expect(row).toHaveCSS('border-left-width', '4px');
+  // A second row brings no second copy of the rules.
+  await page.getByLabel('Row title').fill('Oak Avenue');
+  await page.getByRole('button', { name: 'Add a row' }).click();
+  await expect(page.locator('#rows li', { hasText: 'Oak Avenue' })).toHaveCSS('color', 'rgb(102, 51, 153)');
+  expect(await page.locator('head style[px-sheets]').count()).toBe(1);
+  expect(await page.locator('#rows style').count()).toBe(0);
+  expect(problems).toEqual([]);
+});

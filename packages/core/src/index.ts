@@ -2,7 +2,7 @@ export { agentRefusal, createApp, definePlugin, jsonLd, setNotice, speculationRu
 export { definePage, defineLayout, notFound, redirect, isSignal, atPath, type UnroutedPage } from './page.js';
 export { getContext, peekContext, setContextStorage, runWithContext, type ContextStorage } from './context.js';
 export { ActionForm, HumanOnly, Region, Untrusted, hasInPlaceForms, type ActionFormProps, type RegionProps, type UntrustedProps } from './components.js';
-export { css, globalCss, minifyCss, isStyleSheet, type StyleSheet, type GlobalStyle } from './styles.js';
+export { css, globalCss, minifyCss, isStyleSheet, fragmentStyles, type StyleSheet, type GlobalStyle } from './styles.js';
 export { crossSiteRefusal } from './csrf.js';
 export { createCors, type CorsOptions } from './cors.js';
 export { BodyError, contentSecurityPolicy, DEFAULT_ACTION_RATE_LIMIT, DEFAULT_MAX_BODY_BYTES, readBodyText, readFormData, type CspDirective, type SecurityOptions } from './security.js';

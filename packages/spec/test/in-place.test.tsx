@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { formToTool } from '../../client/src/index.js';
 import { updateInPlace } from '../../client/src/in-place.js';
-import { ActionForm, Region, createApp, defineAction, definePage, describeAction, field } from '../../core/src/index.js';
+import { ActionForm, Region, createApp, css, defineAction, definePage, describeAction, field } from '../../core/src/index.js';
 
 const origin = location.origin;
 const note = defineAction({
@@ -22,12 +22,16 @@ const note = defineAction({
   },
 });
 const saved: string[] = [];
+// Used only by rows, so the page has no rules for it until the first row arrives.
+const row = css`color: rebeccapurple;`;
+const title = css`font-weight: 700;`;
 const page = definePage({
   path: '/',
   head: { title: 'Notes', description: 'Notes.' },
   render: () => (
     <Region id="note">
-      <ul>{saved.map((t) => <li>{t}</li>)}</ul>
+      <h2 class={title}>Notes</h2>
+      <ul>{saved.map((t) => <li class={row}>{t}</li>)}</ul>
       <ActionForm action={note} target="note" />
     </Region>
   ),
@@ -37,6 +41,7 @@ const sent: Request[] = [];
 
 beforeAll(async () => {
   const html = await (await app.fetch(new Request(`${origin}/`))).text();
+  document.head.innerHTML = /<head>([\s\S]*)<\/head>/.exec(html)![1]!;
   document.body.innerHTML = /<main>([\s\S]*)<\/main>/.exec(html)![1]!;
   // The page's fetch is the app itself, with the headers a same-origin fetch carries.
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -80,5 +85,20 @@ describe('updating part of the page, end to end', () => {
     expect(document.getElementById('note-title-error')!.textContent).not.toBe('');
     expect(document.activeElement).toBe(field);
     expect(formToTool(document.querySelector('#note form')!)).toEqual(describeAction(note));
+  });
+
+  it('brings the rules for a class the page did not have, once, into the head with the page nonce', async () => {
+    // Earlier tests added the first row; the page had no rules for it at load.
+    const pageStyle = document.head.querySelector('style[px-sheets]')!;
+    expect(pageStyle.getAttribute('px-sheets')).toBe(title.className);
+    const added = document.head.querySelectorAll(`style[px-sheets="${row.className}"]`);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.textContent).toBe(row.text);
+    expect(added[0]!.getAttribute('nonce')).toBe(pageStyle.getAttribute('nonce'));
+    expect(document.querySelector('#note style')).toBeNull();
+    // The next request names both sheets, and its reply brings none.
+    await submit('Groceries');
+    expect(sent.at(-1)!.headers.get('px-sheets')).toBe(`${title.className} ${row.className}`);
+    expect(document.head.querySelectorAll(`style[px-sheets="${row.className}"]`)).toHaveLength(1);
   });
 });

@@ -27,6 +27,39 @@ export function updateInPlace(doc: Document = document): void {
 
   type Submitter = HTMLButtonElement | HTMLInputElement;
 
+  // css`` sheets the page holds, by class name: each <style> the server or
+  // this script wrote names its own in px-sheets.
+  const SHEET = /^px-[0-9a-z]{1,8}$/;
+  function sheetsHeld(): Set<string> {
+    const held = new Set<string>();
+    for (const el of Array.from(doc.querySelectorAll('style[px-sheets]'))) {
+      for (const name of (el.getAttribute('px-sheets') ?? '').split(' ')) if (SHEET.test(name)) held.add(name);
+    }
+    return held;
+  }
+
+  // The rules a fragment brings for classes new to the page sit at its start,
+  // one <style> per sheet. Each moves to the head with the page's own nonce,
+  // which the Content Security Policy asks of every <style>, unless the page
+  // has it already: a second copy later in the head would reorder the cascade.
+  // Only the start counts, so a <style> further in is never given the nonce.
+  function adoptStyles(content: DocumentFragment): void {
+    const source = doc.querySelector<HTMLElement>('script[nonce], style[nonce]');
+    const nonce = source ? source.nonce || source.getAttribute('nonce') || '' : '';
+    const held = sheetsHeld();
+    for (let first = content.firstElementChild; first?.tagName === 'STYLE' && first.hasAttribute('px-sheets'); first = content.firstElementChild) {
+      first.remove();
+      const name = first.getAttribute('px-sheets') ?? '';
+      if (!SHEET.test(name) || held.has(name)) continue;
+      held.add(name);
+      const style = doc.createElement('style');
+      if (nonce) style.setAttribute('nonce', nonce);
+      style.setAttribute('px-sheets', name);
+      style.textContent = first.textContent;
+      doc.head.append(style);
+    }
+  }
+
   function dataOf(form: HTMLFormElement, submitter: Submitter | null): URLSearchParams | null {
     let data: FormData;
     try {
@@ -78,7 +111,12 @@ export function updateInPlace(doc: Document = document): void {
       // region again as that page now shows it. no-store: a page and its
       // region share an address, so a cached copy of either must never answer.
       const page = win!.location.pathname + win!.location.search;
-      const init: RequestInit = { method: method.toUpperCase(), headers: { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-form': String(index) }, credentials: 'same-origin', cache: 'no-store', signal: controller.signal };
+      const headers: Record<string, string> = { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-form': String(index) };
+      // The sheets the page has, so the reply brings only rules it lacks;
+      // left out when too long for a header, and the reply brings them all.
+      const held = [...sheetsHeld()].join(' ');
+      if (held && held.length <= 4000) headers['px-sheets'] = held;
+      const init: RequestInit = { method: method.toUpperCase(), headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal };
       if (method === 'post') init.body = params;
       response = await win!.fetch(url, init);
       // Only a reply meant for this region counts: a proxy's error page or a
@@ -117,6 +155,7 @@ export function updateInPlace(doc: Document = document): void {
     // Parsed in a template, so scripts in it never run.
     template.innerHTML = body;
     const content = template.content;
+    adoptStyles(content);
     const status = response!.status;
     // A page sent in place (a search that goes to a page) names its address,
     // so the address bar, a reload and a shared link show the same results.

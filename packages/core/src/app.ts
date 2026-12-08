@@ -20,7 +20,7 @@ import {
   readActionInput,
   type SecurityOptions,
 } from './security.js';
-import { usedStyles, type GlobalStyle } from './styles.js';
+import { fragmentStyles, sheetNames, usedStyles, type GlobalStyle } from './styles.js';
 import type {
   ActionEvent,
   AdminPanel,
@@ -350,8 +350,10 @@ function fragmentTarget(ctx: Context, action: Action): string | null {
  * the script knows the reply is meant for that region and not some other
  * page. Its own policy keeps it inert if it is ever opened as a document.
  */
-function fragment(target: string, status: number, body: SafeHtml): Response {
-  return new Response(body.value, {
+function fragment(ctx: Context, target: string, status: number, body: SafeHtml): Response {
+  // The rules for classes the page did not have at load (a list that was
+  // empty) come first, for the script to move into the page's head.
+  return new Response(fragmentStyles(ctx, body.value) + body.value, {
     status,
     headers: {
       'content-type': 'text/html; charset=utf-8',
@@ -364,8 +366,8 @@ function fragment(target: string, status: number, body: SafeHtml): Response {
 }
 
 /** A message alone, for refusals made before the input was read: the page keeps its form. */
-function messageFragment(target: string, status: number, message: string): Response {
-  return fragment(target, status, html`<p class="px-result" data-kind="error" tabindex="-1">${message}</p>`);
+function messageFragment(ctx: Context, target: string, status: number, message: string): Response {
+  return fragment(ctx, target, status, html`<p class="px-result" data-kind="error" tabindex="-1">${message}</p>`);
 }
 
 /**
@@ -791,7 +793,7 @@ export function createApp(options: AppOptions): App {
   }
 
   /** Everything inside <head>, with the given CSS. */
-  async function headHtml(ctx: Context, doc: DocumentOptions, css: string): Promise<string> {
+  async function headHtml(ctx: Context, doc: DocumentOptions, css: string, sheets: string): Promise<string> {
     const { head } = doc;
     const canonical = head.canonical ?? new URL(ctx.url.pathname, config.origin).href;
     const structured = head.structuredData === undefined ? [] : Array.isArray(head.structuredData) ? head.structuredData : [head.structuredData];
@@ -806,7 +808,9 @@ export function createApp(options: AppOptions): App {
       `<link rel="canonical" href="${escapeHtml(canonical)}">`,
       doc.index ? '' : '<meta name="robots" content="noindex">',
       ...structured.map((data) => `<script type="application/ld+json">${jsonLd(data)}</script>`),
-      css ? `<style nonce="${ctx.nonce}">${css}</style>` : '',
+      // px-sheets names the css`` sheets in it, so the in-place and live
+      // scripts can ask only for rules the page does not have.
+      css ? `<style nonce="${ctx.nonce}"${sheets ? ` px-sheets="${sheets}"` : ''}>${css}</style>` : '',
       prefetch ? `<script type="speculationrules" nonce="${ctx.nonce}">${speculationRules(prefetch, [...prefetchExclusions])}</script>` : '',
       extra,
       ...contributed,
@@ -843,7 +847,7 @@ export function createApp(options: AppOptions): App {
     if (at === -1 || shell.indexOf(MARKER, at + 1) !== -1) return documentResponse(ctx, doc);
     const sentStyles = new Set(usedStyles(ctx, hasContextStorage()));
     const css = [options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '', ...globalStyles.map((s) => s.text), ...[...sentStyles].map((s) => s.text)].join('');
-    const start = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${await headHtml(ctx, doc, css)}\n</head>\n<body>\n${shell.slice(0, at)}`;
+    const start = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${await headHtml(ctx, doc, css, sheetNames([...sentStyles]))}\n</head>\n<body>\n${shell.slice(0, at)}`;
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -857,7 +861,7 @@ export function createApp(options: AppOptions): App {
           content = '<p role="alert">Part of this page could not be shown. Please try again in a moment.</p>';
         }
         const late = usedStyles(ctx, hasContextStorage()).filter((s) => !sentStyles.has(s));
-        const lateCss = late.length ? `<style nonce="${ctx.nonce}">${late.map((s) => s.text).join('')}</style>` : '';
+        const lateCss = late.length ? `<style nonce="${ctx.nonce}" px-sheets="${sheetNames(late)}">${late.map((s) => s.text).join('')}</style>` : '';
         const ends = (await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))))).filter(Boolean);
         if (showsList(content) || showsList(shell)) ends.unshift(rowsScriptTag(ctx));
         controller.enqueue(encoder.encode(`${lateCss}${content}${shell.slice(at + MARKER.length)}\n${ends.join('\n')}${ends.length ? '\n' : ''}</body>\n</html>\n`));
@@ -877,12 +881,9 @@ export function createApp(options: AppOptions): App {
     const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
     if (showsList(inner)) ends.unshift(rowsScriptTag(ctx));
     // Only the CSS this page used, gathered while rendering it.
-    const css = [
-      options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '',
-      ...globalStyles.map((s) => s.text),
-      ...usedStyles(ctx, hasContextStorage()).map((s) => s.text),
-    ].join('');
-    const page = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${await headHtml(ctx, doc, css)}\n</head>\n<body>\n${inner}\n${ends.filter(Boolean).join('\n')}${ends.some(Boolean) ? '\n' : ''}</body>\n</html>\n`;
+    const used = usedStyles(ctx, hasContextStorage());
+    const css = [options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '', ...globalStyles.map((s) => s.text), ...used.map((s) => s.text)].join('');
+    const page = `<!doctype html>\n<html lang="${escapeHtml(doc.lang)}">\n<head>\n${await headHtml(ctx, doc, css, sheetNames(used))}\n</head>\n<body>\n${inner}\n${ends.filter(Boolean).join('\n')}${ends.some(Boolean) ? '\n' : ''}</body>\n</html>\n`;
     return new Response(page, { status: doc.status, headers: documentHeaders(ctx, doc) });
   }
 
@@ -1189,10 +1190,10 @@ export function createApp(options: AppOptions): App {
     const form: NonNullable<InPlaceRender['form']> = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, ...(supplied ? { supplied } : {}), state, overrides: outcome.kind !== 'done', message };
     const page = ctx.request.headers.get('px-page');
     const region = page === null ? null : await renderRegion(page, ctx, target, form, true);
-    if (region === null) return fragment(target, status, message);
+    if (region === null) return fragment(ctx, target, status, message);
     // Px-Swap: the reply replaces the whole region, even when it holds no form
     // (a list whose last row was just removed).
-    const response = fragment(target, status, form.placed ? raw(region) : html`${message}${raw(region)}`);
+    const response = fragment(ctx, target, status, form.placed ? raw(region) : html`${message}${raw(region)}`);
     response.headers.set('px-swap', 'region');
     return response;
   }
@@ -1212,7 +1213,7 @@ export function createApp(options: AppOptions): App {
       : navigation && back
       ? new Response(null, { status: 303, headers: { location: back, 'set-cookie': noticeCookie(config.origin, encodeNotice({ message, error: true }), 60), 'cache-control': 'no-store' } })
       : target
-      ? messageFragment(target, 429, message)
+      ? messageFragment(ctx, target, 429, message)
       : wantsJson(ctx)
       ? json({ ok: false, message }, 429)
       : await simplePage(ctx, 429, 'Too many requests', 'Please wait a moment and try again.', html`<h1>Too many requests</h1><p role="alert">${message}</p><p><a href="${back ?? '/'}">Back</a></p>`);
@@ -1300,7 +1301,7 @@ export function createApp(options: AppOptions): App {
     try {
       input = await readActionInput(ctx.request, ctx.url, maxBodyBytes, action.input, fileBytes(action));
     } catch (error) {
-      if (error instanceof BodyError) return refused(action, ctx, target ? messageFragment(target, error.status, error.message) : json({ ok: false, message: error.message }, error.status));
+      if (error instanceof BodyError) return refused(action, ctx, target ? messageFragment(ctx, target, error.status, error.message) : json({ ok: false, message: error.message }, error.status));
       throw error;
     }
     // Add or Remove on a list, sent as a plain form because the page ran no
@@ -1436,7 +1437,7 @@ export function createApp(options: AppOptions): App {
           const path = ctx.url.pathname + ctx.url.search;
           const region = await renderRegion(path, ctx, id);
           if (region !== null) {
-            const response = fragment(id, 200, raw(region));
+            const response = fragment(ctx, id, 200, raw(region));
             response.headers.set('px-url', path);
             response.headers.set('px-swap', 'region');
             return response;
@@ -1492,7 +1493,7 @@ export function createApp(options: AppOptions): App {
     const message = 'This took too long. Please try again in a moment.';
     const target = ctx.route.kind === 'action' ? fragmentTarget(ctx, ctx.route.action) : null;
     const response = target
-      ? messageFragment(target, 503, message)
+      ? messageFragment(ctx, target, 503, message)
       : wantsJson(ctx)
       ? json({ ok: false, message }, 503)
       : await simplePage(ctx, 503, 'Took too long', 'The server took too long to answer.', html`<h1>This took too long</h1><p role="alert">${message}</p>`);

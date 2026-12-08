@@ -1,5 +1,5 @@
 /** @jsxImportSource @pexis/core */
-import { createApp, definePage } from '@pexis/core';
+import { createApp, css, definePage } from '@pexis/core';
 import { describe, expect, it } from 'vitest';
 import { defineLive, live, LIVE_PATH, LIVE_SCRIPT_PATH } from '../src/live.js';
 
@@ -80,5 +80,28 @@ describe('a live region that says the page is out of date', () => {
     expect(await fresh('1')).toBe('<p>New listings are in. <a href="">Show them</a></p>');
     // since is visitor input: anything but a number compares false.
     expect(await fresh('soon')).toBe('');
+  });
+});
+
+// A region empty at load has no rules on the page for the classes it shows later.
+describe('a live region whose content brings a new class', () => {
+  const alert = css`color: firebrick; font-weight: 700;`;
+  let count = 0;
+  const news = defineLive({ name: 'news', every: 10, render: () => (count ? <p class={alert}>{count} new</p> : null) });
+  const app = createApp({ origin: ORIGIN, pages: [definePage({ path: '/', head: { title: 'News', description: 'News.' }, render: () => <news.Region label="News" /> })], plugins: [live([news])] });
+  const fetchRegion = (sheets?: string) => app.fetch(new Request(`${ORIGIN}${LIVE_PATH}/news`, { headers: sheets ? { 'px-sheets': sheets } : {} }));
+
+  it('sends its rules first, until the page says it has them', async () => {
+    count = 0;
+    expect(await (await app.fetch(new Request(`${ORIGIN}/`))).text()).not.toContain(alert.className);
+    count = 2;
+    expect(await (await fetchRegion()).text()).toBe(`<style px-sheets="${alert.className}">${alert.text}</style><p class="${alert.className}">2 new</p>`);
+    expect(await (await fetchRegion(alert.className)).text()).toBe(`<p class="${alert.className}">2 new</p>`);
+  });
+
+  it('has a script that sends the sheets the page has and moves new ones to the head with its nonce', async () => {
+    const script = await (await app.fetch(new Request(`${ORIGIN}${LIVE_SCRIPT_PATH}`))).text();
+    expect(script).toContain("'px-sheets'");
+    expect(script).toContain("style.setAttribute('nonce', nonce)");
   });
 });

@@ -258,4 +258,45 @@ describe('updateInPlace', () => {
       delete doc.startViewTransition;
     }
   });
+
+  it('adds the rules a fragment brings for new classes to the head, with the page nonce, once', async () => {
+    document.head.innerHTML = '<style nonce="n0nce" px-sheets="px-have">.px-have{color:red}</style>';
+    const styles = '<style px-sheets="px-new">.px-new{color:blue}</style><style px-sheets="px-have">.px-have{color:green}</style>';
+    const swap = reply(`${styles}<ul><li class="px-new">One</li></ul>${fragmentForm('x')}`);
+    swap.headers.set('px-swap', 'region');
+    fetchMock.mockResolvedValue(swap);
+    submit('#note form');
+    await settle();
+    await settle();
+    // The page says which sheets it has, so the server can leave them out.
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ 'px-sheets': 'px-have' });
+    const added = document.head.querySelectorAll('style[px-sheets="px-new"]');
+    expect(added).toHaveLength(1);
+    expect((added[0] as HTMLStyleElement).nonce || added[0]!.getAttribute('nonce')).toBe('n0nce');
+    expect(added[0]!.textContent).toBe('.px-new{color:blue}');
+    // Never a second copy of a sheet the page has, and no style in the region.
+    expect(document.head.querySelectorAll('style[px-sheets="px-have"]')).toHaveLength(1);
+    expect(document.getElementById('note')!.querySelector('style')).toBeNull();
+    expect(document.querySelector('#note li')!.textContent).toBe('One');
+    // A second swap with the same rules adds nothing.
+    const again = reply(`${styles}<ul><li class="px-new">Two</li></ul>${fragmentForm('x')}`);
+    again.headers.set('px-swap', 'region');
+    fetchMock.mockResolvedValue(again);
+    submit('#note form');
+    await settle();
+    await settle();
+    expect((fetchMock.mock.calls[1]![1] as RequestInit).headers).toMatchObject({ 'px-sheets': 'px-have px-new' });
+    expect(document.head.querySelectorAll('style[px-sheets="px-new"]')).toHaveLength(1);
+    document.head.innerHTML = '';
+  });
+
+  it('takes styles only from the start of a fragment, never from inside its content', async () => {
+    const swap = reply(`<div><style px-sheets="px-planted">body{display:none}</style></div>${fragmentForm('x')}`);
+    swap.headers.set('px-swap', 'region');
+    fetchMock.mockResolvedValue(swap);
+    submit('#note form');
+    await settle();
+    await settle();
+    expect(document.head.querySelector('style[px-sheets="px-planted"]')).toBeNull();
+  });
 });

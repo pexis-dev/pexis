@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **Content swapped in place brings the styles it needs.** A page sends only the `css` sheets it rendered, so a `<Region>` updated in place, or a live region, that showed a class the page had not used at load (the first row of a list that was empty) arrived unstyled until a full reload. The reply now begins with one `<style px-sheets>` per sheet its content uses that the page lacks: the page's `<style>` names its sheets in `px-sheets`, and the in-place and live-region scripts send those names in a `Px-Sheets` header and move each new sheet into the head with the page's nonce, once, so the Content Security Policy is unchanged and the cascade keeps its order. `fragmentStyles(ctx, html)` (experimental) does the same for a plugin route of your own. The actions spec says how, with a conformance test, and browser tests cover both cases in Chromium, Firefox and WebKit.
+
 ## 0.1.14 (2026-12-07)
 
 Gaps apps found on 0.1.12 and 0.1.13: `pexis check` could pass having read nothing, the card-grid pattern failed its own check, in-place results could land on the wrong card, and a rate-limited form lost what was typed. New API is experimental.

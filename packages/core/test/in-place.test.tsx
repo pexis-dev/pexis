@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp, definePlugin } from '../src/app.js';
 import { ActionForm, Region, hasInPlaceForms } from '../src/components.js';
 import { raw } from '../src/html.js';
+import { css } from '../src/styles.js';
 import { definePage } from '../src/page.js';
 import { defineAction, invalid } from '../src/registry.js';
 import { renderForm } from '../src/form.js';
@@ -446,5 +447,56 @@ describe('a link in the result', () => {
       console.error = original;
     }
     expect(String(errors.flat())).toMatch(/not on this site/);
+  });
+});
+
+// A class first used by the new content (a list empty at load) has no rules on
+// the page yet: the fragment brings them, once.
+describe('styles for content that is new to the page', () => {
+  const row = css`padding: 0.5rem; color: rebeccapurple;`;
+  const heading = css`font-weight: 700;`;
+  const saved: string[] = [];
+  const add = defineAction({ name: 'add_row', title: 'Add', description: 'Adds a row.', risk: 'write', public: true, input: { title: field.text({ label: 'Title' }) }, run: (input) => { saved.push(input.title); return { message: 'Added.' }; } });
+  const listPage = definePage({
+    path: '/rows',
+    head: { title: 'Rows', description: 'Rows.' },
+    render: () => (
+      <Region id="list">
+        <h2 class={heading}>Rows</h2>
+        <ul>{saved.map((t) => <li class={row}>{t}</li>)}</ul>
+        <ActionForm action={add} target="list" />
+      </Region>
+    ),
+  });
+  const styled = createApp({ origin, pages: [listPage], actions: [add] });
+  const send = (headers: Record<string, string> = {}) =>
+    styled.fetch(new Request(`${origin}/actions/add_row`, { method: 'POST', body: form({ title: 'One' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'list', 'px-page': '/rows', ...headers } }));
+
+  it('names the sheets a page has on its style element', async () => {
+    saved.length = 0;
+    const html = await (await styled.fetch(new Request(`${origin}/rows`))).text();
+    expect(html).toMatch(new RegExp(`<style nonce="[^"]+" px-sheets="${heading.className}">`));
+    expect(html).not.toContain(row.className);
+  });
+
+  it('sends the rules for a class the page does not have, before the region', async () => {
+    saved.length = 0;
+    const body = await (await send({ 'px-sheets': heading.className })).text();
+    expect(body.startsWith(`<style px-sheets="${row.className}">${row.text}</style>`)).toBe(true);
+    // Only once, and never what the page already has.
+    expect(body.split(row.text)).toHaveLength(2);
+    expect(body).not.toContain(heading.text);
+  });
+
+  it('sends nothing the page says it has', async () => {
+    saved.length = 0;
+    const body = await (await send({ 'px-sheets': `${heading.className} ${row.className}` })).text();
+    expect(body).not.toContain('<style');
+  });
+
+  it('sends the rules with a page sent in place', async () => {
+    saved.length = 1;
+    const res = await styled.fetch(new Request(`${origin}/rows`, { headers: { 'px-target': 'list', 'px-sheets': heading.className } }));
+    expect(await res.text()).toMatch(new RegExp(`^<style px-sheets="${row.className}">`));
   });
 });

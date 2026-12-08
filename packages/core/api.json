@@ -3037,6 +3037,52 @@
           "references": []
         },
         {
+          "name": "fragmentStyles",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The `<style>` elements an HTML fragment needs and the page it goes into does not have yet: one per css`` class the fragment uses, left out when the page's script names it in the `Px-Sheets` request header.",
+          "description": "A list that was\nempty when the page loaded has no rules for its rows until the first one\narrives in place.\n\nPut the result at the start of the fragment. The scripts for in-place\nforms and live regions move each one into the page's head with the page's\nown nonce, and skip any the page already holds, so the Content Security\nPolicy is unchanged. A plugin route that answers such a script with HTML of\nits own calls this; the core's in-place replies already do.",
+          "signatures": [
+            {
+              "text": "fragmentStyles(ctx: Context, fragment: string): string",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request: its `Px-Sheets` header names the sheets the page has.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "fragment",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The fragment's HTML.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const body = await renderToString(region.render(ctx));\nreturn new Response(fragmentStyles(ctx, body) + body, { headers: { 'content-type': 'text/html; charset=utf-8' } });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
           "name": "getContext",
           "kind": "function",
           "stability": "stable",

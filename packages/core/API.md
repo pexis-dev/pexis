@@ -86,6 +86,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `globalCss` | Site-wide styles, for `createApp({ styles })`. |
 | `StyleSheet`, `GlobalStyle` | What `css` and `globalCss` return. |
 | `isStyleSheet(value)`, `minifyCss(text)` | For plugins and adapters. |
+| `fragmentStyles(ctx, html)` | Experimental. The `<style px-sheets>` elements an HTML fragment needs and the page does not have yet, for a plugin route that answers the in-place or live-region script. |
 | `jsonLd(data)` | Structured data as a safe `<script type="application/ld+json">` body. For plugins and adapters. |
 | `speculationRules(eagerness, exclude)` | The Speculation Rules JSON behind `navigation.prefetch`. For plugins and adapters. |
 

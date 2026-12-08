@@ -54,7 +54,7 @@ describe('streaming pages', () => {
     const whole = await readAll(reader, first);
     // The content's own styles arrive before it, so nothing shows unstyled.
     expect(whole.indexOf('rebeccapurple')).toBeLessThan(whole.indexOf('Guests liked it.'));
-    expect(whole).toMatch(/<main><style nonce="[^"]+">[^<]*rebeccapurple[^<]*<\/style><h1>Menu<\/h1><p class="[^"]+">Guests liked it\.<\/p><\/main><footer>Open daily<\/footer>/);
+    expect(whole).toMatch(/<main><style nonce="[^"]+" px-sheets="px-[0-9a-z]+">[^<]*rebeccapurple[^<]*<\/style><h1>Menu<\/h1><p class="[^"]+">Guests liked it\.<\/p><\/main><footer>Open daily<\/footer>/);
     expect(whole.trimEnd().endsWith('</html>')).toBe(true);
   });
 

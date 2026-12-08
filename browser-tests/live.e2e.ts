@@ -30,3 +30,19 @@ test('a live region keeps updating after an in-place update replaces it (PEX-81)
     expect(now).toBeGreaterThan(first);
   }).toPass({ timeout: 12_000 });
 });
+
+// A live region empty at load: its first update uses a class the page has no
+// rules for, and brings them, allowed by the page's CSP through its nonce.
+test('a live region that was empty shows its first update styled', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(m.text());
+  });
+  const board = `b${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  await page.goto(`http://localhost:3932/first-live?board=${board}`);
+  const news = page.getByRole('status', { name: 'News' }).locator('p');
+  await expect(news).toHaveText(/News \d+/, { timeout: 12_000 });
+  await expect(news).toHaveCSS('color', 'rgb(102, 51, 153)');
+  expect(await page.locator('head style[px-sheets]').count()).toBe(1);
+  expect(problems).toEqual([]);
+});

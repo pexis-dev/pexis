@@ -8,10 +8,11 @@
 // every version.
 // The region has role="status", which announces updates politely.
 //
-// Styles used inside a region are sent with the page, so a fresh copy needs
-// none of its own; use the same css`` classes in every version.
+// A fresh copy that uses a css`` class the page did not render at load (a
+// region that was empty) brings that class's rules, and the script moves them
+// into the page's head with its nonce.
 
-import { definePlugin, escapeHtml, getContext, html, raw, renderToString, type Context, type Markup, type Plugin, type SafeHtml } from '@pexis/core';
+import { definePlugin, escapeHtml, fragmentStyles, getContext, html, raw, renderToString, type Context, type Markup, type Plugin, type SafeHtml } from '@pexis/core';
 
 /**
  * Where live() serves each region's fresh content: `/pexis/live/<name>`, with the region's params as the query.
@@ -108,6 +109,29 @@ const SELECTOR = '[px-live],[data-px-live]';
 // never held on to: an in-place update replaces regions with new elements,
 // and those must keep updating (PEX-81).
 const keyOf = (el) => attr(el, 'live') + '?' + (attr(el, 'live-params') ?? '');
+// css\`\` sheets the page holds, named by each <style>'s px-sheets.
+const SHEET = /^px-[0-9a-z]{1,8}$/;
+const held = () => new Set([...document.querySelectorAll('style[px-sheets]')].flatMap((el) => el.getAttribute('px-sheets').split(' ')).filter((n) => SHEET.test(n)));
+// Rules for classes new to the page lead the reply, one <style> each. Each
+// goes to the head with the page's nonce, unless the page has it: a second
+// copy would reorder the cascade. Only the start counts, never a <style>
+// further in.
+const adopt = (content) => {
+  const source = document.querySelector('script[nonce], style[nonce]');
+  const nonce = source ? source.nonce || source.getAttribute('nonce') || '' : '';
+  const have = held();
+  for (let first = content.firstElementChild; first?.tagName === 'STYLE' && first.hasAttribute('px-sheets'); first = content.firstElementChild) {
+    first.remove();
+    const name = first.getAttribute('px-sheets');
+    if (!SHEET.test(name) || have.has(name)) continue;
+    have.add(name);
+    const style = document.createElement('style');
+    if (nonce) style.setAttribute('nonce', nonce);
+    style.setAttribute('px-sheets', name);
+    style.textContent = first.textContent;
+    document.head.append(style);
+  }
+};
 const started = new Set();
 const start = (el) => {
   const name = attr(el, 'live');
@@ -124,9 +148,16 @@ const start = (el) => {
     if (document.hidden || busy || current.length === 0) return;
     busy = true;
     try {
-      const res = await fetch(url, { headers: { accept: 'text/html' }, credentials: 'same-origin' });
+      const headers = { accept: 'text/html' };
+      // The sheets the page has, so the reply brings only rules it lacks.
+      const sheets = [...held()].join(' ');
+      if (sheets && sheets.length <= 4000) headers['px-sheets'] = sheets;
+      const res = await fetch(url, { headers, credentials: 'same-origin' });
       if (res.ok) {
-        const fresh = await res.text();
+        const parsed = document.createElement('template');
+        parsed.innerHTML = await res.text();
+        adopt(parsed.content);
+        const fresh = parsed.innerHTML;
         for (const target of current) {
           if (!target.isConnected || fresh === target.innerHTML) continue;
           const t = document.createElement('template');
@@ -173,7 +204,8 @@ export function live(regions: readonly Live[]): Plugin {
         const region = byName.get(ctx.params.name ?? '');
         if (!region) return new Response('No such live region.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         const params = Object.fromEntries(ctx.url.searchParams);
-        const body = await renderToString(region.render(ctx, params));
+        const content = await renderToString(region.render(ctx, params));
+        const body = fragmentStyles(ctx, content) + content;
         // A fragment for the page's script, not a page: never cached or
         // indexed. Its own policy keeps it inert if it is ever opened as a
         // document or framed, as the core's in-place fragments are.

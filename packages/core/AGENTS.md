@@ -370,7 +370,7 @@ On submit, a small script (sent only to pages with a region) sends the same form
 - A form post refused by the rate limit (60 changes a minute per visitor by default, `security.rateLimit`) is answered with 429 and the action's form, filled in as the person left it, under a message that says how many seconds to wait, so they send it again without retyping. The values go back in that one answer and are kept nowhere. A people-only action's post goes back to its page the same way instead, with the wait in an error notice and nothing typed: its form is your page's own, which may hold what the generated form lacks, such as a captcha whose token works once. So does any post when filling the form in would cost much (a body over 64 KB, a multipart form, options loaded per request, or a request without Fetch Metadata). Scripts and agents get 429 with `Retry-After`.
 - Invalid field values from a people-only action show the action's own form, with each error under its field and the values kept. A hand-written form cannot show those, so set `errorsGoBack: true` on the action: the person goes back to the page with each problem named in the message.
 - On a long page, a hand-written form can name where the message goes: `<input type="hidden" name="px-near" value="car-12">` puts it just before the element with `id="car-12"`, focused, so the page opens there. (Not a `#car-12` address: browsers skip focusing the message when there is one.)
-- The reply brings no styles of its own: use the same `css` classes as the page.
+- `css` classes the page did not use when it loaded, such as those on the first row of a list that was empty, arrive with the reply: the script adds their rules to the page once, with the page's nonce. `globalCss` and a stylesheet of your own are on every page already.
 
 The notice after a people-only action has no look of its own either: the core sends no styles, so unstyled it is a line of plain text above the page, easy to miss over a dark hero. Style it once for the whole site, and give errors their own color:
 
@@ -792,7 +792,7 @@ export const stock = defineLive({ name: 'stock', every: 30, render: async (ctx, 
 // In a page: <stock.Region params={{ dish: 'soup' }} label="Soup in stock" />
 ```
 
-The page shows the current content, so it works without JavaScript. A small script, sent only on pages with a region, fetches fresh HTML from the server every `every` seconds (at least 5) while the tab is visible. The region has `role="status"`, so screen readers announce changes politely. Treat `params` as visitor input. Use the same `css` classes in every version, since a fresh copy brings no styles of its own.
+The page shows the current content, so it works without JavaScript. A small script, sent only on pages with a region, fetches fresh HTML from the server every `every` seconds (at least 5) while the tab is visible. The region has `role="status"`, so screen readers announce changes politely. Treat `params` as visitor input. A fresh copy that uses a `css` class the page did not have, as a region that was empty at first does, brings its rules, and the script adds them to the page once.
 
 **Telling the page it is out of date.** When the rest of the page goes stale, say once a background job has fetched new listings, a live region can offer a refresh instead of changing the page under the person. Pass what the page was rendered from in `params`, compare it in `render`, and show a plain link to the same page:
 

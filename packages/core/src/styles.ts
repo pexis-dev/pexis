@@ -181,6 +181,56 @@ export function usedStyles(ctx: Context, tracking: boolean): StyleSheet[] {
   return [...((ctx as Tracked)[USED]?.values() ?? [])];
 }
 
+// --- Styles for a fragment ------------------------------------------------------
+
+// A css`` class name, as hash() makes it.
+const SHEET_NAME = /\bpx-[0-9a-z]{1,8}\b/g;
+const SHEET_NAME_ONLY = /^px-[0-9a-z]{1,8}$/;
+
+/**
+ * The value of a `px-sheets` attribute: the scoped sheets a `<style>` holds,
+ * so a script swapping in new content can tell which the page already has.
+ */
+export function sheetNames(sheets: readonly StyleSheet[]): string {
+  return sheets.map((s) => s.className).join(' ');
+}
+
+/**
+ * The `<style>` elements an HTML fragment needs and the page it goes into
+ * does not have yet: one per css`` class the fragment uses, left out when the
+ * page's script names it in the `Px-Sheets` request header. A list that was
+ * empty when the page loaded has no rules for its rows until the first one
+ * arrives in place.
+ *
+ * Put the result at the start of the fragment. The scripts for in-place
+ * forms and live regions move each one into the page's head with the page's
+ * own nonce, and skip any the page already holds, so the Content Security
+ * Policy is unchanged. A plugin route that answers such a script with HTML of
+ * its own calls this; the core's in-place replies already do.
+ *
+ * @category plugins
+ * @experimental
+ * @param ctx The request: its `Px-Sheets` header names the sheets the page has.
+ * @param fragment The fragment's HTML.
+ * @example
+ * ```ts
+ * const body = await renderToString(region.render(ctx));
+ * return new Response(fragmentStyles(ctx, body) + body, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+ * ```
+ */
+export function fragmentStyles(ctx: Context, fragment: string): string {
+  const have = new Set((ctx.request.headers.get('px-sheets') ?? '').split(' ', 2000).filter((n) => SHEET_NAME_ONLY.test(n)));
+  const seen = new Set<string>();
+  let out = '';
+  for (const [name] of fragment.matchAll(SHEET_NAME)) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const sheet = have.has(name) ? undefined : registry.get(name);
+    if (sheet) out += `<style px-sheets="${name}">${sheet.text}</style>`;
+  }
+  return out;
+}
+
 /** Resolves a class attribute value: strings, sheets, arrays, and falsy values to skip. */
 export function classNames(value: unknown): string {
   if (value === null || value === undefined || value === false || value === true) return '';
