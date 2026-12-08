@@ -198,13 +198,14 @@ describe('a result with redirect: true (PEX-126)', () => {
     expect(html).toContain('<p class="px-notice" tabindex="-1" autofocus>Your browser is ready.</p>');
   });
 
-  it('does the same in place, where the fetch that follows the redirect leaves the notice for the page load', async () => {
+  it('stays in place for a form sent in place, with the link in the message', async () => {
+    // One action serves a card that updates in place and a form that goes to the link.
     const res = await submit('post_it', { 'px-target': 'box' });
-    expect(res.status).toBe(303);
-    // The in-place script's fetch follows the redirect (not a navigation), then loads the page.
-    const followed = await site.fetch(new Request(`${origin}/demo?id=7`, { headers: { cookie: cookieOf(res), 'sec-fetch-mode': 'cors', 'px-target': 'box' } }));
-    expect(await followed.text()).not.toContain('px-notice');
-    expect(followed.headers.getSetCookie().some((c) => c.includes('pexis_notice='))).toBe(false);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('px-target')).toBe('box');
+    expect(res.headers.getSetCookie().some((c) => c.includes('pexis_notice='))).toBe(false);
+    expect(await res.text()).toContain('Your browser is ready. <a href="/demo?id=7">Open your browser</a>');
   });
 
   it('goes to the link from a people-only form, not back to the page', async () => {

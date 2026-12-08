@@ -27,7 +27,8 @@ export interface ActionResult {
   link?: ResultLink;
   /**
    * Sends a person who submitted the form to the link, where the message is
-   * shown once, instead of showing the message with the link. Agents and
+   * shown once, instead of showing the message with the link. A form sent
+   * in place stays on the page and shows the link in the message. Agents and
    * scripts get the link as usual.
    */
   redirect?: boolean;

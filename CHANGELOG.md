@@ -37,6 +37,10 @@ Gaps an app builder found on 0.1.12 while building a private rental-investment f
 - **`pexis <command> --help` prints that command's help.** `pexis dev --help` started a dev server, and `pexis build --help` built the app. Every command now answers `--help`, `-h` and `pexis help <command>` with its own usage and runs nothing; a test checks each one leaves the folder untouched.
 - **`pexis check` reads private pages and says how much it checked.** Pages with `index: false` were skipped silently, so an app whose pages were all private got "0 errors, 0 warnings" after checking nothing. They are now checked by every rule except those about being found (`seo`, `aeo` and `geo`, keeping the ones that also serve people, such as `seo/title` and `aeo/main-landmark`), and left out of the sitemap rules. A private page that needs a signed-in person, and a page with parameters and no `entries()`, are listed as not checked. The report ends with "Checked 6 pages (1 kept out of search), skipped 1." New, experimental: `app.entries({ private: true })`, and in `@pexis/checks` `pagesOf(app)`, `privatePaths` and `skipped` in `checkSite()`'s options and report, and `privatePages` on a rule. RULES.md has a section on private pages.
 
+More from the same app builder, on long card grids that update in place and long settings forms.
+
+- **`redirect: true` no longer takes over a form sent in place.** An action returning `{ message, link, redirect: true }` answered 303 even to a form with `target`, so the whole page moved on, and the app read the private `Px-Target` header to tell the cases apart. A form sent in place now stays on the page with the link in the message; a plain form post still goes to the link. One way, with no new API: the action never needs to know which one sent it.
+
 ## 0.1.12 (2026-12-07)
 
 A security review of the whole framework, with every finding fixed. Six reviewers read the core, rendering, sign-in and sessions, the adapters, the data stores and jobs, and the CLI and release workflow; each fix comes with a test that fails without it.

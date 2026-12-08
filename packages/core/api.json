@@ -494,7 +494,7 @@
               "type": "boolean",
               "required": false,
               "default": null,
-              "description": "Sends a person who submitted the form to the link, where the message is\nshown once, instead of showing the message with the link. Agents and\nscripts get the link as usual.",
+              "description": "Sends a person who submitted the form to the link, where the message is\nshown once, instead of showing the message with the link. A form sent\nin place stays on the page and shows the link in the message. Agents and\nscripts get the link as usual.",
               "stability": "stable",
               "deprecated": null
             }

@@ -1267,8 +1267,10 @@ export function createApp(options: AppOptions): App {
     // happened, the person goes back there and reads it at the top.
     const goesBack = outcome.kind !== 'invalid' || action.errorsGoBack === true || Object.keys(outcome.errors).length === 0;
     // A result with redirect: true sends a person to its link, with the
-    // message shown there; agents and scripts get the link in the JSON.
-    const forward = !viaJson && outcome.kind === 'done' && outcome.result.redirect === true && outcome.result.link ? outcome.result.link.href : null;
+    // message shown there; agents and scripts get the link in the JSON. A
+    // form sent in place asked to stay on the page: the link goes in the
+    // message, so one action serves a card in a list and a form that moves on.
+    const forward = !viaJson && !target && outcome.kind === 'done' && outcome.result.redirect === true && outcome.result.link ? outcome.result.link.href : null;
     const back = forward ?? (!viaJson && action.agents === false && goesBack ? returnPage(ctx, (url) => applyRewrites(url).pathname) : null);
     const near = typeof input['px-near'] === 'string' && NEAR.test(input['px-near']) ? input['px-near'] : null;
     const notice = forward && outcome.kind === 'done'
