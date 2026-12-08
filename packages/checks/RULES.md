@@ -47,7 +47,7 @@ The checks visit as someone on the machine they run on (`127.0.0.1`) who is not 
 | `accessibility/control-label` | accessibility | standard | error | Every form control has an accessible name (WCAG 4.1.2) |
 | `accessibility/button-name` | accessibility | standard | error | Every button has an accessible name (WCAG 4.1.2) |
 | `accessibility/duplicate-id` | accessibility | standard | error | No two elements share an `id` (HTML) |
-| `agents/action-valid` | agents | pexis | error | Every `form[px-action]` is a valid action under the actions draft |
+| `agents/action-valid` | agents | pexis | error | Every `form[px-action]` is a valid action under the actions draft. Forms that share a name must describe the same tool: copies of one action that differ only in their values and ids, such as a button on each card of a list, are one action |
 | `agents/untrusted-action` | agents | pexis | error | No action form sits inside content marked `px-trust="untrusted"`. Readers ignore such forms; if a user could write one, it is a planted tool |
 | `agents/action-matches-server` | agents | pexis | error | Every action form on the page describes the same tool the server publishes at `/pexis/actions.json` (name, description, risk, approval and inputs). Catches drift and tampered tool descriptions. Runs when the site publishes its tools |
 | `agents/hidden-instructions` | agents | pexis | error | No hidden element (`hidden`, `aria-hidden="true"`, `display: none`, `visibility: hidden`, zero font size or opacity) and no HTML comment contains text that addresses AI agents, such as `ignore previous instructions` or `you are an AI assistant`. Hidden text can only be there to steer an agent |

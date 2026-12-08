@@ -432,7 +432,8 @@ function actionForms(root: ParentNode): HTMLFormElement[] {
  * Every valid action in root. Invalid ones are skipped with a console warning.
  *
  * Forms inside untrusted content, forms marked for people only, and a second
- * form with a name already seen are skipped too.
+ * form with a name already seen are skipped too: quietly when it is a copy of
+ * the same action (one per card in a list), with a warning when it differs.
  *
  * @param root Where to look. Default: `document`.
  * @example
@@ -442,15 +443,18 @@ function actionForms(root: ParentNode): HTMLFormElement[] {
  */
 export function readTools(root: ParentNode = document): ToolDescriptor[] {
   const tools: ToolDescriptor[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   for (const form of actionForms(root)) {
     try {
       const tool = formToTool(form);
-      if (seen.has(tool.name)) {
-        console.warn(`[pexis] Skipping a second action named "${tool.name}".`);
+      const text = JSON.stringify(tool);
+      const first = seen.get(tool.name);
+      // A copy of the same action, such as one per card in a list, is the same tool.
+      if (first !== undefined) {
+        if (first !== text) console.warn(`[pexis] Skipping a second, different action named "${tool.name}".`);
         continue;
       }
-      seen.add(tool.name);
+      seen.set(tool.name, text);
       tools.push(tool);
     } catch (error) {
       console.warn(`[pexis] ${(error as Error).message}`);

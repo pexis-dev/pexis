@@ -24,7 +24,7 @@ All attributes use the `px-` prefix. Readers must also accept the same names wit
 
 | Attribute | Required | Value |
 |---|---|---|
-| `px-action` | Yes | The tool name. Must match `^[a-z][a-z0-9_]{0,63}$` and be unique on the page. |
+| `px-action` | Yes | The tool name. Must match `^[a-z][a-z0-9_]{0,63}$`. Several forms on a page may share it only as copies of one action that describe the same tool, differing in their values and ids, such as a button on each card of a list. |
 | `px-description` | Yes | What the action does and what it returns, in plain language, for a model to read. Must not be empty. |
 | `px-risk` | No | `read`, `write` or `irreversible`. Defaults to `read` for `method="get"` forms and `write` otherwise. |
 | `px-confirm` | No | Boolean attribute. When present, an agent must get the user's explicit approval of the filled-in values before submitting. Always implied when `px-risk="irreversible"`. |
@@ -92,6 +92,8 @@ A control with `required` is listed in `required`. Controls that are `disabled` 
 A group of checkboxes is a list of choices, and none checked is a valid answer (an empty list): `required` on one box would require that box, and HTML has no way to require "at least one" of a group. Authors who need at least one choice should use `select multiple required`.
 
 A form with no input controls is an action that takes no input, with `"properties": {}`. This is how to write an action that is a single button: a form holding hidden inputs, if any, and its submit button.
+
+When several forms share a `px-action`, a reader derives one tool, from the first in document order, and fills that form when calling it. Copies that derive the same descriptor are one tool. A later form with the same name and a different descriptor is an authoring error: readers must ignore it and should warn.
 
 ## Calling a tool
 

@@ -374,7 +374,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Every valid action in root.",
-          "description": "Invalid ones are skipped with a console warning.\n\nForms inside untrusted content, forms marked for people only, and a second\nform with a name already seen are skipped too.",
+          "description": "Invalid ones are skipped with a console warning.\n\nForms inside untrusted content, forms marked for people only, and a second\nform with a name already seen are skipped too: quietly when it is a copy of\nthe same action (one per card in a list), with a warning when it differs.",
           "signatures": [
             {
               "text": "readTools(root?: ParentNode): ToolDescriptor[]",

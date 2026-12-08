@@ -172,4 +172,21 @@ describe('server form and browser reader agree', () => {
       values: { lines: [{ product: 'tea', quantity: '2', extras: ['bow'] }, { product: 'cake', gift: 'on' }, {}] },
       errors: { 'lines.1.quantity': 'Line 2: Quantity is required.', lines: 'Lines takes at most 2.' },
     }));
+  // One copy per card in a list: each with its own ids and the card's own
+  // record, which the page supplies. Every copy is the same tool.
+  it('copies of one action on the same page', () => {
+    const action = defineAction({
+      name: 'shortlist_deal',
+      title: 'Shortlist',
+      description: 'Adds a deal to the shortlist.',
+      risk: 'write',
+      public: true,
+      input: { listing: field.integer({ label: 'Listing', min: 1, hidden: true }), ...cases.choice! },
+      run: () => ({ message: 'ok' }),
+    });
+    document.body.innerHTML = [7, 8].map((id) => renderForm(action, { values: { listing: id, seating: id === 8 ? 'terrace' : undefined } }, { idPrefix: `deal-${id}`, target: 'deals' }).value).join('');
+    const [first, second] = Array.from(document.querySelectorAll('form'));
+    expect(formToTool(first!)).toEqual(describeAction(action));
+    expect(formToTool(second!)).toEqual(formToTool(first!));
+  });
 });

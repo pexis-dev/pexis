@@ -376,14 +376,18 @@ const actionValid = page({
   summary: 'Every form[px-action] is valid under the actions draft.',
   check: ({ document }) => {
     const issues: Issue[] = [];
-    const names = new Set<string>();
+    // Copies of one action, such as a button per card in a list, describe the
+    // same tool: their values and ids differ, which the description leaves out.
+    const described = new Map<string, string>();
     for (const form of all(document, ACTION_FORMS) as HTMLFormElement[]) {
       try {
         const tool = formToTool(form);
-        if (names.has(tool.name)) {
-          issues.push({ message: `Two actions are named "${tool.name}"; action names must be unique on a page.`, element: describeElement(form) });
+        const text = JSON.stringify(tool);
+        const first = described.get(tool.name);
+        if (first !== undefined && first !== text) {
+          issues.push({ message: `Two different actions are named "${tool.name}"; forms that share a name must describe the same action.`, element: describeElement(form) });
         }
-        names.add(tool.name);
+        if (first === undefined) described.set(tool.name, text);
         for (const [field, schema] of Object.entries(tool.inputSchema.properties)) {
           if (!schema.title) issues.push({ message: `The input "${field}" has no label, so agents cannot tell what it is.`, element: describeElement(form) });
         }

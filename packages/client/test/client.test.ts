@@ -63,6 +63,20 @@ describe('readTools', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('password'));
     warn.mockRestore();
   });
+
+  it('reads copies of one action as one tool, quietly, and warns when a second form under the name differs', () => {
+    const card = (id: number) => `<form method="post" action="/actions/shortlist" px-action="shortlist" px-description="Shortlist a deal." aria-label="Shortlist">
+      <div hidden><label for="d${id}-listing">Listing</label><input id="d${id}-listing" name="listing" type="number" min="1" required value="${id}"></div>
+      <button type="submit">Shortlist</button></form>`;
+    document.body.innerHTML = card(7) + card(8);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(readTools().map((t) => t.name)).toEqual(['shortlist']);
+    expect(warn).not.toHaveBeenCalled();
+    document.body.innerHTML = card(7) + card(8).replace('min="1"', 'min="2"');
+    expect(readTools().map((t) => t.name)).toEqual(['shortlist']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipping a second, different action named "shortlist"'));
+    warn.mockRestore();
+  });
 });
 
 describe('callTool', () => {

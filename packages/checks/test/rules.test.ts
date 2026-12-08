@@ -31,6 +31,28 @@ const good = `<!doctype html><html lang="en"><head>
 </main></body></html>`;
 
 describe('page rules', () => {
+  // The guide's card grid: one copy of the same action per record, each with
+  // its own idPrefix and the record's id as a value the page supplies.
+  it('accept copies of one action that differ only in their values and ids', async () => {
+    const { defineAction, field, renderForm } = await import('@pexis/core');
+    const shortlist = defineAction({
+      name: 'shortlist_deal',
+      title: 'Shortlist',
+      description: 'Adds a deal to the shortlist.',
+      risk: 'write',
+      public: true,
+      input: { listing: field.integer({ label: 'Listing', min: 1, hidden: true }), note: field.text({ label: 'Note', optional: true }) },
+      run: () => ({ message: 'Shortlisted.' }),
+    });
+    const cards = [7, 8, 9].map((id) => `<article>${renderForm(shortlist, { values: { listing: id } }, { idPrefix: `deal-${id}` })}</article>`).join('');
+    const page = good.replace('<h2>Book</h2>', `<h2>Deals</h2>${cards}<h2>Book</h2>`);
+    expect(run(page).filter((f) => f.rule === 'agents/action-valid' || f.rule === 'accessibility/duplicate-id')).toEqual([]);
+    // A second form under the same name that asks for something else is still an error.
+    const other = defineAction({ ...shortlist, input: { listing: field.integer({ label: 'Listing', min: 1 }) } } as never);
+    const clash = run(page.replace('<h2>Book</h2>', `${renderForm(other, {}, { idPrefix: 'other' })}<h2>Book</h2>`)).filter((f) => f.rule === 'agents/action-valid');
+    expect(clash.map((f) => f.message)).toEqual(['Two different actions are named "shortlist_deal"; forms that share a name must describe the same action.']);
+  });
+
   it('pass a well-formed page', () => {
     expect(run(good)).toEqual([]);
   });
