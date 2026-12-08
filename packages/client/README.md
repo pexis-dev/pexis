@@ -33,7 +33,7 @@ Node and Bun serve the library from the installed package; `pexis build --target
 
 Agents fill and submit the same form a person would use. Forms inside untrusted content (`px-trust="untrusted"`) are never turned into tools, and actions marked `px-confirm` ask the person to approve the values in an in-page `<dialog>`, never `confirm()`.
 
-Live regions, experimental: `@pexis/client/live` has `defineLive({ name, every, render })` and the `live([...])` plugin. A region renders its current content in the page and is refreshed from the server as HTML by a tiny script sent only to pages that have one. Nothing changes with JavaScript off.
+Live regions, experimental: `@pexis/client/live` has `defineLive({ name, every, render })` and the `live([...])` plugin. A region renders its current content in the page and is refreshed from the server as HTML by a tiny script sent only to pages that have one. Nothing changes with JavaScript off. To tell a person the rest of the page is out of date, a region compares what the page was rendered from (in its `params`) with the data now and shows a link to the same page; the core guide has the example.
 
 Updating part of the page, experimental: give `<ActionForm>` a `target` and add `inPlace()`, and with JavaScript on the form's result replaces its region instead of loading a new page. The server renders the region's new HTML through the same action endpoint; focus moves to the message or the first field with an error. With JavaScript off the form posts as always.
 

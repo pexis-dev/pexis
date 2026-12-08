@@ -776,6 +776,22 @@ export const stock = defineLive({ name: 'stock', every: 30, render: async (ctx, 
 
 The page shows the current content, so it works without JavaScript. A small script, sent only on pages with a region, fetches fresh HTML from the server every `every` seconds (at least 5) while the tab is visible. The region has `role="status"`, so screen readers announce changes politely. Treat `params` as visitor input. Use the same `css` classes in every version, since a fresh copy brings no styles of its own.
 
+**Telling the page it is out of date.** When the rest of the page goes stale, say once a background job has fetched new listings, a live region can offer a refresh instead of changing the page under the person. Pass what the page was rendered from in `params`, compare it in `render`, and show a plain link to the same page:
+
+```tsx
+export const freshness = defineLive({
+  name: 'freshness',
+  every: 15,
+  render: async (ctx, params) => {
+    const latest = await lastImport(ctx); // when the listings last changed
+    return latest > Number(params.since) ? <p>New listings are in. <a href="">Show them</a></p> : null;
+  },
+});
+// In the page: <freshness.Region params={{ since: String(data.importedAt) }} label="Listing updates" />
+```
+
+The region stays empty while the page is current. An empty `href` is the page's own address, query included, so following it loads the page again, and `role="status"` reads the line out when it appears. The person chooses when the page changes; never reload it from a script. `since` is visitor input: anything but a number compares false.
+
 ### Components
 
 ```tsx

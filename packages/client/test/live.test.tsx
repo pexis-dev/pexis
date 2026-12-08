@@ -55,3 +55,30 @@ describe('live regions', () => {
     expect(() => live([stockLive, stockLive])).toThrow('two regions');
   });
 });
+
+// The guide's pattern for "the rest of the page is out of date", as written there.
+describe('a live region that says the page is out of date', () => {
+  let importedAt = 1;
+  const lastImport = async () => importedAt;
+  const freshness = defineLive({
+    name: 'freshness',
+    every: 15,
+    render: async (_ctx, params) => {
+      const latest = await lastImport(); // when the listings last changed
+      return latest > Number(params.since) ? <p>New listings are in. <a href="">Show them</a></p> : null;
+    },
+  });
+  const page = definePage({ path: '/deals', head: { title: 'Deals', description: 'Deals.' }, load: () => ({ importedAt }), render: ({ data }) => <freshness.Region params={{ since: String(data.importedAt) }} label="Listing updates" /> });
+  const app = createApp({ origin: ORIGIN, pages: [page], plugins: [live([freshness])] });
+  const fresh = async (since: string) => (await app.fetch(new Request(`${ORIGIN}${LIVE_PATH}/freshness?since=${encodeURIComponent(since)}`))).text();
+
+  it('stays empty while the page is current, then offers a link that reloads it', async () => {
+    importedAt = 1;
+    expect(await (await app.fetch(new Request(`${ORIGIN}/deals`))).text()).toContain('<div px-live="freshness" px-live-every="15" px-live-params="since=1" role="status" aria-label="Listing updates"></div>');
+    expect(await fresh('1')).toBe('');
+    importedAt = 2;
+    expect(await fresh('1')).toBe('<p>New listings are in. <a href="">Show them</a></p>');
+    // since is visitor input: anything but a number compares false.
+    expect(await fresh('soon')).toBe('');
+  });
+});
