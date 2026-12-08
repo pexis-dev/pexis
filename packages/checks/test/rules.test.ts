@@ -198,10 +198,18 @@ describe('performance and native dialog rules', () => {
     expect(findings.some((f) => f.rule === 'performance/css-size')).toBe(true);
   });
 
-  it('warns about very large pages', () => {
-    const big = good.replace('<main>', `<main>${'<span>x</span>'.repeat(1500)}`);
-    const findings = checkPage({ url, document: new DOMParser().parseFromString(big, 'text/html') });
-    expect(findings.some((f) => f.rule === 'performance/dom-size')).toBe(true);
+  it('warns about very large pages, with advice for a long list or a long document', () => {
+    const big = good.replace('<main>', `<main><ul class="deals">${'<li><span>x</span></li>'.repeat(800)}</ul>`);
+    const list = checkPage({ url, document: new DOMParser().parseFromString(big, 'text/html') }).find((f) => f.rule === 'performance/dom-size');
+    expect(list?.message).toMatch(/^The page has \d+ elements\. .* 1600 of them are in the 800 items of ul\.deals: paginate it/);
+    expect(list?.element).toBe('ul.deals');
+    // A report on one record: many sections, none of them a long list.
+    const section = `<section><h2>Part</h2>${'<p><b>Rent</b> <span>1,200</span></p>'.repeat(30)}</section>`;
+    const report = good.replace('<main>', `<main>${section.repeat(20)}`);
+    const document = checkPage({ url, document: new DOMParser().parseFromString(report, 'text/html') }).find((f) => f.rule === 'performance/dom-size');
+    expect(document?.message).toContain('reads as one long document: split it into pages by section');
+    expect(document?.message).not.toContain('paginate');
+    expect(document?.element).toBeUndefined();
   });
 
   it('flags native alert, confirm and prompt, but not methods with the same name', () => {

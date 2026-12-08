@@ -777,10 +777,20 @@ const domSize = page({
   severity: 'warning',
   summary: `The page has at most ${BUDGETS.domElements} elements.`,
   check: ({ document }) => {
-    const count = document.getElementsByTagName('*').length;
-    return count > BUDGETS.domElements
-      ? [{ message: `The page has ${count} elements. Large pages are slower to render and to update; Lighthouse flags pages over ${BUDGETS.domElements}. Paginate long lists.` }]
-      : [];
+    const all = document.getElementsByTagName('*');
+    const count = all.length;
+    if (count <= BUDGETS.domElements) return [];
+    const intro = `The page has ${count} elements. Large pages are slower to render and to update; Lighthouse flags pages over ${BUDGETS.domElements}.`;
+    // The advice depends on what makes it large: one long list or table can
+    // be paginated, while a long document (a report on one record) cannot.
+    let list: Element | undefined;
+    for (const el of Array.from(all)) if (!list || el.children.length > list.children.length) list = el;
+    const inList = list ? list.getElementsByTagName('*').length : 0;
+    if (list && list.children.length >= 50 && inList * 2 >= count) {
+      const where = list.tagName.toLowerCase() + (list.id ? `#${list.id}` : Array.from(list.classList).slice(0, 2).map((c) => `.${c}`).join(''));
+      return [{ message: `${intro} ${inList} of them are in the ${list.children.length} items of ${where}: paginate it, or show the first items and link to the rest.`, element: where }];
+    }
+    return [{ message: `${intro} No one list makes it large, so it reads as one long document: split it into pages by section, or move detail that few people read to its own page. A document that must stay in one piece, such as a report to print, can: this warns about how fast it renders, not that it is wrong.` }];
   },
 });
 

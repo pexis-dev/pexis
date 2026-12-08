@@ -68,7 +68,7 @@ Budgets for what a page makes visitors download and the browser process. Script 
 |---|---|---|---|---|
 | `performance/javascript-size` | performance | platform | warning | The page loads at most 100 KB of JavaScript |
 | `performance/css-size` | performance | platform | warning | The page loads at most 50 KB of CSS |
-| `performance/dom-size` | performance | platform | warning | The page has at most 1,400 elements, the size Lighthouse flags |
+| `performance/dom-size` | performance | platform | warning | The page has at most 1,400 elements, the size Lighthouse flags. When one list or table holds most of them, the message names it and says to paginate; otherwise the page is one long document, such as a report on one record, and the message says to split it by section or to keep it whole if it must be read in one piece |
 
 ## Browser rules
 
