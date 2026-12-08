@@ -379,42 +379,85 @@ async function check(): Promise<void> {
   process.exit(report.errors > 0 ? 1 : 0);
 }
 
+// Each command's usage and what it does: the general help lists them all,
+// and `pexis <command> --help` prints one, without running anything.
+const COMMANDS: Record<string, { usage: string; text: string[] }> = {
+  new: {
+    usage: 'new <folder> [--agent claude|gemini|none] [--no-install]',
+    text: ['Create a starter app, with AGENTS.md for coding agents,', 'install it with the package manager you ran this from,', 'and offer to start it'],
+  },
+  dev: {
+    usage: 'dev [--port 3000]',
+    text: ['Build, run, rebuild and restart on every change, and', 'reload open pages (with the dev toolbar plugin)'],
+  },
+  build: {
+    usage: 'build [--minify] [--target node|bun|cloudflare]',
+    text: ['Build for production (default target: node)'],
+  },
+  check: {
+    usage: 'check [--json] [--browser]',
+    text: ['Build, then check every page; exits 1 on errors. With', '--browser, also loads each page in Chromium (Playwright,', 'installed by the app) for Core Web Vitals and contrast'],
+  },
+  infra: {
+    usage: 'infra [--target <host>] [--tool <iac>]',
+    text: [
+      'Write the files to run the app on a host: a Dockerfile,',
+      'and its infrastructure in Terraform/OpenTofu, AWS CDK,',
+      'Pulumi, CloudFormation, SAM or Bicep (or wrangler.toml for',
+      'Cloudflare). Targets: docker, cloudflare, aws-ec2,',
+      'aws-lambda, cloud-run, azure-container-apps',
+    ],
+  },
+  ci: {
+    usage: 'ci [--platform <name>]',
+    text: [
+      'Write a CI workflow that installs, type-checks, tests,',
+      'runs pexis check, builds and audits on every push: github,',
+      'gitlab, bitbucket, azure, circleci, jenkins or travis. Asks',
+      'before replacing a file it did not write',
+    ],
+  },
+  routes: {
+    usage: 'routes',
+    text: ['List the pages and actions in pages/, actions/ and', 'controllers/, and write pexis.gen.ts'],
+  },
+  translate: {
+    usage: 'translate --from <lang> [--dir messages]',
+    text: [
+      'Fill missing messages in <dir>/<lang>.json files with the',
+      'model named by PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, into',
+      '<lang>.review.json files to check. Without a model, lists',
+      'what is missing.',
+    ],
+  },
+};
+const APP_OPTION = '  --app <file>        The app file (default: app.tsx, app.ts, app.jsx or app.js)';
+// Commands that build the app, and so read --app.
+const READS_APP = new Set(['dev', 'build', 'check', 'routes']);
+
 const help = `Usage: pexis <command>
 
-  new <folder> [--agent claude|gemini|none] [--no-install]
-                      Create a starter app, with AGENTS.md for coding agents,
-                      install it with the package manager you ran this from,
-                      and offer to start it
-  dev [--port 3000]   Build, run, rebuild and restart on every change, and
-                      reload open pages (with the dev toolbar plugin)
-  build [--minify] [--target node|bun|cloudflare]
-                      Build for production (default target: node)
-  check [--json] [--browser]
-                      Build, then check every page; exits 1 on errors. With
-                      --browser, also loads each page in Chromium (Playwright,
-                      installed by the app) for Core Web Vitals and contrast
-  infra [--target <host>] [--tool <iac>]
-                      Write the files to run the app on a host: a Dockerfile,
-                      and its infrastructure in Terraform/OpenTofu, AWS CDK,
-                      Pulumi, CloudFormation, SAM or Bicep (or wrangler.toml for
-                      Cloudflare). Targets: docker, cloudflare, aws-ec2,
-                      aws-lambda, cloud-run, azure-container-apps
-  ci [--platform <name>]
-                      Write a CI workflow that installs, type-checks, tests,
-                      runs pexis check, builds and audits on every push: github,
-                      gitlab, bitbucket, azure, circleci, jenkins or travis. Asks
-                      before replacing a file it did not write
-  routes              List the pages and actions in pages/, actions/ and
-                      controllers/, and write pexis.gen.ts
-  translate --from <lang> [--dir messages]
-                      Fill missing messages in <dir>/<lang>.json files with the
-                      model named by PEXIS_AI_PROVIDER and PEXIS_AI_MODEL, into
-                      <lang>.review.json files to check. Without a model, lists
-                      what is missing.
+${Object.values(COMMANDS)
+  .map(({ usage, text }) => `  ${usage}\n${text.map((line) => `                      ${line}`).join('\n')}`)
+  .join('\n')}
 
-  --app <file>        The app file (default: app.tsx, app.ts, app.jsx or app.js)`;
+  pexis <command> --help prints one command's help.
+
+${APP_OPTION}`;
+
+/** One command's help. */
+function commandHelp(name: string): string {
+  const { usage, text } = COMMANDS[name]!;
+  return `Usage: pexis ${usage}${READS_APP.has(name) ? ' [--app <file>]' : ''}\n\n${text.map((line) => `  ${line}`).join('\n')}${READS_APP.has(name) ? `\n\n${APP_OPTION}` : ''}`;
+}
 
 try {
+  // Asking for help never runs the command: `pexis dev --help` must not start a server.
+  const helpFor = command && Object.hasOwn(COMMANDS, command) && (rest.includes('--help') || rest.includes('-h')) ? command : command === 'help' && rest[0] && Object.hasOwn(COMMANDS, rest[0]) ? rest[0] : null;
+  if (helpFor) {
+    console.log(commandHelp(helpFor));
+    process.exit(0);
+  }
   switch (command) {
     case 'new': {
       const target = rest.find((a) => !a.startsWith('--'));
@@ -513,6 +556,7 @@ try {
     case undefined:
     case 'help':
     case '--help':
+    case '-h':
       console.log(help);
       break;
     default:

@@ -34,6 +34,7 @@ Gaps an app builder found on 0.1.12 while building a private rental-investment f
 - **`jobs/` is a folder of its own.** The guide's job example lives in `jobs/`, but the folder rules let actions import only `lib/`. Now `jobs/` is a layer: actions may import jobs to enqueue them, jobs may use `lib/` and actions (for `ctx.call`) but nothing that renders, and `lib/` may not import jobs. `structure/layers` checks it, and RULES.md and the guide's table say so.
 - **An async render that returns nothing renders nothing.** `renderToString()` threw "A render returned object" for an async component or live region whose promise resolved to `null`, though its own message says null is allowed. Found while writing the live-region pattern below.
 - **The guide shows how a live region says the page is out of date.** No new API: the page passes what it was rendered from in the region's `params`, and the region shows "New listings are in" with a plain link to the same page once the data is newer, so the person chooses when the page changes. The example is tested as written. A way for a region to update other regions or reload the page was left out: a link does it without a script, and a page that changes under someone loses their place.
+- **`pexis <command> --help` prints that command's help.** `pexis dev --help` started a dev server, and `pexis build --help` built the app. Every command now answers `--help`, `-h` and `pexis help <command>` with its own usage and runs nothing; a test checks each one leaves the folder untouched.
 
 ## 0.1.12 (2026-12-07)
 
