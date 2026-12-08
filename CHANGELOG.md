@@ -15,6 +15,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 - **A link or a search can update a region it is not inside.** A control had to sit inside the region it updated, so a search box in the site's header, a filter beside a list, or a pager above and below it loaded the whole page. A link, or a GET form that goes to a page (no `px-action`), may now name a region anywhere on the page: the region is replaced, the control stays as the person left it, and focus moves to the region. An action's form must still be inside its region, since the reply brings it back with its message and errors; to change another part of the page too, it names that part in `also`. A region inside untrusted content is never updated. A GET form's own `#fragment` now stays in the address after an in-place search, as it does after a page load. With JavaScript off nothing changes. The actions spec says how, with a conformance test; `agents/target-region` now accepts these and names a region inside untrusted content; the demo menu has a search for earlier menus outside their list, and browser tests cover it with JavaScript on and off.
 
+- **Servers that start together on one SQLite file no longer fail to open it.** Opening a file turns on write-ahead logging, which needs a lock, and SQLite does not always wait for it as it waits for other locks: when several processes opened one file at once, one could stop at once with `database is locked`, in about one start in six in a test of four processes. The SQLite drivers for Node and Bun now try that step again for up to the same five seconds. Found when CI failed on that test.
+
 ## 0.1.16 (2026-12-08)
 
 A fix for apps that stop gracefully on their own, and one new warning. New API is experimental.

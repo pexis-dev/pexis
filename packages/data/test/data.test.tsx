@@ -13,6 +13,7 @@ import { scriptedModel } from '@pexis/ai';
 import { models } from '@pexis/models';
 import { approvalStore, auditStore, data, usageStore, rateLimitStore, sessionStore, sql } from '../src/index.js';
 import { sqlite } from '../src/node.js';
+import { retryWhileBusy, singleConnectionDriver } from '../src/single.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'pexis-data-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -96,6 +97,28 @@ describe('sqlite on node:sqlite', () => {
     const db = sqlite({ file });
     expect(await db.get(sql`SELECT count(*) AS rows, min(n) AS low FROM race`)).toEqual({ rows: 300001, low: -1 });
     db.close();
+  });
+
+  it('tries turning on WAL again while another process holds the file, and gives up only after the wait', () => {
+    const busy = Object.assign(new Error('database is locked'), { errcode: 5 });
+    const ran: string[] = [];
+    let refusals = 2;
+    singleConnectionDriver({
+      all: () => [],
+      run: () => ({ changes: 0 }),
+      exec: (text) => {
+        ran.push(text);
+        if (text.includes('journal_mode') && refusals-- > 0) throw busy;
+      },
+      close: () => {},
+    });
+    expect(ran).toEqual(['PRAGMA busy_timeout = 5000', 'PRAGMA journal_mode = WAL', 'PRAGMA journal_mode = WAL', 'PRAGMA journal_mode = WAL', 'PRAGMA foreign_keys = ON']);
+    // Other errors are not retried, and a lock that outlasts the wait is reported.
+    const other = new Error('no such table');
+    let tries = 0;
+    expect(() => retryWhileBusy(() => { tries++; throw other; }, 1000, () => {})).toThrow(other);
+    expect(tries).toBe(1);
+    expect(() => retryWhileBusy(() => { throw busy; }, 0, () => {})).toThrow('database is locked');
   });
 
   it('commits, rolls back, and nests transactions with savepoints', async () => {

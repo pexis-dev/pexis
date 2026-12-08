@@ -20,11 +20,46 @@ export interface SyncEngine {
   close(): void;
 }
 
+/** Whether a SQLite error says another connection holds a lock (SQLITE_BUSY), from node:sqlite or bun:sqlite. */
+function isBusy(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { errcode?: unknown; errno?: unknown; code?: unknown; message?: unknown };
+  return e.errcode === 5 || e.errno === 5 || e.code === 'SQLITE_BUSY' || (typeof e.message === 'string' && /database is locked/i.test(e.message));
+}
+
+/**
+ * Runs a statement again while SQLite answers SQLITE_BUSY, for up to
+ * timeoutMs. The connection is synchronous, so the wait between tries blocks
+ * the thread; it happens only while opening, before any request is served.
+ */
+export function retryWhileBusy(run: () => void, timeoutMs = 5000, sleep: (ms: number) => void = sleepSync): void {
+  const deadline = Date.now() + timeoutMs;
+  for (let wait = 10; ; wait = Math.min(wait * 2, 200)) {
+    try {
+      run();
+      return;
+    } catch (error) {
+      if (!isBusy(error) || Date.now() + wait > deadline) throw error;
+      sleep(wait);
+    }
+  }
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 export function singleConnectionDriver(engine: SyncEngine): Driver {
   // A short wait instead of an error when another process holds a lock, then
   // write-ahead logging and enforced foreign keys. The wait comes first: turning
   // on WAL needs a lock, which another process opening the file may hold.
-  engine.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  // SQLite does not always use that wait for it: while several processes open
+  // one file together, one can be told "database is locked" at once, so a
+  // server starting beside another would fail (one run in six in a test of
+  // four). So the switch is tried again for as long as the wait would last.
+  engine.exec('PRAGMA busy_timeout = 5000');
+  retryWhileBusy(() => engine.exec('PRAGMA journal_mode = WAL'));
+  engine.exec('PRAGMA foreign_keys = ON');
 
   // The nesting depth of the transaction this async flow owns, if any.
   const owner = new AsyncLocalStorage<{ depth: number }>();
