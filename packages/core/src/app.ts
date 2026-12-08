@@ -320,6 +320,19 @@ function wantsJson(ctx: Context): boolean {
   return (ctx.request.headers.get('accept') ?? '').includes('application/json');
 }
 
+function hasJsonBody(ctx: Context): boolean {
+  return (ctx.request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() === 'application/json';
+}
+
+/**
+ * A script or an agent, not a person's page: it asks for JSON, or sends it.
+ * An HTML form cannot send application/json, so a JSON body is never a
+ * person's form, whatever the Accept header says or leaves out.
+ */
+function fromScript(ctx: Context): boolean {
+  return wantsJson(ctx) || hasJsonBody(ctx);
+}
+
 /**
  * The in-place region a person's form asked to update (the Px-Target header,
  * sent by the in-place script), or null for a whole page. JSON wins, a token
@@ -1231,7 +1244,7 @@ export function createApp(options: AppOptions): App {
       const why = agentRefusal(ctx.agent, action);
       if (why) return refused(action, ctx, json({ ok: false, message: why }, 403));
     }
-    if (action.agents === false && (ctx.request.headers.get('accept') ?? '').includes('application/json')) {
+    if (action.agents === false && fromScript(ctx)) {
       return refused(action, ctx, json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403));
     }
     let input: Record<string, unknown>;
@@ -1255,8 +1268,7 @@ export function createApp(options: AppOptions): App {
     // allows no other fields: a misspelled optional field is an error, not
     // silently dropped. Forms and query strings may carry extras (a button's
     // name, a tracking parameter), so they are not held to it.
-    const jsonBody = (ctx.request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() === 'application/json';
-    const outcome = await runAction(action, ctx, input, jsonBody);
+    const outcome = await runAction(action, ctx, input, hasJsonBody(ctx));
     const viaJson = (ctx.request.headers.get('accept') ?? '').includes('application/json');
     emit({
       action: action.name,
@@ -1317,8 +1329,7 @@ export function createApp(options: AppOptions): App {
       throw new Error(`ctx.call: "${target.name}" needs approval before it runs, so it can be called only from an action that needs approval too (confirm: true).`);
     }
     const started = performance.now();
-    const viaJson = (ctx.request.headers.get('accept') ?? '').includes('application/json');
-    const peopleOnly = target.agents === false && (viaJson || ctx.agent !== undefined);
+    const peopleOnly = target.agents === false && (fromScript(ctx) || ctx.agent !== undefined);
     const outcome: Outcome | { kind: 'refused' } = peopleOnly ? { kind: 'refused' } : await runAction(target, ctx, input, true);
     emit({
       action: target.name,

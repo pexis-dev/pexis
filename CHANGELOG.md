@@ -4,6 +4,10 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+Gaps apps found on 0.1.12 and 0.1.13.
+
+- **A JSON body to a people-only action is refused.** An action with `agents: false` refused a call with 403 only when its `Accept` header asked for JSON; a POST with `Content-Type: application/json` and no `Accept` got the HTML page with the action's form. An HTML form cannot send `application/json`, so a JSON body is now refused the same way, and `ctx.call` from such a request refuses a people-only action too.
+
 ## 0.1.13 (2026-12-07)
 
 What three apps building on 0.1.12 found missing: model calls that can be canceled and search the web, kinder people-only forms, and many smaller form, job, live-region and CLI gaps. New API is experimental.

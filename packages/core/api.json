@@ -141,7 +141,7 @@
               "type": "boolean",
               "required": false,
               "default": null,
-              "description": "Offer this action to AI agents. Default true. False keeps it out of\n/pexis/actions.json and WebMCP, renders its form as a plain form, and\nrefuses agent-style (JSON) calls. Browser agents that fill in the form\nlike a person cannot be told apart, so protect sensitive actions with\nre-authentication as well.",
+              "description": "Offer this action to AI agents. Default true. False keeps it out of\n/pexis/actions.json and WebMCP, renders its form as a plain form, and\nrefuses agent-style calls: those that ask for JSON or send a JSON body,\nwhich an HTML form cannot send. Browser agents that fill in the form\nlike a person cannot be told apart, so protect sensitive actions with\nre-authentication as well.",
               "stability": "stable",
               "deprecated": null
             },

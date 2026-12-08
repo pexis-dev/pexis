@@ -125,7 +125,8 @@ export interface ActionDefinition<F extends Fields> {
   /**
    * Offer this action to AI agents. Default true. False keeps it out of
    * /pexis/actions.json and WebMCP, renders its form as a plain form, and
-   * refuses agent-style (JSON) calls. Browser agents that fill in the form
+   * refuses agent-style calls: those that ask for JSON or send a JSON body,
+   * which an HTML form cannot send. Browser agents that fill in the form
    * like a person cannot be told apart, so protect sensitive actions with
    * re-authentication as well.
    */
