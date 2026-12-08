@@ -470,6 +470,30 @@ describe('plugin routes', () => {
   });
 });
 
+describe('an action called with the wrong method', () => {
+  const find = defineAction({ name: 'find', title: 'Find', description: 'Finds.', risk: 'read', public: true, input: {}, run: () => ({ message: 'found' }) });
+  const save = defineAction({ name: 'save', title: 'Save', description: 'Saves.', risk: 'write', public: true, input: {}, run: () => ({ message: 'saved' }) });
+  const app = createApp({ origin, actions: [find, save] });
+
+  it('answers JSON naming the method to use, with Allow, when JSON is asked for', async () => {
+    const res = await app.fetch(new Request(`${origin}/actions/find`, { method: 'POST', headers: { accept: 'application/json', origin, 'content-type': 'application/json' }, body: '{}' }));
+    expect(res.status).toBe(405);
+    expect(res.headers.get('allow')).toBe('GET, HEAD');
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual({ ok: false, message: 'Use GET or HEAD for this address.' });
+    const get = await app.fetch(new Request(`${origin}/actions/save`, { headers: { accept: 'application/json' } }));
+    expect(get.headers.get('allow')).toBe('POST');
+    expect(await get.json()).toEqual({ ok: false, message: 'Use POST for this address.' });
+  });
+
+  it('answers a page otherwise, like any address', async () => {
+    const res = await app.fetch(new Request(`${origin}/actions/find`, { method: 'POST', headers: { origin }, body: '' }));
+    expect(res.status).toBe(405);
+    expect(res.headers.get('allow')).toBe('GET, HEAD');
+    expect(await res.text()).toContain('<h1>Method not allowed</h1>');
+  });
+});
+
 describe('refused action calls', () => {
   it('are recorded, so floods and bad requests show in the admin', async () => {
     const events: ActionEvent[] = [];

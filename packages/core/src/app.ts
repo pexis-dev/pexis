@@ -1202,7 +1202,8 @@ export function createApp(options: AppOptions): App {
   async function actionResponse(action: Action, ctx: Context): Promise<Response> {
     const method = ctx.request.method === 'HEAD' ? 'GET' : ctx.request.method;
     if (method !== action.method) {
-      return refused(action, ctx, new Response('Method not allowed', { status: 405, headers: { allow: action.method } }));
+      // As for any address: JSON for a caller that asks for it, naming the method to use.
+      return refused(action, ctx, await wrongMethod(ctx, action.method === 'GET' ? ['GET', 'HEAD'] : ['POST']));
     }
     // Counted before the body is read, so a flood costs as little as possible.
     // Reads and writes count separately, so heavy searching never locks a client out of booking.
