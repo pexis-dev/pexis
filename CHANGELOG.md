@@ -4,6 +4,16 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.13 (2026-12-07)
+
+What three apps building on 0.1.12 found missing: model calls that can be canceled and search the web, kinder people-only forms, and many smaller form, job, live-region and CLI gaps. New API is experimental.
+
+- **Upgrading:**
+  - `pexis check` now checks pages with `index: false` too (every rule except the search-engine ones), so an app whose pages are private may see new errors to fix.
+  - `pexis <command>` now refuses an option it does not take, so a script with a mistyped flag stops instead of running without it.
+  - A form sent in place (`target`) to an action that returns `redirect: true` now stays on its page; plain form posts still redirect. Code that read the `px-target` header to get this can drop it.
+  - `db.batch()` resolves to one `{ changes, lastInsertRowid }` per statement instead of nothing.
+
 Gaps an app builder found while building a feature that searches the web with a model.
 
 - **A model call can be canceled.** `ModelRequest` has `signal` (experimental), and the Anthropic and OpenAI providers pass it to their SDK. `ctx.ai.answer()` passes `ctx.signal`, so a model call still running when the request runs out of time stops, no other model is tried, and the answer comes from the fallback.

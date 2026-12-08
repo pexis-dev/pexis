@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/components",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "entries": [
     {
       "import": "@pexis/components",
