@@ -281,6 +281,8 @@ A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call
 
 An action on one record, such as "update this deal", takes the record's id as a field marked `hidden: true` (experimental), and the page gives the value: `deal: field.integer({ label: 'Deal', min: 1, hidden: true })` with `<ActionForm action={updateDeal} values={{ deal: deal.id }} />`. The form sends it from inside an element with the `hidden` attribute, so people never see a box for it; agents still see it in the tool description and send it like any other field. It is not a secret and not a lock: check in `permission` that the person may act on the record it names. Rendering the form without a value for a required hidden field throws, and an error for it (`invalid({ deal: 'That deal was removed.' })`) is shown above the button, where people can read it. Files, lists and the fields of a list's rows cannot be hidden.
 
+A long form reads better in groups. Give fields a `section` (experimental) and the fields next to each other with the same section are rendered in one `<fieldset>` whose `<legend>` is the section: `address: field.text({ label: 'Address', section: 'Property' })`. Keep each section's fields together in `input`, since the form keeps their order; a section split in two throws. Style the groups with `.px-section`. Sections change nothing for agents.
+
 ### Rows of fields
 
 When the input is a list of like things, such as the lines of an order or the guests on a booking, use `field.list`:

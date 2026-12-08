@@ -24,6 +24,15 @@ export interface FieldBase {
    * @experimental
    */
   hidden?: boolean;
+  /**
+   * A heading to group the field under, for a long form: fields next to
+   * each other with the same section are rendered in one fieldset, whose
+   * legend is this text. Fields of one section must be next to each other in
+   * `input`. Not part of the schema; not for the fields of a list's rows.
+   *
+   * @experimental
+   */
+  section?: string;
 }
 
 /** A text input, or a textarea with `multiline`. The value is a string. */
@@ -413,6 +422,7 @@ export const field = {
       // A file cannot be refilled when a row is added without JavaScript, and
       // agents are never handed files; a list in a list has no form for people.
       if (kind === 'file' || kind === 'list') throw new Error(`${where}: the row field "${name}" is a ${kind}, which rows cannot hold.`);
+      if (options.fields[name]!.section !== undefined) throw new Error(`${where}: the row field "${name}" has a section; sections group an action's own fields, and each row is already a group.`);
       if (options.fields[name]!.hidden) throw new Error(`${where}: the row field "${name}" is hidden, which rows cannot be: a row the page adds has no value for it.`);
     }
     const min = options.min ?? 0;

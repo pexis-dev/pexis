@@ -47,7 +47,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `defineFieldKind(kind)` | A new kind of field that renders a standard control and parses its value. |
 | `Action`, `ActionDefinition`, `ActionContext`, `ActionResult`, `Invalid`, `Risk` | The types of an action, what it receives and what `run` returns (`message`, `data`, `link`, and `redirect: true` to send a person to the link). |
 | `ResultLink` | `{ href, text }`: the one link a result may carry, shown with the message. Only a path or a URL on the app's own origin is kept; anything else is dropped and logged. |
-| `FieldBase` | What every field takes: `label`, `description`, `optional`, and `hidden` (experimental: a value the page supplies, such as a record's id, sent from a hidden part of the form and still described to agents). |
+| `FieldBase` | What every field takes: `label`, `description`, `optional`, `hidden` (experimental: a value the page supplies, such as a record's id, sent from a hidden part of the form and still described to agents), and `section` (experimental: a heading; fields next to each other with the same one are rendered in a fieldset). |
 | `Field`, `Fields`, `TextField`, `IntegerField`, `NumberField`, `DateField`, `ChoiceField`, `ChoicesField`, `ChoiceOption`, `LoadOptions`, `BooleanField`, `FileField`, `ListField`, `CustomField`, `FieldKind`, `ControlProps` | The types of fields and field kinds. |
 | `Infer` | The typed input an action's `run` receives, from its fields. |
 | `validate(fields, input)` | Checks input against fields, as the server does on every call. |
@@ -138,4 +138,4 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 These may change or go without a deprecation period while they are designed:
 
 - In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/webhooks`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
-- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.
+- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

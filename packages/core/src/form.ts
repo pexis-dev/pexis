@@ -244,6 +244,40 @@ ${line}<button type="submit"${text ? html` aria-describedby="${prefix}-confirm"`
 }
 
 /**
+ * The fields, rendered in order, with each run of fields that share a
+ * section inside a fieldset whose legend names it. Order is kept, so the
+ * schema a reader derives from the form lists the fields as the action does;
+ * a section split in two is an error rather than a silent reorder.
+ */
+function sections(action: Action, render: (name: string, f: Field) => SafeHtml): SafeHtml[] {
+  const out: SafeHtml[] = [];
+  const done = new Set<string>();
+  let current: { title: string; blocks: SafeHtml[] } | undefined;
+  const close = () => {
+    if (!current) return;
+    out.push(html`<fieldset class="px-section"><legend>${current.title}</legend>
+${current.blocks}
+</fieldset>`);
+    done.add(current.title);
+    current = undefined;
+  };
+  for (const [name, f] of Object.entries(action.input)) {
+    const title = f.section;
+    if (title !== current?.title) close();
+    if (title === undefined) {
+      out.push(render(name, f));
+      continue;
+    }
+    if (title.trim() === '') throw new Error(`The field "${name}" of "${action.name}" has an empty section.`);
+    if (done.has(title)) throw new Error(`The fields of the section "${title}" in "${action.name}" must be next to each other; "${name}" comes after another section.`);
+    current ??= { title, blocks: [] };
+    current.blocks.push(render(name, f));
+  }
+  close();
+  return out;
+}
+
+/**
  * Renders the action as an accessible HTML form carrying the px- attributes
  * of the actions spec, without JSX, for the `html` template path. A reader
  * that parses this form derives the same tool descriptor as describeAction()
@@ -260,7 +294,7 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   const url = options.url ?? `/actions/${action.name}`;
   if (options.submitLabel !== undefined && options.submitLabel.trim() === '') throw new Error(`The submit label for "${action.name}" is empty; leave it out to use the action's title.`);
   const label = options.submitLabel ?? action.title;
-  const fields = Object.entries(action.input).map(([name, f]) =>
+  const fields = sections(action, (name, f) =>
     f.kind === 'list' ? listBlock(name, f, prefix, state, url) : (f.hidden ? hiddenBlock : fieldBlock)(name, f, `${prefix}-${name}`, state.values?.[name], state.errors?.[name]),
   );
   // Pressing Enter in a field "clicks" the form's first submit button. A

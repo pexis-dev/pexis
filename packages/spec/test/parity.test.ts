@@ -119,6 +119,15 @@ describe('server form and browser reader agree', () => {
       undefined,
       { values: { deal: 42 }, errors: { deal: 'That deal is gone.' } },
     ));
+  // Sections are fieldsets around fields; a radio group or a list inside one is read as before.
+  it('fields grouped in sections', () =>
+    check({
+      name: field.text({ label: 'Name', section: 'About you' }),
+      size: inputs.radio({ label: 'Size', section: 'About you', options: [{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }] }),
+      lines: field.list({ label: 'Lines', itemLabel: 'Line', section: 'Order', fields: { qty: field.integer({ label: 'Quantity' }) } }),
+      gift: field.boolean({ label: 'Gift', section: 'Order' }),
+      notes: field.text({ label: 'Notes', optional: true }),
+    }));
   // The button's text changes for people; the tool keeps the action's title.
   it('forms with their own submit label', () => {
     check(cases.integer!, 'read', false, undefined, {}, 'Search again');

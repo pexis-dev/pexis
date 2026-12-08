@@ -110,3 +110,24 @@ describe('a submit label for one form', () => {
     expect(() => renderForm(make({}), {}, { submitLabel: ' ' })).toThrow('The submit label for "sign_out" is empty');
   });
 });
+
+describe('sections', () => {
+  const listing = make({}, {
+    address: field.text({ label: 'Address', section: 'Property' }),
+    beds: field.integer({ label: 'Bedrooms', section: 'Property' }),
+    price: field.integer({ label: 'Price', section: 'Money' }),
+    notes: field.text({ label: 'Notes', optional: true }),
+  });
+
+  it('group fields next to each other under a legend, in order', () => {
+    const form = String(renderForm(listing));
+    expect(form).toMatch(/<fieldset class="px-section"><legend>Property<\/legend>\n<div class="px-field"><label for="sign_out-address">Address<\/label>.*<label for="sign_out-beds">Bedrooms<\/label>.*<\/fieldset><fieldset class="px-section"><legend>Money<\/legend>\n<div class="px-field"><label for="sign_out-price">Price<\/label>.*<\/fieldset><div class="px-field"><label for="sign_out-notes">/s);
+  });
+
+  it('cannot be split in two, be empty, or group the fields of a row', () => {
+    const split = make({}, { a: field.text({ label: 'A', section: 'One' }), b: field.text({ label: 'B', section: 'Two' }), c: field.text({ label: 'C', section: 'One' }) });
+    expect(() => renderForm(split)).toThrow('The fields of the section "One" in "sign_out" must be next to each other; "c" comes after another section.');
+    expect(() => renderForm(make({}, { a: field.text({ label: 'A', section: ' ' }) }))).toThrow('has an empty section');
+    expect(() => field.list({ label: 'Lines', itemLabel: 'Line', fields: { a: field.text({ label: 'A', section: 'One' }) } })).toThrow('has a section');
+  });
+});

@@ -2676,6 +2676,15 @@
               "description": "Supplied by the page, not typed by people, such as the id of the record\na form acts on: the form carries the control, with its label, inside an\nelement with the `hidden` attribute, so people never see it, and sends\nthe value the page gives in `values`. Agents still see it in the tool\ndescription and send it, so check in `permission` that the person may\nact on the record it names. Not for files or lists.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "section",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A heading to group the field under, for a long form: fields next to\neach other with the same section are rendered in one fieldset, whose\nlegend is this text. Fields of one section must be next to each other in\n`input`. Not part of the schema; not for the fields of a list's rows.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
