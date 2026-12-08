@@ -66,6 +66,39 @@ describe('pages kept out of search', () => {
     expect(text).toContain('Checked 2 pages (1 kept out of search), skipped 2.');
   });
 
+  it('skip robots.txt and the sitemap when no page is public, as for a console on part of a site', async () => {
+    const { createApp, definePage } = await import('@pexis/core');
+    const { pagesOf } = await import('../src/runner.js');
+    const { jsx, Fragment } = await import('@pexis/core/jsx-runtime');
+    // A signed-in console whose other paths, robots.txt included, are served elsewhere (S3).
+    const product = definePage({
+      path: '/org/github/products/:product',
+      index: false,
+      head: { title: 'GitHub', description: 'Choose what a product may do on GitHub.' },
+      render: ({ params }) => jsx(Fragment, { children: [jsx('h1', { children: `${params.product} on GitHub` }), jsx('p', { children: jsx('img', { src: '/gh.png' } as never) })] }),
+      // Example addresses for the checks: a private page is never in the sitemap.
+      entries: () => [{ product: 'petros' }],
+    });
+    const app = createApp({ origin: 'https://example.com', pages: [product] });
+    const pages = await pagesOf(app);
+    expect(pages).toEqual({ paths: [], privatePaths: ['/org/github/products/petros'], skipped: [] });
+    const report = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...pages });
+    // The page's own accessibility is still checked; nothing asks for files the app does not own.
+    expect(report.findings.map((f) => f.rule)).toEqual(['accessibility/img-alt']);
+    expect(formatReport(report)).toContain('robots.txt and the sitemap were not checked: no page is public.');
+  });
+
+  it('still ask for robots.txt and the sitemap once one page is public', async () => {
+    const { createApp, definePage } = await import('@pexis/core');
+    const { pagesOf } = await import('../src/runner.js');
+    const { jsx } = await import('@pexis/core/jsx-runtime');
+    const home = definePage({ path: '/', head: { title: 'Home', description: 'The home page of this test site.' }, render: () => jsx('h1', { children: 'Home' }) });
+    const app = createApp({ origin: 'https://example.com', pages: [home] });
+    const report = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...(await pagesOf(app)) });
+    expect(report.findings.map((f) => f.rule)).toEqual(expect.arrayContaining(['site/robots-txt', 'site/sitemap']));
+    expect(formatReport(report)).not.toContain('were not checked');
+  });
+
   it('never let an empty run look like a pass', async () => {
     const report = await checkSite({ handler: bare, origin: 'https://example.com', paths: [] });
     expect(formatReport(report)).toContain('Checked 0 pages, skipped 0.');

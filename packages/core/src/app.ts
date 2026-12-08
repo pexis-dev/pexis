@@ -289,8 +289,21 @@ function onSite(href: string, base: URL | string): URL | null {
 }
 
 /**
+ * An action's external link as a URL, or null: a full http or https URL,
+ * since a relative one would resolve against this site, and no user name or
+ * password, which can make "https://bank.example@evil.example" read as the
+ * wrong host.
+ */
+function offSite(href: string): URL | null {
+  if (typeof href !== 'string' || !URL.canParse(href)) return null;
+  const url = new URL(href);
+  return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password ? url : null;
+}
+
+/**
  * The result with its link kept only when it stays on this site: a path, or a
- * URL on the app's own origin, stored as a path. Anything else (another site,
+ * URL on the app's own origin, stored as a path, or a URL on another site the
+ * action marked `external` (write actions only). Anything else (another site,
  * javascript:, a malformed URL, empty text) is a mistake in the action, so it
  * is dropped and logged rather than rendered.
  */
@@ -302,6 +315,13 @@ function withSafeLink(action: Action, result: ActionResult, ctx: Context): Actio
   const { link, ...rest } = result;
   const href = typeof link?.href === 'string' ? link.href : '';
   const text = typeof link?.text === 'string' ? link.text.trim() : '';
+  if (link?.external === true) {
+    const away = text && text.length <= 200 && action.method === 'POST' ? offSite(href) : null;
+    if (away) return away.origin === ctx.url.origin ? { ...rest, link: { href: away.pathname + away.search + away.hash, text } } : { ...rest, link: { href: away.href, text, external: true } };
+    console.error(`[pexis] Action "${action.name}" returned an external link that is not a full http or https URL without a user name, has no text, or comes from a read action (a GET anyone can link to); it was dropped${rest.redirect ? ', and the person stays on the result' : ''}.`);
+    const { redirect: _, ...kept } = rest;
+    return kept;
+  }
   const url = text && text.length <= 200 ? onSite(href, ctx.url) : null;
   if (!url) {
     console.error(`[pexis] Action "${action.name}" returned a link that is not on this site, or has no text; it was dropped${rest.redirect ? ', and the person stays on the result' : ''}.`);
@@ -1345,8 +1365,12 @@ export function createApp(options: AppOptions): App {
 
   function noticeFor(action: Action, outcome: Outcome): Notice {
     switch (outcome.kind) {
-      case 'done':
-        return { message: outcome.result.message.slice(0, NOTICE_MAX), ...(outcome.result.link ? { link: outcome.result.link } : {}) };
+      case 'done': {
+        // The notice cookie only ever carries a path on this site (decodeNotice).
+        const link = outcome.result.link;
+        if (link?.external) console.error(`[pexis] Action "${action.name}" returned a link to another site without redirect: true; a people-only form's page shows only links on this site, so it was left out.`);
+        return { message: outcome.result.message.slice(0, NOTICE_MAX), ...(link && !link.external ? { link } : {}) };
+      }
       case 'invalid': {
         // The page's own form shows no errors from here, so each is named in the notice.
         const fields = Object.entries(outcome.errors).map(([name, problem]) => `${(Object.hasOwn(action.input, name) ? action.input[name]!.label : undefined) ?? name}: ${problem}`);
@@ -1570,13 +1594,14 @@ export function createApp(options: AppOptions): App {
     const forward = !viaJson && !target && outcome.kind === 'done' && outcome.result.redirect === true && outcome.result.link ? outcome.result.link.href : null;
     const back = forward ?? (!viaJson && action.agents === false && goesBack ? returnPage(ctx, (url) => applyRewrites(url).pathname) : null);
     const near = typeof input['px-near'] === 'string' && NEAR.test(input['px-near']) ? input['px-near'] : null;
+    // Another site cannot show the message, so none is left waiting on this one.
     const notice = forward && outcome.kind === 'done'
-      ? encodeNotice({ message: outcome.result.message.slice(0, NOTICE_MAX) })
+      ? outcome.result.link?.external ? '' : encodeNotice({ message: outcome.result.message.slice(0, NOTICE_MAX) })
       : back
         ? encodeNotice({ ...noticeFor(action, outcome), ...(near ? { near } : {}) })
         : '';
     const response = back && notice.length <= NOTICE_MAX * 2
-      ? new Response(null, { status: 303, headers: { location: back, 'set-cookie': noticeCookie(config.origin, notice, 60) } })
+      ? new Response(null, { status: 303, headers: { location: back, ...(notice ? { 'set-cookie': noticeCookie(config.origin, notice, 60) } : {}) } })
       : viaJson
         ? actionJson(outcome, ctx)
         : target

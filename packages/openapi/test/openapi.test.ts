@@ -79,3 +79,47 @@ describe('defaults', () => {
     expect(seen).toEqual({ city: 'Austin', results: 10 });
   });
 });
+
+describe('a field the page supplies (hidden: true)', () => {
+  // The product comes from the page's route, so people never see a box for
+  // it; the server checks it like any value, and agents still see the field.
+  const calls: unknown[] = [];
+  const allowed: unknown[] = [];
+  const setAccess = defineAction({
+    name: 'set_access',
+    title: 'Save access',
+    description: 'Sets what one product may do.',
+    risk: 'write',
+    permission: (_ctx, input) => (allowed.push(input), true),
+    input: {
+      product: field.choice({ label: 'Product', hidden: true, options: async () => [{ value: 'petros', label: 'PETROS' }, { value: 'tiphys', label: 'Tiphys' }] }),
+      access: field.choice({ label: 'Access', options: [{ value: 'off', label: 'Off' }, { value: 'read', label: 'Read' }] }),
+    },
+    run: (input) => (calls.push(input), { message: 'Saved.' }),
+  });
+  const app = createApp({ origin: 'https://shop.example', actions: [setAccess], plugins: [openapi({ title: 'Shop', version: '1.0.0' })] });
+  const send = (body: Record<string, string>) =>
+    app.fetch(new Request('https://shop.example/actions/set_access', { method: 'POST', body: new URLSearchParams(body), headers: { origin: 'https://shop.example', accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }));
+
+  it('is described in actions.json and OpenAPI like any field', async () => {
+    // actions.json loads the options for the caller; OpenAPI is one cached
+    // document for everyone, so it names the field without them.
+    const tools = await (await app.fetch(new Request('https://shop.example/pexis/actions.json'))).json();
+    expect(tools.tools[0].inputSchema.properties.product).toMatchObject({ title: 'Product', enum: ['petros', 'tiphys'] });
+    expect(tools.tools[0].inputSchema.required).toContain('product');
+    const doc = await (await app.fetch(new Request('https://shop.example/pexis/openapi.json'))).json();
+    const schema = doc.paths['/actions/set_access'].post.requestBody.content['application/json'].schema;
+    expect(schema.properties.product).toEqual({ title: 'Product', type: 'string' });
+    expect(schema.required).toContain('product');
+  });
+
+  it('is validated and permission-checked on the server: a value edited in the page is refused', async () => {
+    const res = await send({ product: 'someone-elses', access: 'read' });
+    expect(res.status).toBe(422);
+    expect((await res.json()).errors).toHaveProperty('product');
+    expect(calls).toEqual([]);
+    expect((await send({ product: 'petros', access: 'read' })).status).toBe(200);
+    expect(allowed.at(-1)).toEqual({ product: 'petros', access: 'read' });
+    expect(calls).toEqual([{ product: 'petros', access: 'read' }]);
+  });
+});

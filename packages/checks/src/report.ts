@@ -41,6 +41,8 @@ export function formatReport(report: Report): string {
     out.push('', 'Not checked');
     out.push(...skipped.map((s) => `  ${s.path}  ${s.reason}`));
   }
+  // The site rules about being found ran only if a page can be found.
+  if (report.pages.length === 0 && (report.privatePages?.length ?? 0) > 0) out.push('', 'robots.txt and the sitemap were not checked: no page is public.');
   out.push('');
   // Say how much was read, so "0 errors" after checking nothing never looks like a pass.
   const checked = report.pages.length + (report.privatePages?.length ?? 0);

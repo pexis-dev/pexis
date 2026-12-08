@@ -21,7 +21,7 @@ A rule moves from warning to error only when a standard or a measured effect bac
 
 A page marked `index: false`, such as an account page, is not in the sitemap and tells crawlers `noindex`, but people still use it, so it is still checked: by every rule except those about being found. The `seo`, `aeo` and `geo` rules are skipped there, except the ones that also serve people, which run on every page: `seo/title`, `seo/viewport`, `seo/h1`, `seo/heading-order`, `seo/crawlable-links`, `seo/link-href` and `aeo/main-landmark`. A rule a plugin adds says which it is with `privatePages`.
 
-The checks visit as someone on the machine they run on (`127.0.0.1`) who is not signed in, so a page an app serves only on its own machine is read, and a private page that does not answer 200 with HTML, such as one that redirects to sign in, is listed as not checked rather than reported as an error. A page with parameters and no `entries()` to list its addresses is checked through the first link to one of its addresses found on the pages read (`/deals/7` for `/deals/:id`), and listed as not checked when no page links to one. The report ends with how many pages were checked, how many of them are private, and how many were skipped, and when there were pages but none could be read, `site/pages-read` is an error that no override turns off: a run that checked nothing never passes.
+The checks visit as someone on the machine they run on (`127.0.0.1`) who is not signed in, so a page an app serves only on its own machine is read, and a private page that does not answer 200 with HTML, such as one that redirects to sign in, is listed as not checked rather than reported as an error. A page with parameters and no `entries()` to list its addresses is checked through the first link to one of its addresses found on the pages read (`/deals/7` for `/deals/:id`), and listed as not checked when no page links to one. For a private page, `entries()` gives example addresses for the checks only; they never reach the sitemap. To check pages that need a signed-in person, run the checks against a stand-in for the sign-in, such as a test backend that signs in a test person, configured through the app's environment. The report ends with how many pages were checked, how many of them are private, and how many were skipped, and when there were pages but none could be read, `site/pages-read` is an error that no override turns off: a run that checked nothing never passes.
 
 ## Page rules
 
@@ -98,6 +98,8 @@ Reflow is checked when a second, phone-sized page is given (`pexis check --brows
 | `site/sitemap` | seo | standard | error | A sitemap exists, at `/sitemap.xml` or named in robots.txt |
 | `site/sitemap-coverage` | seo | standard | warning | Every checked page is listed in the sitemap |
 | `geo/ai-preferences` | geo | emerging | warning | robots.txt states a preference for AI use, through a `Content-Signal` line or rules for named AI crawlers |
+
+When no public page was checked (every page is `index: false`), there is nothing for a sitemap to list, so `site/robots-txt`, `site/sitemap`, `site/sitemap-coverage` and `geo/ai-preferences` are skipped and the report says so. An app with public pages that serves only part of a site, whose other server keeps robots.txt and the sitemap, turns them off in its own configuration: `createApp({ checks: { overrides: { 'site/robots-txt': 'off', 'site/sitemap': 'off', 'site/sitemap-coverage': 'off', 'geo/ai-preferences': 'off' } } })`.
 
 ## Not checked yet
 
