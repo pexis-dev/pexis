@@ -54,6 +54,8 @@ const dishes: Dish[] = [
 ];
 
 const bookings: { reference: string; name: string; email: string; date: string; party_size: number }[] = [];
+// Counted apart from the list, so a canceled booking's reference is never given out again.
+let bookingsMade = 0;
 
 // Guest reviews are written by users, so they are rendered inside <Untrusted>.
 // The second one is a prompt injection attempt, as a real site would receive.
@@ -89,7 +91,7 @@ const bookTable = defineAction({
     notes: field.text({ label: 'Notes', multiline: true, max: 500, optional: true, description: 'Allergies, access needs or a special occasion.' }),
   },
   run(input) {
-    const reference = `AST-${String(bookings.length + 1).padStart(4, '0')}`;
+    const reference = `AST-${String(++bookingsMade).padStart(4, '0')}`;
     bookings.push({ reference, name: input.name, email: input.email.toLowerCase(), date: input.date, party_size: input.party_size });
     return {
       message: `Booked a table for ${input.party_size} on ${input.date} at ${input.time} under ${input.name}. Your reference is ${reference}.`,

@@ -140,6 +140,34 @@ test.describe('irreversible actions ask first (PEX-84)', () => {
   });
 });
 
+test('a booking made after a cancel gets a reference of its own', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+  const region = page.locator('#booking');
+  const result = region.locator('.px-result');
+  const shown = async (): Promise<string | undefined> => /reference is (AST-\d{4})/.exec((await result.allInnerTexts()).join(' '))?.[1];
+  let last: string | undefined;
+  // Waits for this booking's own message, not the one before it.
+  const book = async (): Promise<string> => {
+    await (await fillBooking(page)).getByRole('button', { name: 'Book a table' }).click();
+    await expect.poll(shown).not.toBe(last);
+    last = (await shown())!;
+    return last;
+  };
+  const first = await book();
+  await book();
+  const cancel = region.getByRole('form', { name: 'Cancel a booking' });
+  await cancel.getByLabel('Booking reference').fill(first);
+  await cancel.getByLabel('Email used for the booking').fill('grace@example.com');
+  await cancel.locator('summary').click();
+  await cancel.getByRole('button', { name: 'Yes, cancel a booking' }).click();
+  await expect(result).toHaveText(`Booking ${first} is canceled.`);
+  last = undefined;
+  await book();
+  const references = (await region.locator('li').allInnerTexts()).map((text) => text.split(':')[0]);
+  expect(new Set(references).size).toBe(references.length);
+});
+
 test.describe('forms that update in place, with JavaScript off', () => {
   test.use({ javaScriptEnabled: false });
 
