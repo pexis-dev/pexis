@@ -194,15 +194,15 @@ A client that updates part of the page (`px-target`) must leave a submission who
 
 ## Updating part of the page
 
-A form can ask for its result to replace part of the page, instead of loading a new page, when JavaScript is on. With JavaScript off the same form posts as always and gets a whole page back. This section is for people's own submissions; agents keep calling with `Accept: application/json`.
+A form can ask for its result to replace part of the page, instead of loading a new page, when JavaScript is on, and a link can ask for the page it goes to to replace that part, such as the next page of a list. With JavaScript off the same form posts as always and gets a whole page back, and the link loads its page. This section is for people's own submissions and clicks; agents keep calling with `Accept: application/json`.
 
 ### The attribute
 
 | Attribute | On | Value |
 |---|---|---|
-| `px-target` | A `form` | The `id` of an element on the same page that contains the form: the region the result replaces. Must match `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. |
+| `px-target` | A `form`, or an `a` with an `href` | The `id` of an element on the same page that contains the form or link: the region the result replaces. Must match `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. |
 
-The region must contain the form, because the server's reply holds the form again. A region may hold more than the form, such as a list the form adds to, and several forms may name the same region. Readers must ignore `px-target` when deriving a tool: it does not change the descriptor.
+The region must contain the form or link, because the server's reply holds it again. A link should end its `href` with `#` and the region's id, so that with JavaScript off the page it loads opens at the region rather than at the top. A region may hold more than the form, such as a list the form adds to, and several forms may name the same region. Readers must ignore `px-target` when deriving a tool: it does not change the descriptor.
 
 ### The request
 
@@ -211,6 +211,8 @@ A client that supports this attribute, on a `submit` event for a form with `px-t
 It then sends what the browser would have sent (the same URL, method and data, including the submitter's name and value) with `Accept: text/html`, `Px-Target: <id>`, `Px-Page: <path>` (the path and query of the page the form is on) and `Px-Form: <n>` (which of the region's forms for the same `px-action` this is, counting from 0 in document order), with the page's credentials and without using a cached response. The browser's constraint validation has already run, because `submit` fires only after it passes.
 
 The form's URL may be an action endpoint or, for a GET form such as a search or filter, a page of the site.
+
+For a link with `px-target`, on a `click` event, a client should take over only when all of these hold: the event was not already canceled; it is a click with the main button and no modifier key (one with Ctrl, Command, Shift or Alt opens a new tab or window, or saves); the id is valid and names an element that contains the link; the link is not inside untrusted content; it has no `target` and no `download` attribute; its URL is `http` or `https` on the page's own origin; and it is not a jump within the page (the same path and query as the page, with a fragment). It then sends a GET to the link's URL, without its fragment, with `Accept: text/html`, `Px-Target` and `Px-Page`, and no `Px-Form`, which counts forms.
 
 `Px-Target`, `Px-Page` and `Px-Form` are custom headers, so another origin cannot send them without a CORS preflight. Servers must not add them to the request headers their CORS rules allow.
 
@@ -236,13 +238,13 @@ A page sends only the scoped styles its own content uses, so a fragment can use 
 A client must accept a reply only when it echoes the same `Px-Target`, is `text/html` and was not redirected. Then:
 
 1. It parses the fragment without running scripts in it. It takes the `<style px-sheets="<name>">` elements at the start of the fragment out of it, and adds each to the document's head unless an element there already names that sheet, since a second copy would change the order of the cascade. It gives each one the nonce of the page's own scripts or styles, so the page's Content Security Policy allows it. It must take no other `<style>` from the fragment. A reply with `Px-Swap: region`, or a fragment with a form, replaces the region's content. A message alone replaces any earlier message in the region, goes just before the form that was sent, and leaves the form as it is.
-2. When the reply carries `Px-Url` with a path on the page's own origin, it should replace the address in the address bar with it, without adding a history entry, so a reload or a shared link shows the same content.
+2. When the reply carries `Px-Url` with a path on the page's own origin, it should replace the address in the address bar with it, without adding a history entry, so a reload or a shared link shows the same content. For a link, it should instead add a history entry with that address and the link's fragment, as following a link does, so Back goes to the page of the list before. When the person goes Back or Forward to an entry it added, or to the one before the first, to an address with a different path or query, it should send each region a link has updated a GET for that address with that region's `Px-Target`, and apply the reply without adding an entry, moving focus only if it was inside the region. When a region is gone, or a reply does not count, it should load the address as a page.
 3. It should run the change inside a view transition where the browser has them, unless the person asks for reduced motion.
-4. It must move focus, because the control that had it may be gone: to the first field with `aria-invalid="true"` for a 422 reply, otherwise to the message. With no message (a GET to a page), it should keep focus on the new copy of the field that had it, if there is one, otherwise move it to the region. It should scroll no further than needed to show the element it focuses.
+4. It must move focus, because the control that had it may be gone: to the first field with `aria-invalid="true"` for a 422 reply, otherwise to the message. With no message (a GET to a page, or a link), it should keep focus on the new copy of the control that had it (the same `id`), if there is one, otherwise move it to the region. It should scroll no further than needed to show the element it focuses.
 
 While the request is out, the region should have `aria-busy="true"` and a second submission for the region should be ignored.
 
-When the reply does not count, or no reply comes: a redirect within the site should be followed as a page load; a GET should be repeated as a normal page load; a POST must not be sent again, because it may have taken effect. The client should say so in a message just before the form that was sent, marked `data-kind="error"`, and tell the person to check before trying again.
+When the reply does not count, or no reply comes: a redirect within the site should be followed as a page load; a GET, a link's included, should be repeated as a normal page load; a POST must not be sent again, because it may have taken effect. The client should say so in a message just before the form that was sent, marked `data-kind="error"`, and tell the person to check before trying again.
 
 ### Text while an action runs
 

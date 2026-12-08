@@ -649,20 +649,26 @@ function unpublishedAction(form: Element, url: URL, serverTools: Record<string, 
   return to.origin === url.origin && name !== undefined && !Object.hasOwn(serverTools, name);
 }
 
+// Forms and links that update a region in place.
+const TARGETED = 'form[px-target], form[data-px-target], a[href][px-target], a[href][data-px-target]';
+
 const inPlaceScript = page({
   id: 'agents/in-place-script',
   category: 'agents',
   evidence: 'pexis',
   // Without the script the forms still work, as full page loads: a warning, not an error.
   severity: 'warning',
-  summary: 'Forms with a target have the script that updates them in place.',
+  summary: 'Forms and links with a target have the script that updates them in place.',
   check: ({ document }) => {
-    const targeted = all(document, 'form[px-target], form[data-px-target]').filter((form) => !form.closest(UNTRUSTED));
+    const targeted = all(document, TARGETED).filter((el) => !el.closest(UNTRUSTED));
     if (!targeted.length) return [];
     if (all(document, 'script[src]').some((s) => /\/in-place\.js(?:$|\?)/.test(s.getAttribute('src') ?? ''))) return [];
-    return targeted.map((form) => ({
-      message: 'This form has a target, but no script on the page updates it in place, so every submission loads a new page. Add inPlace() from @pexis/client/plugin to the app, or remove target.',
-      element: describeElement(form),
+    return targeted.map((el) => ({
+      message:
+        el.tagName === 'A'
+          ? 'This link has a target, but no script on the page updates it in place, so it loads a new page. Add inPlace() from @pexis/client/plugin to the app, or remove target.'
+          : 'This form has a target, but no script on the page updates it in place, so every submission loads a new page. Add inPlace() from @pexis/client/plugin to the app, or remove target.',
+      element: describeElement(el),
     }));
   },
 });
@@ -673,18 +679,18 @@ const targetRegion = page({
   evidence: 'pexis',
   // The form still works without its region, as a full page load: a warning.
   severity: 'warning',
-  summary: 'A form with a target is inside the region it names.',
+  summary: 'A form or link with a target is inside the region it names.',
   check: ({ document }) =>
-    all(document, 'form[px-target], form[data-px-target]')
-      .filter((form) => !form.closest(UNTRUSTED))
-      .filter((form) => {
-        const id = form.getAttribute('px-target') ?? form.getAttribute('data-px-target') ?? '';
+    all(document, TARGETED)
+      .filter((el) => !el.closest(UNTRUSTED))
+      .filter((el) => {
+        const id = el.getAttribute('px-target') ?? el.getAttribute('data-px-target') ?? '';
         const region = document.getElementById(id);
-        return !region || !region.contains(form);
+        return !region || !region.contains(el);
       })
-      .map((form) => ({
-        message: `This form's target "${form.getAttribute('px-target') ?? form.getAttribute('data-px-target')}" is not the id of an element around it, so it cannot update in place and loads a new page. Wrap it in <Region id="..."> with that id.`,
-        element: describeElement(form),
+      .map((el) => ({
+        message: `This ${el.tagName === 'A' ? 'link' : 'form'}'s target "${el.getAttribute('px-target') ?? el.getAttribute('data-px-target')}" is not the id of an element around it, so it cannot update in place and loads a new page. Wrap it in <Region id="..."> with that id.`,
+        element: describeElement(el),
       })),
 });
 

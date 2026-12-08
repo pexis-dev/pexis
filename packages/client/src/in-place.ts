@@ -1,17 +1,19 @@
-// In-place updates: a form with px-target="<id>" updates the region with that
-// id instead of loading a new page ("Updating part of the page" in
+// In-place updates: a form or link with px-target="<id>" updates the region
+// with that id instead of loading a new page ("Updating part of the page" in
 // packages/spec/actions.md).
 //
 // The form goes to the same action endpoint with the same data, by fetch, with
 // a Px-Target header; the server answers with an HTML fragment for the region.
 // With JavaScript off, or before this loads, the form posts as always and the
-// full result page comes back. No client state: the server renders every
-// version of the region.
+// full result page comes back. A link, such as the next page of a list, goes
+// to its page with a Px-Target header the same way, and adds a history entry,
+// so Back shows the region as it was. No client state: the server renders
+// every version of the region.
 //
 // The inPlace() plugin serves this function's own source as a file, so it
 // must not use anything outside its body: no imports, no module constants.
 
-/** Handles every px-target form in the document, including ones swapped in later. Experimental. */
+/** Handles every px-target form and link in the document, including ones swapped in later. Experimental. */
 export function updateInPlace(doc: Document = document): void {
   const marked = doc as Document & { pexisInPlace?: true };
   if (marked.pexisInPlace) return;
@@ -89,7 +91,7 @@ export function updateInPlace(doc: Document = document): void {
 
   // The message goes just above the form that was sent, which stays as the
   // person left it: in a long grid, inside the card they used.
-  function showMessage(region: HTMLElement, content: DocumentFragment | HTMLElement, form: HTMLFormElement): void {
+  function showMessage(region: HTMLElement, content: DocumentFragment | HTMLElement, form: HTMLElement): void {
     for (const old of Array.from(region.querySelectorAll('.px-result'))) {
       if (!old.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) old.remove();
     }
@@ -112,7 +114,7 @@ export function updateInPlace(doc: Document = document): void {
   // It is not a live region, and the region stays aria-busy, so a screen
   // reader does not read it piece by piece: focus moves to the result at the
   // end, as without streaming. It is painted at most once a frame.
-  async function readStream(stream: ReadableStream<Uint8Array>, region: HTMLElement, form: HTMLFormElement, shown: { el: HTMLElement | null; over: boolean }, alive: () => void): Promise<Done | null> {
+  async function readStream(stream: ReadableStream<Uint8Array>, region: HTMLElement, form: HTMLElement, shown: { el: HTMLElement | null; over: boolean }, alive: () => void): Promise<Done | null> {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -169,7 +171,17 @@ export function updateInPlace(doc: Document = document): void {
     }
   }
 
-  async function send(region: HTMLElement, form: HTMLFormElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams, submitter: Submitter | null, index: number): Promise<void> {
+  // What the address bar does after a reply: a form replaces the address, a
+  // link adds an entry as a link would, and Back or Forward leaves it alone.
+  type AddressMode = 'replace' | 'push' | 'none';
+
+  // The regions links have changed, and the address they last showed, so
+  // Back and Forward can bring them in line with the address they go to.
+  const paged = new Set<string>();
+  let shownAt = win.location.pathname + win.location.search;
+
+  // `form` is what was used: a form, or the link for a link (index null).
+  async function send(region: HTMLElement, form: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams | null, submitter: Submitter | null, index: number | null, mode: AddressMode = 'replace'): Promise<void> {
     busy.add(region);
     region.setAttribute('aria-busy', 'true');
     // aria-disabled, not disabled: a disabled button loses focus.
@@ -192,13 +204,14 @@ export function updateInPlace(doc: Document = document): void {
       // region share an address, so a cached copy of either must never answer.
       const page = win!.location.pathname + win!.location.search;
       // Px-Stream: this script can show text the action sends while it runs.
-      const headers: Record<string, string> = { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-form': String(index), 'px-stream': '1' };
+      const headers: Record<string, string> = { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-stream': '1' };
+      if (index !== null) headers['px-form'] = String(index);
       // The sheets the page has, so the reply brings only rules it lacks;
       // left out when too long for a header, and the reply brings them all.
       const held = [...sheetsHeld()].join(' ');
       if (held && held.length <= 4000) headers['px-sheets'] = held;
       const init: RequestInit = { method: method.toUpperCase(), headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal };
-      if (method === 'post') init.body = params;
+      if (method === 'post' && params) init.body = params;
       response = await win!.fetch(url, init);
       // Only a reply meant for this region counts: a proxy's error page or a
       // sign-in page reached by a redirect is not one.
@@ -228,7 +241,8 @@ export function updateInPlace(doc: Document = document): void {
       }
       // A read can safely be repeated as a normal page load.
       if (method === 'get') {
-        win!.location.assign(url.href);
+        if (mode === 'none') win!.location.reload();
+        else win!.location.assign(url.href);
         return;
       }
       const message = doc.createElement('p');
@@ -249,14 +263,27 @@ export function updateInPlace(doc: Document = document): void {
     // A page sent in place (a search that goes to a page) names its address,
     // so the address bar, a reload and a shared link show the same results.
     const address = done ? done.url : response!.headers.get('px-url');
-    if (address && address.startsWith('/') && !address.startsWith('//')) {
+    if (address && address.startsWith('/') && !address.startsWith('//') && mode !== 'none') {
       const next = new URL(address, win!.location.href);
-      if (next.origin === win!.location.origin) win!.history.replaceState(win!.history.state, '', next.href);
+      // The link's own #fragment, which the request could not carry.
+      if (mode === 'push') next.hash = url.hash;
+      if (next.origin === win!.location.origin) {
+        if (mode === 'push') {
+          // The entry being left is marked too, so Back to it is handled here.
+          const state: unknown = win!.history.state;
+          const mark = (value: unknown): Record<string, unknown> => ({ ...(value && typeof value === 'object' ? (value as Record<string, unknown>) : {}), px: true });
+          win!.history.replaceState(mark(state), '', win!.location.href);
+          win!.history.pushState(mark(null), '', next.href);
+          paged.add(id);
+        } else win!.history.replaceState(win!.history.state, '', next.href);
+        shownAt = win!.location.pathname + win!.location.search;
+      }
     }
     const whole = (done ? done.swap : response!.headers.get('px-swap')) === 'region';
     // Which field had focus, so a search that goes to a page keeps it in the
     // new copy of that field instead of losing it.
     const focusedId = (doc.activeElement as HTMLElement | null)?.id;
+    const hadFocus = region.contains(doc.activeElement);
     const update = (): void => {
       // The region as the page renders it, or a fragment with a form, replaces
       // the region; a message alone keeps the form.
@@ -275,11 +302,52 @@ export function updateInPlace(doc: Document = document): void {
     // The button that had focus is gone: move it to the message, which the
     // server put just before the form that was sent, or to the first field
     // with an error, whose description already names the error.
+    // Back or Forward moves focus only when it was in what was replaced.
+    if (mode === 'none' && !hadFocus) return;
     const message = region.querySelector<HTMLElement>('.px-result');
     const invalid = status === 422 ? region.querySelector<HTMLElement>('[aria-invalid="true"]') : null;
     const same = !message && focusedId ? doc.getElementById(focusedId) : null;
     focusOn(invalid ?? message ?? (same && region.contains(same) ? same : region));
   }
+
+  // A link with px-target, inside its region: the region updates in place
+  // and the address bar gets the link's address, as a link would. A click
+  // meant for a new tab or window, a download, another frame or another
+  // site, or a jump within this page, stays the browser's.
+  doc.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!link) return;
+    const id = attr(link, 'target');
+    if (!id || !ID.test(id)) return;
+    const region = doc.getElementById(id);
+    if (!region || !region.contains(link)) return;
+    // A link inside content from users could have been planted: never enhanced.
+    if (link.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) return;
+    if (link.getAttribute('target') || link.hasAttribute('download')) return;
+    const url = new URL(link.getAttribute('href') ?? '', doc.baseURI);
+    if (url.origin !== win.location.origin || (url.protocol !== 'http:' && url.protocol !== 'https:')) return;
+    if (url.pathname === win.location.pathname && url.search === win.location.search && url.hash) return;
+    event.preventDefault();
+    if (busy.has(region)) return;
+    void send(region, link, id, 'get', url, null, null, null, 'push');
+  });
+
+  // Back or Forward to an address a link showed, or to the one before it:
+  // each region a link changed is rendered again for that address.
+  win.addEventListener('popstate', () => {
+    const here = win.location.pathname + win.location.search;
+    if (paged.size === 0 || here === shownAt) return;
+    shownAt = here;
+    for (const id of paged) {
+      const region = doc.getElementById(id);
+      if (!region) {
+        win.location.reload();
+        return;
+      }
+      if (!busy.has(region)) void send(region, region, id, 'get', new URL(win.location.href), null, null, null, 'none');
+    }
+  });
 
   doc.addEventListener('submit', (event) => {
     const form = event.target as HTMLFormElement | null;
@@ -313,6 +381,6 @@ export function updateInPlace(doc: Document = document): void {
     // The server counts the same way: forms for this action that name this region.
     const name = attr(form, 'action');
     const index = Array.from(region.querySelectorAll('form')).filter((f) => attr(f, 'action') === name && attr(f, 'target') === id).indexOf(form);
-    void send(region, form, id, method, url, params, submitter, Math.max(index, 0));
+    void send(region, form, id, method, url, params, submitter, Math.max(index, 0), 'replace');
   });
 }

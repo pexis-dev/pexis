@@ -382,6 +382,41 @@ const home = definePage({
   ),
 });
 
+// Earlier weekly menus, two to a page, paged by links that update the list in place.
+const earlierMenus = ['Spring greens and lamb', 'Asparagus and trout', 'Peas and mint', 'Tomatoes and bream', 'Mushrooms and game', 'Squash and pork', 'Roots and beef'];
+const EARLIER_PER_PAGE = 2;
+
+function EarlierMenus({ page }: { page: number }) {
+  const pages = Math.ceil(earlierMenus.length / EARLIER_PER_PAGE);
+  const n = Math.min(Math.max(1, page), pages);
+  const shown = earlierMenus.slice((n - 1) * EARLIER_PER_PAGE, n * EARLIER_PER_PAGE);
+  return (
+    <Region id="earlier">
+      <h2>Earlier menus</h2>
+      <ul>
+        {shown.map((m) => (
+          <li>{m}</li>
+        ))}
+      </ul>
+      <nav aria-label="Earlier menus pages">
+        <p>
+          Page {n} of {pages}
+        </p>
+        {n > 1 ? (
+          <a href={`/menu?earlier=${n - 1}#earlier`} px-target="earlier">
+            Newer menus
+          </a>
+        ) : null}{' '}
+        {n < pages ? (
+          <a href={`/menu?earlier=${n + 1}#earlier`} px-target="earlier">
+            Older menus
+          </a>
+        ) : null}
+      </nav>
+    </Region>
+  );
+}
+
 const menu = definePage({
   path: '/menu',
   head: {
@@ -393,7 +428,7 @@ const menu = definePage({
       hasMenuItem: dishes.map((d) => ({ '@type': 'MenuItem', name: d.name, url: `${origin}/menu/${d.slug}` })),
     },
   },
-  render: () => (
+  render: ({ ctx }) => (
     <>
       <h1>Menu</h1>
       <p>Everything is cooked to order from what is in season this week.</p>
@@ -426,6 +461,7 @@ const menu = definePage({
           { title: 'Is the terrace heated?', content: <p>Yes, from October to April.</p> },
         ]}
       />
+      <EarlierMenus page={Number(ctx.url.searchParams.get('earlier') ?? '1') || 1} />
     </>
   ),
 });

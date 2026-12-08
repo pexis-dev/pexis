@@ -315,6 +315,15 @@ describe('prompt injection rules', () => {
     expect(rulesOf(run2(form.replace(' px-target="b"', '')))).not.toContain('agents/in-place-script');
   });
 
+  it('applies both target rules to links, which page a region in place', () => {
+    const link = '<a href="/deals?page=2#b" px-target="b">Next</a>';
+    const found = (body: string, script = true) => rulesOf(run2(`${body}${script ? '<script type="module" src="/pexis/in-place.js"></script>' : ''}`));
+    expect(found(`<div id="b">${link}</div>`)).not.toContain('agents/target-region');
+    expect(run2(`<div id="b"></div>${link}<script type="module" src="/pexis/in-place.js"></script>`).find((f) => f.rule === 'agents/target-region')?.message).toMatch(/^This link's target "b"/);
+    expect(run2(`<div id="b">${link}</div>`).find((f) => f.rule === 'agents/in-place-script')?.message).toMatch(/^This link has a target/);
+    expect(found(`<div id="b">${link}</div>`)).not.toContain('agents/in-place-script');
+  });
+
   it('compares page actions with the tools the server declares', () => {
     const document = new DOMParser().parseFromString(good, 'text/html');
     const tool = {

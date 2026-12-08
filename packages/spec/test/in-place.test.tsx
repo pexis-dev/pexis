@@ -36,7 +36,23 @@ const page = definePage({
     </Region>
   ),
 });
-const app = createApp({ origin, pages: [page], actions: [note] });
+// A list paged by links, each naming the region around it.
+const deals = definePage({
+  path: '/deals',
+  head: { title: 'Deals', description: 'Deals.' },
+  render: ({ ctx }) => {
+    const n = Number(ctx.url.searchParams.get('page') ?? '1');
+    return (
+      <Region id="deals">
+        <p>Deal {n}</p>
+        <a href={`/deals?page=${n + 1}#deals`} px-target="deals">
+          Next
+        </a>
+      </Region>
+    );
+  },
+});
+const app = createApp({ origin, pages: [page, deals], actions: [note] });
 const sent: Request[] = [];
 
 beforeAll(async () => {
@@ -100,5 +116,27 @@ describe('updating part of the page, end to end', () => {
     await submit('Groceries');
     expect(sent.at(-1)!.headers.get('px-sheets')).toBe(`${title.className} ${row.className}`);
     expect(document.head.querySelectorAll(`style[px-sheets="${row.className}"]`)).toHaveLength(1);
+  });
+
+  it('pages a region with a link: the next page’s region, its address in a new history entry, and Back', async () => {
+    window.history.replaceState(null, '', '/deals');
+    const html = await (await app.fetch(new Request(`${origin}/deals`))).text();
+    document.body.innerHTML = /<main>([\s\S]*)<\/main>/.exec(html)![1]!;
+    const settle = async () => {
+      for (let i = 0; i < 20 && document.getElementById('deals')!.hasAttribute('aria-busy'); i++) await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    const link = document.querySelector('#deals a')!;
+    expect(link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))).toBe(false);
+    await settle();
+    expect(sent.at(-1)!.method).toBe('GET');
+    expect(sent.at(-1)!.headers.get('px-target')).toBe('deals');
+    expect(document.querySelector('#deals p')!.textContent).toBe('Deal 2');
+    expect(location.pathname + location.search + location.hash).toBe('/deals?page=2#deals');
+    expect(document.activeElement).toBe(document.getElementById('deals'));
+    window.history.replaceState({ px: true }, '', '/deals');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { px: true } }));
+    await settle();
+    expect(document.querySelector('#deals p')!.textContent).toBe('Deal 1');
   });
 });

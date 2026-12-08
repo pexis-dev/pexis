@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **A link can page a region in place.** Paging a list meant links, and a link always loaded the whole page, which opened at the top, so a person paging a list at the bottom of a long page was sent back up after every click; a GET form could update in place, but crawlers do not follow buttons and people cannot open them in a new tab. `<a href="/deals?page=2#deals" px-target="deals">` inside `<Region id="deals">` now gets the region for that address and leaves the rest of the page where it was. It adds a history entry, as a link does, and Back and Forward render the region again for their address. Focus goes to the region, which scrolls only as far as needed to show its top. A click with a modifier or the middle button, a link with `target` or `download`, one to another site, a jump within the page and a link in untrusted content stay the browser's. With JavaScript off the link loads its page, and the `#deals` fragment opens it at the list. The server needed nothing new: it already answered a GET to a page with `Px-Target` for search forms. The actions spec says how, with a conformance test; `agents/target-region` and `agents/in-place-script` now look at links too; the demo menu pages its earlier menus this way, and browser tests cover JavaScript on and off in Chromium, Firefox and WebKit.
+
 ## 0.1.16 (2026-12-08)
 
 A fix for apps that stop gracefully on their own, and one new warning. New API is experimental.

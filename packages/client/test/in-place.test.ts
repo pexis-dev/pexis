@@ -381,3 +381,89 @@ describe('updateInPlace', () => {
     expect(document.activeElement).toBe(document.getElementById('note-title'));
   });
 });
+
+describe('updateInPlace: links', () => {
+  const deals = (n: number) =>
+    `<ul><li>Deal ${n}</li></ul><nav aria-label="Pages"><a href="/deals?page=${n - 1}#deals" px-target="deals">Previous</a> <a href="/deals?page=${n + 1}#deals" px-target="deals">Next</a></nav>`;
+  const regionReply = (n: number) => {
+    const res = reply(deals(n), { target: 'deals' });
+    res.headers.set('px-swap', 'region');
+    res.headers.set('px-url', `/deals?page=${n}`);
+    return res;
+  };
+  const click = (el: Element, init: MouseEventInit = {}): boolean => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+  const next = () => document.querySelector('#deals a:last-of-type')!;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/deals?page=1');
+    document.body.innerHTML = `<main><div id="deals">${deals(1)}</div><div px-trust="untrusted"><div id="planted"><a href="/deals?page=9" px-target="planted">Go</a></div></div><a id="outer" href="/deals?page=2" px-target="deals">Outside</a></main>`;
+  });
+
+  it('loads the page a link goes to into its region, and adds a history entry with the link’s address', async () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    fetchMock.mockResolvedValue(regionReply(2));
+    expect(click(next())).toBe(false);
+    await settle();
+    await settle();
+    const [url, init] = fetchMock.mock.calls[0]! as [URL, RequestInit];
+    expect(String(url)).toBe(`${location.origin}/deals?page=2#deals`);
+    expect(init.method).toBe('GET');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['px-target']).toBe('deals');
+    // Px-Form counts forms: a link sends none.
+    expect(headers['px-form']).toBeUndefined();
+    expect(document.querySelector('#deals li')!.textContent).toBe('Deal 2');
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(String(push.mock.calls[0]![2])).toBe(`${location.origin}/deals?page=2#deals`);
+    expect(location.pathname + location.search).toBe('/deals?page=2');
+    expect(document.activeElement).toBe(document.getElementById('deals'));
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('renders the region again for the address Back or Forward goes to', async () => {
+    fetchMock.mockResolvedValue(regionReply(2));
+    click(next());
+    await settle();
+    await settle();
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(regionReply(1));
+    // What Back does: the address changes, then popstate.
+    window.history.replaceState({ px: true }, '', '/deals?page=1');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { px: true } }));
+    await settle();
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`${location.origin}/deals?page=1`);
+    expect(document.querySelector('#deals li')!.textContent).toBe('Deal 1');
+    // A jump within the same address asks for nothing.
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the page as usual when the reply is not a fragment for the region', async () => {
+    fetchMock.mockResolvedValue(reply('<!doctype html>', { target: null }));
+    click(next());
+    await settle();
+    expect(assign).toHaveBeenCalledWith(`${location.origin}/deals?page=2#deals`);
+  });
+
+  it('leaves alone clicks meant for a new tab, another frame, a download, another site or this page, and planted links', () => {
+    for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) expect(click(next(), init)).toBe(true);
+    expect(click(document.querySelector('#planted a')!)).toBe(true);
+    // Outside its region: the reply could not hold it again.
+    expect(click(document.getElementById('outer')!)).toBe(true);
+    const link = next() as HTMLAnchorElement;
+    for (const [name, value] of [['target', '_blank'], ['download', '']] as const) {
+      link.setAttribute(name, value);
+      expect(click(link)).toBe(true);
+      link.removeAttribute(name);
+    }
+    for (const href of ['https://other.example/deals?page=2', '#deals', 'mailto:a@example.com']) {
+      link.setAttribute('href', href);
+      expect(click(link)).toBe(true);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
