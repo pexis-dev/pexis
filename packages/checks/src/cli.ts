@@ -9,11 +9,11 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formatReport } from './report.js';
-import { checkSite, pagesOf, type AppPages, type FetchHandler } from './runner.js';
+import { appHandler, checkSite, pagesOf, type AppPages, type FetchHandler } from './runner.js';
 import type { Overrides } from './types.js';
 
 interface AppLike extends AppPages {
-  fetch: FetchHandler;
+  fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response>;
   config: { origin: string; checks?: { overrides?: Overrides } };
   checkRules?: readonly unknown[];
 }
@@ -52,7 +52,7 @@ if (isApp(mod.default)) {
   const app = mod.default;
   const overrides = app.config.checks?.overrides;
   options = {
-    handler: (request) => app.fetch(request),
+    handler: appHandler(app),
     origin: app.config.origin,
     ...(await pagesOf(app)),
     ...(overrides ? { overrides } : {}),

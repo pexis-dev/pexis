@@ -16,11 +16,12 @@ npm install @pexis/checks
 Run by `pexis check`, the dev toolbar and the admin. Usable on its own against any app with a fetch handler.
 
 ```ts
-import { checkSite, formatReport, pagesOf } from '@pexis/checks';
+import { appHandler, checkSite, formatReport, pagesOf } from '@pexis/checks';
 import app from './dist/app.js';
 
+// appHandler: the app, visited as someone on this machine (127.0.0.1).
 // pagesOf: the public pages, those kept out of search, and those it cannot list.
-const report = await checkSite({ handler: (request) => app.fetch(request), origin: app.config.origin, ...(await pagesOf(app)) });
+const report = await checkSite({ handler: appHandler(app), origin: app.config.origin, ...(await pagesOf(app)) });
 console.log(formatReport(report));
 process.exit(report.errors > 0 ? 1 : 0);
 ```

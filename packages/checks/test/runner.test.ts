@@ -54,20 +54,68 @@ describe('pages kept out of search', () => {
     const app = createApp({ origin: 'https://example.com', pages: [home, account, settings, deal], plugins: [siteFiles()] });
 
     const pages = await pagesOf(app);
-    expect(pages).toEqual({ paths: ['/'], privatePaths: ['/account', '/settings'], skipped: [{ path: '/deals/:id', reason: 'has parameters and no entries() to list its addresses' }] });
+    expect(pages).toEqual({ paths: ['/'], privatePaths: ['/account', '/settings'], skipped: [{ path: '/deals/:id', reason: 'has parameters and no entries() to list its addresses', linked: { private: true } }] });
     const report = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...pages });
     expect(report.privatePages).toEqual(['https://example.com/account']);
     expect(report.findings.filter((f) => f.path === '/account').map((f) => f.rule)).toEqual(['accessibility/img-alt']);
     // A page that wants a signed-in person is skipped, not an error; the sitemap is not expected to list private pages.
-    expect(report.skipped).toEqual([{ path: '/deals/:id', reason: 'has parameters and no entries() to list its addresses' }, { path: '/settings', reason: 'answers 303 to a visitor who is not signed in' }]);
+    expect(report.skipped).toEqual([{ path: '/deals/:id', reason: 'has parameters and no entries() to list its addresses, and no page checked links to one', linked: { private: true } }, { path: '/settings', reason: 'answers 303 to a visitor who is not signed in' }]);
     expect(report.findings.filter((f) => f.rule.startsWith('site/'))).toEqual([]);
     const text = formatReport(report);
-    expect(text).toContain('Not checked\n  /deals/:id  has parameters and no entries() to list its addresses\n  /settings  answers 303 to a visitor who is not signed in');
+    expect(text).toContain('Not checked\n  /deals/:id  has parameters and no entries() to list its addresses, and no page checked links to one\n  /settings  answers 303 to a visitor who is not signed in');
     expect(text).toContain('Checked 2 pages (1 kept out of search), skipped 2.');
   });
 
   it('never let an empty run look like a pass', async () => {
     const report = await checkSite({ handler: bare, origin: 'https://example.com', paths: [] });
     expect(formatReport(report)).toContain('Checked 0 pages, skipped 0.');
+  });
+});
+
+describe('an app read on this machine', () => {
+  // An app with no accounts that serves its pages only on this machine.
+  async function localOnly() {
+    const { createApp, definePage, notFound } = await import('@pexis/core');
+    const { siteFiles } = await import('@pexis/site-files');
+    const { jsx } = await import('@pexis/core/jsx-runtime');
+    const local = (ctx: { clientAddress?: string }) => (ctx.clientAddress === '127.0.0.1' ? {} : notFound());
+    const home = definePage({
+      path: '/',
+      index: false,
+      head: { title: 'Deals', description: 'Your deals.' },
+      load: local,
+      render: () => jsx('h1', { children: ['Deals ', jsx('a', { href: '/deals/7', children: 'Deal 7' }), jsx('a', { href: '/deals/8', children: 'Deal 8' })] }),
+    });
+    const deal = definePage({ path: '/deals/:id', index: false, head: { title: 'Deal', description: 'One deal.' }, load: local, render: () => jsx('h1', { children: ['Deal ', jsx('a', { href: '/deals/7/report', children: 'Report' })] }) });
+    const report = definePage({ path: '/deals/:id/report', index: false, head: { title: 'Report', description: 'A report.' }, load: local, render: () => jsx('p', { children: jsx('img', { src: '/chart.png' } as never) }) });
+    const orphan = definePage({ path: '/drafts/:id', index: false, head: { title: 'Draft', description: 'A draft.' }, load: local, render: () => jsx('h1', { children: 'Draft' }) });
+    return createApp({ origin: 'http://localhost:3000', pages: [home, deal, report, orphan], plugins: [siteFiles()] });
+  }
+
+  it('fails, loudly, when no page could be read', async () => {
+    const app = await localOnly();
+    const { pagesOf } = await import('../src/runner.js');
+    // Without a client address, every page answers 404.
+    const report = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...(await pagesOf(app)) });
+    expect(report.pages).toEqual([]);
+    expect(report.privatePages).toEqual([]);
+    expect(report.errors).toBe(1);
+    const nothing = report.findings.find((f) => f.rule === 'site/pages-read');
+    expect(nothing).toMatchObject({ severity: 'error', path: null });
+    expect(nothing?.message).toContain('No page could be read');
+    // Turning it off does not make an empty run pass.
+    const off = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...(await pagesOf(app)), overrides: { 'site/pages-read': 'off' } });
+    expect(off.errors).toBe(1);
+  });
+
+  it('is read as a visitor on this machine, and follows links to pages it cannot list', async () => {
+    const app = await localOnly();
+    const { appHandler, pagesOf } = await import('../src/runner.js');
+    const report = await checkSite({ handler: appHandler(app), origin: app.config.origin, ...(await pagesOf(app)) });
+    // The first link to each pattern, then links on the pages found that way.
+    expect(report.privatePages).toEqual(['http://localhost:3000/', 'http://localhost:3000/deals/7', 'http://localhost:3000/deals/7/report']);
+    expect(report.findings.filter((f) => f.path === '/deals/7/report').map((f) => f.rule)).toContain('accessibility/img-alt');
+    expect(report.skipped).toEqual([{ path: '/drafts/:id', reason: 'has parameters and no entries() to list its addresses, and no page checked links to one', linked: { private: true } }]);
+    expect(report.findings.some((f) => f.rule === 'site/pages-read')).toBe(false);
   });
 });

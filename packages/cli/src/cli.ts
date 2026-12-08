@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
-import { checkSite, formatReport, pagesOf, type AppPages } from '@pexis/checks';
+import { appHandler, checkSite, formatReport, pagesOf, type AppPages } from '@pexis/checks';
 import { checkInBrowser, type BrowserPage } from '@pexis/checks/browser';
 import { createServer, type Server } from 'node:http';
 import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, rawTextPlugin, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
@@ -292,7 +292,7 @@ async function infra(): Promise<void> {
 const posixPath = (path: string) => path.split('\\').join('/');
 
 interface AppLike extends AppPages {
-  fetch(request: Request): Promise<Response>;
+  fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response>;
   config: { origin: string; checks?: { overrides?: Record<string, 'error' | 'warning' | 'off'> } };
   checkRules?: readonly unknown[];
 }
@@ -317,7 +317,8 @@ async function browserFindings(app: AppLike, paths: string[], overrides: Record<
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       // Only GET: the browser checks load pages and their files, nothing else.
-      const response = await app.fetch(new Request(new URL(url.pathname + url.search, app.config.origin), { headers: Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v] as [string, string]] : [])) }));
+      // The browser runs on this machine, so the app sees a local visitor, as in the other checks.
+      const response = await app.fetch(new Request(new URL(url.pathname + url.search, app.config.origin), { headers: Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v] as [string, string]] : [])) }), { clientAddress: '127.0.0.1' });
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch {
@@ -356,15 +357,15 @@ async function check(): Promise<void> {
   const overrides = app.config.checks?.overrides;
   const pages = await pagesOf(app);
   const report = await checkSite({
-    handler: (request) => app.fetch(request),
+    handler: appHandler(app),
     origin: app.config.origin,
     ...pages,
     ...(overrides ? { overrides } : {}),
     ...(app.checkRules?.length ? { rules: app.checkRules as never } : {}),
   });
   if (flag('browser')) {
-    // Contrast and Core Web Vitals matter on private pages too: those that answered without signing in.
-    const found = await browserFindings(app, [...pages.paths, ...report.privatePages.map((u) => { const url = new URL(u); return url.pathname + url.search; })], overrides);
+    // Every page read, those kept out of search and those found through a link included.
+    const found = await browserFindings(app, [...report.pages, ...report.privatePages].map((u) => { const url = new URL(u); return url.pathname + url.search; }), overrides);
     report.findings.push(...found);
     report.errors = report.findings.filter((f) => f.severity === 'error').length;
     report.warnings = report.findings.filter((f) => f.severity === 'warning').length;

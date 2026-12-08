@@ -21,7 +21,7 @@ A rule moves from warning to error only when a standard or a measured effect bac
 
 A page marked `index: false`, such as an account page, is not in the sitemap and tells crawlers `noindex`, but people still use it, so it is still checked: by every rule except those about being found. The `seo`, `aeo` and `geo` rules are skipped there, except the ones that also serve people, which run on every page: `seo/title`, `seo/viewport`, `seo/h1`, `seo/heading-order`, `seo/crawlable-links`, `seo/link-href` and `aeo/main-landmark`. A rule a plugin adds says which it is with `privatePages`.
 
-The checks are not signed in, so a private page that does not answer 200 with HTML, such as one that redirects to sign in, is listed as not checked rather than reported as an error, and so is a page with parameters and no `entries()` to list its addresses. The report ends with how many pages were checked, how many of them are private, and how many were skipped, so a run that checked nothing never reads as a pass.
+The checks visit as someone on the machine they run on (`127.0.0.1`) who is not signed in, so a page an app serves only on its own machine is read, and a private page that does not answer 200 with HTML, such as one that redirects to sign in, is listed as not checked rather than reported as an error. A page with parameters and no `entries()` to list its addresses is checked through the first link to one of its addresses found on the pages read (`/deals/7` for `/deals/:id`), and listed as not checked when no page links to one. The report ends with how many pages were checked, how many of them are private, and how many were skipped, and when there were pages but none could be read, `site/pages-read` is an error that no override turns off: a run that checked nothing never passes.
 
 ## Page rules
 
@@ -91,6 +91,7 @@ Reflow is checked when a second, phone-sized page is given (`pexis check --brows
 | Rule | Category | Evidence | Severity | Checks |
 |---|---|---|---|---|
 | `site/page-status` | seo | standard | error | Every checked page answers with status 200 and HTML |
+| `site/pages-read` | seo | standard | error | At least one page could be read, when the site has pages. Always an error: overrides do not turn it off |
 | `site/robots-txt` | seo | standard | warning | `/robots.txt` exists (RFC 9309) |
 | `site/sitemap` | seo | standard | error | A sitemap exists, at `/sitemap.xml` or named in robots.txt |
 | `site/sitemap-coverage` | seo | standard | warning | Every checked page is listed in the sitemap |

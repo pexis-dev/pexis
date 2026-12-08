@@ -54,6 +54,46 @@ export interface SkippedPage {
   path: string;
   /** Why it was not checked, in a few words. */
   reason: string;
+  /**
+   * For a page with parameters that the app cannot list: `checkSite` looks
+   * on the pages it read for a link to an address this path matches, such as
+   * `/deals/7` for `/deals/:id`, and checks the first one instead. `private`
+   * says whether the page is kept out of search.
+   *
+   * @experimental
+   */
+  linked?: {
+    /** Whether the page is kept out of search (`index: false`), so it is checked as a private page. */
+    private: boolean;
+  };
+}
+
+/**
+ * An app as a handler for `checkSite`, called as a visitor on this machine
+ * (127.0.0.1), which is where the checks run. An app that serves its pages
+ * only on the machine it runs on, with no accounts, can then be read.
+ *
+ * @category plugins
+ * @experimental
+ * @param app The app from createApp(), or anything whose `fetch` takes the connection's client address.
+ */
+export function appHandler(app: {
+  /** Answers a request, given the connection's client address. */
+  fetch(request: Request, connection?: { clientAddress?: string }): Promise<Response>;
+}): FetchHandler {
+  return (request) => app.fetch(request, { clientAddress: '127.0.0.1' });
+}
+
+/** Whether a path is one of the addresses of a page path such as /deals/:id or /docs/*. */
+function matchesPattern(pattern: string, pathname: string): boolean {
+  const want = pattern.split('/').filter(Boolean);
+  const have = pathname.split('/').filter(Boolean);
+  for (let i = 0; i < want.length; i++) {
+    if (want[i] === '*') return have.length > i;
+    if (have[i] === undefined) return false;
+    if (!want[i]!.startsWith(':') && want[i] !== have[i]) return false;
+  }
+  return have.length === want.length;
 }
 
 /**
@@ -66,7 +106,7 @@ export interface AppPages {
   /** The app's public page paths, or with `{ private: true }` those kept out of search. */
   entries(options?: { private?: boolean }): Promise<string[]>;
   /** The app's pages, to find those it cannot list. */
-  pages?: readonly { path: string; hasParams: boolean; entries?: unknown }[];
+  pages?: readonly { path: string; hasParams: boolean; index?: boolean; entries?: unknown }[];
 }
 
 /**
@@ -82,7 +122,9 @@ export async function pagesOf(app: AppPages): Promise<Pick<SiteCheckOptions, 'pa
   return {
     paths: await app.entries(),
     privatePaths: await app.entries({ private: true }),
-    skipped: (app.pages ?? []).filter((page) => page.hasParams && !page.entries).map((page) => ({ path: page.path, reason: 'has parameters and no entries() to list its addresses' })),
+    skipped: (app.pages ?? [])
+      .filter((page) => page.hasParams && !page.entries)
+      .map((page) => ({ path: page.path, reason: 'has parameters and no entries() to list its addresses', linked: { private: page.index === false } })),
   };
 }
 
@@ -175,19 +217,22 @@ function trimSlashes(text: string): string {
  * a crawler that does not run JavaScript sees them. Same-origin scripts and
  * stylesheets are fetched to measure their size, and a page's linked Markdown
  * version is fetched to compare with it. A page that does not answer with
- * status 200 and HTML is reported as a `site/page-status` error.
+ * status 200 and HTML is reported as a `site/page-status` error. A page in
+ * `skipped` with `linked` is checked through the first link to it found on
+ * the pages read. When no page could be read at all, a `site/pages-read`
+ * error says so, whatever the overrides say, so an empty run never passes.
  *
  * @param options The site, the pages to check and any overrides.
  * @returns The findings, with counts of errors and warnings.
  * @example
  * ```ts
- * import { checkSite, formatReport } from '@pexis/checks';
+ * import { appHandler, checkSite, formatReport, pagesOf } from '@pexis/checks';
  * import app from './app.js';
  *
  * const report = await checkSite({
- *   handler: (request) => app.fetch(request),
+ *   handler: appHandler(app),
  *   origin: app.config.origin,
- *   paths: await app.entries(),
+ *   ...(await pagesOf(app)),
  * });
  * console.log(formatReport(report));
  * ```
@@ -228,14 +273,17 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
       }
     }
 
-    const toCheck = [...options.paths.map((path) => ({ path, private: false })), ...(options.privatePaths ?? []).map((path) => ({ path, private: true }))];
-    for (const { path, private: isPrivate } of toCheck) {
+    // Same-origin links on the pages read, in order, to reach pages the app cannot list.
+    const links: string[] = [];
+    const read = new Set<string>();
+    const checkOne = async (path: string, isPrivate: boolean): Promise<void> => {
       const url = new URL(path, origin);
+      read.add(url.pathname + url.search);
       const page = await fetchText(options.handler, url.href, 'text/html');
       // A private page often needs a signed-in person; the checks are not one.
       if (isPrivate && (page.status !== 200 || !page.type.includes('text/html'))) {
         skipped.push({ path: url.pathname + url.search, reason: `answers ${page.status} to a visitor who is not signed in` });
-        continue;
+        return;
       }
       (isPrivate ? privatePages : pages).push(url.href);
       if (page.status !== 200 || !page.type.includes('text/html')) {
@@ -249,10 +297,16 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
             message: `Expected status 200 with HTML, got ${page.status} ${page.type || '(no content type)'}.`,
           });
         }
-        continue;
+        return;
       }
       const parser = new window.DOMParser();
       const document = parser.parseFromString(page.text, 'text/html') as unknown as Document;
+      for (const a of Array.from(document.querySelectorAll('a[href]'))) {
+        const href = a.getAttribute('href')!;
+        if (!URL.canParse(href, url)) continue;
+        const target = new URL(href, url);
+        if (target.origin === url.origin) links.push(target.pathname + target.search);
+      }
       // Fetch the linked Markdown version through the handler, when it is on
       // this site, so the parity rule can compare the two.
       const alternate = Array.from(document.querySelectorAll('link[rel~="alternate" i]')).find((l) =>
@@ -266,6 +320,38 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
       }
       const resources = await measure(options.handler, document, url);
       findings.push(...checkPage({ url, document, markdown, resources, serverTools }, { overrides, rules: isPrivate ? privateRules : allRules }));
+    };
+
+    for (const path of options.paths) await checkOne(path, false);
+    for (const path of options.privatePaths ?? []) await checkOne(path, true);
+    // A page found through a link can link to another that could not be
+    // listed (a deal's report from the deal), so look again until none is found.
+    for (let found = true; found; ) {
+      found = false;
+      for (const entry of skipped) {
+        if (!entry.linked) continue;
+        const link = links.find((l) => !read.has(l) && matchesPattern(entry.path, new URL(l, origin).pathname));
+        if (!link) continue;
+        skipped.splice(skipped.indexOf(entry), 1);
+        await checkOne(link, entry.linked.private);
+        found = true;
+        break;
+      }
+    }
+    for (const entry of skipped) if (entry.linked) entry.reason += ', and no page checked links to one';
+
+    // Nothing read, nothing checked: never a clean report (AGENTS.md, rule 7).
+    // Not subject to overrides, since turning it off would only hide that.
+    const pageCount = options.paths.length + (options.privatePaths?.length ?? 0) + (options.skipped?.length ?? 0);
+    if (pageCount > 0 && pages.length + privatePages.length === 0) {
+      findings.push({
+        rule: 'site/pages-read',
+        category: 'seo',
+        evidence: 'standard',
+        severity: 'error',
+        path: null,
+        message: `No page could be read, so nothing was checked: all ${skipped.length} were skipped (listed under "Not checked"). The checks visit as someone on this machine who is not signed in: give pages with parameters entries(), and let at least one page answer that visitor.`,
+      });
     }
 
     const robots = await fetchText(options.handler, `${origin}/robots.txt`, 'text/plain');

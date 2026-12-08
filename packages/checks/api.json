@@ -7,6 +7,50 @@
       "import": "@pexis/checks",
       "exports": [
         {
+          "name": "appHandler",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "An app as a handler for `checkSite`, called as a visitor on this machine (127.0.0.1), which is where the checks run.",
+          "description": "An app that serves its pages\nonly on the machine it runs on, with no accounts, can then be read.",
+          "signatures": [
+            {
+              "text": "appHandler(app: {\n    fetch(request: Request, connection?: {\n        clientAddress?: string;\n    }): Promise<Response>;\n}): FetchHandler",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "{\n    fetch(request: Request, connection?: {\n        clientAddress?: string;\n    }): Promise<Response>;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from createApp(), or anything whose `fetch` takes the connection's client address.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "fetch",
+                      "type": "(request: Request, connection?: {\n        clientAddress?: string;\n    }): Promise<Response>",
+                      "required": true,
+                      "default": null,
+                      "description": "Answers a request, given the connection's client address.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "FetchHandler",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "FetchHandler"
+          ]
+        },
+        {
           "name": "AppPages",
           "kind": "interface",
           "stability": "experimental",
@@ -25,7 +69,7 @@
             },
             {
               "name": "pages",
-              "type": "readonly {\n        path: string;\n        hasParams: boolean;\n        entries?: unknown;\n    }[]",
+              "type": "readonly {\n        path: string;\n        hasParams: boolean;\n        index?: boolean;\n        entries?: unknown;\n    }[]",
               "required": false,
               "default": null,
               "description": "The app's pages, to find those it cannot list.",
@@ -120,7 +164,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Checks a whole site against the ruleset: each page, then the site's robots.txt and sitemap.",
-          "description": "Pages are fetched through the handler and read with scripts turned off, as\na crawler that does not run JavaScript sees them. Same-origin scripts and\nstylesheets are fetched to measure their size, and a page's linked Markdown\nversion is fetched to compare with it. A page that does not answer with\nstatus 200 and HTML is reported as a `site/page-status` error.",
+          "description": "Pages are fetched through the handler and read with scripts turned off, as\na crawler that does not run JavaScript sees them. Same-origin scripts and\nstylesheets are fetched to measure their size, and a page's linked Markdown\nversion is fetched to compare with it. A page that does not answer with\nstatus 200 and HTML is reported as a `site/page-status` error. A page in\n`skipped` with `linked` is checked through the first link to it found on\nthe pages read. When no page could be read at all, a `site/pages-read`\nerror says so, whatever the overrides say, so an empty run never passes.",
           "signatures": [
             {
               "text": "checkSite(options: SiteCheckOptions): Promise<Report>",
@@ -143,7 +187,7 @@
           ],
           "examples": [
             {
-              "code": "import { checkSite, formatReport } from '@pexis/checks';\nimport app from './app.js';\n\nconst report = await checkSite({\n  handler: (request) => app.fetch(request),\n  origin: app.config.origin,\n  paths: await app.entries(),\n});\nconsole.log(formatReport(report));"
+              "code": "import { appHandler, checkSite, formatReport, pagesOf } from '@pexis/checks';\nimport app from './app.js';\n\nconst report = await checkSite({\n  handler: appHandler(app),\n  origin: app.config.origin,\n  ...(await pagesOf(app)),\n});\nconsole.log(formatReport(report));"
             }
           ],
           "see": [],
@@ -939,6 +983,26 @@
               "description": "Why it was not checked, in a few words.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "linked",
+              "type": "{\n        private: boolean;\n    }",
+              "required": false,
+              "default": null,
+              "description": "For a page with parameters that the app cannot list: `checkSite` looks\non the pages it read for a link to an address this path matches, such as\n`/deals/7` for `/deals/:id`, and checks the first one instead. `private`\nsays whether the page is kept out of search.",
+              "stability": "experimental",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "private",
+                  "type": "boolean",
+                  "required": true,
+                  "default": null,
+                  "description": "Whether the page is kept out of search (`index: false`), so it is checked as a private page.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
             }
           ],
           "examples": [],
