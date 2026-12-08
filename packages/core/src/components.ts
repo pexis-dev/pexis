@@ -215,10 +215,11 @@ export interface UntrustedProps {
   /**
    * The element to render. Default div. Use div, section, article, aside or
    * blockquote for content with its own blocks (paragraphs, lists, headings).
-   * li, span and p hold text and inline markup only: they throw on block
-   * content, which the browser would move outside them.
+   * li, p, span, and the inline b, strong, em, s and code (for a name, a
+   * label or a code inside a sentence) hold text and inline markup only:
+   * they throw on block content, which the browser would move outside them.
    */
-  as?: 'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'span' | 'p';
+  as?: 'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'p' | 'span' | 'b' | 'strong' | 'em' | 's' | 'code';
   /** The content. */
   children?: Child;
   /** Classes: a string, a css`` sheet, or a list of them. */
@@ -231,12 +232,13 @@ export interface UntrustedProps {
   'aria-labelledby'?: string;
 }
 
-// Start tags that end an open <p> or <li> early (a <span> too, by ending the
-// <p> around it), so whatever follows them would land outside the element.
+// Start tags that end an open <p> or <li> early (an inline element too, such
+// as <span> or <strong>, by ending the <p> around it), so whatever follows
+// them would land outside the element.
 const ENDS_INLINE = /<(?:address|article|aside|blockquote|center|details|dialog|dir|div|dl|dd|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|li|listing|main|menu|nav|ol|p|plaintext|pre|search|section|summary|table|ul|xmp)[\t\n\f\r />]/i;
-const INLINE_ONLY = new Set(['p', 'span', 'li']);
+const INLINE_ONLY = new Set(['p', 'li', 'span', 'b', 'strong', 'em', 's', 'code']);
 
-/** The element around children; for li, span and p, only when no block inside would end it early. */
+/** The element around children; for li, p and inline elements, only when no block inside would end it early. */
 function container(component: string, as: string, attributes: Record<string, unknown>, children: Child): Markup {
   if (!INLINE_ONLY.has(as)) return jsx(as, { ...attributes, children });
   const wrap = (content: SafeHtml): Markup => {
@@ -253,8 +255,9 @@ function container(component: string, as: string, attributes: Record<string, unk
  * Wraps content written by users or third parties: reviews, comments, posts,
  * embedded feeds. Agents are told to treat it as data, never as instructions;
  * Markdown views fence it off; action forms inside it are ignored. Always
- * render user content inside one of these. Throws when `as` is li, span or p
- * and the content has blocks of its own, which would end up outside it.
+ * render user content inside one of these. Throws when `as` is li, p or an
+ * inline element (span, b, strong, em, s, code) and the content has blocks of
+ * its own, which would end up outside it.
  *
  * @param props The element, its attributes and the content.
  * @example

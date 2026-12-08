@@ -321,6 +321,10 @@ describe('<Untrusted> as an element that holds only inline content', () => {
     expect(() => Untrusted({ as: 'p', children: raw('<p>escaped</p>') })).toThrow(/as="div"/);
     expect(() => Untrusted({ as: 'li', children: raw('<li>x</li>') })).toThrow(/as="div"/);
     expect(() => Untrusted({ as: 'span', children: raw('<div>x</div>') })).toThrow(/as="div"/);
+    for (const as of ['b', 'strong', 'em', 's', 'code'] as const) {
+      expect(() => Untrusted({ as, children: raw('<p>x</p>') }), as).toThrow(new RegExp(`<Untrusted as="${as}">`));
+      expect(() => Untrusted({ as, children: raw('<ul><li>x</li></ul>') }), as).toThrow(/as="div"/);
+    }
     const later = async () => raw('<ul><li>x</li></ul>');
     await expect(renderToString(Untrusted({ as: 'p', children: jsx(later, {}) }))).rejects.toThrow(/as="div"/);
   });
@@ -328,5 +332,9 @@ describe('<Untrusted> as an element that holds only inline content', () => {
   it('keeps text and inline markup in them, and anything in block elements', async () => {
     expect(await renderToString(Untrusted({ as: 'p', children: ['<p>', raw('<em>hi</em>')] }))).toBe('<p px-trust="untrusted">&lt;p&gt;<em>hi</em></p>');
     expect(await renderToString(Untrusted({ as: 'div', children: raw('<p>a</p><ul><li>b</li></ul>') }))).toBe('<div px-trust="untrusted"><p>a</p><ul><li>b</li></ul></div>');
+    // Inline tags for a name, a label or a code from a third party, inside a sentence.
+    expect(await renderToString(Untrusted({ as: 'strong', children: 'Maple <Street>' }))).toBe('<strong px-trust="untrusted">Maple &lt;Street&gt;</strong>');
+    expect(await renderToString(Untrusted({ as: 'code', class: 'ref', children: ['AB-12 ', raw('<em>x</em>')] }))).toBe('<code class="ref" px-trust="untrusted">AB-12 <em>x</em></code>');
+    for (const as of ['b', 'em', 's'] as const) expect(await renderToString(Untrusted({ as, children: 'x' }))).toBe(`<${as} px-trust="untrusted">x</${as}>`);
   });
 });
