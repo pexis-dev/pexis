@@ -11,7 +11,7 @@
 // Styles used inside a region are sent with the page, so a fresh copy needs
 // none of its own; use the same css`` classes in every version.
 
-import { definePlugin, escapeHtml, getContext, html, raw, renderToString, type Context, type Markup, type Plugin } from '@pexis/core';
+import { definePlugin, escapeHtml, getContext, html, raw, renderToString, type Context, type Markup, type Plugin, type SafeHtml } from '@pexis/core';
 
 /**
  * Where live() serves each region's fresh content: `/pexis/live/<name>`, with the region's params as the query.
@@ -38,8 +38,11 @@ export interface LiveDefinition {
   name: string;
   /** Seconds between updates. Default 30, at least 5. */
   every?: number;
-  /** The region's content now. params are the region's, from the page; treat them as visitor input. */
-  render(ctx: Context, params: Record<string, string>): Markup | null | undefined;
+  /**
+   * The region's content now, or null to show nothing. params are the region's,
+   * from the page; treat them as visitor input.
+   */
+  render(ctx: Context, params: Record<string, string>): Markup | Promise<SafeHtml | null | undefined> | null | undefined;
 }
 
 /**

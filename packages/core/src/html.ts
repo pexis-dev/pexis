@@ -410,7 +410,7 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeH
  *
  * @param markup What a component or page returned.
  */
-export async function renderToString(markup: Markup | null | undefined): Promise<string> {
+export async function renderToString(markup: Markup | Promise<SafeHtml | null | undefined> | null | undefined): Promise<string> {
   if (markup === null || markup === undefined) return '';
   const value: unknown = await markup;
   // An async render that has nothing to show resolves to null.

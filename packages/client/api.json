@@ -789,10 +789,10 @@
             },
             {
               "name": "render",
-              "type": "(ctx: Context, params: Record<string, string>): Markup | null | undefined",
+              "type": "(ctx: Context, params: Record<string, string>): Markup | Promise<SafeHtml | null | undefined> | null | undefined",
               "required": true,
               "default": null,
-              "description": "The region's content now. params are the region's, from the page; treat them as visitor input.",
+              "description": "The region's content now, or null to show nothing. params are the region's,\nfrom the page; treat them as visitor input.",
               "stability": "stable",
               "deprecated": null
             }
@@ -801,7 +801,8 @@
           "see": [],
           "references": [
             "Context",
-            "Markup"
+            "Markup",
+            "SafeHtml"
           ]
         }
       ]

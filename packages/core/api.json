@@ -5330,11 +5330,11 @@
           "description": "",
           "signatures": [
             {
-              "text": "renderToString(markup: Markup | null | undefined): Promise<string>",
+              "text": "renderToString(markup: Markup | Promise<SafeHtml | null | undefined> | null | undefined): Promise<string>",
               "parameters": [
                 {
                   "name": "markup",
-                  "type": "Markup | null | undefined",
+                  "type": "Markup | Promise<SafeHtml | null | undefined> | null | undefined",
                   "required": true,
                   "default": null,
                   "description": "What a component or page returned.",
@@ -5351,7 +5351,8 @@
           "examples": [],
           "see": [],
           "references": [
-            "Markup"
+            "Markup",
+            "SafeHtml"
           ]
         },
         {
