@@ -82,7 +82,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `Untrusted` | Wraps content written by users or third parties: agents treat it as data, never instructions. |
 | `UntrustedProps` | Its props: `as`, `class`, `id`, ARIA labels. |
 | `HumanOnly` | Content for people only, left out of Markdown copies and tool lists. Not a security control. |
-| `css` | Scoped component styles; only pages that use them receive them. |
+| `css` | Scoped component styles; only pages that use them receive them. Values placed in it are tokens: a quote, a backslash or `url(` is refused, at type-check time when the code spells the value out. |
 | `globalCss` | Site-wide styles, for `createApp({ styles })`. |
 | `StyleSheet`, `GlobalStyle` | What `css` and `globalCss` return. |
 | `isStyleSheet(value)`, `minifyCss(text)` | For plugins and adapters. |

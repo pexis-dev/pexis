@@ -61,9 +61,33 @@ describe('component styles', () => {
   it('refuses interpolated values that could change the CSS structure', () => {
     const color = 'red';
     expect(css`color: ${color};`.text).toContain('color: red;');
-    const evil = 'red; } body { display: none';
+    // Typed as string, as a value read at run time is: the type cannot see it.
+    const evil: string = 'red; } body { display: none';
     expect(() => css`color: ${evil};`).toThrow(/change the CSS structure/);
-    expect(() => css`content: "${'</style><script>'}";`).toThrow();
+    const closing: string = '</style><script>';
+    expect(() => css`content: "${closing}";`).toThrow();
+    const quoted: string = "[name='email']";
+    expect(() => css`${quoted} { color: red }`).toThrow(/a quote, a backslash or url\(/);
+    const address: string = 'URL(https://evil.example)';
+    expect(() => globalCss`body { background: ${address} }`).toThrow(/a quote, a backslash or url\(/);
+  });
+
+  it('refuses at type-check time a value the code spells out', () => {
+    const quoted = "[name='email']";
+    // @ts-expect-error: a quote in an interpolated value
+    expect(() => css`${quoted} { color: red }`).toThrow();
+    // @ts-expect-error: url( in an interpolated value
+    expect(() => globalCss`body { background: ${'url(/a.png)'} }`).toThrow();
+    // @ts-expect-error: a backslash in an interpolated value
+    expect(() => css`content: ${'\\'};`).toThrow();
+    // @ts-expect-error: a semicolon in an interpolated value
+    expect(() => css`color: ${'red; x: y'};`).toThrow();
+    // Not a string, a number or a sheet.
+    // @ts-expect-error: a boolean is not a css value
+    expect(() => css`color: ${true};`).toThrow(/not boolean/);
+    // The unquoted attribute selector, and quotes written in the template itself.
+    const name = 'email';
+    expect(css`${`[name=${name}]`} { color: red } [name='${name}'] { color: blue }`.text).toContain(`[name=email] { color: red } [name='email'] { color: blue }`);
   });
 
   it('cannot close its own <style> element', () => {

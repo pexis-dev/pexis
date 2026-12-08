@@ -7,6 +7,7 @@ What was built, in order, with the decisions made at the time. The first publish
 Gaps apps found on 0.1.12 and 0.1.13.
 
 - **A JSON body to a people-only action is refused.** An action with `agents: false` refused a call with 403 only when its `Accept` header asked for JSON; a POST with `Content-Type: application/json` and no `Accept` got the HTML page with the action's form. An HTML form cannot send `application/json`, so a JSON body is now refused the same way, and `ctx.call` from such a request refuses a people-only action too.
+- **A `css` value with a quote fails the type-check.** `css` and `globalCss` refuse a quote, a backslash, `url(`, a brace, a semicolon, `<`, `>` or a comment in a value placed with `${}` (the rule from 0.1.12 stays as it was), but only when the sheet was made, so an app that wrote `[name='field']` passed the type-check and `pexis check` and failed when the server started. Their values are now typed: one the code spells out, as a literal or a constant, is a type error naming the problem, and anything but a string, a number or a `css` class is a type error too. A value only known at run time is still checked when the sheet is made, and the error now says that `[name=field]` needs no quotes; the guide shows both forms of attribute selector. **Upgrading:** a value typed as anything but a string, a number or a `css` class, such as `string | undefined`, no longer type-checks; it always threw at run time.
 
 ## 0.1.13 (2026-12-07)
 

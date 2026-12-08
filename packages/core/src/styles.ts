@@ -63,7 +63,16 @@ function hash(text: string): string {
   return (h >>> 0).toString(36);
 }
 
-function interpolate(strings: TemplateStringsArray, values: unknown[]): string {
+// What interpolate() refuses in a string, as far as a type can tell: a value
+// known when the code is written, such as "[name='email']", fails the
+// type-check instead of the server's start. The case-insensitive url( and any
+// value only known at run time are still checked by interpolate().
+type Unsafe = '"' | "'" | '\\' | 'url(' | 'URL(' | '{' | '}' | ';' | '<' | '>' | '/*';
+type CssValues<V extends readonly unknown[]> = {
+  [K in keyof V]: V[K] extends `${string}${Unsafe}${string}` ? 'A css value cannot hold a quote, a backslash, url(, a brace, a semicolon, < or > or /*: write those in the template itself' : V[K];
+};
+
+function interpolate(strings: TemplateStringsArray, values: readonly unknown[]): string {
   let out = strings[0] ?? '';
   values.forEach((value, i) => {
     if (typeof value === 'number') out += String(value);
@@ -72,7 +81,7 @@ function interpolate(strings: TemplateStringsArray, values: unknown[]): string {
       if (/[{};<>]|\/\*/.test(value)) throw new Error(`css\`\`: the value "${value.slice(0, 40)}" contains characters that could change the CSS structure.`);
       // Quotes and backslashes could end a string or escape its end, and url(
       // makes the browser fetch an address: none of them belong in a token.
-      if (/["'\\]|url\(/i.test(value)) throw new Error(`css\`\`: the value "${value.slice(0, 40)}" contains a quote, a backslash or url(, which could end a string or load an address. Write strings and url() in the template itself.`);
+      if (/["'\\]|url\(/i.test(value)) throw new Error(`css\`\`: the value "${value.slice(0, 40)}" contains a quote, a backslash or url(, which could end a string or load an address. Write strings and url() in the template itself; for an attribute selector, [name=email] needs no quotes.`);
       out += value;
     } else if (isStyleSheet(value)) out += `.${value.className}`;
     else throw new Error(`css\`\`: interpolate strings, numbers or other css\`\` classes, not ${typeof value}.`);
@@ -122,14 +131,14 @@ const safeForStyleTag = (text: string): string => text.replace(/<\/(style)/gi, '
  * class={[card, other]}. Only pages that render it receive its CSS.
  *
  * @param strings The CSS's literal parts.
- * @param values Values placed into the CSS as text.
+ * @param values Values placed into the CSS as text: tokens such as colors and sizes, or other `css` classes. A quote, a backslash, `url(`, a brace, a semicolon, `<`, `>` or a comment is refused: a value the code spells out fails the type-check, and any other throws.
  * @example
  * ```tsx
  * const card = css`padding: 1rem; border: 1px solid #ddd;`;
  * export const Card = ({ children }) => <div class={card}>{children}</div>;
  * ```
  */
-export function css(strings: TemplateStringsArray, ...values: unknown[]): StyleSheet {
+export function css<const V extends readonly (string | number | StyleSheet)[]>(strings: TemplateStringsArray, ...values: CssValues<V>): StyleSheet {
   const body = minifyCss(interpolate(strings, values));
   const className = `px-${hash(body)}`;
   const existing = registry.get(className);
@@ -144,14 +153,14 @@ export function css(strings: TemplateStringsArray, ...values: unknown[]): StyleS
  * Site-wide styles, included on every page: pass to createApp({ styles }).
  *
  * @param strings The CSS's literal parts.
- * @param values Values placed into the CSS as text.
+ * @param values Values placed into the CSS as text, refused as for `css`.
  * @example
  * ```ts
  * const base = globalCss`body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }`;
  * createApp({ origin, styles: [base] });
  * ```
  */
-export function globalCss(strings: TemplateStringsArray, ...values: unknown[]): GlobalStyle {
+export function globalCss<const V extends readonly (string | number | StyleSheet)[]>(strings: TemplateStringsArray, ...values: CssValues<V>): GlobalStyle {
   return { text: safeForStyleTag(minifyCss(interpolate(strings, values))) } as GlobalStyle;
 }
 

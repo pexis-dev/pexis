@@ -2067,7 +2067,7 @@
           "description": "Use the result as a class: class={card} or\nclass={[card, other]}. Only pages that render it receive its CSS.",
           "signatures": [
             {
-              "text": "css(strings: TemplateStringsArray, ...values: unknown[]): StyleSheet",
+              "text": "css<const V extends readonly (string | number | StyleSheet)[]>(strings: TemplateStringsArray, ...values: CssValues<V>): StyleSheet",
               "parameters": [
                 {
                   "name": "strings",
@@ -2080,10 +2080,10 @@
                 },
                 {
                   "name": "values",
-                  "type": "unknown[]",
+                  "type": "CssValues<V>",
                   "required": false,
                   "default": null,
-                  "description": "Values placed into the CSS as text.",
+                  "description": "Values placed into the CSS as text: tokens such as colors and sizes, or other `css` classes. A quote, a backslash, `url(`, a brace, a semicolon, `<`, `>` or a comment is refused: a value the code spells out fails the type-check, and any other throws.",
                   "stability": "stable",
                   "deprecated": null
                 }
@@ -3059,7 +3059,7 @@
           "description": "",
           "signatures": [
             {
-              "text": "globalCss(strings: TemplateStringsArray, ...values: unknown[]): GlobalStyle",
+              "text": "globalCss<const V extends readonly (string | number | StyleSheet)[]>(strings: TemplateStringsArray, ...values: CssValues<V>): GlobalStyle",
               "parameters": [
                 {
                   "name": "strings",
@@ -3072,10 +3072,10 @@
                 },
                 {
                   "name": "values",
-                  "type": "unknown[]",
+                  "type": "CssValues<V>",
                   "required": false,
                   "default": null,
-                  "description": "Values placed into the CSS as text.",
+                  "description": "Values placed into the CSS as text, refused as for `css`.",
                   "stability": "stable",
                   "deprecated": null
                 }
@@ -3093,7 +3093,8 @@
           ],
           "see": [],
           "references": [
-            "GlobalStyle"
+            "GlobalStyle",
+            "StyleSheet"
           ]
         },
         {

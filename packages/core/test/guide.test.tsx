@@ -322,6 +322,16 @@ describe('the guide’s plugin sections', () => {
     expect(await reply.text()).toMatch(/^<ul><li>Ada, 2026-12-24<\/li><\/ul><p class="px-result" data-kind="ok" tabindex="-1">Booked for Ada.<\/p><form/);
   });
 
+  it('an attribute selector in a css value needs no quotes, as written', () => {
+    expect(guide).toContain("  [name=${field}] { font-weight: 600; }\n  [name='${field}.confirm'] { font-weight: 400; }");
+    const field = 'email';
+    const form = css`
+  [name=${field}] { font-weight: 600; }
+  [name='${field}.confirm'] { font-weight: 400; }
+`;
+    expect(form.text).toContain("[name=email] { font-weight: 600; } [name='email.confirm'] { font-weight: 400; }");
+  });
+
   it('the notice after a people-only action is styled as written, under the Content Security Policy', async () => {
     expect(guide).toContain('.px-notice[data-kind="error"] { border-left-color: #a3261b; }');
     const notices = globalCss`

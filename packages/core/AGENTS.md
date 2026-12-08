@@ -209,6 +209,18 @@ export default createApp({
 
 The scope is the element that carries the class and everything inside it, components rendered there included. A sheet's rules sit under one generated class with native CSS nesting, so `.note { color: gray }` in a page's sheet means "any `.note` inside this page's element", and it also matches a `.note` in a component the page renders. Class names are not renamed. To keep a rule to the page's own markup, write `& > .note` for a direct child, give the element its own `css` sheet instead of a plain class name, or give the component's class a more specific name. A component's own sheet does not reach out: it applies only inside the component's elements.
 
+Values placed in a sheet with `${}` are for tokens, such as colors, sizes and other `css` classes. A value with a quote, a backslash, `url(`, a brace, a semicolon, `<` or `>` could end a string, load an address or change the rules, so it is refused: a type error when the code spells it out, and an error when the sheet is made otherwise. Write strings and `url()` in the template itself. An attribute selector needs no quotes when its value is a plain word:
+
+```ts
+const field = 'email';
+const form = css`
+  [name=${field}] { font-weight: 600; }
+  [name='${field}.confirm'] { font-weight: 400; }
+`;
+```
+
+The second rule's value has a dot, so its quotes are in the template, around the value.
+
 ### Tailwind, or any stylesheet
 
 `css` is one way to style, not the only one. Any CSS you build into a file in `public/` works, Tailwind included, and the Content Security Policy already allows stylesheets from your own site. Link it from every page with a three-line plugin:
