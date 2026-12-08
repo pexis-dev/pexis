@@ -1,6 +1,6 @@
 {
   "name": "@pexis/markdown",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "Pexis plugin: a Markdown version of every page, for AI readers.",
   "keywords": [
     "pexis",
@@ -39,6 +39,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.15"
+    "@pexis/core": "0.1.16"
   }
 }

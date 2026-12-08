@@ -1,26 +1,26 @@
 {
   "name": "@pexis/example-basic",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@pexis/admin": "0.1.15",
-    "@pexis/ai": "0.1.15",
-    "@pexis/approvals": "0.1.15",
-    "@pexis/client": "0.1.15",
-    "@pexis/components": "0.1.15",
-    "@pexis/core": "0.1.15",
-    "@pexis/markdown": "0.1.15",
-    "@pexis/mcp": "0.1.15",
-    "@pexis/models": "0.1.15",
-    "@pexis/node": "0.1.15",
-    "@pexis/openapi": "0.1.15",
-    "@pexis/site-files": "0.1.15"
+    "@pexis/admin": "0.1.16",
+    "@pexis/ai": "0.1.16",
+    "@pexis/approvals": "0.1.16",
+    "@pexis/client": "0.1.16",
+    "@pexis/components": "0.1.16",
+    "@pexis/core": "0.1.16",
+    "@pexis/markdown": "0.1.16",
+    "@pexis/mcp": "0.1.16",
+    "@pexis/models": "0.1.16",
+    "@pexis/node": "0.1.16",
+    "@pexis/openapi": "0.1.16",
+    "@pexis/site-files": "0.1.16"
   },
   "devDependencies": {
-    "@pexis/devtools": "0.1.15"
+    "@pexis/devtools": "0.1.16"
   }
 }

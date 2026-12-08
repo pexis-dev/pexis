@@ -1,6 +1,6 @@
 {
   "name": "@pexis/mail",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "Pexis plugin: sends email through SendGrid, Amazon SES, Resend, Postmark or SMTP, chosen by configuration, with no vendor SDKs; a development outbox sends nothing.",
   "keywords": [
     "pexis",
@@ -40,6 +40,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.15"
+    "@pexis/core": "0.1.16"
   }
 }

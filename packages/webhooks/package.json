@@ -1,6 +1,6 @@
 {
   "name": "@pexis/webhooks",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "Pexis plugin: receives signed webhooks from services such as Stripe and GitHub, verifying signatures, refusing old and replayed deliveries.",
   "keywords": [
     "pexis",
@@ -39,6 +39,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.15"
+    "@pexis/core": "0.1.16"
   }
 }
