@@ -12,6 +12,7 @@
 // region that was empty) brings that class's rules, and the script moves them
 // into the page's head with its nonce.
 
+import { sourceVersion, versionedScriptHeaders } from './version.js';
 import { definePlugin, escapeHtml, fragmentStyles, getContext, html, raw, renderToString, type Context, type Markup, type Plugin, type SafeHtml } from '@pexis/core';
 
 /**
@@ -202,6 +203,7 @@ scan();
 // Regions that arrive later, in a part of the page updated in place, start too.
 new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
 `;
+const SCRIPT_VERSION = sourceVersion(SCRIPT);
 
 /**
  * Serves live regions' fresh content and their script.
@@ -225,7 +227,7 @@ export function live(regions: readonly Live[]): Plugin {
   return definePlugin({
     name: 'live',
     setup(api) {
-      api.route('GET', LIVE_SCRIPT_PATH, () => new Response(SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' } }));
+      api.route('GET', LIVE_SCRIPT_PATH, (ctx) => new Response(SCRIPT, { headers: versionedScriptHeaders(ctx.url, SCRIPT_VERSION) }));
       api.route('GET', `${LIVE_PATH}/:name`, async (ctx) => {
         const region = byName.get(ctx.params.name ?? '');
         if (!region) return new Response('No such live region.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -245,7 +247,7 @@ export function live(regions: readonly Live[]): Plugin {
           },
         });
       });
-      api.bodyEnd((ctx) => (usedOn.has(ctx) ? raw(`<script type="module" src="${LIVE_SCRIPT_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
+      api.bodyEnd((ctx) => (usedOn.has(ctx) ? raw(`<script type="module" src="${LIVE_SCRIPT_PATH}?v=${SCRIPT_VERSION}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
     },
   });
 }

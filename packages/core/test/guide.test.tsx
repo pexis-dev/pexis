@@ -314,7 +314,7 @@ describe('the guide’s plugin sections', () => {
     const app = createApp({ origin: 'http://localhost:3000', pages: [home], actions: [bookTable], plugins: [inPlace()] });
     const page = await (await app.fetch(new Request('http://localhost:3000/'))).text();
     expect(page).toContain('<div id="booking"><ul></ul><form');
-    expect(page).toContain('src="/pexis/in-place.js"');
+    expect(page).toMatch(/src="\/pexis\/in-place\.js\?v=[0-9a-f]{8}"/);
     const reply = await app.fetch(
       new Request('http://localhost:3000/actions/book_table', { method: 'POST', body: new URLSearchParams({ name: 'Ada' }), headers: { origin: 'http://localhost:3000', 'px-target': 'booking', 'px-page': '/' } }),
     );

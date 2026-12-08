@@ -445,6 +445,19 @@ describe('a job cut off when the server stops', () => {
     return { app, store, events, running };
   }
 
+  it('names the attempt whose lease ran out, not the claim that found it', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { app, store } = stoppable(1);
+    const id = ((await (await post(app, 'start', {})).json()) as { message: string }).message;
+    // A server that died during its attempt without a signal: a claim, then nothing.
+    await store.claim(Date.now(), { fetch_listings: 1 }, 10);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await app.tick();
+    expect(await store.get(id)).toMatchObject({ status: 'failed', attempts: 2 });
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0]![0])).toMatch(/failed on attempt 1 of 1, and will not be tried again: Stopped: the last attempt did not finish before its lease ran out/);
+  });
+
   it('aborts ctx.signal, and records the attempt so the job runs again at once', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -211,6 +211,20 @@ const ACTION_PATH = /^\/actions\/([a-z][a-z0-9_]{0,63})$/;
 const ROWS_PATH = '/pexis/rows.js';
 // The function's own source, so it is a file of its own on every host, Workers included.
 const ROWS_SCRIPT = `(${updateRows.toString()})(document);\n`;
+/**
+ * A short hash of a script's source (32-bit FNV-1a), for its address: an
+ * upgrade gives the script a new address, so no browser keeps running an old
+ * copy. Not a security measure. @pexis/client has the same for its scripts.
+ */
+function sourceVersion(source: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < source.length; i++) {
+    hash ^= source.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+const ROWS_VERSION = sourceVersion(ROWS_SCRIPT);
 /** Whether rendered HTML holds a list field. User text cannot contain this: its quotes are escaped. */
 const showsList = (markup: string): boolean => markup.includes(' px-list="');
 const PLUGIN_NAME = /^[a-z0-9@][a-z0-9@/._-]*$/;
@@ -883,7 +897,7 @@ export function createApp(options: AppOptions): App {
   // --- Documents ---------------------------------------------------------------
 
   function rowsScriptTag(ctx: Context): string {
-    return `<script type="module" src="${ROWS_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`;
+    return `<script type="module" src="${ROWS_PATH}?v=${ROWS_VERSION}" nonce="${escapeHtml(ctx.nonce)}"></script>`;
   }
 
   interface DocumentOptions {
@@ -1515,7 +1529,11 @@ export function createApp(options: AppOptions): App {
     switch (route.kind) {
       case 'builtin':
         if (route.name === 'rows') {
-          return new Response(ROWS_SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
+          // The current version's address never changes, so it may be kept a
+          // year; any other, such as one from a page cached before an upgrade,
+          // is checked again every time.
+          const current = ctx.url.searchParams.get('v') === ROWS_VERSION;
+          return new Response(ROWS_SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': current ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' } });
         }
       // Each tool says where to send it, so an agent can call it without the page.
       {

@@ -580,14 +580,16 @@ export function jobs(options: JobsOptions): Plugin {
       /** Runs one claimed job and records how it went. */
       async function runOne(stored: StoredJob): Promise<void> {
         const job = byName.get(stored.name)!;
-        const fail = async (error: string, retry: boolean) => {
+        // `attempt` is the one that failed: for a lease that ran out, the one
+        // before this claim, which counted itself.
+        const fail = async (error: string, retry: boolean, attempt = stored.attempts) => {
           const last = stored.attempts >= job.attempts || !retry;
-          console.error(`[pexis] Job "${job.name}" (${stored.id}) failed on attempt ${stored.attempts} of ${job.attempts}${last ? ', and will not be tried again' : ''}: ${error}`);
+          console.error(`[pexis] Job "${job.name}" (${stored.id}) failed on attempt ${attempt} of ${job.attempts}${last ? ', and will not be tried again' : ''}: ${error}`);
           await store.settle(stored.id, stored.attempts, last ? { status: 'failed', error } : { status: 'pending', runAt: Date.now() + backoffMs(stored.attempts), error }, Date.now());
         };
         // A lease that ran out counts as an attempt, so a job that always
         // times out or kills its server stops.
-        if (stored.attempts > job.attempts) return fail('Stopped: the last attempt did not finish in time.', false);
+        if (stored.attempts > job.attempts) return fail('Stopped: the last attempt did not finish before its lease ran out (it ran past timeoutSeconds, or its server stopped without a signal).', false, stored.attempts - 1);
         // Checked again: the job's fields may have changed since it was enqueued.
         const checked = validate(job.input, stored.input);
         if (!checked.ok) return fail(`The stored input no longer fits the job's fields: ${Object.keys(checked.errors).join(', ')}.`, false);

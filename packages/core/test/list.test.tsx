@@ -170,17 +170,24 @@ describe('a list in a form', () => {
     // Enter in a field sends the form, never a row's Remove: a hidden copy of the real button comes first.
     expect(html.indexOf('<button type="submit" hidden>Place order</button>')).toBeLessThan(html.indexOf('name="px-remove"'));
     // And the page loads the script that adds and removes rows in place.
-    expect(html).toMatch(/<script type="module" src="\/pexis\/rows\.js" nonce="[^"]+"><\/script>\n<\/body>/);
+    expect(html).toMatch(/<script type="module" src="\/pexis\/rows\.js\?v=[0-9a-f]{8}" nonce="[^"]+"><\/script>\n<\/body>/);
   });
 
   it('leaves pages without a list script-free', async () => {
     expect(await (await app.fetch(new Request(`${origin}/`))).text()).not.toContain('<script');
   });
 
-  it('serves the rows script', async () => {
-    const res = await app.fetch(new Request(`${origin}/pexis/rows.js`));
+  it('serves the rows script at an address that changes with it, kept a year only at the current one', async () => {
+    const page = await (await app.fetch(new Request(`${origin}/order`))).text();
+    const src = /src="(\/pexis\/rows\.js\?v=[0-9a-f]{8})"/.exec(page)![1]!;
+    const res = await app.fetch(new Request(`${origin}${src}`));
     expect(res.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     expect(await res.text()).toMatch(/^\(function updateRows\(doc\)/);
+    // A page cached before an upgrade names an old version, or none: never kept.
+    for (const old of ['/pexis/rows.js', '/pexis/rows.js?v=00000000']) {
+      expect((await app.fetch(new Request(`${origin}${old}`))).headers.get('cache-control')).toBe('no-cache');
+    }
   });
 
   it('without JavaScript, Add sends the form back with a row more, and runs nothing', async () => {

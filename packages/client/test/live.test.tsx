@@ -18,7 +18,7 @@ describe('live regions', () => {
     stock = 3;
     const html = await (await setup().fetch(new Request(`${ORIGIN}/`))).text();
     expect(html).toContain('<div px-live="stock" px-live-every="10" px-live-params="dish=soup" role="status" aria-label="Soup in stock"><p>soup: 3 left</p></div>');
-    expect(html).toContain(`<script type="module" src="${LIVE_SCRIPT_PATH}" nonce="`);
+    expect(html).toMatch(new RegExp(`<script type="module" src="${LIVE_SCRIPT_PATH}\\?v=[0-9a-f]{8}" nonce="`));
   });
 
   it('send the script only on pages that have a region', async () => {

@@ -13,6 +13,7 @@
 
 import { definePlugin, escapeHtml, hasInPlaceForms, raw, type Context, type Plugin } from '@pexis/core';
 import { updateInPlace } from './in-place.js';
+import { sourceVersion, versionedScriptHeaders } from './version.js';
 
 /**
  * The address agentTools() serves the browser library from.
@@ -36,10 +37,15 @@ export const IN_PLACE_PATH = '/pexis/in-place.js';
 
 // The page's script: a file, not inline, so it needs no change to the
 // Content Security Policy. Its nonce attribute lets the approval dialog find
-// the page's nonce for its own styles.
-const ENTRY = `import { exposeTools } from '${CLIENT_PATH}';\nexposeTools();\n`;
-
-const scriptHeaders = { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' };
+// the page's nonce for its own styles. It imports the library at an address
+// that changes with it, so an upgrade reaches browsers on their next page.
+async function entry(): Promise<string> {
+  const code = await clientSource();
+  const from = code === null ? CLIENT_PATH : `${CLIENT_PATH}?v=${sourceVersion(code)}`;
+  return `import { exposeTools } from '${from}';\nexposeTools();\n`;
+}
+let entryVersion: Promise<string> | undefined;
+const versionOfEntry = (): Promise<string> => (entryVersion ??= entry().then(sourceVersion));
 
 let source: Promise<string | null> | undefined;
 
@@ -75,8 +81,12 @@ export function agentTools(): Plugin {
   return definePlugin({
     name: 'agent-tools',
     setup(api) {
-      api.route('GET', ENTRY_PATH, () => new Response(ENTRY, { headers: scriptHeaders }));
-      api.route('GET', CLIENT_PATH, async () => {
+      // Read at setup, so pages name the versioned address as soon as it is
+      // known; until then the plain one, which is never kept (no-cache).
+      let entryUrl = ENTRY_PATH;
+      void versionOfEntry().then((v) => (entryUrl = `${ENTRY_PATH}?v=${v}`));
+      api.route('GET', ENTRY_PATH, async (ctx) => new Response(await entry(), { headers: versionedScriptHeaders(ctx.url, await versionOfEntry()) }));
+      api.route('GET', CLIENT_PATH, async (ctx) => {
         const code = await clientSource();
         if (code === null) {
           return new Response('The browser library is not available here. On Cloudflare, build with pexis build --target cloudflare, which adds it to the static assets.', {
@@ -84,9 +94,9 @@ export function agentTools(): Plugin {
             headers: { 'content-type': 'text/plain; charset=utf-8' },
           });
         }
-        return new Response(code, { headers: scriptHeaders });
+        return new Response(code, { headers: versionedScriptHeaders(ctx.url, sourceVersion(code)) });
       });
-      api.bodyEnd((ctx: Context) => (ctx.route.kind === 'page' ? raw(`<script type="module" src="${ENTRY_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
+      api.bodyEnd((ctx: Context) => (ctx.route.kind === 'page' ? raw(`<script type="module" src="${entryUrl}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
     },
   });
 }
@@ -94,6 +104,7 @@ export function agentTools(): Plugin {
 // The function's own source, so the script is a small file of its own (no
 // tool reader, no dialog) that works on every host, Workers included.
 const IN_PLACE = `(${updateInPlace.toString()})(document);\n`;
+const IN_PLACE_VERSION = sourceVersion(IN_PLACE);
 
 /**
  * Updates in place: on pages with an <ActionForm target>, loads a small
@@ -111,8 +122,8 @@ export function inPlace(): Plugin {
   return definePlugin({
     name: 'in-place',
     setup(api) {
-      api.route('GET', IN_PLACE_PATH, () => new Response(IN_PLACE, { headers: scriptHeaders }));
-      api.bodyEnd((ctx: Context) => (hasInPlaceForms(ctx) ? raw(`<script type="module" src="${IN_PLACE_PATH}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
+      api.route('GET', IN_PLACE_PATH, (ctx) => new Response(IN_PLACE, { headers: versionedScriptHeaders(ctx.url, IN_PLACE_VERSION) }));
+      api.bodyEnd((ctx: Context) => (hasInPlaceForms(ctx) ? raw(`<script type="module" src="${IN_PLACE_PATH}?v=${IN_PLACE_VERSION}" nonce="${escapeHtml(ctx.nonce)}"></script>`) : null));
     },
   });
 }
