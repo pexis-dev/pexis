@@ -179,6 +179,25 @@ const firstLivePage = definePage({
   render: async ({ ctx }) => html`<h1>First live</h1>${await news.Region({ label: 'News', params: { board: ctx.url.searchParams.get('board') ?? 'none' } })}`,
 });
 
+// A live region holding menus the person opens: the same for the first
+// update, then changed, so a refresh that changed nothing must leave them be,
+// and one that did must keep them open.
+const menuRenders = new Map();
+const menus = defineLive({
+  name: 'menus',
+  every: 5,
+  render: (_ctx, params) => {
+    const n = menuRenders.get(params.board) ?? 0;
+    menuRenders.set(params.board, n + 1);
+    return html`<details id="filters"><summary>Filters</summary><button type="button">Apply</button></details><details><summary>Sort</summary><p>By price</p></details><p>Version ${n < 2 ? 1 : 2}</p>`;
+  },
+});
+const menusPage = definePage({
+  path: '/live-menus',
+  head: { title: 'Live menus', description: 'A live region with menus.' },
+  render: async ({ ctx }) => html`<h1>Live menus</h1>${await menus.Region({ label: 'Menus', params: { board: ctx.url.searchParams.get('board') ?? 'none' } })}`,
+});
+
 // An assistant whose answer shows as it is written: a model that writes in
 // three pieces, through ctx.ai.answer({ onText: ctx.partial }).
 const writer = {
@@ -227,9 +246,9 @@ const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, assistantPage],
+  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage],
   actions: [touch, postIt, saveListing, shortlistDeal, moveBack, addRow, askAssistant],
-  plugins: [live([counter, news]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+  plugins: [live([counter, news, menus]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
 const server = serve(app, { port });

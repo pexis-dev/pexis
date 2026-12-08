@@ -46,3 +46,25 @@ test('a live region that was empty shows its first update styled', async ({ page
   expect(await page.locator('head style[px-sheets]').count()).toBe(1);
   expect(problems).toEqual([]);
 });
+
+// An open <details> is the person's, not the server's: a refresh that changed
+// nothing leaves the region alone, and one that did keeps menus open and focus.
+test('a live region keeps menus the person opened, and focus', async ({ page }) => {
+  const board = `m${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  await page.goto(`http://localhost:3932/live-menus?board=${board}`);
+  const region = page.getByRole('status', { name: 'Menus' });
+  await region.getByText('Filters').click();
+  await region.getByText('Sort').click();
+  await region.getByRole('button', { name: 'Apply' }).focus();
+  await page.evaluate(() => ((document.querySelector('#filters') as HTMLElement & { mark?: boolean }).mark = true));
+  // The first update brings the same content: nothing is swapped.
+  await page.waitForResponse((r) => r.url().includes('/pexis/live/menus'), { timeout: 12_000 });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (document.querySelector('#filters') as HTMLElement & { mark?: boolean }).mark)).toBe(true);
+  // The next brings new content: new elements, the same menus open, the same control focused.
+  await expect(region.getByText('Version 2')).toBeVisible({ timeout: 12_000 });
+  expect(await page.evaluate(() => (document.querySelector('#filters') as HTMLElement & { mark?: boolean }).mark)).toBeUndefined();
+  await expect(region.locator('#filters')).toHaveAttribute('open', '');
+  await expect(region.locator('details').nth(1)).toHaveAttribute('open', '');
+  await expect(region.getByRole('button', { name: 'Apply' })).toBeFocused();
+});

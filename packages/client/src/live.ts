@@ -3,7 +3,7 @@
 // The page renders the region's current content, so it is complete with
 // JavaScript off. A small script, sent only on pages that have a live region,
 // fetches the region again every few seconds as HTML from the server and
-// swaps it in; it waits while the tab is hidden. The region is aria-live, so
+// swaps it in when that HTML changed; it waits while the tab is hidden. The region is aria-live, so
 // screen readers hear updates politely. No client state: the server renders
 // every version.
 // The region has role="status", which announces updates politely.
@@ -132,8 +132,35 @@ const adopt = (content) => {
     document.head.append(style);
   }
 };
+// The HTML each region last had from the server: what the page rendered, then
+// each reply. Compared with that, not the region's HTML now, which the
+// person changes by using it: an open <details> gains "open".
+const last = new WeakMap();
+// What the person had open or focused in a region, found again in its new
+// content: by id, or else by position among its kind. Nothing more: no morphing.
+const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]';
+const keyIn = (root, el, selector) => el.id ? '#' + el.id : selector + ':' + [...root.querySelectorAll(selector)].indexOf(el);
+const findIn = (root, key) => {
+  if (key.startsWith('#')) return [...root.querySelectorAll('[id]')].find((e) => '#' + e.id === key) ?? null;
+  const at = key.lastIndexOf(':');
+  return root.querySelectorAll(key.slice(0, at))[Number(key.slice(at + 1))] ?? null;
+};
+const swap = (target, html) => {
+  const opened = [...target.querySelectorAll('details[open]')].map((d) => keyIn(target, d, 'details'));
+  const active = document.activeElement;
+  const focused = active && active !== target && target.contains(active) ? keyIn(target, active, FOCUSABLE) : null;
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  for (const key of opened) {
+    const d = findIn(t.content, key);
+    if (d?.tagName === 'DETAILS') d.open = true;
+  }
+  target.replaceChildren(t.content);
+  if (focused) findIn(target, focused)?.focus({ preventScroll: true });
+};
 const started = new Set();
 const start = (el) => {
+  if (!last.has(el)) last.set(el, el.innerHTML);
   const name = attr(el, 'live');
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(name ?? '')) return;
   const key = keyOf(el);
@@ -159,10 +186,9 @@ const start = (el) => {
         adopt(parsed.content);
         const fresh = parsed.innerHTML;
         for (const target of current) {
-          if (!target.isConnected || fresh === target.innerHTML) continue;
-          const t = document.createElement('template');
-          t.innerHTML = fresh;
-          target.replaceChildren(t.content);
+          if (!target.isConnected || fresh === last.get(target)) continue;
+          last.set(target, fresh);
+          swap(target, fresh);
         }
       }
     } catch {}
