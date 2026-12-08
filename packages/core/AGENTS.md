@@ -287,6 +287,8 @@ An action on one record, such as "update this deal", takes the record's id as a 
 
 A long form reads better in groups. Give fields a `section` (experimental) and the fields next to each other with the same section are rendered in one `<fieldset>` whose `<legend>` is the section: `address: field.text({ label: 'Address', section: 'Property' })`. Keep each section's fields together in `input`, since the form keeps their order; a section split in two throws. Style the groups with `.px-section`. Sections change nothing for agents.
 
+An `<ActionForm>` always renders every field of its action: there is no option to render only some of them. One form is one tool, so a form with fields left out would describe a different tool from the one agents are given, and fields split across several `<form>`s are not sent together without a script. To lay a long settings form out as several cards, give its fields sections and style `.px-section` as the cards: each is a `<fieldset>` inside the one form, so a grid on the form (`display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr))`) places them side by side, and the form still has one Save button. When each card should save on its own, make each card its own action. A value the page supplies, such as the record's id, is a field with `hidden: true`.
+
 ### Rows of fields
 
 When the input is a list of like things, such as the lines of an order or the guests on a booking, use `field.list`:
