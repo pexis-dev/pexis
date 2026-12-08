@@ -293,9 +293,14 @@ export function updateInPlace(doc: Document = document): void {
       else showMessage(region, content, form);
     };
     const motion = !win!.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const transition = (doc as Document & { startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void> } }).startViewTransition;
+    const transition = (doc as Document & { startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void>; ready?: Promise<void>; finished?: Promise<void> } }).startViewTransition;
     if (transition && motion) {
-      await transition.call(doc, update).updateCallbackDone.catch(() => {});
+      const running = transition.call(doc, update);
+      // A later transition, such as Back then Forward in quick succession,
+      // skips this one: its animation promises reject, and the update still runs.
+      running.ready?.catch(() => {});
+      running.finished?.catch(() => {});
+      await running.updateCallbackDone.catch(() => {});
     } else {
       update();
     }

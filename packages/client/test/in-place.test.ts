@@ -259,6 +259,29 @@ describe('updateInPlace', () => {
     }
   });
 
+  it('leaves no unhandled rejection when a later transition skips this one', async () => {
+    const doc = document as unknown as { startViewTransition?: unknown };
+    const skipped = () => Promise.reject(new DOMException('Transition was skipped', 'AbortError'));
+    doc.startViewTransition = vi.fn((update: () => void) => {
+      update();
+      return { updateCallbackDone: Promise.resolve(), ready: skipped(), finished: skipped() };
+    });
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    try {
+      fetchMock.mockResolvedValue(reply(`<p class="px-result" data-kind="ok" tabindex="-1">Saved.</p>${fragmentForm('x')}`));
+      submit('#note form');
+      await settle();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(document.querySelector('#note .px-result')!.textContent).toBe('Saved.');
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', record);
+      delete doc.startViewTransition;
+    }
+  });
+
   it('adds the rules a fragment brings for new classes to the head, with the page nonce, once', async () => {
     document.head.innerHTML = '<style nonce="n0nce" px-sheets="px-have">.px-have{color:red}</style>';
     const styles = '<style px-sheets="px-new">.px-new{color:blue}</style><style px-sheets="px-have">.px-have{color:green}</style>';
