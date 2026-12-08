@@ -57,7 +57,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `checkFileContents(fields, values)` | Errors for files whose first bytes do not match the type they claim (JPEG, PNG, GIF, WebP, PDF). For plugins. |
 | `MAX_FILE_BYTES` | The largest file a file field may allow: 50 MB. |
 | `ActionForm` | The action as an accessible form people fill in and agents read. |
-| `ActionFormProps` | Its props: `action`, `values`, `errors`, `url`, `idPrefix`, and `target` (experimental: the id of the `<Region>` around the form; with JavaScript on and `inPlace()` from `@pexis/client/plugin`, the server renders the page again and the region is replaced with it). |
+| `ActionFormProps` | Its props: `action`, `values`, `errors`, `url`, `idPrefix`, `submitLabel` (experimental: the button's text for this form, instead of the action's title), and `target` (experimental: the id of the `<Region>` around the form; with JavaScript on and `inPlace()` from `@pexis/client/plugin`, the server renders the page again and the region is replaced with it). |
 | `Region` | A part of the page that updates in place: `<Region id>` around forms whose `target` names it. Experimental. |
 | `RegionProps` | Its props: `id`, `as`, `class`, `aria-label`, `aria-labelledby` and `children`. Experimental. |
 | `hasInPlaceForms(ctx)` | Whether this request rendered a `<Region>` or an `<ActionForm target>`, so a plugin adds the in-place script only to pages that need it. For plugins. Experimental. |
@@ -65,7 +65,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `describeAction(action)`, `ToolDescriptor` | An action as the tool description agents read. For plugins and adapters. |
 | `createRegistry(actions)`, `Registry` | The registry of actions behind `createApp`. For plugins and adapters. |
 | `toJsonSchema(fields)`, `fieldSchema(field)`, `ObjectSchema` | Fields as JSON Schema, as agents and OpenAPI see them. For plugins and adapters. |
-| `renderForm(action, state?, options?)`, `FormState`, `FormOptions` | The form as markup without JSX, for the `html` template path; `FormOptions.target` (experimental) adds `px-target`. For plugins and adapters. |
+| `renderForm(action, state?, options?)`, `FormState`, `FormOptions` | The form as markup without JSX, for the `html` template path; `FormOptions.target` (experimental) adds `px-target`, and `FormOptions.submitLabel` (experimental) is the button's text. For plugins and adapters. |
 | `TOOLS_PATH` | `/pexis/actions.json`, where agents read the tools. |
 
 ## Markup and styles
@@ -138,4 +138,4 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 These may change or go without a deprecation period while they are designed:
 
 - In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/webhooks`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
-- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.
+- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

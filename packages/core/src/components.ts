@@ -29,6 +29,14 @@ export interface ActionFormProps {
    * @experimental
    */
   target?: string;
+  /**
+   * The submit button's text for this form, such as "Search again" on a
+   * results page, instead of the action's title. The form's name and the
+   * tool agents see keep the title.
+   *
+   * @experimental
+   */
+  submitLabel?: string;
 }
 
 /**
@@ -154,6 +162,7 @@ function actionForm(props: ActionFormProps): SafeHtml {
   const options: FormOptions = {};
   if (props.url) options.url = props.url;
   if (props.idPrefix) options.idPrefix = props.idPrefix;
+  if (props.submitLabel !== undefined) options.submitLabel = props.submitLabel;
   if (props.target === undefined) return renderForm(props.action, state, options);
   checkTarget(props.action, props.target);
   const ctx = peekContext();

@@ -89,3 +89,24 @@ describe('fields the page supplies', () => {
     expect(() => field.list({ label: 'Lines', itemLabel: 'Line', fields: { id: field.text({ label: 'Id', hidden: true }) } })).toThrow('is hidden, which rows cannot be');
   });
 });
+
+describe('a submit label for one form', () => {
+  it('replaces the button text, never the form name', async () => {
+    const search = make({ name: 'search', title: 'Search listings', risk: 'read' });
+    const form = String(renderForm(search, {}, { submitLabel: 'Search again' }));
+    expect(form).toContain('aria-label="Search listings"');
+    expect(form).toContain('<button type="submit">Search again</button>');
+    const { ActionForm } = await import('../src/index.js');
+    expect(String(<ActionForm action={search} submitLabel="Search again" />)).toBe(form);
+  });
+
+  it('is used on the confirmation step too', () => {
+    const form = String(renderForm(make({ risk: 'irreversible' }), {}, { submitLabel: 'Sign out everywhere' }));
+    expect(form).toContain('<summary>Sign out everywhere</summary>');
+    expect(form).toContain('>Yes, sign out everywhere</button>');
+  });
+
+  it('cannot be empty', () => {
+    expect(() => renderForm(make({}), {}, { submitLabel: ' ' })).toThrow('The submit label for "sign_out" is empty');
+  });
+});

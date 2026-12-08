@@ -32,6 +32,13 @@ export interface FormOptions {
    * @experimental
    */
   target?: string;
+  /**
+   * The submit button's text, such as "Search again", instead of the
+   * action's title. The form's name, and the tool agents see, keep the title.
+   *
+   * @experimental
+   */
+  submitLabel?: string;
 }
 
 /** What a px-target value must look like: an id that is safe to send as a header. */
@@ -224,15 +231,15 @@ function confirmStep(action: Action): string | undefined {
  * field sends nothing and cannot skip the step. Agents ask the person
  * themselves (px-confirm); the server checks everything either way.
  */
-function submitControls(action: Action, prefix: string, guarded: boolean): SafeHtml {
+function submitControls(action: Action, prefix: string, guarded: boolean, label: string): SafeHtml {
   const text = confirmStep(action);
-  if (text === undefined) return html`<button type="submit">${action.title}</button>`;
+  if (text === undefined) return html`<button type="submit">${label}</button>`;
   const line = text ? html`<p id="${prefix}-confirm">${text}</p>
 ` : '';
-  return html`${guarded ? '' : html`<button type="submit" disabled hidden>${action.title}</button>
+  return html`${guarded ? '' : html`<button type="submit" disabled hidden>${label}</button>
 `}<details class="px-confirm">
-<summary>${action.title}</summary>
-${line}<button type="submit"${text ? html` aria-describedby="${prefix}-confirm"` : ''}>Yes, ${action.title.charAt(0).toLowerCase()}${action.title.slice(1)}</button>
+<summary>${label}</summary>
+${line}<button type="submit"${text ? html` aria-describedby="${prefix}-confirm"` : ''}>Yes, ${label.charAt(0).toLowerCase()}${label.slice(1)}</button>
 </details>`;
 }
 
@@ -251,6 +258,8 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   if (options.target !== undefined) checkTarget(action, options.target);
   const prefix = options.idPrefix ?? options.target ?? action.name;
   const url = options.url ?? `/actions/${action.name}`;
+  if (options.submitLabel !== undefined && options.submitLabel.trim() === '') throw new Error(`The submit label for "${action.name}" is empty; leave it out to use the action's title.`);
+  const label = options.submitLabel ?? action.title;
   const fields = Object.entries(action.input).map(([name, f]) =>
     f.kind === 'list' ? listBlock(name, f, prefix, state, url) : (f.hidden ? hiddenBlock : fieldBlock)(name, f, `${prefix}-${name}`, state.values?.[name], state.errors?.[name]),
   );
@@ -259,8 +268,8 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   // of the real one goes first; for an action people confirm, a disabled one,
   // so Enter sends nothing and cannot skip the confirmation.
   const hasList = Object.values(action.input).some((f) => f.kind === 'list');
-  const guard = !hasList ? '' : confirmStep(action) !== undefined ? html`<button type="submit" disabled hidden>${action.title}</button>
-` : html`<button type="submit" hidden>${action.title}</button>
+  const guard = !hasList ? '' : confirmStep(action) !== undefined ? html`<button type="submit" disabled hidden>${label}</button>
+` : html`<button type="submit" hidden>${label}</button>
 `;
   const target = options.target === undefined ? '' : html` px-target="${options.target}"`;
   if (action.agents === false) {
@@ -268,11 +277,11 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
     const files = Object.values(action.input).some((f) => f.kind === 'file') ? raw(' enctype="multipart/form-data"') : '';
     return html`<form method="${action.method.toLowerCase()}" action="${url}"${files} aria-label="${action.title}" px-agent="exclude">
 ${guard}${fields}
-${submitControls(action, prefix, hasList)}
+${submitControls(action, prefix, hasList, label)}
 </form>`;
   }
   return html`<form method="${action.method.toLowerCase()}" action="${url}" aria-label="${action.title}" px-action="${action.name}" px-description="${action.description}" px-risk="${action.risk}"${flag('px-confirm', action.confirm)}${target}>
 ${guard}${fields}
-${submitControls(action, prefix, hasList)}
+${submitControls(action, prefix, hasList, label)}
 </form>`;
 }

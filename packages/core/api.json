@@ -437,6 +437,15 @@
               "description": "Updates in place: the id of the <Region> around this form. With\nJavaScript on and the inPlace() plugin from @pexis/client/plugin, the\nresult replaces the region instead of loading a new page: the server\nrenders the page again and sends the region back, so lists and results\nin it are current.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "submitLabel",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The submit button's text for this form, such as \"Search again\" on a\nresults page, instead of the action's title. The form's name and the\ntool agents see keep the title.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
@@ -2876,6 +2885,15 @@
               "required": false,
               "default": null,
               "description": "The id of the element around the form that its result replaces with\nJavaScript on (px-target). Field ids then start with it, unless idPrefix\nis given.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "submitLabel",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The submit button's text, such as \"Search again\", instead of the\naction's title. The form's name, and the tool agents see, keep the title.",
               "stability": "experimental",
               "deprecated": null
             }

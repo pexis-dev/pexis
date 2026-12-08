@@ -86,7 +86,7 @@ const cases: Record<string, Fields> = {
   },
 };
 
-function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write', confirm = false, target?: string, state: Parameters<typeof renderForm>[1] = {}): void {
+function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write', confirm = false, target?: string, state: Parameters<typeof renderForm>[1] = {}, submitLabel?: string): void {
   const action = defineAction({
     name: 'test_action',
     title: 'Test & check',
@@ -96,7 +96,7 @@ function check(fields: Fields, risk: 'read' | 'write' | 'irreversible' = 'write'
     input: fields,
     run: () => ({ message: 'ok' }),
   });
-  document.body.innerHTML = renderForm(action, state, target ? { target } : {}).value;
+  document.body.innerHTML = renderForm(action, state, { ...(target ? { target } : {}), ...(submitLabel ? { submitLabel } : {}) }).value;
   const form = document.querySelector('form')!;
   expect(formToTool(form)).toEqual(describeAction(action));
 }
@@ -119,6 +119,11 @@ describe('server form and browser reader agree', () => {
       undefined,
       { values: { deal: 42 }, errors: { deal: 'That deal is gone.' } },
     ));
+  // The button's text changes for people; the tool keeps the action's title.
+  it('forms with their own submit label', () => {
+    check(cases.integer!, 'read', false, undefined, {}, 'Search again');
+    check(cases['list of rows']!, 'irreversible', false, undefined, {}, 'Place the order');
+  });
   it('read actions', () => check(cases.integer!, 'read'));
   // A single button: a form whose only input is the button that sends it.
   it('actions with no input', () => check({}));
