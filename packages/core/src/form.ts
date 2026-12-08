@@ -83,9 +83,9 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
       return html`<input type="${inputType(f)}"${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('pattern', f.pattern)}${attr('autocomplete', f.autocomplete)}${attr('placeholder', f.placeholder)} value="${text}">`;
     case 'integer':
       // No step attribute: the HTML default step of 1 means whole numbers only.
-      return html`<input type="number" inputmode="numeric"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
+      return html`<input type="number" inputmode="numeric"${common}${attr('min', f.min)}${attr('max', f.max)}${attr('placeholder', f.placeholder)} value="${text}">`;
     case 'number':
-      return html`<input type="number" step="any" inputmode="decimal"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
+      return html`<input type="number" step="any" inputmode="decimal"${common}${attr('min', f.min)}${attr('max', f.max)}${attr('placeholder', f.placeholder)} value="${text}">`;
     case 'date':
       return html`<input type="date"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
     case 'choice': {

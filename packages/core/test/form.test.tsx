@@ -60,6 +60,15 @@ describe('placeholders', () => {
     expect(form).toMatch(/<textarea id="sign_out-notes"[^>]* placeholder="Say &quot;hi&quot;"><\/textarea>/);
     expect(form).not.toMatch(/id="sign_out-plain"[^>]*placeholder/);
   });
+
+  it('show on whole and decimal number fields', () => {
+    const form = String(renderForm(make({}, {
+      price: field.integer({ label: 'Most you would pay', min: 0, placeholder: '350000' }),
+      rate: field.number({ label: 'Interest rate', placeholder: '6.5' }),
+    })));
+    expect(form).toMatch(/<input type="number" inputmode="numeric" id="sign_out-price"[^>]* min="0" placeholder="350000" value="">/);
+    expect(form).toMatch(/<input type="number" step="any" inputmode="decimal" id="sign_out-rate"[^>]* placeholder="6.5" value="">/);
+  });
 });
 
 describe('a choice already made', () => {

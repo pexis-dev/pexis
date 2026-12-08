@@ -83,6 +83,14 @@ export interface IntegerField extends FieldBase {
    * @experimental
    */
   default?: number;
+  /**
+   * An example value shown in the empty field, such as `350000`. It disappears
+   * as soon as someone types, so it never replaces the label or the
+   * description. Not part of the schema.
+   *
+   * @experimental
+   */
+  placeholder?: string;
 }
 
 /** Any number, decimals included, as a number input. The value is a number. */
@@ -101,6 +109,14 @@ export interface NumberField extends FieldBase {
    * @experimental
    */
   default?: number;
+  /**
+   * An example value shown in the empty field, such as `6.5`. It disappears
+   * as soon as someone types, so it never replaces the label or the
+   * description. Not part of the schema.
+   *
+   * @experimental
+   */
+  placeholder?: string;
 }
 
 /** A date input. The value is an ISO date string, YYYY-MM-DD. */

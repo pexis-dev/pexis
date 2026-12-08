@@ -267,7 +267,7 @@ By default a submitted form loads a new page: a simple page with the action's `m
 | Field | Options (all take `label`, `description` for people and agents, and `optional`) |
 |---|---|
 | `field.text` | `min`, `max` (characters), `format: 'email' \| 'url' \| 'tel'` (url means http or https), `pattern`, `multiline`, `autocomplete`, `placeholder` (an example value, never instead of the label) |
-| `field.integer`, `field.number` | `min`, `max` |
+| `field.integer`, `field.number` | `min`, `max`, `placeholder` (experimental; an example value such as `'350000'`, never instead of the label) |
 | `field.date` | `min`, `max` as `YYYY-MM-DD` |
 | `field.choice` | `options: [{ value, label }]`, or `options: (ctx) => …` to load them for each request ("one of your cars"); agents send the value. A select starts with a blank "Choose…" option, left out when the field is required and its value is already one of the options (a saved setting), so there is nothing to choose by mistake |
 | `field.choices` | any number of `options: [{ value, label }]` (or a function of the request), as checkboxes; the value is a list of the checked values, `[]` when none is checked, so it is never required |

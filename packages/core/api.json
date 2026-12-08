@@ -3443,6 +3443,15 @@
               "description": "The value used when none is sent, such as 10 results: shown in the form,\napplied to a JSON call that leaves the field out, and listed as `default`\nin the schema. The field is then never required.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "placeholder",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An example value shown in the empty field, such as `350000`. It disappears\nas soon as someone types, so it never replaces the label or the\ndescription. Not part of the schema.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "extends": [
@@ -4056,6 +4065,15 @@
               "required": false,
               "default": null,
               "description": "The value used when none is sent, such as 10 results: shown in the form,\napplied to a JSON call that leaves the field out, and listed as `default`\nin the schema. The field is then never required.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "placeholder",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "An example value shown in the empty field, such as `6.5`. It disappears\nas soon as someone types, so it never replaces the label or the\ndescription. Not part of the schema.",
               "stability": "experimental",
               "deprecated": null
             }
