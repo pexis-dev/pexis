@@ -1226,10 +1226,14 @@ export function createApp(options: AppOptions): App {
    * in this one answer and are kept nowhere. Only when it costs little, since
    * a flood is what gets here: a browser navigation (Fetch Metadata says so),
    * a small URL-encoded body (multipart may carry files and is not read), and
-   * no options loaded per request. Otherwise null, and the caller sends the
-   * person back to the page.
+   * no options loaded per request, and not for a people-only action. Otherwise
+   * null, and the caller sends the person back to the page.
    */
   async function refilledForm(ctx: Context, action: Action, message: string, back: string | null): Promise<Response | null> {
+    // A people-only action's form is written by hand on one of the site's own
+    // pages, which may hold what the generated form lacks (a captcha, whose
+    // token works once): the person goes back there instead.
+    if (action.agents === false) return null;
     const type = (ctx.request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
     if (type !== 'application/x-www-form-urlencoded' || hasRequestOptions(action.input)) return null;
     let values: Record<string, unknown>;

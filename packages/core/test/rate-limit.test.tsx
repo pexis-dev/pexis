@@ -32,7 +32,7 @@ describe('action rate limiting', () => {
   });
 
   it('answers a person\'s form post with its form, filled in as they left it, and how long to wait', async () => {
-    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message', multiline: true }), topic: field.choice({ label: 'Topic', options: [{ value: 'cloud', label: 'Cloud' }, { value: 'seo', label: 'SEO' }] }) }, run: () => ({ message: 'Sent.' }) });
+    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, input: { message: field.text({ label: 'Message', multiline: true }), topic: field.choice({ label: 'Topic', options: [{ value: 'cloud', label: 'Cloud' }, { value: 'seo', label: 'SEO' }] }) }, run: () => ({ message: 'Sent.' }) });
     const page = definePage({ path: '/contact', head: { title: 'Contact', description: 'Contact us.' }, render: () => <h1>Contact</h1> });
     const events: { outcome: string; status: number; fields: string[] }[] = [];
     const listen = definePlugin({ name: 'listen', setup: (api) => api.onAction((e) => events.push(e)) });
@@ -40,7 +40,7 @@ describe('action rate limiting', () => {
     const post = (name: string, headers: Record<string, string>) =>
       app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', body: new URLSearchParams({ message: 'Private <words>', topic: 'seo', note: 'Private <words>' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...headers } }), { clientAddress: '203.0.113.7' });
     const from = { referer: `${origin}/contact?topic=cloud` };
-    expect((await post('contact', from)).status).toBe(303);
+    expect((await post('contact', from)).status).toBe(200);
     for (const [name, title] of [['contact', 'Contact'], ['ping', 'Ping']] as const) {
       const refused = await post(name, from);
       expect(refused.status, name).toBe(429);
@@ -70,10 +70,11 @@ describe('action rate limiting', () => {
 
   it('sends a form post back with a notice when its form cannot be filled in cheaply', async () => {
     let loads = 0;
-    const book = defineAction({ name: 'book', title: 'Book', description: 'Books a slot.', risk: 'write', public: true, agents: false, input: { slot: field.choice({ label: 'Slot', options: () => (loads++, [{ value: 'a', label: 'A' }]) }) }, run: () => ({ message: 'Booked.' }) });
-    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message' }) }, run: () => ({ message: 'Sent.' }) });
+    const book = defineAction({ name: 'book', title: 'Book', description: 'Books a slot.', risk: 'write', public: true, input: { slot: field.choice({ label: 'Slot', options: () => (loads++, [{ value: 'a', label: 'A' }]) }) }, run: () => ({ message: 'Booked.' }) });
+    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, input: { message: field.text({ label: 'Message' }) }, run: () => ({ message: 'Sent.' }) });
+    const quote = defineAction({ name: 'quote', title: 'Ask for a quote', description: 'Asks for a quote.', risk: 'write', public: true, agents: false, errorsGoBack: true, input: { message: field.text({ label: 'Message' }) }, run: () => ({ message: 'Asked.' }) });
     const page = definePage({ path: '/contact', head: { title: 'Contact', description: 'Contact us.' }, render: () => <h1>Contact</h1> });
-    const app = createApp({ origin, pages: [home, page], actions: [book, contact], security: { rateLimit: { actions: { limit: 1, windowSeconds: 60 } } } });
+    const app = createApp({ origin, pages: [home, page], actions: [book, contact, quote], security: { rateLimit: { actions: { limit: 1, windowSeconds: 60 } } } });
     const send = (name: string, body: BodyInit, headers: Record<string, string>) =>
       app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', body, headers: { origin, 'sec-fetch-site': 'same-origin', referer: `${origin}/contact`, ...headers } }), { clientAddress: '198.51.100.9' });
     const form = { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
@@ -90,6 +91,9 @@ describe('action rate limiting', () => {
       ['contact', new URLSearchParams({ message: 'Private words' }), { 'content-type': 'application/x-www-form-urlencoded' }],
       // Too big to read for a refused request.
       ['contact', new URLSearchParams({ message: 'x'.repeat(70_000) }), form],
+      // A people-only action's form is the page's own, which may hold a
+      // captcha whose token works once: the person goes back to it.
+      ['quote', new URLSearchParams({ message: 'Private words' }), form],
     ];
     for (const [name, body, headers] of cases) {
       const refused = await send(name, body, headers);
