@@ -410,3 +410,17 @@ describe('the guide’s plugin sections', () => {
     expect(tools.map((tool) => tool.name)).toEqual(['book_table', 'pexis-approval-status']);
   });
 });
+
+describe('the guide’s AI sections', () => {
+  it('letting people choose the model runs as written', async () => {
+    expect(guide).toContain("// plugins: [models({ large: site, pick: (ctx) => (ctx.session.get('ai') === 'theirs' ? [theirs] : undefined) })]");
+    const site = scriptedModel(['From the site.']);
+    const theirs = { ...scriptedModel(['From theirs.']), provider: 'my-cli' };
+    // The choice as the session would hold it, from a header here.
+    const choice = (ctx: { request: Request }) => ctx.request.headers.get('x-ai');
+    const page = definePage({ load: (ctx) => ctx.ai.answer({ task: 'greeting', ask: { system: 'Greet.', prompt: 'Say hello.', parse: text({ max: 40 }) }, fallback: () => 'Hello.' }), head: { title: 'Hi', description: 'Hi.' }, render: ({ data }) => <p>{data.value}</p> });
+    const app = createApp({ origin: 'http://localhost:3000', pages: [atPath('/', page)], plugins: [models({ large: site, pick: (ctx) => (choice(ctx) === 'theirs' ? [theirs] : undefined) })] });
+    expect(await (await app.fetch(new Request('http://localhost:3000/', { headers: { 'x-ai': 'theirs' } }))).text()).toContain('<p>From theirs.</p>');
+    expect(await (await app.fetch(new Request('http://localhost:3000/'))).text()).toContain('<p>From the site.</p>');
+  });
+});

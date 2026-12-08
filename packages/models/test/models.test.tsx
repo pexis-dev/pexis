@@ -392,3 +392,58 @@ describe('state kept in memory', () => {
     }
   });
 });
+
+// The person chooses which AI answers, in their settings: pick() reads it for each answer.
+describe('choosing the model for each answer', () => {
+  function chooser(options: ModelsOptions) {
+    const answers: Answer<string>[] = [];
+    const page = definePage({
+      path: '/',
+      head: { title: 'Home', description: 'Home page.' },
+      load: async (ctx: Context) => {
+        const a = await ctx.ai.answer(summary());
+        answers.push(a);
+        return { a, available: ctx.ai.available };
+      },
+      render: ({ data }) => <p>{data.a.value} {String(data.available)}</p>,
+    });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [models(options)] });
+    const get = (who: string) => app.fetch(new Request(`${ORIGIN}/`, { headers: { 'x-choice': who } }));
+    return { answers, get };
+  }
+
+  it('asks the model pick() returns for this request, apart from small and large', async () => {
+    const api = scriptedModel(['From the API.', 'From the API again.']);
+    const cli: Model = { ...scriptedModel(['From the CLI.']), provider: 'cli' };
+    const seen: string[] = [];
+    const { get, answers } = chooser({
+      large: api,
+      pick: (ctx, question) => {
+        seen.push(question?.task ?? '');
+        const choice = ctx.request.headers.get('x-choice');
+        return choice === 'cli' ? [cli] : choice === 'none' ? [] : undefined;
+      },
+    });
+    await get('cli');
+    await get('default');
+    const none = await (await get('none')).text();
+    expect(answers.map((a) => [a.source, a.model, a.value])).toEqual([
+      ['model', 'cli/scripted', 'From the CLI.'],
+      ['model', 'scripted/scripted', 'From the API.'],
+      ['fallback', undefined, '2 reviews.'],
+    ]);
+    expect(answers[2]!.reason).toBe('no-model');
+    expect(seen).toEqual(['review-summary', 'review-summary', 'review-summary']);
+    // A model is available to choose, so the feature shows.
+    expect(none).toContain('2 reviews. true');
+  });
+
+  it('tries the models pick() returns in order, skipping null and repeats', async () => {
+    const first: Model = { provider: 'first', model: 'm', generate: async () => { throw new ModelError('credentials', 'Not signed in.'); } };
+    const second = scriptedModel(['Second.']);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { get, answers } = chooser({ pick: () => [null, first, first, second] });
+    await get('any');
+    expect(answers[0]).toMatchObject({ source: 'model', model: 'scripted/scripted', value: 'Second.' });
+  });
+});

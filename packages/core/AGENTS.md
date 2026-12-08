@@ -717,6 +717,18 @@ The same question asked again within 10 minutes gets the same model reply withou
 
 A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback. When `summary.source` is `'fallback'`, `summary.reason` says why: `'no-model'`, `'budget'`, `'rejected'`, `'incomplete'`, `'refused'`, `'credentials'`, `'rate-limit'`, `'unavailable'`, `'canceled'` or `'error'`. Show people a plain message for it, never the provider's error.
 
+#### Letting people choose the model
+
+Experimental. When people choose which AI answers them, such as the site's own key or a subscription of theirs, build each model once, at startup, and give `models()` a `pick` function. It runs for each answer that reaches the models and returns the ones to try, in order; `undefined` uses `small` and `large`, and an empty list uses none, so the answer comes from the rule or the fallback:
+
+```ts
+const site = await loadModel(configFromEnv(process.env));
+const theirs = createModel({ provider: 'my-cli', model: 'default' }, [myCli]);
+// plugins: [models({ large: site, pick: (ctx) => (ctx.session.get('ai') === 'theirs' ? [theirs] : undefined) })]
+```
+
+`pick` also gets the question, so a question that searches the web can go to a model that can search. Keep it quick: read the choice from the session or the person's record. Replies to the same question are reused per model, never across models.
+
 #### Searching the web
 
 A question can let the model search the web while it answers. The provider runs the search on its own servers (Anthropic's provider can; OpenAI's cannot, so its call fails and the fallback answers), and each search counts in `usage.serverToolCalls` and the admin's spend report.

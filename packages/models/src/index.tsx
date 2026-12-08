@@ -22,7 +22,7 @@
 // its own in a Server-Timing header, which the dev toolbar shows.
 
 import { addUsage, noUsage, type Model, type ModelFailure, type ModelRequest, type Usage, type WebSearch } from '@pexis/ai';
-import { definePlugin, type Plugin, type PluginApi } from '@pexis/core';
+import { definePlugin, type Context, type Plugin, type PluginApi } from '@pexis/core';
 
 /**
  * Where an answer came from: the question's rule, a cached or kept model
@@ -149,7 +149,8 @@ export interface Ai {
   /**
    * Answers a question from the cheapest source that can: the rule, a kept
    * reply, a reply to the same question in the last 10 minutes (unless
-   * `cache: false`), the small model, the large model, then the fallback. A model is skipped once the daily token budget is spent, and a
+   * `cache: false`), the small model, the large model (or the models `pick`
+   * chose), then the fallback. A model is skipped once the daily token budget is spent, and a
    * failed or rejected call moves on to the next source, so this does not
    * throw because of a model. Every call is recorded with its token use.
    * When ctx.signal is aborted (the request ran out of time), a model call
@@ -157,7 +158,10 @@ export interface Ai {
    * from the fallback.
    */
   answer<T>(question: Question<T>): Promise<Answer<T>>;
-  /** Whether any model is configured. Answers work either way. */
+  /**
+   * Whether any model is configured: `small`, `large` or `pick`. Answers work
+   * either way. It does not say whether a model can answer now.
+   */
   readonly available: boolean;
 }
 
@@ -498,6 +502,29 @@ export interface ModelsOptions {
   /** Used when there is no small model or its reply was not usable. */
   large?: Model | null;
   /**
+   * Chooses the models for one answer, in the order to try them, in place of
+   * `small` and `large`: such as the one the signed-in person chose in their
+   * settings, or one that can search the web for a question that searches.
+   * Return undefined to use `small` and `large`, or an empty list for no model,
+   * so the answer comes from the rule or the fallback with reason "no-model".
+   * Null entries and repeats are skipped.
+   *
+   * Build the models once, at startup, and return them from here; never
+   * build one per call. It runs for every answer that reaches the models, so
+   * keep it quick: read the choice from the session or the person's record.
+   *
+   * @experimental
+   * @param ctx The request: who is asking.
+   * @param question What is being asked, such as its `task` and whether it searches the web.
+   * @example
+   * ```ts
+   * const api = await loadModel(configFromEnv(process.env));
+   * const cli = createModel({ provider: 'codex-cli', model: 'gpt-5-codex' }, [codexCli]);
+   * models({ large: api, pick: (ctx) => (ctx.session.get('ai') === 'cli' ? [cli] : undefined) });
+   * ```
+   */
+  pick?: (ctx: Context, question: Question<unknown>) => readonly (Model | null | undefined)[] | undefined | Promise<readonly (Model | null | undefined)[] | undefined>;
+  /**
    * Most tokens all model calls may use per UTC day: input, output and
    * prompt-cache tokens. Past it, answers come from rules and fallbacks. No
    * limit when unset. Server tools, such as web searches, are billed per use
@@ -559,7 +586,14 @@ interface RequestTally {
 export function models(options: ModelsOptions = {}): Plugin {
   const store = options.store ?? memoryUsageStore();
   const kept = options.answers ?? memoryAnswerStore();
-  const ladder = [options.small, options.large].filter((m, i, all): m is Model => !!m && all.indexOf(m) === i);
+  const distinct = (list: readonly (Model | null | undefined)[]) => list.filter((m, i, all): m is Model => !!m && all.indexOf(m) === i);
+  const ladder = distinct([options.small, options.large]);
+  const pick = options.pick;
+  // The models to try for this answer: pick()'s, or small then large.
+  async function laddered(ctx: Context, question: Question<unknown>): Promise<Model[]> {
+    const picked = pick ? await pick(ctx, question) : undefined;
+    return picked === undefined ? ladder : distinct(picked);
+  }
   const budget = options.tokensPerDay;
   if (budget !== undefined && (!Number.isInteger(budget) || budget < 0)) throw new Error('models({ tokensPerDay }) must be a whole number of tokens, 0 or more.');
   // Identical questions within 10 minutes get the same reply without another call, unless asked with cache: false.
@@ -577,7 +611,8 @@ export function models(options: ModelsOptions = {}): Plugin {
     return (await store.tokensOn(dayOf(Date.now()))) >= budget;
   }
 
-  async function answer<T>(question: Question<T>, tally: RequestTally | null, signal: AbortSignal | undefined): Promise<Answer<T>> {
+  async function answer<T>(question: Question<T>, tally: RequestTally | null, ctx: Context): Promise<Answer<T>> {
+    const signal = ctx.signal;
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(question.task)) throw new Error(`ctx.ai.answer: task "${question.task}" must be lowercase letters, digits and hyphens.`);
     const started = performance.now();
     let usage = noUsage;
@@ -616,7 +651,7 @@ export function models(options: ModelsOptions = {}): Plugin {
       }
     }
     if (ask) {
-      for (const model of ladder) {
+      for (const model of await laddered(ctx, question as Question<unknown>)) {
         const key = question.cache === false ? null : await sha256(JSON.stringify([label(model), ask.system, ask.prompt, ask.untrusted ?? [], ask.maxTokens ?? 400, ...searchKey]));
         const cached = key ? cache.get(key) : undefined;
         if (cached && Date.now() - cached.at < CACHE_MS) {
@@ -697,7 +732,7 @@ export function models(options: ModelsOptions = {}): Plugin {
 
       api.use(async (ctx, next) => {
         const tally: RequestTally = { answers: 0, sources: { rule: 0, cache: 0, model: 0, fallback: 0 }, usage: noUsage, ms: 0 };
-        ctx.ai = { available: ladder.length > 0, answer: (q) => answer(q, tally, ctx.signal) };
+        ctx.ai = { available: ladder.length > 0 || pick !== undefined, answer: (q) => answer(q, tally, ctx) };
         const response = await next();
         if (!timing || tally.answers === 0) return response;
         const s = tally.sources;
@@ -733,13 +768,16 @@ export function models(options: ModelsOptions = {}): Plugin {
             <section>
               <p>
                 Models:{' '}
-                {ladder.length === 0 ? (
+                {ladder.length === 0 && pick ? (
+                  'chosen for each answer by pick().'
+                ) : ladder.length === 0 ? (
                   'none configured, so every answer comes from rules and fallbacks.'
                 ) : (
                   <>
                     {options.small ? <code>{label(options.small)}</code> : null}
                     {options.small && options.large && options.large !== options.small ? ' first, then ' : null}
-                    {options.large && options.large !== options.small ? <code>{label(options.large)}</code> : null}.
+                    {options.large && options.large !== options.small ? <code>{label(options.large)}</code> : null}
+                    {pick ? ', unless pick() chooses others for an answer' : null}.
                   </>
                 )}
               </p>
