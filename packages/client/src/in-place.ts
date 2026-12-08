@@ -98,6 +98,7 @@ export function updateInPlace(doc: Document = document): void {
       }
       const message = doc.createElement('p');
       message.className = 'px-result';
+      message.dataset.kind = 'error';
       message.textContent = UNCONFIRMED;
       showMessage(region, message);
       focusOn(message);

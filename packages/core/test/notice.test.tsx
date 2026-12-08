@@ -37,7 +37,7 @@ describe('after a people-only action', () => {
 
     const page = await app.fetch(new Request(`${origin}/demo?tab=2`, { headers: { cookie: cookieOf(res) } }));
     const html = await page.text();
-    expect(html).toContain('<p class="px-notice" tabindex="-1" autofocus>Welcome aboard, Grace. <a href="/crew">Your crew</a></p><h1>Demo</h1>');
+    expect(html).toContain('<p class="px-notice" data-kind="ok" tabindex="-1" autofocus>Welcome aboard, Grace. <a href="/crew">Your crew</a></p><h1>Demo</h1>');
     expect(page.headers.get('cache-control')).toContain('no-store');
     // Shown once: the same response clears the cookie.
     expect(page.headers.getSetCookie().some((c) => c.startsWith('__Host-pexis_notice=;') && c.includes('Max-Age=0'))).toBe(true);
@@ -81,7 +81,7 @@ describe('after a people-only action', () => {
     expect(refused.status).toBe(303);
     expect(await shown(refused)).toBe('<p class="px-notice" data-kind="error" tabindex="-1" autofocus>That car was sold an hour ago. Nothing was changed.</p>');
     expect(await shown(await post('boom'))).toBe('<p class="px-notice" data-kind="error" tabindex="-1" autofocus>Something went wrong. Nothing was changed. Please try again.</p>');
-    expect(await shown(await post('ok'))).toBe('<p class="px-notice" tabindex="-1" autofocus>Sold.</p>');
+    expect(await shown(await post('ok'))).toBe('<p class="px-notice" data-kind="ok" tabindex="-1" autofocus>Sold.</p>');
   });
 
   it('answers scripts and other callers with the refusal message', async () => {
@@ -119,7 +119,7 @@ describe('after a people-only action', () => {
     const shown = async (res: Response) => (await (await shop.fetch(new Request(`${origin}/cars`, { headers: { cookie: cookieOf(res) } }))).text()).match(/<main>.*<\/main>|<body>.*<\/body>/s)![0];
     const near = await post('car-12');
     expect(near.headers.get('location')).toBe('/cars');
-    expect(await shown(near)).toContain('<h1>Cars</h1><p class="px-notice" tabindex="-1" autofocus>Welcome aboard, Grace. <a href="/crew">Your crew</a></p><section id="car-12">');
+    expect(await shown(near)).toContain('<h1>Cars</h1><p class="px-notice" data-kind="ok" tabindex="-1" autofocus>Welcome aboard, Grace. <a href="/crew">Your crew</a></p><section id="car-12">');
     // An id the page lacks, or one that is not a plain id, leaves the message at the top.
     expect(await shown(await post('car-99'))).toMatch(/<p class="px-notice"[^>]*>Welcome[^]*<h1>Cars<\/h1>/);
     expect(await shown(await post('x" onfocus="alert(1)'))).toMatch(/<p class="px-notice"[^>]*>Welcome[^]*<h1>Cars<\/h1>/);
@@ -161,7 +161,7 @@ describe('setNotice() in a plugin route (PEX-122)', () => {
     expect(res.status).toBe(303);
     expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-pexis_notice=[A-Za-z0-9_-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=60; Secure$/);
     const html = await (await withUpload.fetch(new Request(`${origin}/demo`, { headers: { cookie: cookieOf(res) } }))).text();
-    expect(html).toContain('<p class="px-notice" tabindex="-1" autofocus>Added 3 photos. <a href="/crew?tab=photos">See them</a></p>');
+    expect(html).toContain('<p class="px-notice" data-kind="ok" tabindex="-1" autofocus>Added 3 photos. <a href="/crew?tab=photos">See them</a></p>');
   });
 
   it('refuses a link off the site, and anywhere but a plugin route', async () => {
@@ -195,7 +195,7 @@ describe('a result with redirect: true (PEX-126)', () => {
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('/demo?id=7');
     const html = await (await site.fetch(new Request(`${origin}/demo?id=7`, { headers: { cookie: cookieOf(res), 'sec-fetch-mode': 'navigate' } }))).text();
-    expect(html).toContain('<p class="px-notice" tabindex="-1" autofocus>Your browser is ready.</p>');
+    expect(html).toContain('<p class="px-notice" data-kind="ok" tabindex="-1" autofocus>Your browser is ready.</p>');
   });
 
   it('stays in place for a form sent in place, with the link in the message', async () => {

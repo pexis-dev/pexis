@@ -40,6 +40,7 @@ Gaps an app builder found on 0.1.12 while building a private rental-investment f
 More from the same app builder, on long card grids that update in place and long settings forms.
 
 - **`redirect: true` no longer takes over a form sent in place.** An action returning `{ message, link, redirect: true }` answered 303 even to a form with `target`, so the whole page moved on, and the app read the private `Px-Target` header to tell the cases apart. A form sent in place now stays on the page with the link in the message; a plain form post still goes to the link. One way, with no new API: the action never needs to know which one sent it.
+- **An in-place message says whether it worked.** `.px-result` now has `data-kind="ok"` after success and `data-kind="error"` after invalid values, a refusal, a failure, a rate limit or a reply that never came, and `.px-notice` gains `data-kind="ok"` beside its `error`, so both mark it the same way, for styling only.
 
 ## 0.1.12 (2026-12-07)
 

@@ -352,7 +352,7 @@ function fragment(target: string, status: number, body: SafeHtml): Response {
 
 /** A message alone, for refusals made before the input was read: the page keeps its form. */
 function messageFragment(target: string, status: number, message: string): Response {
-  return fragment(target, status, html`<p class="px-result" tabindex="-1">${message}</p>`);
+  return fragment(target, status, html`<p class="px-result" data-kind="error" tabindex="-1">${message}</p>`);
 }
 
 /**
@@ -915,7 +915,7 @@ export function createApp(options: AppOptions): App {
     // it was sent from. Focused on load, with no role: a screen reader reads a
     // focused element in full (a focused role="status" is read by NVDA only
     // as "status bar"), and the page works without script. A refusal is the
-    // same, marked data-kind="error" for styling; role="alert" on a focused
+    // same, marked data-kind="error" for styling (a success is "ok"); role="alert" on a focused
     // element would be announced twice. It carries no styles: the site gives
     // it its look (the guide shows how; STANDARDS.md, "Deliberately not used").
     // Only a navigation shows it: when the in-place script's fetch follows a
@@ -924,7 +924,7 @@ export function createApp(options: AppOptions): App {
     const notice = ctx.request.method === 'GET' && (mode === null || mode === 'navigate') ? decodeNotice(readCookie(ctx.request.headers.get('cookie'), noticeCookieName(config.origin)), config.origin) : null;
     if (notice) {
       const link = notice.link ? html` <a href="${notice.link.href}">${notice.link.text}</a>` : '';
-      const shown = html`<p class="px-notice"${notice.error ? raw(' data-kind="error"') : ''} tabindex="-1" autofocus>${notice.message}${link}</p>`;
+      const shown = html`<p class="px-notice" data-kind="${notice.error ? 'error' : 'ok'}" tabindex="-1" autofocus>${notice.message}${link}</p>`;
       // Near the element the form named (px-near), so a long page opens where
       // the person was: autofocus scrolls there. A #fragment would not do,
       // since browsers skip autofocus when the address has one.
@@ -1155,7 +1155,8 @@ export function createApp(options: AppOptions): App {
     const text = outcome.kind === 'done' ? outcome.result.message : outcome.kind === 'invalid' ? outcome.message : outcome.kind === 'forbidden' ? 'You are not allowed to do this.' : 'Something went wrong. Nothing was changed. Please try again.';
     // A link goes inside the message, so moving focus there reads both.
     const link = outcome.kind === 'done' && outcome.result.link ? html` <a href="${outcome.result.link.href}">${outcome.result.link.text}</a>` : '';
-    const message = html`<p class="px-result" tabindex="-1">${text}${link}</p>`;
+    // data-kind, as on the notice after a people-only action: for styling only.
+    const message = html`<p class="px-result" data-kind="${outcome.kind === 'done' ? 'ok' : 'error'}" tabindex="-1">${text}${link}</p>`;
     const state: FormState = outcome.kind === 'invalid' ? { values: outcome.values, errors: outcome.errors } : { values: input };
     // Px-Form: which copy of this action's form in the region was sent, so only it shows the values.
     const index = Number(ctx.request.headers.get('px-form') ?? '0');

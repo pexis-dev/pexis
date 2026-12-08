@@ -136,7 +136,7 @@ describe('the fragment', () => {
     expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'");
     const body = await res.text();
     // The list shows the new note, and the form comes back as the person left it.
-    expect(body.startsWith('<p class="px-result" tabindex="-1">Saved “Shopping”.</p><ul><li>Shopping</li></ul><form method="post" action="/actions/save_note"')).toBe(true);
+    expect(body.startsWith('<p class="px-result" data-kind="ok" tabindex="-1">Saved “Shopping”.</p><ul><li>Shopping</li></ul><form method="post" action="/actions/save_note"')).toBe(true);
     expect(body).not.toContain('<html');
     expect(body).not.toContain('<h1>');
     expect(body).toContain('px-target="note"');
@@ -148,7 +148,7 @@ describe('the fragment', () => {
     const res = await post('save_note', form({ title: '' }));
     expect(res.status).toBe(422);
     const body = await res.text();
-    expect(body.startsWith('<p class="px-result" tabindex="-1">Some values need fixing.</p><ul>')).toBe(true);
+    expect(body.startsWith('<p class="px-result" data-kind="error" tabindex="-1">Some values need fixing.</p><ul>')).toBe(true);
     expect(body).not.toContain('role="alert"');
     expect(body).toMatch(/id="note-title"[^>]*aria-invalid="true"/);
     expect(body).toContain('<p class="px-error" id="note-title-error">');
@@ -161,16 +161,24 @@ describe('the fragment', () => {
   it('answers a refusal and a failure with the message and the region, values kept', async () => {
     const refused = await post('locked', form({ title: 'Mine' }), { 'px-target': 'search' });
     expect(refused.status).toBe(403);
-    expect(await refused.text()).toMatch(/^<p class="px-result" tabindex="-1">You are not allowed to do this.<\/p><form[\s\S]*id="locked-title"[^>]*value="Mine"/);
+    expect(await refused.text()).toMatch(/^<p class="px-result" data-kind="error" tabindex="-1">You are not allowed to do this.<\/p><form[\s\S]*id="locked-title"[^>]*value="Mine"/);
     const original = console.error;
     console.error = () => {};
     try {
       const failed = await post('save_note', form({ title: 'boom' }));
       expect(failed.status).toBe(500);
-      expect(await failed.text()).toMatch(/^<p class="px-result" tabindex="-1">Something went wrong. Nothing was changed. Please try again.<\/p><ul>[\s\S]*value="boom"/);
+      expect(await failed.text()).toMatch(/^<p class="px-result" data-kind="error" tabindex="-1">Something went wrong. Nothing was changed. Please try again.<\/p><ul>[\s\S]*value="boom"/);
     } finally {
       console.error = original;
     }
+  });
+
+  it('marks the message data-kind="ok" or "error", as the notice after a people-only action is marked', async () => {
+    const kind = async (res: Response) => (await res.text()).match(/<p class="px-result"( data-kind="(?:ok|error)")? tabindex="-1">/)?.[1];
+    expect(await kind(await post('save_note', form({ title: 'Marked' })))).toBe(' data-kind="ok"');
+    expect(await kind(await post('save_note', form({ title: '' })))).toBe(' data-kind="error"');
+    expect(await kind(await post('locked', form({ title: 'Mine' }), { 'px-target': 'search' }))).toBe(' data-kind="error"');
+    expect(await kind(await post('save_note', form({ title: 'Alone' }), { 'px-page': '' }))).toBe(' data-kind="ok"');
   });
 
   it('keeps a search’s words for a GET read', async () => {
@@ -185,9 +193,9 @@ describe('the fragment', () => {
   it('sends the message alone when the page or its region cannot be rendered, so the page keeps its form', async () => {
     for (const page of [null, '/no-such-page', '//evil.example/', 'https://evil.example/']) {
       const res = await post('save_note', form({ title: 'Kept' }), page === null ? { 'px-page': '' } : { 'px-page': page });
-      expect(await res.text(), String(page)).toBe('<p class="px-result" tabindex="-1">Saved “Kept”.</p>');
+      expect(await res.text(), String(page)).toBe('<p class="px-result" data-kind="ok" tabindex="-1">Saved “Kept”.</p>');
     }
-    expect(await (await post('save_note', form({ title: 'Elsewhere' }), { 'px-target': 'nowhere' })).text()).toBe('<p class="px-result" tabindex="-1">Saved “Elsewhere”.</p>');
+    expect(await (await post('save_note', form({ title: 'Elsewhere' }), { 'px-target': 'nowhere' })).text()).toBe('<p class="px-result" data-kind="ok" tabindex="-1">Saved “Elsewhere”.</p>');
   });
 });
 
@@ -220,7 +228,7 @@ describe('rendering the page again', () => {
 
   it('runs the app’s own middleware for the page, so a page it guards stays guarded', async () => {
     const refused = await send('/secret');
-    expect(await refused.text()).toBe('<p class="px-result" tabindex="-1">Saved “Guarded”.</p>');
+    expect(await refused.text()).toBe('<p class="px-result" data-kind="ok" tabindex="-1">Saved “Guarded”.</p>');
     expect(refused.headers.get('px-swap')).toBeNull();
     const allowed = await send('/secret', { 'x-staff': 'yes' });
     expect(allowed.headers.get('px-swap')).toBe('region');
@@ -314,11 +322,11 @@ describe('the fragment, continued', () => {
     const large = await send('title=far+too+long+for+the+limit');
     expect(large.status).toBe(413);
     expect(large.headers.get('px-target')).toBe('note');
-    expect(await large.text()).toMatch(/^<p class="px-result" tabindex="-1">[^<]+<\/p>$/);
+    expect(await large.text()).toMatch(/^<p class="px-result" data-kind="error" tabindex="-1">[^<]+<\/p>$/);
     const limited = await send('title=x');
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).not.toBeNull();
-    expect(await limited.text()).toMatch(/^<p class="px-result" tabindex="-1">Too many requests\. Please wait \d+ seconds and try again\.<\/p>$/);
+    expect(await limited.text()).toMatch(/^<p class="px-result" data-kind="error" tabindex="-1">Too many requests\. Please wait \d+ seconds and try again\.<\/p>$/);
   });
 
   it('sends the message alone past the time limit', async () => {
@@ -330,7 +338,7 @@ describe('the fragment, continued', () => {
       const res = await timed.fetch(new Request(`${origin}/actions/slow`, { method: 'POST', body: '', headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'px-target': 'slow-region' } }));
       expect(res.status).toBe(503);
       expect(res.headers.get('px-target')).toBe('slow-region');
-      expect(await res.text()).toBe('<p class="px-result" tabindex="-1">This took too long. Please try again in a moment.</p>');
+      expect(await res.text()).toBe('<p class="px-result" data-kind="error" tabindex="-1">This took too long. Please try again in a moment.</p>');
     } finally {
       console.error = original;
     }
@@ -356,7 +364,7 @@ describe('a link in the result', () => {
     const page = await (await send({}, {})).text();
     expect(page).toContain('<p><a href="/launches/L-1?from=form#top">See the report</a></p>');
     const fragment = await (await send({}, { 'px-target': 'go', 'px-page': '/' })).text();
-    expect(fragment.startsWith('<p class="px-result" tabindex="-1">Launched. <a href="/launches/L-1?from=form#top">See the report</a></p>')).toBe(true);
+    expect(fragment.startsWith('<p class="px-result" data-kind="ok" tabindex="-1">Launched. <a href="/launches/L-1?from=form#top">See the report</a></p>')).toBe(true);
     const agent = await (await send({}, { accept: 'application/json' })).json();
     expect(agent).toEqual({ ok: true, message: 'Launched.', link: { href: `${origin}/launches/L-1?from=form#top`, text: 'See the report' } });
   });
