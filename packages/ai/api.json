@@ -716,7 +716,7 @@
               "type": "number",
               "required": false,
               "default": null,
-              "description": "Input tokens read from the provider's prompt cache, which costs less per\ntoken. Not counted in inputTokens. Unset when there were none.",
+              "description": "Input tokens read from the provider's prompt cache, which costs less per\ntoken. Not counted in inputTokens. Unset when there were none.\n\nThe daily budget of @pexis/models (`tokensPerDay`) counts them one for\none, like every other token, whatever they cost: prices differ by vendor,\nand a subscription has none per token, so a token count is what compares\nacross providers. A command-line tool that reads 8,000 tokens of its own\nfixed instructions from cache on every call spends 8,000 of the budget\neach time.",
               "stability": "experimental",
               "deprecated": null
             },
@@ -725,7 +725,7 @@
               "type": "number",
               "required": false,
               "default": null,
-              "description": "Input tokens written to the provider's prompt cache, which costs more per\ntoken. Not counted in inputTokens. Unset when there were none.",
+              "description": "Input tokens written to the provider's prompt cache, which costs more per\ntoken. Not counted in inputTokens, and counted one for one in\n`tokensPerDay`. Unset when there were none.",
               "stability": "experimental",
               "deprecated": null
             },

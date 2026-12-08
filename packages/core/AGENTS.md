@@ -794,6 +794,18 @@ const research = defineProvider({
 // plugins: [models({ large: createModel({ provider: 'research', model: 'claude-opus-5-5' }, [research]) })]
 ```
 
+#### A model from a command-line tool
+
+A person's own subscription often comes as a command-line tool that answers a prompt and prints JSON. Pexis has no helper for it: each tool prints its own format and turns its own tools off with its own flags, so a helper could only start the process, and would make running an agent on your server look safe when only those flags make it so. Write the provider with `defineProvider()`, as above, and keep to these rules:
+
+- Turn the tool's own tools off: no shell, no file changes, no web access. An agent with its tools on is a model acting on your server, outside the action registry. A tool that cannot turn them off cannot be a provider.
+- Start it with `spawn(command, args)` from `node:child_process`, never through a shell, and send the prompt on stdin, never as an argument: arguments show in the process list. Pass `request.system` with the tool's flag for instructions, or before the prompt.
+- Kill it when `request.signal` aborts and throw `new ModelError('canceled', …)`. Stop reading past a size limit.
+- Throw a `ModelError` for each failure you can name: the command not found (`ENOENT`) is `'unavailable'`, not signed in is `'credentials'`, a usage limit is `'rate-limit'`. Never put what the tool printed in the message: it can echo the prompt.
+- Report its token counts in `usage`, cached ones in `cacheReadTokens`. `tokensPerDay` counts every token one for one, as for every provider: a tool that reads 8,000 tokens of its own fixed instructions from cache on every call spends 8,000 of the budget each time, so set the budget with that in mind.
+- Add `ready()`, which runs the tool's own sign-in status command and keeps the answer for a minute, so `ctx.ai.status()` stays cheap.
+- It runs on Node and Bun, not Workers.
+
 ### Live regions
 
 Experimental. Part of a page that updates from the server, such as stock or a queue length:

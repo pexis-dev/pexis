@@ -436,3 +436,11 @@ describe('the guide’s AI status', () => {
     expect(theirs.requests).toEqual([]);
   });
 });
+
+describe('the guide on command-line models', () => {
+  it('says how prompt-cache tokens count against the budget, and the rules a provider keeps', () => {
+    expect(guide).toContain('`tokensPerDay` counts every token one for one');
+    expect(guide).toContain('send the prompt on stdin, never as an argument');
+    expect(guide).toContain("Turn the tool's own tools off");
+  });
+});

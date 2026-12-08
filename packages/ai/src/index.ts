@@ -72,12 +72,20 @@ export interface Usage {
    * Input tokens read from the provider's prompt cache, which costs less per
    * token. Not counted in inputTokens. Unset when there were none.
    *
+   * The daily budget of @pexis/models (`tokensPerDay`) counts them one for
+   * one, like every other token, whatever they cost: prices differ by vendor,
+   * and a subscription has none per token, so a token count is what compares
+   * across providers. A command-line tool that reads 8,000 tokens of its own
+   * fixed instructions from cache on every call spends 8,000 of the budget
+   * each time.
+   *
    * @experimental
    */
   cacheReadTokens?: number;
   /**
    * Input tokens written to the provider's prompt cache, which costs more per
-   * token. Not counted in inputTokens. Unset when there were none.
+   * token. Not counted in inputTokens, and counted one for one in
+   * `tokensPerDay`. Unset when there were none.
    *
    * @experimental
    */

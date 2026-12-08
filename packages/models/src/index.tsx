@@ -555,9 +555,11 @@ export interface ModelsOptions {
   pick?: (ctx: Context, question: Question<unknown> | undefined) => readonly (Model | null | undefined)[] | undefined | Promise<readonly (Model | null | undefined)[] | undefined>;
   /**
    * Most tokens all model calls may use per UTC day: input, output and
-   * prompt-cache tokens. Past it, answers come from rules and fallbacks. No
-   * limit when unset. Server tools, such as web searches, are billed per use
-   * and do not count; the spend report shows them.
+   * prompt-cache tokens, each counted one for one, read from cache or not
+   * (Usage.cacheReadTokens says why), on whichever model answered. Past it,
+   * answers come from rules and fallbacks. No limit when unset. Server tools,
+   * such as web searches, are billed per use and do not count; the spend
+   * report shows them.
    */
   tokensPerDay?: number;
   /**

@@ -27,7 +27,7 @@ const summary = await ctx.ai.answer({
 });
 ```
 
-User content goes to the model as marked-off data it is told never to follow, and replies are checked before use. Spend shows in the admin and, per page, in the dev toolbar, with prompt-cache tokens and the provider's own tools (such as web searches) counted apart. `tokensPerDay` counts input, output and prompt-cache tokens.
+User content goes to the model as marked-off data it is told never to follow, and replies are checked before use. Spend shows in the admin and, per page, in the dev toolbar, with prompt-cache tokens and the provider's own tools (such as web searches) counted apart. `tokensPerDay` counts input, output and prompt-cache tokens, one for one, cached or not.
 
 An answer from the fallback carries `reason`, so a page can tell missing credentials (`credentials`) from a rate limit (`rate-limit`), a refusal (`refused`) or a spent budget (`budget`). It is a name, never the error's text. Prompts are never stored, and replies only when a question asks to keep them.
 
