@@ -75,6 +75,7 @@ Newer, so use only as an enhancement with a plain fallback. Support changes quic
 Still needs the server or a script:
 
 - **Data that changes.** The server renders it: in-place updates, live regions and streaming.
+- **Keeping part of the page from one page to the next,** such as an open menu or something playing in the header. Cross-document view transitions make a page change smooth but still replace the whole document. `<Region navigate>` loads the next page's content into the layout instead, with the server rendering it; the page works as plain links without the script.
 - **Drag and drop, rich text editing, drawing, and other app-like widgets.** These need a script, added per page.
 - **Real client state,** such as a spreadsheet or an editor's undo history. The supported way to include such a component is still being designed (PEX-72).
 

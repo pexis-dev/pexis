@@ -58,8 +58,8 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `MAX_FILE_BYTES` | The largest file a file field may allow: 50 MB. |
 | `ActionForm` | The action as an accessible form people fill in and agents read. |
 | `ActionFormProps` | Its props: `action`, `values`, `errors`, `url`, `idPrefix`, `submitLabel` (experimental: the button's text for this form, instead of the action's title), `target` (experimental: the id of the `<Region>` around the form; with JavaScript on and `inPlace()` from `@pexis/client/plugin`, the server renders the page again and the region is replaced with it), and `also` (experimental: the ids of other regions the same reply updates, such as a count in the layout). |
-| `Region` | A part of the page that updates in place: `<Region id>` around forms whose `target` names it. Experimental. |
-| `RegionProps` | Its props: `id`, `as`, `class`, `aria-label`, `aria-labelledby` and `children`. Experimental. |
+| `Region` | A part of the page that updates in place: `<Region id>` around forms whose `target` names it. With `navigate`, in the site's layout, links to other pages load into it. Experimental. |
+| `RegionProps` | Its props: `id`, `as`, `class`, `aria-label`, `aria-labelledby`, `navigate` and `children`. Experimental. |
 | `hasInPlaceForms(ctx)` | Whether this request rendered a `<Region>` or an `<ActionForm target>`, so a plugin adds the in-place script only to pages that need it. For plugins. Experimental. |
 | `actionFile(file, name, value)` | Checks an action file found in `actions/`; used by the generated `pexis.gen.ts`. For plugins and adapters. |
 | `describeAction(action)`, `ToolDescriptor` | An action as the tool description agents read. For plugins and adapters. |

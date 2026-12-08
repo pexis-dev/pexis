@@ -5241,17 +5241,17 @@
           "stability": "experimental",
           "deprecated": null,
           "summary": "A part of the page that updates in place: forms inside it with target={id} replace it with the server's new rendering, without loading a new page.",
-          "description": "Without JavaScript the forms work as always.",
+          "description": "Without JavaScript the forms work as always. With navigate, in\nthe site's layout, links to other pages load into it.",
           "signatures": [
             {
-              "text": "Region({ id, as, children, ...rest }: RegionProps): Markup",
+              "text": "Region({ id, as, children, navigate, ...rest }: RegionProps): Markup",
               "parameters": [
                 {
                   "name": "props",
                   "type": "RegionProps",
                   "required": true,
                   "default": null,
-                  "description": "The region's id, element and content.",
+                  "description": "The region's id, element and content, and whether pages load into it.",
                   "stability": "stable",
                   "deprecated": null
                 }
@@ -5333,6 +5333,15 @@
               "default": null,
               "description": "The id of the element that names the region.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "navigate",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Links to other pages of the site load into this region instead of\nloading a whole new page, so the rest of the page (the site's header,\nan open menu, something playing) stays as it is. Put it in the site's\nlayout, around the page's content; at most one on a page. Needs the\ninPlace() plugin; without JavaScript, links load pages as always.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],

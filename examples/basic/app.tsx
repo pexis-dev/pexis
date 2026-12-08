@@ -261,16 +261,25 @@ function NavLink({ href, children }: { href: string; children: string }) {
 const SiteLayout = defineLayout(({ children }) => (
   <div class={shell}>
     <header>
-      <nav aria-label="Main" class={navStyle}>
-        <NavLink href="/">Aster</NavLink> <NavLink href="/menu">Menu</NavLink>
-      </nav>
+      {/* A region, so a page loaded into the layout brings the menu back
+          marking the page it now shows. */}
+      <Region id="site-nav">
+        <nav aria-label="Main" class={navStyle}>
+          <NavLink href="/">Aster</NavLink> <NavLink href="/menu">Menu</NavLink>
+        </nav>
+      </Region>
       {/* Booking or canceling on the home page updates this too, in the same
           reply (also on the forms), though it is in the layout. */}
       <Region id="booked">
         {bookings.length} {bookings.length === 1 ? 'table' : 'tables'} booked
       </Region>
     </header>
-    <main>{children}</main>
+    {/* Links to the site's pages load into this region: the header stays. */}
+    <main>
+      <Region id="page" navigate>
+        {children}
+      </Region>
+    </main>
     <footer>
       <p>Aster is a demo restaurant for the Pexis framework.</p>
     </footer>

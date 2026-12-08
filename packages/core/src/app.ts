@@ -384,6 +384,55 @@ function alsoIds(ctx: Context, target: string): string[] {
 interface RenderedRegion {
   content: string;
   others: [id: string, content: string][];
+  /** What the page's <head> says, for a reply to a GET of the page: the address bar changes, so the title does too. */
+  head: { title: string; description: string; canonical: string; lang: string };
+  /**
+   * The scripts the whole page would load at the end of its body, for a
+   * navigation, or null when one of them is not a module script from this
+   * site, which only a page load can run.
+   */
+  scripts: string[] | null;
+}
+
+// A body-end script as the core and its plugins write it: a module from the site itself.
+const MODULE_SCRIPT = /^<script type="module" src="(\/(?!\/)[^"<>]*)" nonce="[^"]*"><\/script>$/;
+
+/** The sources of the module scripts in body-end contributions, or null when one is anything else. */
+function moduleSources(ends: readonly string[]): string[] | null {
+  const sources: string[] = [];
+  for (const end of ends) {
+    for (const tag of end.trim().split(/(?<=<\/script>)\s*(?=<)/)) {
+      if (!tag) continue;
+      const match = MODULE_SCRIPT.exec(tag);
+      if (!match) return null;
+      sources.push(match[1]!.replaceAll('&amp;', '&'));
+    }
+  }
+  return sources;
+}
+
+/**
+ * What a reply to a GET of a page in place says about the page, before the
+ * region's content: its title, description, canonical address and language,
+ * and for a navigation the scripts it loads, in an inert template the script
+ * reads as data.
+ */
+function headTemplate(head: RenderedRegion['head'], scripts: readonly string[]): SafeHtml {
+  const tags = scripts.map((src) => html`<script type="module" src="${src}"></script>`);
+  return html`<template px-head lang="${head.lang}"><title>${head.title}</title><meta name="description" content="${head.description}"><link rel="canonical" href="${head.canonical}">${tags}</template>`;
+}
+
+/** A GET from the in-place script for a link to a page (Px-Navigate). */
+function isNavigation(ctx: Context): boolean {
+  return ctx.request.method === 'GET' && ctx.request.headers.get('px-navigate') === '1' && TARGET_ID.test(ctx.request.headers.get('px-target') ?? '');
+}
+
+/**
+ * The reply to a navigation that cannot be made in place: empty and without
+ * Px-Target, so the script loads the address as a page, which then runs once.
+ */
+function notInPlace(): Response {
+  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 }
 
 /**
@@ -1122,14 +1171,22 @@ export function createApp(options: AppOptions): App {
    * request and set up what it provides (the session, the database); running
    * it again would read a session the action has not saved yet.
    */
-  async function renderRegion(path: string, ctx: Context, region: string, form?: InPlaceRender['form'], withMiddleware = false, also: string[] = []): Promise<RenderedRegion | null> {
+  /** The layout of the page at a path on this site, or undefined when it is not a page. */
+  function layoutAt(path: string | null, ctx: Context): Layout | null | undefined {
+    const url = path?.startsWith('/') && path.length <= 2048 ? onSite(path, ctx.url) : null;
+    const found = url ? matchPage(applyRewrites(url).pathname) : null;
+    if (!found) return undefined;
+    return found.page.layout === undefined ? appLayout : found.page.layout;
+  }
+
+  async function renderRegion(path: string, ctx: Context, region: string, form?: InPlaceRender['form'], withMiddleware = false, also: string[] = [], navigation = false): Promise<RenderedRegion | null> {
     // Only a path on this site: "//host" or "https://host" would resolve elsewhere.
     const url = path.startsWith('/') && path.length <= 2048 ? onSite(path, ctx.url) : null;
     if (!url) return null;
     const rewritten = applyRewrites(url);
     const found = matchPage(rewritten.pathname);
     if (!found) return null;
-    const rendering: InPlaceRender = { region, ...(form ? { form } : {}), ...(also.length ? { also } : {}) };
+    const rendering: InPlaceRender = { region, ...(form ? { form } : {}), ...(also.length ? { also } : {}), ...(navigation ? { every: true } : {}) };
     // Its own response: what the page's load() sets (caching, a status, a
     // cookie) belongs to a page load, never to this reply, which must not be cached.
     const pageCtx = { ...ctx, ...rewritten.context, url, params: found.params, route: { kind: 'page', page: found.page, params: found.params }, response: { headers: new Headers() }, [IN_PLACE]: rendering } as Context;
@@ -1143,16 +1200,34 @@ export function createApp(options: AppOptions): App {
       }
       const body = await page.render({ data, ctx: pageCtx, params: pageCtx.params });
       const layout = page.layout === undefined ? appLayout : page.layout;
-      const missing = rendering.captured === undefined || also.some((id) => !rendering.others?.has(id));
+      const missing = navigation || rendering.captured === undefined || also.some((id) => !rendering.others?.has(id));
       // Only to find its regions: what the layout renders around them is dropped.
       if (missing && layout) await renderToString(layout.render({ children: body ?? raw(''), ctx: pageCtx }));
       if (rendering.captured === undefined) return new Response(null, { status: 204 });
+      const content = (await rendering.captured).value;
+      // A navigation brings every other region back, those asked for first;
+      // one inside the region comes with it already (ids are unique on a page).
+      const ids = navigation ? [...new Set([...also, ...(rendering.others?.keys() ?? [])])].filter((id) => id !== region && !content.includes(` id="${id}"`)) : also;
       const others: RenderedRegion['others'] = [];
-      for (const id of also) {
+      for (const id of ids) {
         const other = rendering.others?.get(id);
         if (other !== undefined) others.push([id, (await other).value]);
       }
-      captured = { content: (await rendering.captured).value, others };
+      const head = typeof page.head === 'function' ? page.head(data, pageCtx) : page.head;
+      let scripts: string[] | null = [];
+      if (navigation) {
+        // The page loaded at this address would end with these; run here, in
+        // the page's own rendering, so they see the regions and lists it has.
+        const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(pageCtx))));
+        if (showsList(content)) ends.unshift(rowsScriptTag(pageCtx));
+        scripts = moduleSources(ends);
+      }
+      captured = {
+        content,
+        others,
+        head: { title: head.title, description: head.description, canonical: head.canonical ?? new URL(url.pathname, config.origin).href, lang: page.lang ?? pageCtx.lang ?? config.lang },
+        scripts,
+      };
       return new Response(null, { status: 204 });
     };
     const appChain = withMiddleware ? (options.middleware ?? []) : [];
@@ -1586,6 +1661,9 @@ export function createApp(options: AppOptions): App {
       case 'action':
         return actionResponse(route.action, ctx);
       case 'route':
+        // A link the in-place script took for a page, such as a plugin's
+        // sign-in address: loaded as a page instead, so it is visited once.
+        if (isNavigation(ctx)) return notInPlace();
         return pluginRoutes.find((r) => r.method === route.method && r.compiled.path === route.path)!.handler(ctx);
       case 'page': {
         // A search or filter form that goes to a page, sent in place: the
@@ -1593,17 +1671,24 @@ export function createApp(options: AppOptions): App {
         // the script which address the region now shows, for the address bar.
         const id = ctx.request.headers.get('px-target');
         if (id !== null && TARGET_ID.test(id) && ctx.request.method === 'GET' && !wantsJson(ctx)) {
+          // A link to another page, loaded into the region the layout holds
+          // pages in (Px-Navigate): only between pages with the same layout,
+          // since the rest of the page stays as it is.
+          const navigate = isNavigation(ctx);
+          if (navigate && layoutAt(ctx.request.headers.get('px-page'), ctx) !== (route.page.layout === undefined ? appLayout : route.page.layout)) return notInPlace();
           const path = ctx.url.pathname + ctx.url.search;
-          const region = await renderRegion(path, ctx, id, undefined, false, alsoIds(ctx, id));
-          if (region !== null) {
-            const response = regionFragment(ctx, id, 200, raw(region.content), region.others);
+          const region = await renderRegion(path, ctx, id, undefined, false, alsoIds(ctx, id), navigate);
+          if (region !== null && region.scripts !== null) {
+            const response = regionFragment(ctx, id, 200, html`${headTemplate(region.head, navigate ? region.scripts : [])}${raw(region.content)}`, region.others);
             response.headers.set('px-url', path);
             return response;
           }
+          if (navigate) return notInPlace();
         }
         return pageResponse(route.page, ctx);
       }
       case 'none': {
+        if (isNavigation(ctx)) return notInPlace();
         if (route.allow) return wrongMethod(ctx, route.allow);
         if (ctx.url.pathname.startsWith('/actions/')) return json({ ok: false, message: 'No such action.' }, 404);
         // "/menu/" goes to "/menu" when that is a page, so each page has one address.

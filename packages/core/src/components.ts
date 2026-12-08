@@ -59,6 +59,12 @@ export const IN_PLACE = Symbol('pexis.inPlace');
 export interface InPlaceRender {
   region: string;
   /**
+   * Keep every other region's content too, for a page loaded into the
+   * layout: the layout's regions (a menu that marks the current page, a
+   * count) come back with it, as a page load would show them.
+   */
+  every?: boolean;
+  /**
    * The form that was sent, when an action was: which copy of the action's
    * form in the region (counted in page order), its values and errors, and
    * whether they replace values the page gives that copy (a refusal) or only
@@ -102,6 +108,8 @@ function inPlaceRender(ctx: Context | undefined): InPlaceRender | undefined {
 // script only to pages that need it, and one page cannot use a region id twice.
 const regions = new WeakMap<Context, Set<string>>();
 const targeted = new WeakSet<Context>();
+// Requests that rendered a region pages load into: one per page, so links know where to go.
+const navigating = new WeakSet<Context>();
 
 /**
  * Whether this request rendered a <Region> or an <ActionForm target>: for the
@@ -133,15 +141,26 @@ export interface RegionProps {
   'aria-label'?: string;
   /** The id of the element that names the region. */
   'aria-labelledby'?: string;
+  /**
+   * Links to other pages of the site load into this region instead of
+   * loading a whole new page, so the rest of the page (the site's header,
+   * an open menu, something playing) stays as it is. Put it in the site's
+   * layout, around the page's content; at most one on a page. Needs the
+   * inPlace() plugin; without JavaScript, links load pages as always.
+   *
+   * @experimental
+   */
+  navigate?: boolean;
 }
 
 /**
  * A part of the page that updates in place: forms inside it with
  * target={id} replace it with the server's new rendering, without loading a
- * new page. Without JavaScript the forms work as always.
+ * new page. Without JavaScript the forms work as always. With navigate, in
+ * the site's layout, links to other pages load into it.
  *
  * @experimental
- * @param props The region's id, element and content.
+ * @param props The region's id, element and content, and whether pages load into it.
  * @example
  * ```tsx
  * <Region id="booking">
@@ -149,7 +168,7 @@ export interface RegionProps {
  * </Region>
  * ```
  */
-export function Region({ id, as = 'div', children, ...rest }: RegionProps): Markup {
+export function Region({ id, as = 'div', children, navigate, ...rest }: RegionProps): Markup {
   if (!TARGET_ID.test(id)) throw new Error(`<Region id="${id}">: the id must start with a letter and use only letters, digits, hyphens and underscores (64 characters at most).`);
   const ctx = peekContext();
   if (ctx) {
@@ -157,12 +176,16 @@ export function Region({ id, as = 'div', children, ...rest }: RegionProps): Mark
     if (seen.has(id)) throw new Error(`Two <Region>s on ${ctx.url.pathname} use the id "${id}". Ids must be unique on a page.`);
     seen.add(id);
     regions.set(ctx, seen);
+    if (navigate) {
+      if (navigating.has(ctx)) throw new Error(`Two <Region navigate>s on ${ctx.url.pathname}. Links can load pages into one region only: keep the one around the page's content, in the layout.`);
+      navigating.add(ctx);
+    }
     const rendering = inPlaceRender(ctx);
     // Rendering the page again for this region: keep its content for the reply.
     if (rendering?.region === id) rendering.captured = jsx(Fragment, { children });
-    else if (rendering?.also?.includes(id)) (rendering.others ??= new Map()).set(id, jsx(Fragment, { children }));
+    else if (rendering && (rendering.every || rendering.also?.includes(id))) (rendering.others ??= new Map()).set(id, jsx(Fragment, { children }));
   }
-  return jsx(as, { ...rest, id, children });
+  return jsx(as, { ...rest, id, 'px-navigate': navigate === true, children });
 }
 
 /**

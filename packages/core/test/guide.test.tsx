@@ -11,7 +11,7 @@ import { scriptedModel } from '@pexis/ai';
 import { data, sql } from '../../data/src/index.js';
 import { connect } from '../../data/src/connect.js';
 import { models, text } from '../../models/src/index.js';
-import { ActionForm, Region, atPath, createApp, css, defineAction, defineLayout, definePage, field, globalCss, invalid, notFound, Untrusted } from '@pexis/core';
+import { ActionForm, Region, atPath, createApp, css, defineAction, defineLayout, definePage, field, getContext, globalCss, invalid, notFound, Untrusted } from '@pexis/core';
 import { markdown } from '@pexis/markdown';
 import { openapi } from '@pexis/openapi';
 import { siteFiles } from '@pexis/site-files';
@@ -506,6 +506,50 @@ describe('the guide’s assistant', () => {
 });
 
 describe('the guide on showing an answer as it is written', () => {
+  it('loads a page into the layout, with its head and the menu that marks it', async () => {
+    expect(guide).toContain('<Region id="page" navigate>');
+    function NavLink({ href, children }: { href: string; children: string }) {
+      const { url } = getContext();
+      return (
+        <a href={href} aria-current={url.pathname === href ? 'page' : undefined}>
+          {children}
+        </a>
+      );
+    }
+    const SiteLayout = defineLayout(({ children }) => (
+      <>
+        <header>
+          <Region id="site-nav">
+            <nav aria-label="Main">
+              <NavLink href="/">Home</NavLink> <NavLink href="/menu">Menu</NavLink>
+            </nav>
+          </Region>
+        </header>
+        <main>
+          <Region id="page" navigate>
+            {children}
+          </Region>
+        </main>
+      </>
+    ));
+    const app = createApp({
+      origin: 'http://localhost:3000',
+      layout: SiteLayout,
+      pages: [
+        definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <h1>Home</h1> }),
+        definePage({ path: '/menu', head: { title: 'Menu', description: 'The menu.' }, render: () => <h1>Menu</h1> }),
+      ],
+    });
+    const page = await (await app.fetch(new Request('http://localhost:3000/'))).text();
+    expect(page).toContain('<div id="page" px-navigate><h1>Home</h1></div>');
+    const reply = await app.fetch(new Request('http://localhost:3000/menu', { headers: { accept: 'text/html', 'px-target': 'page', 'px-page': '/', 'px-navigate': '1' } }));
+    expect(reply.headers.get('px-url')).toBe('/menu');
+    const body = await reply.text();
+    expect(body).toContain('<title>Menu</title>');
+    expect(body).toContain('<h1>Menu</h1>');
+    expect(body).toMatch(/<template px-region="site-nav">.*<a href="\/menu" aria-current="page">Menu<\/a>/s);
+  });
+
   it('streams the reply into the region, then the saved answer', async () => {
     expect(guide).toContain('      onText: ctx.partial, // the reply so far, shown as plain text while it is written');
     const origin = 'http://localhost:3000';

@@ -387,6 +387,36 @@ const notices = globalCss`
 
 Use `.px-notice`, not `main > .px-notice`: with `px-near` it sits just before the element named, wherever that is. Keep the focus outline, since the notice is focused when the page opens. With `@pexis/components`, `var(--px-surface)`, `var(--px-success)` and `var(--px-danger)` match its `<Notice>`.
 
+### Loading pages into the layout
+
+Experimental. A site whose header holds a menu, a player or a cart can keep it while the person moves between pages: wrap the page's content in the layout in a `<Region navigate>`, and keep `inPlace()` in the plugins. Then every link to another page of the site loads only that page's content into it; nothing else on the page changes.
+
+```tsx
+const SiteLayout = defineLayout(({ children }) => (
+  <>
+    <header>
+      <Region id="site-nav">
+        <nav aria-label="Main">
+          <NavLink href="/">Home</NavLink> <NavLink href="/menu">Menu</NavLink>
+        </nav>
+      </Region>
+    </header>
+    <main>
+      <Region id="page" navigate>
+        {children}
+      </Region>
+    </main>
+  </>
+));
+```
+
+- Links need nothing added: a plain `<a href="/menu">` goes there. The page's title, description and language change, the address and the history follow, the page shows from its top (or from the element its `#fragment` names), and focus moves to its `<h1>`, so a screen reader starts the new page as it would after a page load. Back and Forward bring each page back where the person left it.
+- The layout's other regions come back with each page, rendered for it: put anything in the layout that changes from page to page in a `<Region>` of its own, like the menu above, whose `aria-current="page"` then follows the page. Anything else in the layout stays exactly as it was, including what the person opened or typed.
+- A page with another layout, an address that is not a page (a plugin's route, a missing page), a file (`/feed.xml`, a page's `.md` copy) and Pexis's own addresses (`/pexis/`, `/actions/`) load as pages, as do links with `target` or `download`, clicks meant for a new tab, and links inside `<Untrusted>`. A second click while a page is loading goes to the second page.
+- A page that needs a script the one before it did not, such as a live region or a list with Add buttons, gets it added. When the site has a newer version of a script the open page runs, the next link loads the page instead, so the new version runs alone.
+- Only module scripts from the site itself can be added this way. A plugin that ends pages with anything else (an inline script, another site's script) makes links load pages, as without JavaScript.
+- With JavaScript off, or before the script loads, links load pages as always. Search engines and agents get whole pages either way.
+
 ### Using another team's action: `ctx.call`
 
 When code needs what another action does, call the action rather than its files. Experimental.

@@ -8,12 +8,14 @@
 // full result page comes back. A link, such as the next page of a list, goes
 // to its page with a Px-Target header the same way, and adds a history entry,
 // so Back shows the region as it was. No client state: the server renders
-// every version of the region.
+// every version of the region. A layout's region marked px-navigate takes
+// every other link to a page of the site the same way: the page's content
+// changes, and the rest of the page stays as it is.
 //
 // The inPlace() plugin serves this function's own source as a file, so it
 // must not use anything outside its body: no imports, no module constants.
 
-/** Handles every px-target form and link in the document, including ones swapped in later. Experimental. */
+/** Handles every px-target form and link in the document, including ones swapped in later, and links to pages when the layout has a px-navigate region. Experimental. */
 export function updateInPlace(doc: Document = document): void {
   const marked = doc as Document & { pexisInPlace?: true };
   if (marked.pexisInPlace) return;
@@ -123,6 +125,34 @@ export function updateInPlace(doc: Document = document): void {
     return region.contains(el) || anywhere ? region : null;
   }
 
+  // The region the layout loads pages into (px-navigate), if the page has one.
+  function pageRegion(): HTMLElement | null {
+    for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[px-navigate], [data-px-navigate]'))) {
+      if (ID.test(el.id) && !el.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) return el;
+    }
+    return null;
+  }
+
+  // Whether a link with no px-target may go to a page: not a file, such as
+  // /feed.xml or a page's Markdown copy, and not one of Pexis's own addresses.
+  const pageAddress = (url: URL): boolean => !url.pathname.slice(url.pathname.lastIndexOf('/') + 1).includes('.') && !/^\/(?:pexis|actions)(?:\/|$)/.test(url.pathname);
+
+  // Scroll positions of the entries pages were loaded into, by key, so Back
+  // and Forward show each page where the person left it, as a page load would.
+  const positions = new Map<string, number>();
+  const newKey = (): string => Math.random().toString(36).slice(2);
+  let entryKey = '';
+  const keyOf = (state: unknown): string | null => {
+    const key = state && typeof state === 'object' ? (state as Record<string, unknown>).pxKey : null;
+    return typeof key === 'string' ? key : null;
+  };
+  // The browser's own restoring happens before the page is back, so it
+  // would land in the wrong place: the script restores instead. It also
+  // leaves the position alone on Back, so it can be read as the page is left.
+  function restoreScrollHere(): void {
+    if ('scrollRestoration' in win!.history) win!.history.scrollRestoration = 'manual';
+  }
+
   // Other regions a form or link updates with its own (px-also), each once, at most 8.
   function othersOf(el: Element, region: HTMLElement, id: string): string[] {
     const ids: string[] = [];
@@ -227,14 +257,27 @@ export function updateInPlace(doc: Document = document): void {
   const paged = new Set<string>();
   let shownAt = win.location.pathname + win.location.search;
 
+  // The request out for each region, so a link to another page can call off
+  // the one before it, as a browser does when a second link is followed.
+  const running = new Map<HTMLElement, AbortController>();
+  const replaced = new WeakSet<AbortController>();
+
   // `form` is what was used: a form, or the link for a link (index null).
-  // `also` names the other regions to update with this one.
-  async function send(region: HTMLElement, form: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams | null, submitter: Submitter | null, index: number | null, mode: AddressMode = 'replace', also: string[] = []): Promise<void> {
+  // `also` names the other regions to update with this one. `navigate` says
+  // the region is the one pages load into, and the reply is a whole page's content.
+  // Resolves true when the reply was applied.
+  async function send(region: HTMLElement, form: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams | null, submitter: Submitter | null, index: number | null, mode: AddressMode = 'replace', also: string[] = [], navigate = false): Promise<boolean> {
+    const before = running.get(region);
+    if (before) {
+      replaced.add(before);
+      before.abort();
+    }
+    const controller = new AbortController();
+    running.set(region, controller);
     busy.add(region);
     region.setAttribute('aria-busy', 'true');
     // aria-disabled, not disabled: a disabled button loses focus.
     submitter?.setAttribute('aria-disabled', 'true');
-    const controller = new AbortController();
     // Gives up after a minute without a word from the server; a streamed
     // reply that is still sending text, or keep-alive comments, is alive.
     let timer = setTimeout(() => controller.abort(), 60_000);
@@ -255,6 +298,7 @@ export function updateInPlace(doc: Document = document): void {
       const headers: Record<string, string> = { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-stream': '1' };
       if (index !== null) headers['px-form'] = String(index);
       if (also.length) headers['px-also'] = also.join(' ');
+      if (navigate) headers['px-navigate'] = '1';
       // The sheets the page has, so the reply brings only rules it lacks;
       // left out when too long for a header, and the reply brings them all.
       const held = [...sheetsHeld()].join(' ');
@@ -277,30 +321,40 @@ export function updateInPlace(doc: Document = document): void {
     } finally {
       shown.over = true;
       clearTimeout(timer);
-      region.removeAttribute('aria-busy');
       submitter?.removeAttribute('aria-disabled');
-      busy.delete(region);
+      if (running.get(region) === controller) {
+        running.delete(region);
+        region.removeAttribute('aria-busy');
+        busy.delete(region);
+      }
     }
+    // A later link was followed instead, or the region went with the page
+    // it was on: this reply has nowhere to go.
+    if (replaced.has(controller) || !region.isConnected) {
+      shown.el?.remove();
+      return false;
+    }
+    // A read can safely be repeated as a normal page load.
+    const loadPage = (): false => {
+      if (mode === 'none') win!.location.reload();
+      else win!.location.assign(url.href);
+      return false;
+    };
 
     if (body === null) {
       shown.el?.remove();
       if (response?.redirected && new URL(response.url).origin === win!.location.origin) {
         win!.location.assign(response.url);
-        return;
+        return false;
       }
-      // A read can safely be repeated as a normal page load.
-      if (method === 'get') {
-        if (mode === 'none') win!.location.reload();
-        else win!.location.assign(url.href);
-        return;
-      }
+      if (method === 'get') return loadPage();
       const message = doc.createElement('p');
       message.className = 'px-result';
       message.dataset.kind = 'error';
       message.textContent = UNCONFIRMED;
       showMessage(region, message, form);
       focusOn(message);
-      return;
+      return false;
     }
 
     const template = doc.createElement('template');
@@ -309,11 +363,28 @@ export function updateInPlace(doc: Document = document): void {
     const content = template.content;
     adoptStyles(content);
     const status = done ? done.status : response!.status;
-    // Checked again here: the page may have changed while the reply was out.
-    const others = takeOthers(content, done ? done.also : response!.headers.get('px-also')).filter(([el]) => apart(el, region));
     // A page sent in place (a search that goes to a page) names its address,
     // so the address bar, a reload and a shared link show the same results.
     const address = done ? done.url : response!.headers.get('px-url');
+    // Such a reply starts with what the page's head says, and for a page
+    // loaded into the layout, the scripts it ends with. It is read as data.
+    const first = content.firstElementChild;
+    const head = address && first?.tagName === 'TEMPLATE' && first.hasAttribute('px-head') ? (first as HTMLTemplateElement) : null;
+    head?.remove();
+    const scripts: string[] = [];
+    if (head && navigate) {
+      const loaded = Array.from(doc.querySelectorAll('script[src]'), (el) => el.getAttribute('src') ?? '');
+      for (const el of Array.from(head.content.querySelectorAll('script[src]'))) {
+        const src = el.getAttribute('src') ?? '';
+        if (!src.startsWith('/') || src.startsWith('//') || loaded.includes(src)) continue;
+        // The site has a newer version of a script this page runs: a page
+        // load brings it, where a second copy beside the old one would not.
+        if (loaded.some((had) => had.split('?')[0] === src.split('?')[0])) return loadPage();
+        scripts.push(src);
+      }
+    }
+    // Checked again here: the page may have changed while the reply was out.
+    const others = takeOthers(content, done ? done.also : response!.headers.get('px-also')).filter(([el]) => apart(el, region));
     if (address && address.startsWith('/') && !address.startsWith('//') && mode !== 'none') {
       const next = new URL(address, win!.location.href);
       // The link's or form's own #fragment, which the request could not
@@ -321,11 +392,16 @@ export function updateInPlace(doc: Document = document): void {
       next.hash = url.hash;
       if (next.origin === win!.location.origin) {
         if (mode === 'push') {
-          // The entry being left is marked too, so Back to it is handled here.
+          // The entry being left is marked too, so Back to it is handled here,
+          // and each gets a key its scroll position is kept under.
           const state: unknown = win!.history.state;
-          const mark = (value: unknown): Record<string, unknown> => ({ ...(value && typeof value === 'object' ? (value as Record<string, unknown>) : {}), px: true });
-          win!.history.replaceState(mark(state), '', win!.location.href);
-          win!.history.pushState(mark(null), '', next.href);
+          const mark = (value: unknown, key: string): Record<string, unknown> => ({ ...(value && typeof value === 'object' ? (value as Record<string, unknown>) : {}), px: true, pxKey: key });
+          const left = keyOf(state) ?? newKey();
+          positions.set(left, win!.scrollY);
+          win!.history.replaceState(mark(state, left), '', win!.location.href);
+          entryKey = newKey();
+          win!.history.pushState(mark(null, entryKey), '', next.href);
+          if (navigate) restoreScrollHere();
           paged.add(id);
           for (const [el] of others) paged.add(el.id);
         } else win!.history.replaceState(win!.history.state, '', next.href);
@@ -345,6 +421,7 @@ export function updateInPlace(doc: Document = document): void {
       if (whole || content.querySelector('form')) region.replaceChildren(content);
       else showMessage(region, content, form);
       for (const [el, part] of others) el.replaceChildren(part);
+      if (head) applyHead(head);
     };
     const motion = !win!.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const transition = (doc as Document & { startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void>; ready?: Promise<void>; finished?: Promise<void> } }).startViewTransition;
@@ -358,46 +435,123 @@ export function updateInPlace(doc: Document = document): void {
     } else {
       update();
     }
+    // Module scripts the new page needs that this one has not run, with the
+    // page's own nonce, as a page load would have them.
+    if (scripts.length) {
+      const source = doc.querySelector<HTMLElement>('script[nonce], style[nonce]');
+      const nonce = source ? source.nonce || source.getAttribute('nonce') || '' : '';
+      for (const src of scripts) {
+        const script = doc.createElement('script');
+        script.type = 'module';
+        script.src = src;
+        if (nonce) script.setAttribute('nonce', nonce);
+        doc.body.append(script);
+      }
+    }
+    // A new page: focus goes to its main heading, or to the element its
+    // address names, as a screen reader starts a page from the top, and the
+    // page shows from its top. Back and Forward scroll where the person was (popstate).
+    if (navigate) {
+      let named: HTMLElement | null = null;
+      try {
+        named = url.hash.length > 1 ? doc.getElementById(decodeURIComponent(url.hash.slice(1))) : null;
+      } catch {
+        named = null;
+      }
+      const heading = region.querySelector<HTMLElement>('h1');
+      const to = named ?? heading ?? region;
+      if (!to.hasAttribute('tabindex') && to.tabIndex < 0) to.setAttribute('tabindex', '-1');
+      to.focus({ preventScroll: true });
+      if (mode !== 'none') {
+        if (named) named.scrollIntoView?.({ block: 'start' });
+        else win!.scrollTo?.(0, 0);
+      }
+      return true;
+    }
     // The button that had focus is gone: move it to the message, which the
     // server put just before the form that was sent, or to the first field
     // with an error, whose description already names the error.
     // Back or Forward moves focus only when it was in what was replaced.
-    if (mode === 'none' && !hadFocus) return;
+    if (mode === 'none' && !hadFocus) return true;
     const message = region.querySelector<HTMLElement>('.px-result');
     const invalid = status === 422 ? region.querySelector<HTMLElement>('[aria-invalid="true"]') : null;
     const same = !message && focusedId ? doc.getElementById(focusedId) : null;
     focusOn(invalid ?? message ?? (same && region.contains(same) ? same : region));
+    return true;
   }
 
-  // A link with px-target, inside its region: the region updates in place
-  // and the address bar gets the link's address, as a link would. A click
-  // meant for a new tab or window, a download, another frame or another
-  // site, or a jump within this page, stays the browser's.
+  // What the new page's head says: its title, which is also what a screen
+  // reader and the tab show, and the description, canonical address and
+  // language, which tools that read the page take from here. Only text and
+  // addresses are taken, never markup.
+  function applyHead(head: HTMLTemplateElement): void {
+    const parts = head.content;
+    const title = parts.querySelector('title');
+    if (title) doc.title = title.textContent ?? '';
+    const description = parts.querySelector('meta[name="description"]')?.getAttribute('content');
+    const ownDescription = doc.head.querySelector('meta[name="description"]');
+    if (description != null && ownDescription) ownDescription.setAttribute('content', description);
+    const canonical = parts.querySelector('link[rel="canonical"]')?.getAttribute('href');
+    const ownCanonical = doc.head.querySelector('link[rel="canonical"]');
+    if (canonical && ownCanonical && /^https?:\/\//.test(canonical)) ownCanonical.setAttribute('href', canonical);
+    const lang = head.getAttribute('lang');
+    if (lang && doc.documentElement.lang !== lang) doc.documentElement.lang = lang;
+  }
+
+  // A link with px-target: the region updates in place and the address bar
+  // gets the link's address, as a link would. Any other link to a page of
+  // the site, when the layout has a region pages load into (px-navigate),
+  // loads the page's content into it. A click meant for a new tab or window,
+  // a download, another frame or another site, or a jump within this page,
+  // stays the browser's.
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
     if (!link) return;
-    const id = attr(link, 'target');
-    if (!id || !ID.test(id)) return;
-    const region = regionFor(link, id, true);
-    if (!region) return;
+    let id = attr(link, 'target');
+    let region: HTMLElement | null;
+    if (id !== null) {
+      if (!ID.test(id)) return;
+      region = regionFor(link, id, true);
+    } else {
+      region = pageRegion();
+      id = region?.id ?? null;
+    }
+    if (!region || !id) return;
+    const navigate = region.hasAttribute('px-navigate') || region.hasAttribute('data-px-navigate');
     // A link inside content from users could have been planted: never enhanced.
     if (link.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) return;
     if (link.getAttribute('target') || link.hasAttribute('download')) return;
     const url = new URL(link.getAttribute('href') ?? '', doc.baseURI);
     if (url.origin !== win.location.origin || (url.protocol !== 'http:' && url.protocol !== 'https:')) return;
-    if (url.pathname === win.location.pathname && url.search === win.location.search && url.hash) return;
+    const same = url.pathname === win.location.pathname && url.search === win.location.search;
+    if (same && url.hash) return;
+    if (attr(link, 'target') === null && !pageAddress(url)) return;
     event.preventDefault();
-    if (busy.has(region)) return;
-    void send(region, link, id, 'get', url, null, null, null, 'push', othersOf(link, region, id));
+    // A link to another page calls off one still loading, as a browser does.
+    if (busy.has(region) && !navigate) return;
+    void send(region, link, id, 'get', url, null, null, null, navigate && same ? 'replace' : 'push', othersOf(link, region, id), navigate);
   });
 
   // Back or Forward to an address a link showed, or to the one before it:
   // each region a link changed is rendered again for that address.
-  win.addEventListener('popstate', () => {
+  win.addEventListener('popstate', (event) => {
     const here = win.location.pathname + win.location.search;
     if (paged.size === 0 || here === shownAt) return;
     shownAt = here;
+    // Where the person was on the page they are leaving, for Forward.
+    positions.set(entryKey, win.scrollY);
+    entryKey = keyOf(event.state) ?? newKey();
+    const key = entryKey;
+    // When a page was loaded into the layout, that region brings the whole
+    // page back: the regions inside it, and the layout's own with it.
+    const nav = pageRegion();
+    if (nav && paged.has(nav.id)) {
+      void send(nav, nav, nav.id, 'get', new URL(win.location.href), null, null, null, 'none', [], true).then((applied) => {
+        if (applied && key === entryKey) win.scrollTo?.(0, positions.get(key) ?? 0);
+      });
+      return;
+    }
     for (const id of paged) {
       const region = doc.getElementById(id);
       if (!region) {
