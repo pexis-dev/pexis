@@ -43,7 +43,8 @@ The form's `aria-label` is the action's title. If it has none, the text of its f
 2. Every control that is part of the input must have a `name` and a label. The label comes from `aria-label`, a `label` element whose `for` matches the control's `id`, or a `label` element that contains the control.
 3. Constraints must be expressed with standard HTML attributes (`required`, `minlength`, `maxlength`, `min`, `max`, `step`, `pattern`, `type`), so that the browser enforces the same rules for people that the tool description states for agents.
 4. `hidden` inputs are submitted but are not part of the input. Use them for values the agent must not choose, such as a CSRF token.
-5. The server must enforce every constraint again. Nothing in the page is a security boundary.
+5. A control inside an element with the `hidden` attribute is part of the input like any other, with its label, and is submitted. Use this for a value the page supplies and people never change, such as the id of the record the form acts on: an agent that calls the tool sends it too, so the server must check that the caller may act on the record it names. Its value must be valid, because the browser cannot show people an error on a control they cannot see.
+6. The server must enforce every constraint again. Nothing in the page is a security boundary.
 
 ## Deriving a tool
 

@@ -61,3 +61,31 @@ describe('placeholders', () => {
     expect(form).not.toMatch(/id="sign_out-plain"[^>]*placeholder/);
   });
 });
+
+describe('fields the page supplies', () => {
+  const update = make({}, { deal: field.integer({ label: 'Deal', min: 1, hidden: true }), note: field.text({ label: 'Note' }) });
+
+  it('are sent from inside a hidden element, label and all', () => {
+    const form = String(renderForm(update, { values: { deal: 42 } }));
+    expect(form).toContain('<div hidden><div class="px-field"><label for="sign_out-deal">Deal</label><input type="number" inputmode="numeric" id="sign_out-deal" name="deal" required min="1" value="42"></div></div>');
+    expect(form).toContain('<label for="sign_out-note">Note</label>');
+  });
+
+  it('show their error where people can read it, without marking the unseen control', () => {
+    const form = String(renderForm(update, { values: { deal: 42 }, errors: { deal: 'That deal is gone.' } }));
+    expect(form).toContain('</div></div>\n<p class="px-error" id="sign_out-deal-error">That deal is gone.</p>');
+    expect(form).not.toContain('aria-invalid');
+  });
+
+  it('need a value from the page unless they are optional', () => {
+    expect(() => renderForm(update)).toThrow('The field "deal" is hidden, so the page must give its value');
+    const optional = make({}, { deal: field.integer({ label: 'Deal', hidden: true, optional: true }) });
+    expect(String(renderForm(optional))).toContain('<div hidden>');
+  });
+
+  it('cannot be files, lists or the fields of a row', () => {
+    expect(() => field.file({ label: 'Photo', accept: ['image/png'], maxBytes: 1000, hidden: true })).toThrow('cannot be hidden');
+    expect(() => field.list({ label: 'Lines', itemLabel: 'Line', hidden: true, fields: { name: field.text({ label: 'Name' }) } })).toThrow('cannot be hidden');
+    expect(() => field.list({ label: 'Lines', itemLabel: 'Line', fields: { id: field.text({ label: 'Id', hidden: true }) } })).toThrow('is hidden, which rows cannot be');
+  });
+});

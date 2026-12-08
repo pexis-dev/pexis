@@ -13,6 +13,17 @@ export interface FieldBase {
   description?: string;
   /** The field may be left empty. Fields are required unless this is true. */
   optional?: boolean;
+  /**
+   * Supplied by the page, not typed by people, such as the id of the record
+   * a form acts on: the form carries the control, with its label, inside an
+   * element with the `hidden` attribute, so people never see it, and sends
+   * the value the page gives in `values`. Agents still see it in the tool
+   * description and send it, so check in `permission` that the person may
+   * act on the record it names. Not for files or lists.
+   *
+   * @experimental
+   */
+  hidden?: boolean;
 }
 
 /** A text input, or a textarea with `multiline`. The value is a string. */
@@ -356,6 +367,7 @@ export const field = {
    * ```
    */
   file<const O extends Without<FileField, 'kind'>>(options: O): O & { kind: 'file' } {
+    if (options.hidden) throw new Error(`field.file "${options.label}" cannot be hidden: a page cannot choose a file for someone.`);
     if (!Array.isArray(options.accept) || options.accept.length === 0 || !options.accept.every((t) => /^[a-z]+\/([a-z0-9.+-]+|\*)$/.test(t))) {
       throw new Error(`field.file "${options.label}": accept must list media types, such as ['image/jpeg', 'image/png'].`);
     }
@@ -391,6 +403,7 @@ export const field = {
    */
   list<const F extends Fields, const O extends Without<ListField<F>, 'kind'>>(options: O & { fields: F }): O & { kind: 'list' } {
     const where = `field.list "${options.label}"`;
+    if (options.hidden) throw new Error(`${where} cannot be hidden: people add and remove its rows.`);
     if (typeof options.itemLabel !== 'string' || options.itemLabel.trim() === '') throw new Error(`${where} needs an itemLabel, what one row is called, such as "Item".`);
     const names = Object.keys(options.fields ?? {});
     if (names.length === 0) throw new Error(`${where} needs at least one field in each row.`);
@@ -400,6 +413,7 @@ export const field = {
       // A file cannot be refilled when a row is added without JavaScript, and
       // agents are never handed files; a list in a list has no form for people.
       if (kind === 'file' || kind === 'list') throw new Error(`${where}: the row field "${name}" is a ${kind}, which rows cannot hold.`);
+      if (options.fields[name]!.hidden) throw new Error(`${where}: the row field "${name}" is hidden, which rows cannot be: a row the page adds has no value for it.`);
     }
     const min = options.min ?? 0;
     const max = options.max ?? DEFAULT_LIST_ROWS;

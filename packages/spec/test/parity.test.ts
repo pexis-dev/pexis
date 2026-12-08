@@ -110,6 +110,15 @@ describe('server form and browser reader agree', () => {
     check(Object.assign({}, ...Object.values(cases)));
   });
 
+  // A field the page supplies sits inside a hidden element: still read, with its label.
+  it('fields the page supplies', () =>
+    check(
+      { deal: field.integer({ label: 'Deal', description: 'The deal to update.', min: 1, hidden: true }), note: field.text({ label: 'Note', hidden: true, optional: true }), ...cases.email! },
+      'write',
+      false,
+      undefined,
+      { values: { deal: 42 }, errors: { deal: 'That deal is gone.' } },
+    ));
   it('read actions', () => check(cases.integer!, 'read'));
   // A single button: a form whose only input is the button that sends it.
   it('actions with no input', () => check({}));

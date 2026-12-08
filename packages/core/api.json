@@ -2658,6 +2658,15 @@
               "description": "The field may be left empty. Fields are required unless this is true.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "hidden",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Supplied by the page, not typed by people, such as the id of the record\na form acts on: the form carries the control, with its label, inside an\nelement with the `hidden` attribute, so people never see it, and sends\nthe value the page gives in `values`. Agents still see it in the tool\ndescription and send it, so check in `permission` that the person may\nact on the record it names. Not for files or lists.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
@@ -6380,10 +6389,10 @@
             },
             {
               "name": "IntrinsicElements",
-              "type": "Elements & {\n        [tag: `${string}-${string}`]: GlobalAttributes & Record<string, unknown>;\n    }",
+              "type": "interface",
               "required": true,
               "default": null,
-              "description": "Every HTML element and its attributes, plus custom elements with a hyphen in their name.",
+              "description": "Every HTML element and its attributes, the common SVG elements, and\ncustom elements with a hyphen in their name. An interface, so an app can\nadd an element it needs:\n\n```ts\ndeclare module '@pexis/core/jsx-runtime' {\n  namespace JSX {\n    interface IntrinsicElements {\n      marker: { id: string; viewBox?: string; children?: unknown };\n    }\n  }\n}\n```",
               "stability": "stable",
               "deprecated": null
             }

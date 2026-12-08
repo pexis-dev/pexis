@@ -23,6 +23,7 @@ Gaps a marketing site found on 0.1.12, with people-only contact and booking form
 Gaps an app builder found on 0.1.12 while building a private rental-investment finder: many actions, a background job, a live region, a model provider of its own and charts drawn on the server.
 
 - **Inline SVG is typed in JSX.** `svg`, `g`, `line`, `rect`, `circle`, `ellipse`, `path`, `polyline`, `polygon`, `text`, `tspan`, `title`, `desc`, `defs`, `use` and `symbol` take SVG's attributes, checked like HTML ones. The renderer already wrote them correctly. `JSX.IntrinsicElements` is now an interface, so an app adds an element it needs with `declare module '@pexis/core/jsx-runtime'`.
+- **A field can be supplied by the page.** `hidden: true` (experimental) on a field, such as the id of the record a form acts on: `<ActionForm values={{ deal: id }}>` no longer shows a box for it. The form sends it from inside an element with the `hidden` attribute, and agents still see it in the tool description. The actions spec says how readers treat controls inside hidden elements (authoring rule 5), with a parity case. Rendering a form without a value for a required hidden field throws; an error for it is shown where people can read it.
 
 ## 0.1.12 (2026-12-07)
 

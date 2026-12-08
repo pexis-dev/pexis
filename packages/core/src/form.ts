@@ -131,6 +131,22 @@ function fieldBlock(name: string, f: Field, id: string, value: unknown, error: s
   return html`<div class="px-field">${label}${hint}${input}${err}</div>`;
 }
 
+/**
+ * A field the page supplies: the whole block, label included, inside an
+ * element with the hidden attribute, so the form still sends it and a reader
+ * still describes it, while people never see it. An error for it (the record
+ * is gone, say) is shown outside, where people can read it; the control is
+ * not marked invalid, since focus cannot go to it.
+ */
+function hiddenBlock(name: string, f: Field, id: string, value: unknown, error: string | undefined): SafeHtml {
+  if (value === undefined && isRequired(f)) {
+    throw new Error(`The field "${name}" is hidden, so the page must give its value: <ActionForm values={{ ${name}: … }}>.`);
+  }
+  const err = error ? html`
+<p class="px-error" id="${id}-error">${error}</p>` : '';
+  return html`<div hidden>${fieldBlock(name, f, id, value, undefined)}</div>${err}`;
+}
+
 /** "Item" as it reads after "Add": "item", but "SKU" stays "SKU". */
 function inSentence(label: string): string {
   return label.length > 1 && label[1] === label[1]!.toUpperCase() && label[1] !== label[1]!.toLowerCase() ? label : label.charAt(0).toLowerCase() + label.slice(1);
@@ -236,7 +252,7 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   const prefix = options.idPrefix ?? options.target ?? action.name;
   const url = options.url ?? `/actions/${action.name}`;
   const fields = Object.entries(action.input).map(([name, f]) =>
-    f.kind === 'list' ? listBlock(name, f, prefix, state, url) : fieldBlock(name, f, `${prefix}-${name}`, state.values?.[name], state.errors?.[name]),
+    f.kind === 'list' ? listBlock(name, f, prefix, state, url) : (f.hidden ? hiddenBlock : fieldBlock)(name, f, `${prefix}-${name}`, state.values?.[name], state.errors?.[name]),
   );
   // Pressing Enter in a field "clicks" the form's first submit button. A
   // list's Add and Remove buttons come before the real one, so a hidden copy
