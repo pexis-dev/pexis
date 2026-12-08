@@ -60,11 +60,11 @@
           "kind": "interface",
           "stability": "stable",
           "deprecated": null,
-          "summary": "Options for toNodeHandler(): those of serve() other than where to listen, since the existing server already listens.",
+          "summary": "Options for toNodeHandler(): those of serve() other than where to listen and when to stop, since the existing server already listens, and its app calls `app.stop()` when it stops.",
           "description": "",
           "members": [],
           "extends": [
-            "Omit<ServeOptions, 'port' | 'hostname'>"
+            "Omit<ServeOptions, 'port' | 'hostname' | 'stopOnSignals'>"
           ],
           "examples": [],
           "see": [],
@@ -142,7 +142,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Serves an app (anything with a fetch method) or a plain fetch handler with node:http.",
-          "description": "Requests for a host name the server does not answer to are refused with\n403, and files in publicDir are answered before the app. Errors are logged\nand answered with 500. The app's background work (`app.tick()`, such as\ndue jobs) runs every 30 seconds; on AWS Lambda it runs when Lambda Web\nAdapter passes a scheduled event to `AWS_LWA_PASS_THROUGH_PATH` instead.\nOn SIGTERM or SIGINT it stops listening and calls `app.stop()`, which\naborts `ctx.signal` on running requests and lets plugins record work cut\noff, waiting at most two seconds, then exits as the signal would have\n(unless the app listens for the signal itself).",
+          "description": "Requests for a host name the server does not answer to are refused with\n403, and files in publicDir are answered before the app. Errors are logged\nand answered with 500. The app's background work (`app.tick()`, such as\ndue jobs) runs every 30 seconds; on AWS Lambda it runs when Lambda Web\nAdapter passes a scheduled event to `AWS_LWA_PASS_THROUGH_PATH` instead.\nOn SIGTERM or SIGINT it stops listening and calls `app.stop()`, which\naborts `ctx.signal` on running requests and lets plugins record work cut\noff, waiting at most two seconds, then exits as the signal would have\n(unless the app listens for the signal itself). With `stopOnSignals: false`\nit does none of this, and the app stops the server and calls `app.stop()`.",
           "signatures": [
             {
               "text": "serve(app: Servable, options?: ServeOptions): Server",
@@ -260,6 +260,15 @@
               "default": null,
               "description": "A folder of files served as they are, before the app: public/ for\nimages, fonts and icons. pexis build and pexis dev set it for you.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "stopOnSignals",
+              "type": "boolean",
+              "required": false,
+              "default": "true",
+              "description": "Whether the server stops itself on SIGTERM and SIGINT: it stops listening\nand calls `app.stop()`, waiting at most two seconds, then exits as the\nsignal would have. Set it to false when the app handles those signals\nitself, for example to keep answering while a load balancer moves to the\nnew server, and to let running work finish: the app then closes the\nserver and calls `app.stop()` when it is ready.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],

@@ -38,6 +38,18 @@ export interface ServeOptions {
   trustedProxies?: number;
   /** A folder of files served as they are, before the app (public/). pexis build sets it. See @pexis/node. */
   publicDir?: string;
+  /**
+   * Whether the server stops itself on SIGTERM and SIGINT: it stops listening
+   * and calls `app.stop()`, waiting at most two seconds, then exits as the
+   * signal would have. Set it to false when the app handles those signals
+   * itself, for example to keep answering while a load balancer moves to the
+   * new server, and to let running work finish: the app then closes the
+   * server and calls `app.stop()` when it is ready.
+   *
+   * @default true
+   * @experimental
+   */
+  stopOnSignals?: boolean;
 }
 
 interface BunServer {
@@ -166,7 +178,8 @@ const keepRunning = (work: Promise<unknown>): void => void work.catch((error: un
  *
  * The app's background work (`app.tick()`, such as due jobs) runs every 30
  * seconds while the server is up. On SIGTERM or SIGINT it stops the server
- * and calls `app.stop()`, waiting at most two seconds, as on Node. Throws when not run under Bun.
+ * and calls `app.stop()`, waiting at most two seconds, as on Node, unless
+ * `stopOnSignals` is false. Throws when not run under Bun.
  *
  * @param app The app from `createApp()`, or a bare fetch handler.
  * @param options Where to listen and which requests to accept. Default: `{}`.
@@ -192,10 +205,12 @@ export function serve(app: Servable, options: ServeOptions = {}): BunServer {
     },
   });
   const appStop = typeof app === 'function' || !app.stop ? null : app.stop.bind(app);
-  stopOnSignals(async () => {
-    server.stop();
-    await appStop?.();
-  });
+  if (options.stopOnSignals !== false) {
+    stopOnSignals(async () => {
+      server.stop();
+      await appStop?.();
+    });
+  }
   const tick = typeof app === 'function' || !app.tick ? null : app.tick.bind(app);
   if (!tick) return server;
   // unref() lets the process exit when nothing else keeps it alive.

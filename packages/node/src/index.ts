@@ -101,6 +101,18 @@ export interface ServeOptions {
    * images, fonts and icons. pexis build and pexis dev set it for you.
    */
   publicDir?: string;
+  /**
+   * Whether the server stops itself on SIGTERM and SIGINT: it stops listening
+   * and calls `app.stop()`, waiting at most two seconds, then exits as the
+   * signal would have. Set it to false when the app handles those signals
+   * itself, for example to keep answering while a load balancer moves to the
+   * new server, and to let running work finish: the app then closes the
+   * server and calls `app.stop()` when it is ready.
+   *
+   * @default true
+   * @experimental
+   */
+  stopOnSignals?: boolean;
 }
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
@@ -353,7 +365,8 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
  * On SIGTERM or SIGINT it stops listening and calls `app.stop()`, which
  * aborts `ctx.signal` on running requests and lets plugins record work cut
  * off, waiting at most two seconds, then exits as the signal would have
- * (unless the app listens for the signal itself).
+ * (unless the app listens for the signal itself). With `stopOnSignals: false`
+ * it does none of this, and the app stops the server and calls `app.stop()`.
  *
  * @example
  * ```ts
@@ -398,21 +411,24 @@ export function serve(app: Servable, options: ServeOptions = {}): Server {
     server.on('close', () => clearInterval(timer));
   }
   const appStop = typeof app === 'function' || !app.stop ? null : app.stop.bind(app);
-  const forget = stopOnSignals(async () => {
-    server.close();
-    server.closeIdleConnections();
-    await appStop?.();
-  });
-  server.on('close', forget);
+  if (options.stopOnSignals !== false) {
+    const forget = stopOnSignals(async () => {
+      server.close();
+      server.closeIdleConnections();
+      await appStop?.();
+    });
+    server.on('close', forget);
+  }
   server.listen(port, hostname);
   return server;
 }
 
 /**
- * Options for toNodeHandler(): those of serve() other than where to listen,
- * since the existing server already listens.
+ * Options for toNodeHandler(): those of serve() other than where to listen
+ * and when to stop, since the existing server already listens, and its app
+ * calls `app.stop()` when it stops.
  */
-export interface NodeHandlerOptions extends Omit<ServeOptions, 'port' | 'hostname'> {}
+export interface NodeHandlerOptions extends Omit<ServeOptions, 'port' | 'hostname' | 'stopOnSignals'> {}
 
 /**
  * Mounts a Pexis app inside an existing Node server, as middleware for

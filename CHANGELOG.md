@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **An app that handles SIGTERM itself can own the whole stop.** Since 0.1.15 the Node and Bun servers stop on SIGTERM and SIGINT, and they did so even when the app had its own handler: only the final exit was left to the app. A server that keeps answering for a minute after SIGTERM, because its proxy moves to the new container only once this one stops, so had its connections refused at once (a 502 on every deploy) and `ctx.signal` aborted on running requests. `serve(app, { stopOnSignals: false })` (experimental) now leaves all of it to the app, which closes the server and calls `app.stop()` when its drain is done. An option, not a guess from whether the app listens for the signal: libraries listen for SIGTERM too, and a server that quietly stopped stopping would be worse. `toNodeHandler` does not take it, since there the app already stops itself.
+
 ## 0.1.15 (2026-12-08)
 
 Gaps an app found building an AI assistant on 0.1.13 and 0.1.14: answers arrived all at once, a person could not choose the model, a page could not tell whether it was ready, regions swapped in place lost their styles, live regions closed open menus, and `pexis dev` reloads lost running jobs. New API is experimental.

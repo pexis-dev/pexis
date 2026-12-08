@@ -20,7 +20,7 @@ import app from './app.js';
 serve(app, { port: 3000 });
 ```
 
-Bun speaks the Fetch API natively; this adds the same Host checking, client addresses and public files as `@pexis/node`. On SIGTERM or SIGINT it stops the server and calls `app.stop()` (experimental), as `@pexis/node` does. It also runs the app's background work (`app.tick()`, such as due jobs) every 30 seconds, and lets work started by a request go on after its response (`ctx.waitUntil`, experimental), so a job starts at once. `pexis build --target bun` writes a server for you.
+Bun speaks the Fetch API natively; this adds the same Host checking, client addresses and public files as `@pexis/node`. On SIGTERM or SIGINT it stops the server and calls `app.stop()` (experimental), as `@pexis/node` does, unless `stopOnSignals` is false (experimental), for an app that handles the signals itself. It also runs the app's background work (`app.tick()`, such as due jobs) every 30 seconds, and lets work started by a request go on after its response (`ctx.waitUntil`, experimental), so a job starts at once. `pexis build --target bun` writes a server for you.
 
 ## More
 

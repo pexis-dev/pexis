@@ -499,4 +499,49 @@ describe('serve: stopping', () => {
     expect(out).toContain('aborted');
     expect(out).toContain('stop work');
   });
+
+  it('with stopOnSignals: false, leaves the stop to the app: it keeps answering until the app closes it', async () => {
+    const { spawn } = await import('node:child_process');
+    const { fileURLToPath } = await import('node:url');
+    // An app that lingers after SIGTERM, as one behind a load balancer does
+    // while traffic moves to the new server, then stops on its own.
+    const script = `
+      import { createApp, definePlugin } from '@pexis/core';
+      import { serve } from '@pexis/node';
+      const app = createApp({ origin: 'http://localhost', plugins: [definePlugin({ name: 'slow', setup(api) {
+        api.route('GET', '/slow', (ctx) => new Promise((resolve) => {
+          console.log('started');
+          ctx.signal.addEventListener('abort', () => { console.log('aborted'); resolve(new Response('stopped')); });
+        }));
+        api.route('GET', '/ping', () => new Response('pong'));
+        api.onStop(() => console.log('stop work'));
+      } })] });
+      const server = serve(app, { port: 0, hostname: '127.0.0.1', stopOnSignals: false });
+      server.on('listening', () => console.log('port ' + server.address().port));
+      process.on('SIGTERM', () => console.log('lingering'));
+      process.stdin.on('data', async () => { server.close(); server.closeAllConnections(); await app.stop(); console.log('stopped'); });
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: fileURLToPath(new URL('../../..', import.meta.url)), stdio: ['pipe', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout!.on('data', (chunk) => (out += chunk));
+    const seen = (text: string) => vi.waitFor(() => expect(out).toContain(text), { timeout: 5_000 });
+    await seen('port ');
+    const port = /port (\d+)/.exec(out)![1];
+    void fetch(`http://127.0.0.1:${port}/slow`).catch(() => {});
+    await seen('started');
+    child.kill('SIGTERM');
+    await seen('lingering');
+    // Past the two seconds the server would have taken on its own.
+    await new Promise((resolve) => setTimeout(resolve, 2_200));
+    expect(child.exitCode).toBe(null);
+    expect(await (await fetch(`http://127.0.0.1:${port}/ping`)).text()).toBe('pong');
+    expect(out).not.toContain('aborted');
+    expect(out).not.toContain('stop work');
+    const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
+    child.stdin!.end('stop\n');
+    expect(await exited).toBe(0);
+    expect(out).toContain('aborted');
+    expect(out).toContain('stop work');
+    expect(out).toContain('stopped');
+  }, 10_000);
 });
