@@ -560,7 +560,7 @@
           "deprecated": null,
           "summary": "A layer of an app's layout, named after its folder.",
           "description": "Each may import only\nsome of the others: actions and lib/ never import markup, for example.",
-          "type": "'pages' | 'actions' | 'components' | 'layouts' | 'lib'",
+          "type": "'pages' | 'actions' | 'components' | 'layouts' | 'jobs' | 'lib'",
           "examples": [],
           "see": [],
           "references": []

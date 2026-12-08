@@ -97,7 +97,7 @@ Run by `pexis check` from the app's import graph, not from pages. Reported as wa
 
 | Rule | Severity | Checks |
 |---|---|---|
-| `structure/layers` | warning | Imports follow the layout: pages use components, layouts, actions and lib, and no other page; actions use only lib, because agents call them with no page; components use components, actions and lib; layouts use components and lib; lib uses only lib. Folders named in `pexis.config.ts` count as pages and actions |
+| `structure/layers` | warning | Imports follow the layout: pages use components, layouts, actions and lib, and no other page; actions use only lib, because agents call them with no page; components use components, actions and lib; layouts use components and lib; jobs (`jobs/`, for `@pexis/jobs`) use lib and actions, and actions may import them to enqueue them; lib uses only lib. Folders named in `pexis.config.ts` count as pages and actions |
 | `structure/modules` | warning | A module listed with `module()` in `pexis.config.ts` is used by other modules only through its `index.ts`, so teams can change their own files without breaking each other. Experimental |
 | `structure/source-paths` | warning | The app's own files do not use `import.meta.url`, `dirname` or `filename`: the app runs from a bundle in `.pexis/`, so a file found relative to the source is missing. When the app fails to load in `pexis check`, the lines are shown as the likely cause |
 

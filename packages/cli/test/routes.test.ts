@@ -360,6 +360,25 @@ describe('layer rules', () => {
     expect(found[0]!.message).toMatch(/Actions run with no page at all/);
   });
 
+  it('let actions import the jobs they enqueue, and keep jobs free of markup', async () => {
+    const { layerFindings, layerOf } = await import('../src/layers.js');
+    expect(layerOf('jobs/send-receipt.ts', config)).toBe('jobs');
+    const found = layerFindings(
+      meta({
+        'actions/book_table.ts': ['jobs/send-receipt.ts', 'lib/menu.ts'],
+        'jobs/send-receipt.ts': ['lib/menu.ts', 'actions/book_table.ts', 'components/card.tsx'],
+        'lib/menu.ts': ['jobs/send-receipt.ts'],
+      }),
+      '/app',
+      '/app',
+      config,
+    );
+    expect(found.map((f) => `${f.from} -> ${f.to}: ${f.message.split(':')[0]}`)).toEqual([
+      'jobs/send-receipt.ts -> components/card.tsx: Jobs run with no page at all, so they cannot depend on markup',
+      'lib/menu.ts -> jobs/send-receipt.ts: lib/ is used by actions and jobs, not the other way round',
+    ]);
+  });
+
   it('use the folders pexis.config.ts names, relative to an app in a subfolder', async () => {
     const { layerFindings } = await import('../src/layers.js');
     const custom = { sources: [files({ pages: 'modules/shop/pages', actions: 'modules/shop/actions' })] };

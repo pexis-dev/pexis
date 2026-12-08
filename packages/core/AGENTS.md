@@ -30,6 +30,7 @@ actions/         one action per file, named like the action: actions/book_table.
 controllers/     only if you use @pexis/decorators: one @Controller class per file
 components/      how pages are drawn: plain functions that return markup
 layouts/         page shells: header, navigation, footer
+jobs/            background work, if you use @pexis/jobs: one job per file
 lib/             domain logic and data, with no markup: used by pages and actions alike
 public/          files served as they are: images, fonts, icons (/logo.svg is public/logo.svg)
 pexis.gen.ts     generated from the three folders by every pexis command; never edit or commit it
@@ -52,10 +53,11 @@ Files and folders starting with `_` or `.` are ignored, as are `*.test.tsx` file
 | From | May import | Never |
 |---|---|---|
 | `pages/` | components, layouts, actions (to show their forms), lib | other pages |
-| `actions/` | lib | pages, components, layouts: agents and MCP call actions with no page at all |
+| `actions/` | lib, jobs (to enqueue them) | pages, components, layouts: agents and MCP call actions with no page at all |
 | `components/` | components, actions (to render a form), lib | pages |
 | `layouts/` | components, lib | pages, actions |
-| `lib/` | lib | anything that renders, and actions |
+| `jobs/` | lib, actions (to call one with `ctx.call`) | pages, components, layouts: a job runs with no page |
+| `lib/` | lib | anything that renders, actions and jobs |
 
 `pexis check` lists imports that break these as warnings under "Project structure". A Pexis app is built from what it can do: actions first, then the pages that present them, then the components pages are drawn with.
 

@@ -6,6 +6,9 @@
 //   components/  how pages are drawn: may use components, actions (to show a
 //                form) and lib
 //   layouts/     page shells: may use components and lib
+//   jobs/        background work (@pexis/jobs): may use lib and actions (to
+//                call one with ctx.call), never markup; actions import them
+//                to enqueue them
 //   lib/         domain logic and data: may use lib only, nothing that renders
 //
 // Warnings, not errors, while the standard settles (RULES.md). Folders a
@@ -20,7 +23,7 @@ import type { PexisConfig } from './config.js';
  *
  * @category plugins
  */
-export type Layer = 'pages' | 'actions' | 'components' | 'layouts' | 'lib';
+export type Layer = 'pages' | 'actions' | 'components' | 'layouts' | 'jobs' | 'lib';
 
 /**
  * An import that breaks the layout's rules, reported by pexis check as a
@@ -56,9 +59,15 @@ const FORBIDDEN: Record<Layer, Partial<Record<Layer, string>>> = {
     pages: 'Layouts wrap pages; they do not use them: move what both need into components/ or lib/.',
     actions: 'Layouts draw the page shell and should not depend on an action: show the form from a page or component instead.',
   },
+  jobs: {
+    pages: 'Jobs run with no page at all, so they cannot depend on one: move the shared code into lib/.',
+    components: 'Jobs run with no page at all, so they cannot depend on markup: move the shared code into lib/.',
+    layouts: 'Jobs run with no page at all, so they cannot depend on a layout: move the shared code into lib/.',
+  },
   lib: {
     pages: 'lib/ holds logic and data that work without a page: move the rendering out of lib/.',
     actions: 'lib/ is used by actions, not the other way round: move what both need into lib/.',
+    jobs: 'lib/ is used by actions and jobs, not the other way round: enqueue jobs from an action.',
     components: 'lib/ holds logic and data that work without markup: move the rendering out of lib/.',
     layouts: 'lib/ holds logic and data that work without markup: move the rendering out of lib/.',
   },
@@ -87,7 +96,7 @@ export function layerOf(file: string, config: PexisConfig): Layer | null {
   if (inModule) {
     path = path.slice(inModule.length + 1);
     const first = path.split('/')[0];
-    return (['pages', 'actions', 'components', 'layouts', 'lib'] as const).find((layer) => layer === first) ?? null;
+    return (['pages', 'actions', 'components', 'layouts', 'jobs', 'lib'] as const).find((layer) => layer === first) ?? null;
   }
   const under = (folder: string) => path === folder || path.startsWith(`${folder}/`);
   for (const source of config.sources) {
@@ -95,7 +104,7 @@ export function layerOf(file: string, config: PexisConfig): Layer | null {
     if (source.pages && under(source.pages)) return 'pages';
     if (source.actions && under(source.actions)) return 'actions';
   }
-  for (const layer of ['components', 'layouts', 'lib'] as const) if (under(layer)) return layer;
+  for (const layer of ['components', 'layouts', 'jobs', 'lib'] as const) if (under(layer)) return layer;
   return null;
 }
 
