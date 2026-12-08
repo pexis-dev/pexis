@@ -182,7 +182,7 @@
           "stability": "experimental",
           "deprecated": null,
           "summary": "Exposes the page's actions: as window.pexis for scripts and agents that run page JavaScript, and through WebMCP where the browser provides it.",
-          "description": "The WebMCP API is a Chromium origin trial and its shape is still changing;\nthe registration below follows the draft as of late 2026 and is unverified.\n\nA second call for the same root returns the first API, unless it passes\nits own `confirm`. The agentTools() plugin from @pexis/client/plugin calls\nthis on every page for you.",
+          "description": "The WebMCP API is a Chromium origin trial and its shape is still changing;\nthe registration below follows the draft of 8 December 2026. The tools\nregistered follow the page: when its actions change, such as after an\nin-place update or a page loaded into the layout, tools that went or\nchanged are withdrawn and new ones registered.\n\nA second call for the same root returns the first API, unless it passes\nits own `confirm`. The agentTools() plugin from @pexis/client/plugin calls\nthis on every page for you.",
           "signatures": [
             {
               "text": "exposeTools(options?: {\n    root?: ParentNode;\n    confirm?: ConfirmFn;\n}): PexisApi",

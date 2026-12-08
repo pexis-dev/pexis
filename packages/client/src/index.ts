@@ -855,7 +855,10 @@ export interface PexisApi {
 }
 
 interface ModelContextLike {
-  registerTool(tool: Record<string, unknown>): unknown;
+  // The draft returns a promise and removes a tool when the signal aborts.
+  registerTool(tool: Record<string, unknown>, options?: { signal?: AbortSignal }): unknown;
+  // Earlier versions of the origin trial removed a tool by name instead.
+  unregisterTool?(name: string): unknown;
 }
 
 // One API per root, so a page that calls exposeTools() twice (a plugin and a
@@ -863,11 +866,81 @@ interface ModelContextLike {
 const exposed = new WeakMap<ParentNode, PexisApi>();
 
 /**
+ * Registers the page's tools with WebMCP and keeps them in step with the
+ * page: content swapped in place, or a page loaded into the layout, brings
+ * other actions, and an agent must not be offered the last page's. Each tool
+ * is withdrawn by aborting the signal it was registered with.
+ */
+function keepRegistered(modelContext: ModelContextLike, root: ParentNode, api: PexisApi): void {
+  const registered = new Map<string, { text: string; controller: AbortController }>();
+  const withdraw = (name: string, controller: AbortController): void => {
+    controller.abort();
+    registered.delete(name);
+    try {
+      modelContext.unregisterTool?.(name);
+    } catch {
+      // Already gone: the signal withdrew it.
+    }
+  };
+  const sync = (): void => {
+    const now = new Map(api.tools().map((tool) => [tool.name, tool] as const));
+    for (const [name, entry] of [...registered]) {
+      const tool = now.get(name);
+      if (!tool || JSON.stringify(tool) !== entry.text) withdraw(name, entry.controller);
+    }
+    for (const tool of now.values()) {
+      if (registered.has(tool.name)) continue;
+      const controller = new AbortController();
+      registered.set(tool.name, { text: JSON.stringify(tool), controller });
+      // Kept as registered all the same: tried again only when the tool
+      // changes, not on every change to the page, so a refusal is said once.
+      const failed = (error: unknown): void => {
+        // Withdrawn on purpose: the browser rejects the registration with the abort reason.
+        if (controller.signal.aborted) return;
+        console.warn(`[pexis] WebMCP registration failed for "${tool.name}":`, error);
+      };
+      try {
+        const result = modelContext.registerTool(
+          {
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.inputSchema,
+            annotations: { readOnlyHint: tool.risk === 'read', destructiveHint: tool.risk === 'irreversible' },
+            execute: async (input: Record<string, unknown>) => {
+              const called = await api.call(tool.name, input);
+              return { content: [{ type: 'text', text: JSON.stringify(called) }] };
+            },
+          },
+          { signal: controller.signal },
+        );
+        if (result instanceof Promise) result.catch(failed);
+      } catch (error) {
+        failed(error);
+      }
+    }
+  };
+  sync();
+  // Once per burst of changes, after the update that made them.
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      sync();
+    });
+  }).observe(root as Node, { childList: true, subtree: true });
+}
+
+/**
  * Exposes the page's actions: as window.pexis for scripts and agents that run
  * page JavaScript, and through WebMCP where the browser provides it.
  *
  * The WebMCP API is a Chromium origin trial and its shape is still changing;
- * the registration below follows the draft as of late 2026 and is unverified.
+ * the registration below follows the draft of 8 December 2026. The tools
+ * registered follow the page: when its actions change, such as after an
+ * in-place update or a page loaded into the layout, tools that went or
+ * changed are withdrawn and new ones registered.
  *
  * A second call for the same root returns the first API, unless it passes
  * its own `confirm`. The agentTools() plugin from @pexis/client/plugin calls
@@ -913,23 +986,6 @@ export function exposeTools(
   const doc = root instanceof Document ? root : document;
   const modelContext = ((doc as unknown as { modelContext?: ModelContextLike }).modelContext ??
     (navigator as unknown as { modelContext?: ModelContextLike }).modelContext);
-  if (modelContext && typeof modelContext.registerTool === 'function') {
-    for (const tool of api.tools()) {
-      try {
-        modelContext.registerTool({
-          name: tool.name,
-          description: tool.description,
-          inputSchema: tool.inputSchema,
-          annotations: { readOnlyHint: tool.risk === 'read', destructiveHint: tool.risk === 'irreversible' },
-          execute: async (input: Record<string, unknown>) => {
-            const result = await api.call(tool.name, input);
-            return { content: [{ type: 'text', text: JSON.stringify(result) }] };
-          },
-        });
-      } catch (error) {
-        console.warn(`[pexis] WebMCP registration failed for "${tool.name}":`, error);
-      }
-    }
-  }
+  if (modelContext && typeof modelContext.registerTool === 'function') keepRegistered(modelContext, root, api);
   return api;
 }

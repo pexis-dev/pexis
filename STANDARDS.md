@@ -89,7 +89,7 @@ These are not yet supported everywhere. Pexis uses them as progressive enhanceme
 | Speculation Rules (`<script type="speculationrules">`) | Chromium only | `navigation: { prefetch: 'moderate' }` lets the browser fetch a page when a visitor shows intent. Prefetch only, never prerender, and never for actions, sign-in or `/pexis/` addresses. | Client-side link prefetching libraries. The browser does it better, with no JavaScript shipped. |
 | Invoker commands (`commandfor`, `command`) | Chromium, Gecko and WebKit in their 2025 to 2026 releases; not yet in older browsers still in use | `<Dialog>` opens and closes with `command="show-modal"` and `command="close"`. | The few lines of script every site writes to open a dialog. Where it is missing, the dialog's button does nothing, so put essential content on the page, not only in a dialog. |
 | `closedby="any"` on `<dialog>` | Chromium and Gecko; not WebKit yet | Lets a click outside close a `<Dialog>`. Escape and the Close button work everywhere. | Click-outside handlers. |
-| WebMCP | Chromium origin trial; opposed by WebKit | The browser library registers action forms with it where it exists. Optional. | Nothing yet: an emerging way for in-browser agents to call a site's tools. Pexis forms work without it. |
+| WebMCP | Chromium origin trial; opposed by WebKit | The browser library registers action forms with it where it exists, and keeps the tools in step with the page as parts of it update in place. Optional. | Nothing yet: an emerging way for in-browser agents to call a site's tools. Pexis forms work without it. |
 
 ## Security from the platform
 

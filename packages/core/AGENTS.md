@@ -342,7 +342,7 @@ The form shows one fieldset per row, named "Dish 1", "Dish 2", with a Remove but
 
 Agents get the list as an array of objects (`"lines": [{ "dish": "soup", "quantity": 2 }]`) and an agent in the browser fills exactly the rows it sends, so the person sees each one. Lists are refused in read actions, because rows do not belong in a link.
 
-AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. To also offer the tools as `window.pexis` and through WebMCP where a browser supports it, with approval in an in-page dialog, add `agentTools()` from `@pexis/client/plugin`: it puts one small module script on every page, so it is opt-in.
+AI agents working in a person's browser read the `px-` attributes `<ActionForm>` puts on the form, so they see the action with no script on the page. To also offer the tools as `window.pexis` and through WebMCP where a browser supports it, with approval in an in-page dialog, add `agentTools()` from `@pexis/client/plugin`: it puts one small module script on every page, so it is opt-in. The tools follow the page: after an in-place update or a page loaded into the layout, an agent is offered the actions now on the page, not the last page's.
 
 ### Updating part of the page
 
