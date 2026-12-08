@@ -1,6 +1,7 @@
 // The browser checks (@pexis/checks/browser) in each engine: contrast from
-// computed styles everywhere, and the Core Web Vitals each engine reports.
-import { checkInBrowser, measurePage } from '../packages/checks/dist/browser.js';
+// computed styles and pages wider than a phone everywhere, and the Core Web
+// Vitals each engine reports.
+import { checkInBrowser, measureOverflow, measurePage } from '../packages/checks/dist/browser.js';
 import { expect, test } from './fixtures.js';
 
 const POOR = `<!doctype html><html lang="en"><head><title>Poor</title><meta name="viewport" content="width=device-width"></head>
@@ -27,7 +28,34 @@ test('finds poor contrast, and layout shift where the engine reports it', async 
   }
 });
 
-test('the demo has no contrast or vitals warnings', async ({ page }) => {
-  const findings = await checkInBrowser({ page, baseUrl: 'http://localhost:3931', paths: ['/', '/menu', '/menu/leek-soup'], settleMs: 300 });
+const WIDE = `<!doctype html><html lang="en"><head><title>Wide</title><meta name="viewport" content="width=device-width"></head>
+<body style="margin:0">
+  <main>
+    <div class="cards" style="display:flex;gap:16px"><div style="flex:0 0 300px">One</div><div style="flex:0 0 300px">Two</div></div>
+    <div style="overflow-x:auto"><table style="width:900px"><tr><td>A table that scrolls in its own box</td></tr></table></div>
+    <nav style="position:fixed;top:0;left:0;width:800px">Fixed, so never scrolled to</nav>
+  </main>
+</body></html>`;
+
+const NARROW = WIDE.replace('flex:0 0 300px">One', 'flex:1 1 0">One').replace('flex:0 0 300px">Two', 'flex:1 1 0">Two');
+
+test('finds a page wider than a phone, and names the element past the edge', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.route('http://localhost:3931/__wide', (route) => route.fulfill({ contentType: 'text/html', body: WIDE }));
+  await page.route('http://localhost:3931/__narrow', (route) => route.fulfill({ contentType: 'text/html', body: NARROW }));
+  const wide = await measureOverflow(page, 'http://localhost:3931/__wide');
+  expect(wide.viewport).toBeLessThanOrEqual(375);
+  expect(wide.width).toBe(616);
+  // The card that sticks out of the row, not the table in its scrolling box or the fixed bar.
+  expect(wide.farthest).toEqual({ element: 'div.cards > div', past: 616 - wide.viewport });
+  const narrow = await measureOverflow(page, 'http://localhost:3931/__narrow');
+  expect(narrow.width).toBeLessThanOrEqual(narrow.viewport);
+  expect(narrow.farthest).toBeUndefined();
+});
+
+test('the demo has no contrast, vitals or reflow warnings', async ({ page, context }) => {
+  const phone = await context.newPage();
+  await phone.setViewportSize({ width: 375, height: 812 });
+  const findings = await checkInBrowser({ page, phone, baseUrl: 'http://localhost:3931', paths: ['/', '/menu', '/menu/leek-soup'], settleMs: 300 });
   expect(findings).toEqual([]);
 });

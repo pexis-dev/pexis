@@ -1228,6 +1228,15 @@
               "description": "How long to watch each page after it loads, for late shifts and paints. Default 1000 ms.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "phone",
+              "type": "BrowserPage",
+              "required": false,
+              "default": null,
+              "description": "A second browser page with a phone's viewport, 375 CSS pixels wide, such\nas `await browser.newPage({ viewport: { width: 375, height: 812 } })`\nfrom Playwright. Each path is loaded there too, to find pages wider than\nthe screen. Without it, reflow is not checked.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
@@ -1335,7 +1344,7 @@
           "kind": "constant",
           "stability": "experimental",
           "deprecated": null,
-          "summary": "The checks that need a real browser: Largest Contentful Paint, Cumulative Layout Shift, blocking time and color contrast.",
+          "summary": "The checks that need a real browser: Largest Contentful Paint, Cumulative Layout Shift, blocking time, color contrast and, with a phone-sized page, reflow.",
           "description": "All are warnings for now.",
           "type": "readonly BrowserRule[]",
           "examples": [],
@@ -1373,7 +1382,7 @@
           ],
           "examples": [
             {
-              "code": "import { chromium } from 'playwright';\nimport { checkInBrowser } from '@pexis/checks/browser';\n\nconst browser = await chromium.launch();\nconst findings = await checkInBrowser({ page: await browser.newPage(), baseUrl: 'http://127.0.0.1:3000', paths: ['/'] });\nawait browser.close();"
+              "code": "import { chromium } from 'playwright';\nimport { checkInBrowser } from '@pexis/checks/browser';\n\nconst browser = await chromium.launch();\nconst findings = await checkInBrowser({\n  page: await browser.newPage(),\n  phone: await browser.newPage({ viewport: { width: 375, height: 812 } }),\n  baseUrl: 'http://127.0.0.1:3000',\n  paths: ['/'],\n});\nawait browser.close();"
             }
           ],
           "see": [],
@@ -1487,11 +1496,65 @@
               "description": "Text elements with too little contrast, at most 20. Text over images or\ngradients, hidden text and disabled controls are skipped.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "overflow",
+              "type": "Overflow",
+              "required": false,
+              "default": null,
+              "description": "How wide the page is on a phone's screen, when it was loaded there too.",
+              "stability": "stable",
+              "deprecated": null
             }
           ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "Overflow"
+          ]
+        },
+        {
+          "name": "measureOverflow",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Loads one page in a narrow browser page, such as a phone's 375 CSS pixels, and measures how wide it is.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "measureOverflow(page: BrowserPage, url: string): Promise<Overflow>",
+              "parameters": [
+                {
+                  "name": "page",
+                  "type": "BrowserPage",
+                  "required": true,
+                  "default": null,
+                  "description": "A browser page with the narrow viewport.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "url",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "The page's full URL.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Overflow>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "BrowserPage",
+            "Overflow"
+          ]
         },
         {
           "name": "measurePage",
@@ -1544,6 +1607,66 @@
             "BrowserPage",
             "Measurement"
           ]
+        },
+        {
+          "name": "Overflow",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "How wide a page is on a narrow screen, from `measureOverflow`.",
+          "description": "",
+          "members": [
+            {
+              "name": "viewport",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The width of the screen, in CSS pixels, without a scroll bar.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "The width of the page's content, in CSS pixels: more than `viewport` when the page scrolls sideways.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "farthest",
+              "type": "{\n        element: string;\n        past: number;\n    }",
+              "required": false,
+              "default": null,
+              "description": "When the page is wider than the screen: the element that reaches farthest\npast its edge, outside any box that scrolls or clips it (the outermost one\nwhen several reach as far), described as in `div.cards > div`, and how\nmany CSS pixels past the edge it reaches.",
+              "stability": "stable",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "element",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "A short description of the element, for example `div.cards > div`.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "past",
+                  "type": "number",
+                  "required": true,
+                  "default": null,
+                  "description": "How far past the screen's edge it reaches, in CSS pixels.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         }
       ]
     }

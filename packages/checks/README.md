@@ -25,14 +25,20 @@ console.log(formatReport(report));
 process.exit(report.errors > 0 ? 1 : 0);
 ```
 
-Some checks need a real browser: Core Web Vitals in the lab and color contrast. `pexis check --browser` runs them in Playwright's Chromium, which the app installs (`npm install --save-dev playwright`); this package carries no browser. On their own:
+Some checks need a real browser: Core Web Vitals in the lab, color contrast, and pages wider than a phone's screen. `pexis check --browser` runs them in Playwright's Chromium, which the app installs (`npm install --save-dev playwright`); this package carries no browser. On their own:
 
 ```ts
 import { chromium } from 'playwright';
 import { checkInBrowser } from '@pexis/checks/browser';
 
 const browser = await chromium.launch();
-const findings = await checkInBrowser({ page: await browser.newPage(), baseUrl: 'http://127.0.0.1:3000', paths: ['/', '/menu'] });
+const findings = await checkInBrowser({
+  page: await browser.newPage(),
+  // A phone's screen: each page is loaded here too, to find pages that scroll sideways.
+  phone: await browser.newPage({ viewport: { width: 375, height: 812 } }),
+  baseUrl: 'http://127.0.0.1:3000',
+  paths: ['/', '/menu'],
+});
 await browser.close();
 ```
 

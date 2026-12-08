@@ -297,12 +297,12 @@ interface AppLike extends AppPages {
   checkRules?: readonly unknown[];
 }
 
-// The browser checks (Core Web Vitals, contrast) need the app on a real
+// The browser checks (Core Web Vitals, contrast, reflow) need the app on a real
 // address and a browser. The app is served on a free local port for the run;
 // the browser is Playwright's Chromium, which the app installs itself only if
 // it wants these checks, so Pexis carries no browser.
 async function browserFindings(app: AppLike, paths: string[], overrides: Record<string, 'error' | 'warning' | 'off'> | undefined) {
-  type Playwright = { chromium: { launch(): Promise<{ newPage(): Promise<BrowserPage>; close(): Promise<void> }> } };
+  type Playwright = { chromium: { launch(): Promise<{ newPage(options?: { viewport: { width: number; height: number } }): Promise<BrowserPage>; close(): Promise<void> }> } };
   let playwright: Playwright | undefined;
   for (const name of ['playwright', '@playwright/test']) {
     try {
@@ -329,7 +329,9 @@ async function browserFindings(app: AppLike, paths: string[], overrides: Record<
   let browser: Awaited<ReturnType<Playwright['chromium']['launch']>> | undefined;
   try {
     browser = await playwright.chromium.launch().catch(() => fail('Could not start Chromium. Run: npx playwright install chromium'));
-    return await checkInBrowser({ page: await browser.newPage(), baseUrl: `http://127.0.0.1:${port}`, paths, ...(overrides ? { overrides } : {}) });
+    // A phone's screen, for pages wider than it: 375 CSS pixels, as on most phones in use.
+    const phone = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    return await checkInBrowser({ page: await browser.newPage(), phone, baseUrl: `http://127.0.0.1:${port}`, paths, ...(overrides ? { overrides } : {}) });
   } finally {
     await browser?.close();
     server.close();
@@ -405,7 +407,7 @@ const COMMANDS: Record<string, { usage: string; text: string[]; flags?: string[]
   check: {
     usage: 'check [--json] [--browser]',
     flags: ['json', 'browser'],
-    text: ['Build, then check every page; exits 1 on errors. With', '--browser, also loads each page in Chromium (Playwright,', 'installed by the app) for Core Web Vitals and contrast'],
+    text: ['Build, then check every page; exits 1 on errors. With', '--browser, also loads each page in Chromium (Playwright,', 'installed by the app) for Core Web Vitals, contrast, and', 'pages wider than a phone\'s screen'],
   },
   infra: {
     usage: 'infra [--target <host>] [--tool <iac>]',

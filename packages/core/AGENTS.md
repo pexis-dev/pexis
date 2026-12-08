@@ -112,7 +112,7 @@ Give each module folder an owner in CODEOWNERS, and `pexis.config.ts` to whoever
 |---|---|
 | `npx pexis dev` | Runs the site at http://localhost:3000 with the dev toolbar (`@pexis/devtools`, a dev dependency). Saving a file rebuilds, restarts and reloads open pages |
 | `npx pexis check` | Builds, then runs every check on every page; exits 1 on errors |
-| `npx pexis check --browser` | Also loads each page in Chromium for Core Web Vitals and color contrast (warnings). Needs `npm install --save-dev playwright` and `npx playwright install chromium` |
+| `npx pexis check --browser` | Also loads each page in Chromium for Core Web Vitals, color contrast, and a page wider than a phone's screen at 375 CSS pixels, naming the element that reaches farthest past the edge (warnings). Needs `npm install --save-dev playwright` and `npx playwright install chromium` |
 | `npx pexis build` | Production build in `.pexis/build` (`--target bun` or `--target cloudflare` for other hosts) |
 | `npx pexis routes` | Lists the pages and actions found, and writes `pexis.gen.ts` |
 | `npx pexis ci` | Writes a CI workflow for GitHub Actions, GitLab CI, Bitbucket, Azure Pipelines, CircleCI, Jenkins or Travis CI that installs from the lockfile, type-checks, tests, runs `pexis check`, builds and audits on every push. Asks before replacing a file it did not write; running it again updates only its own steps. `--platform github` skips the question |

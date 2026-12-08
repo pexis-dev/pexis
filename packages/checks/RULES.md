@@ -76,12 +76,15 @@ Run by `pexis check --browser`, or `checkInBrowser()` from `@pexis/checks/browse
 
 Contrast is required by WCAG, which would make it an error, but it starts as a warning: a computed check cannot see text over images or gradients (it skips those), positioned overlays, or hover and focus states, and its false positives are not yet known. Text that is hidden, visually hidden (1px), or in a disabled control is skipped, as WCAG exempts it.
 
+Reflow is checked when a second, phone-sized page is given (`pexis check --browser` gives one 375 CSS pixels wide): each page is loaded there too, and a page wider than the screen is reported with the element that reaches farthest past the edge, outside any box that scrolls or clips it. WCAG 1.4.10 asks for no sideways scrolling at 320 CSS pixels, so a page that fails at 375 fails it too, but WCAG exempts content that needs two dimensions, such as a data table or a map, which a computed check cannot tell apart: it is a warning, and the message suggests a box with `overflow-x: auto` for content that must stay wide.
+
 | Rule | Category | Evidence | Severity | Checks |
 |---|---|---|---|---|
 | `performance/lcp` | performance | platform | warning | Largest Contentful Paint is at most 2.5 seconds |
 | `performance/cls` | performance | platform | warning | Cumulative Layout Shift while loading (largest session window) is at most 0.1 |
 | `performance/blocking-time` | performance | platform | warning | Long tasks block the main thread for at most 200 ms in total while loading |
 | `accessibility/contrast` | accessibility | standard | warning | Text contrasts with the solid backgrounds behind it by at least 4.5:1, or 3:1 for large text: 24px, or 18.66px bold (WCAG 1.4.3) |
+| `accessibility/reflow` | accessibility | standard | warning | On a phone's screen 375 CSS pixels wide, the page is no wider than the screen, so it never scrolls sideways (WCAG 1.4.10); the finding names the element that reaches farthest past the edge |
 
 ## Site rules
 

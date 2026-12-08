@@ -1,12 +1,14 @@
-// Checks that need a real browser: Core Web Vitals measured in the lab, and
-// color contrast from computed styles. The other checks read HTML; these
+// Checks that need a real browser: Core Web Vitals measured in the lab,
+// color contrast from computed styles, and pages wider than a phone's screen. The other checks read HTML; these
 // load each page in a browser the caller brings (a Playwright or Puppeteer
 // page), so this package depends on no browser.
 //
 // All are warnings at first. Contrast is a WCAG requirement, which would make
 // it an error by the grading in RULES.md, but a computed check has blind spots
 // (text over images and gradients, positioned overlays, hover states) and
-// starts as a warning until its false positives are known.
+// starts as a warning until its false positives are known. So does reflow:
+// WCAG exempts content that needs two dimensions (a data table, a map), which
+// a computed check cannot tell apart.
 
 import type { Category, Evidence, Finding, Overrides, Severity } from './types.js';
 
@@ -43,7 +45,8 @@ export interface BrowserRule {
 
 /**
  * The checks that need a real browser: Largest Contentful Paint, Cumulative
- * Layout Shift, blocking time and color contrast. All are warnings for now.
+ * Layout Shift, blocking time, color contrast and, with a phone-sized page,
+ * reflow. All are warnings for now.
  *
  * @experimental
  */
@@ -52,6 +55,7 @@ export const browserRules: readonly BrowserRule[] = [
   { id: 'performance/cls', category: 'performance', evidence: 'platform', severity: 'warning', summary: 'Cumulative Layout Shift during load is at most 0.1' },
   { id: 'performance/blocking-time', category: 'performance', evidence: 'platform', severity: 'warning', summary: 'Scripts block the main thread for at most 200 ms during load' },
   { id: 'accessibility/contrast', category: 'accessibility', evidence: 'standard', severity: 'warning', summary: 'Text contrasts with its background by at least 4.5:1, or 3:1 for large text (WCAG 1.4.3)' },
+  { id: 'accessibility/reflow', category: 'accessibility', evidence: 'standard', severity: 'warning', summary: 'On a phone 375 CSS pixels wide, the page is no wider than the screen, so it never scrolls sideways (WCAG 1.4.10)' },
 ];
 
 /**
@@ -70,6 +74,39 @@ export interface BrowserCheckOptions {
   overrides?: Overrides;
   /** How long to watch each page after it loads, for late shifts and paints. Default 1000 ms. */
   settleMs?: number;
+  /**
+   * A second browser page with a phone's viewport, 375 CSS pixels wide, such
+   * as `await browser.newPage({ viewport: { width: 375, height: 812 } })`
+   * from Playwright. Each path is loaded there too, to find pages wider than
+   * the screen. Without it, reflow is not checked.
+   *
+   * @experimental
+   */
+  phone?: BrowserPage;
+}
+
+/**
+ * How wide a page is on a narrow screen, from `measureOverflow`.
+ *
+ * @experimental
+ */
+export interface Overflow {
+  /** The width of the screen, in CSS pixels, without a scroll bar. */
+  viewport: number;
+  /** The width of the page's content, in CSS pixels: more than `viewport` when the page scrolls sideways. */
+  width: number;
+  /**
+   * When the page is wider than the screen: the element that reaches farthest
+   * past its edge, outside any box that scrolls or clips it (the outermost one
+   * when several reach as far), described as in `div.cards > div`, and how
+   * many CSS pixels past the edge it reaches.
+   */
+  farthest?: {
+    /** A short description of the element, for example `div.cards > div`. */
+    element: string;
+    /** How far past the screen's edge it reaches, in CSS pixels. */
+    past: number;
+  };
 }
 
 /**
@@ -100,6 +137,8 @@ export interface Measurement {
     /** The start of the text, at most 40 characters. */
     text: string;
   }[];
+  /** How wide the page is on a phone's screen, when it was loaded there too. */
+  overflow?: Overflow;
 }
 
 /**
@@ -225,6 +264,66 @@ async function measureInPage(settleMs: number): Promise<Measurement> {
 }
 
 /**
+ * Runs in the page, so it must not use anything outside itself. Compares the
+ * page's width with the screen's and, when it is wider, finds the element
+ * that reaches farthest past the edge where the page scrolls.
+ */
+function overflowInPage(): Overflow {
+  const root = document.documentElement;
+  const viewport = root.clientWidth;
+  const width = Math.max(root.scrollWidth, document.body?.scrollWidth ?? 0);
+  if (width <= viewport || !document.body) return { viewport, width };
+  // A right-to-left page scrolls sideways to the left.
+  const rtl = getComputedStyle(root).direction === 'rtl';
+  const beyond = (box: DOMRect) => (rtl ? -box.left : box.right - viewport);
+  const one = (el: Element) => {
+    const id = el.id ? `#${el.id}` : '';
+    const classes = id ? '' : [...el.classList].slice(0, 2).map((c) => `.${c}`).join('');
+    const name = el.getAttribute('name');
+    return `${el.tagName.toLowerCase()}${id}${classes}${name ? `[name="${name}"]` : ''}`;
+  };
+  // A bare "div" says little, so up to two ancestors are named until one has an id or a class.
+  const describe = (el: Element) => {
+    let text = one(el);
+    let at = el;
+    for (let i = 0; i < 2 && !at.id && !at.classList.length && at.parentElement && at.parentElement !== document.body; i++) {
+      at = at.parentElement;
+      text = `${one(at)} > ${text}`;
+    }
+    return text;
+  };
+  let farthest: Overflow['farthest'];
+  // Depth first from <body>. A box that scrolls or clips sideways keeps what
+  // is inside it from widening the page, so only the box itself is measured.
+  const stack: Element[] = [document.body];
+  while (stack.length) {
+    const el = stack.pop()!;
+    const style = getComputedStyle(el);
+    // A fixed element stays on the screen, and never makes the page scroll.
+    if (style.position === 'fixed') continue;
+    const past = beyond(el.getBoundingClientRect());
+    // Strictly farther, so of an element and a child that reach as far, the outer one is named.
+    if (past > 0.5 && (!farthest || past > farthest.past + 0.5)) farthest = { element: describe(el), past: Math.round(past) };
+    if (style.overflowX !== 'visible') continue;
+    for (let i = el.children.length - 1; i >= 0; i--) stack.push(el.children[i]!);
+  }
+  return { viewport, width, ...(farthest ? { farthest } : {}) };
+}
+
+/**
+ * Loads one page in a narrow browser page, such as a phone's 375 CSS pixels,
+ * and measures how wide it is.
+ *
+ * @experimental
+ * @param page A browser page with the narrow viewport.
+ * @param url The page's full URL.
+ */
+export async function measureOverflow(page: BrowserPage, url: string): Promise<Overflow> {
+  await page.goto(url, { waitUntil: 'load' });
+  return page.evaluate(overflowInPage, undefined);
+}
+
+/**
  * Loads one page and measures it.
  *
  * @experimental
@@ -257,6 +356,11 @@ export function findingsFor(path: string, m: Measurement, overrides: Overrides =
   if (m.cls !== undefined && m.cls > 0.1) add('performance/cls', `Layout shifted by ${m.cls.toFixed(2)} while loading; aim for 0.1 or less. Give images and embeds a width and height.`);
   if (m.blockingTime !== undefined && m.blockingTime > 200) add('performance/blocking-time', `Scripts blocked the main thread for ${Math.round(m.blockingTime)} ms while loading; aim for 200 ms or less.`);
   for (const c of m.contrast) add('accessibility/contrast', `"${c.text}" has a contrast of ${c.ratio}:1; it needs ${c.needed}:1.`, c.element);
+  const o = m.overflow;
+  if (o && o.width > o.viewport) {
+    const part = o.farthest ? ` ${o.farthest.element} reaches ${o.farthest.past}px past its edge.` : '';
+    add('accessibility/reflow', `The page is ${o.width}px wide on a screen ${o.viewport}px wide, so it scrolls sideways.${part} Let it wrap or shrink, or put content that must stay wide, such as a table, in a box with overflow-x: auto.`, o.farthest?.element);
+  }
   return out;
 }
 
@@ -274,7 +378,12 @@ export function findingsFor(path: string, m: Measurement, overrides: Overrides =
  * import { checkInBrowser } from '@pexis/checks/browser';
  *
  * const browser = await chromium.launch();
- * const findings = await checkInBrowser({ page: await browser.newPage(), baseUrl: 'http://127.0.0.1:3000', paths: ['/'] });
+ * const findings = await checkInBrowser({
+ *   page: await browser.newPage(),
+ *   phone: await browser.newPage({ viewport: { width: 375, height: 812 } }),
+ *   baseUrl: 'http://127.0.0.1:3000',
+ *   paths: ['/'],
+ * });
  * await browser.close();
  * ```
  */
@@ -282,7 +391,9 @@ export async function checkInBrowser(options: BrowserCheckOptions): Promise<Find
   const findings: Finding[] = [];
   for (const path of options.paths) {
     const url = new URL(path, options.baseUrl);
-    findings.push(...findingsFor(url.pathname, await measurePage(options.page, url.href, options.settleMs), options.overrides));
+    const m = await measurePage(options.page, url.href, options.settleMs);
+    const overflow = options.phone && options.overrides?.['accessibility/reflow'] !== 'off' ? await measureOverflow(options.phone, url.href) : undefined;
+    findings.push(...findingsFor(url.pathname, overflow ? { ...m, overflow } : m, options.overrides));
   }
   return findings;
 }
