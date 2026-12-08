@@ -131,3 +131,18 @@ describe('sections', () => {
     expect(() => field.list({ label: 'Lines', itemLabel: 'Line', fields: { a: field.text({ label: 'A', section: 'One' }) } })).toThrow('has a section');
   });
 });
+
+describe('defaults in the form', () => {
+  const search = make({ risk: 'read' }, { results: field.integer({ label: 'Results', default: 10 }), sort: field.choice({ label: 'Sort', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], default: 'b' }) });
+
+  it('start the field, marked for agents, and the field is not required', () => {
+    const form = String(renderForm(search));
+    expect(form).toContain('<input type="number" inputmode="numeric" id="sign_out-results" name="results" px-default="10" value="10">');
+    expect(form).toContain('<option value="b" selected>B</option>');
+  });
+
+  it('give way to the value sent, even an empty one', () => {
+    expect(String(renderForm(search, { values: { results: '3' } }))).toContain('value="3"');
+    expect(String(renderForm(search, { values: { results: '' } }))).toContain('px-default="10" value="">');
+  });
+});

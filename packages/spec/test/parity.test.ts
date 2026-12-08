@@ -43,6 +43,14 @@ const cases: Record<string, Fields> = {
       ],
     }),
   },
+  // px-default: the value the server uses when none is sent, typed like the input.
+  defaults: {
+    results: field.integer({ label: 'Results', min: 1, max: 50, default: 10 }),
+    ratio: field.number({ label: 'Down payment', default: 0.25 }),
+    city: field.text({ label: 'City', default: 'Austin' }),
+    from: field.date({ label: 'From', default: '2026-12-01' }),
+    sort: field.choice({ label: 'Sort', options: [{ value: 'price', label: 'Price' }, { value: 'yield', label: 'Yield' }], default: 'yield' }),
+  },
   'labels that need escaping': { a: field.text({ label: 'Rock & "roll" <now>' }) },
   // Field kinds from @pexis/components, built on defineFieldKind.
   time: { arrival: inputs.time({ label: 'Arrival time', description: 'Local time.' }) },

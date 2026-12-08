@@ -58,3 +58,24 @@ describe('openapi plugin', () => {
     expect(JSON.stringify(doc)).not.toContain('remove');
   });
 });
+
+describe('defaults', () => {
+  it('are listed, and a JSON call that leaves the field out gets them', async () => {
+    let seen: unknown;
+    const find = defineAction({
+      name: 'find',
+      title: 'Find',
+      description: 'Finds listings.',
+      risk: 'read',
+      public: true,
+      input: { city: field.text({ label: 'City' }), results: field.integer({ label: 'Results', min: 1, max: 50, default: 10 }) },
+      run: (input) => ((seen = input), { message: 'ok' }),
+    });
+    const app = createApp({ origin: 'https://shop.example', actions: [find], plugins: [openapi({ title: 'Shop', version: '1.0.0' })] });
+    const doc = await (await app.fetch(new Request('https://shop.example/pexis/openapi.json'))).json();
+    expect(doc.paths['/actions/find'].get.parameters[1]).toEqual({ name: 'results', in: 'query', required: false, schema: { title: 'Results', type: 'integer', minimum: 1, maximum: 50, default: 10 } });
+    const res = await app.fetch(new Request('https://shop.example/actions/find?city=Austin', { headers: { accept: 'application/json' } }));
+    expect(res.status).toBe(200);
+    expect(seen).toEqual({ city: 'Austin', results: 10 });
+  });
+});

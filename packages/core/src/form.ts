@@ -1,6 +1,6 @@
 import { html, raw, type SafeHtml } from './html.js';
 import type { Action } from './registry.js';
-import { isRequired, listBounds, optionsOf, type Field, type ListField } from './schema.js';
+import { defaultOf, isRequired, listBounds, optionsOf, type Field, type ListField } from './schema.js';
 
 /**
  * What a form shows besides its fields: the values sent and the errors, after a failed submission.
@@ -72,7 +72,7 @@ function inputType(f: Field): string {
 }
 
 function control(name: string, f: Field, id: string, describedBy: string, value: unknown, invalid: boolean): SafeHtml {
-  const common = html` id="${id}" name="${name}"${attr('px-description', f.description)}${describedBy ? html` aria-describedby="${describedBy}"` : ''}${flag('aria-invalid="true"', invalid)}${flag('required', isRequired(f))}`;
+  const common = html` id="${id}" name="${name}"${attr('px-description', f.description)}${attr('px-default', defaultOf(f))}${describedBy ? html` aria-describedby="${describedBy}"` : ''}${flag('aria-invalid="true"', invalid)}${flag('required', isRequired(f))}`;
   const text = value === undefined || value === null ? '' : String(value);
 
   switch (f.kind) {
@@ -120,7 +120,8 @@ function fieldBlock(name: string, f: Field, id: string, value: unknown, error: s
   const hintId = f.description ? `${id}-hint` : '';
   const errorId = error ? `${id}-error` : '';
   const describedBy = [hintId, errorId].filter(Boolean).join(' ');
-  const input = control(name, f, id, describedBy, value, error !== undefined);
+  // A field with a default starts with it, until a value was sent.
+  const input = control(name, f, id, describedBy, value === undefined ? defaultOf(f) : value, error !== undefined);
   // The "(optional)" marker sits outside the label so the label text, and so the
   // schema title, stays exactly f.label. Screen readers already announce
   // "required" on the other fields.

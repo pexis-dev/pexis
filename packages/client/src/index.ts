@@ -227,6 +227,9 @@ function propertyFor(el: Control, type: string): Record<string, unknown> {
       put(p, 'pattern', pattern === null ? undefined : `^(?:${pattern})$`);
     }
   }
+  // The value the server uses when none is sent, typed like the input.
+  const fallback = pxAttr(el, 'default');
+  if (fallback !== null) p.default = p.type === 'integer' || p.type === 'number' ? Number(fallback) : fallback;
   return p;
 }
 

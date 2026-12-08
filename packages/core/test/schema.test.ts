@@ -188,3 +188,30 @@ describe('lists of choices', () => {
     expect(() => field.choices({ label: 'One', options: [{ value: 'a', label: 'A' }] })).toThrow(/field.boolean/);
   });
 });
+
+describe('defaults', () => {
+  const fields = {
+    results: field.integer({ label: 'Results', min: 1, max: 50, default: 10 }),
+    sort: field.choice({ label: 'Sort', options: [{ value: 'price', label: 'Price' }, { value: 'yield', label: 'Yield' }], default: 'yield' }),
+    city: field.text({ label: 'City' }),
+  };
+
+  it('fill a field left out or left empty, and are checked like a value sent', () => {
+    expect(validate(fields, { city: 'Austin' })).toEqual({ ok: true, value: { results: 10, sort: 'yield', city: 'Austin' } });
+    expect(validate(fields, { city: 'Austin', results: '', sort: '' })).toEqual({ ok: true, value: { results: 10, sort: 'yield', city: 'Austin' } });
+    expect(validate(fields, { city: 'Austin', results: 3 })).toEqual({ ok: true, value: { results: 3, sort: 'yield', city: 'Austin' } });
+  });
+
+  it('are listed in the schema, and make the field not required', () => {
+    const schema = toJsonSchema(fields);
+    expect(schema.properties.results).toEqual({ title: 'Results', type: 'integer', minimum: 1, maximum: 50, default: 10 });
+    expect(schema.properties.sort).toMatchObject({ default: 'yield' });
+    expect(schema.required).toEqual(['city']);
+  });
+
+  it('must pass their own field, and cannot be optional too', () => {
+    expect(() => field.integer({ label: 'Results', max: 50, default: 100 })).toThrow('field.integer "Results": the default 100 is refused: Results must be at most 50.');
+    expect(() => field.choice({ label: 'Sort', options: [{ value: 'a', label: 'A' }], default: 'b' as 'a' })).toThrow('is refused');
+    expect(() => field.text({ label: 'City', default: 'Austin', optional: true })).toThrow('leave out optional');
+  });
+});

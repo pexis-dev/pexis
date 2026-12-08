@@ -47,6 +47,14 @@ export interface TextField extends FieldBase {
   format?: 'email' | 'url' | 'tel';
   /** HTML pattern semantics: must match the whole value. */
   pattern?: string;
+  /**
+   * The value used when none is sent: shown in the form, applied to a JSON
+   * call that leaves the field out, and listed as `default` in the schema.
+   * The field is then never required.
+   *
+   * @experimental
+   */
+  default?: string;
   /** A textarea instead of a one-line input. */
   multiline?: boolean;
   /** Passed to the HTML autocomplete attribute. Not part of the schema. */
@@ -67,6 +75,14 @@ export interface IntegerField extends FieldBase {
   min?: number;
   /** The largest value allowed. */
   max?: number;
+  /**
+   * The value used when none is sent, such as 10 results: shown in the form,
+   * applied to a JSON call that leaves the field out, and listed as `default`
+   * in the schema. The field is then never required.
+   *
+   * @experimental
+   */
+  default?: number;
 }
 
 /** Any number, decimals included, as a number input. The value is a number. */
@@ -77,6 +93,14 @@ export interface NumberField extends FieldBase {
   min?: number;
   /** The largest value allowed. */
   max?: number;
+  /**
+   * The value used when none is sent, such as 10 results: shown in the form,
+   * applied to a JSON call that leaves the field out, and listed as `default`
+   * in the schema. The field is then never required.
+   *
+   * @experimental
+   */
+  default?: number;
 }
 
 /** A date input. The value is an ISO date string, YYYY-MM-DD. */
@@ -87,6 +111,14 @@ export interface DateField extends FieldBase {
   min?: string;
   /** The latest date allowed, YYYY-MM-DD. */
   max?: string;
+  /**
+   * The date used when none is sent, YYYY-MM-DD: shown in the form, applied
+   * to a JSON call that leaves the field out, and listed as `default` in the
+   * schema. The field is then never required.
+   *
+   * @experimental
+   */
+  default?: string;
 }
 
 /** One option of a choice or choices field. */
@@ -112,6 +144,14 @@ export interface ChoiceField<V extends string = string> extends FieldBase {
   kind: 'choice';
   /** The options, in order, or a function that loads them for each request. */
   options: readonly ChoiceOption<V>[] | LoadOptions;
+  /**
+   * The option's value used when none is chosen: selected in the form,
+   * applied to a JSON call that leaves the field out, and listed as `default`
+   * in the schema. The field is then never required.
+   *
+   * @experimental
+   */
+  default?: V;
 }
 
 /**
@@ -331,19 +371,19 @@ type Without<T, K extends PropertyKey> = Omit<T, K>;
 export const field = {
   /** Text: a one-line input, or a textarea with `multiline`. Formats: email, url, tel. */
   text<const O extends Without<TextField, 'kind'>>(options: O): O & { kind: 'text' } {
-    return { ...options, kind: 'text' };
+    return withDefault({ ...options, kind: 'text' });
   },
   /** A whole number. */
   integer<const O extends Without<IntegerField, 'kind'>>(options: O): O & { kind: 'integer' } {
-    return { ...options, kind: 'integer' };
+    return withDefault({ ...options, kind: 'integer' });
   },
   /** Any number, decimals included. */
   number<const O extends Without<NumberField, 'kind'>>(options: O): O & { kind: 'number' } {
-    return { ...options, kind: 'number' };
+    return withDefault({ ...options, kind: 'number' });
   },
   /** A date, YYYY-MM-DD. */
   date<const O extends Without<DateField, 'kind'>>(options: O): O & { kind: 'date' } {
-    return { ...options, kind: 'date' };
+    return withDefault({ ...options, kind: 'date' });
   },
   /**
    * One of the options, as a select. Agents send the option's value. Give
@@ -352,7 +392,7 @@ export const field = {
   choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(
     options: O & { options: readonly ChoiceOption<V>[] | LoadOptions },
   ): O & { kind: 'choice' } {
-    return { ...options, kind: 'choice' };
+    return withDefault({ ...options, kind: 'choice' });
   },
   /**
    * Any number of the options, as checkboxes. The value is a list, empty when
@@ -433,12 +473,32 @@ export const field = {
   },
 };
 
+/**
+ * Checks a field's default when it is made, so a default that its own field
+ * would refuse fails at startup rather than on the first call. Options loaded
+ * per request are checked with the value, on each call.
+ */
+function withDefault<F extends TextField | IntegerField | NumberField | DateField | ChoiceField>(f: F): F {
+  if (f.default === undefined) return f;
+  const where = `field.${f.kind} "${f.label}"`;
+  if (f.optional) throw new Error(`${where} has a default, so it is never empty: leave out optional.`);
+  if (f.kind === 'choice' && typeof f.options === 'function') return f;
+  const checked = checkField(f, f.default);
+  if (checked.error !== undefined) throw new Error(`${where}: the default ${JSON.stringify(f.default)} is refused: ${checked.error}`);
+  return f;
+}
+
+/** A field's default, for the kinds that take one. */
+export function defaultOf(f: Field): string | number | undefined {
+  return f.kind === 'text' || f.kind === 'integer' || f.kind === 'number' || f.kind === 'date' || f.kind === 'choice' ? f.default : undefined;
+}
+
 /** What a field name, and the name of a field in a list's rows, must look like. */
 const FIELD_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 export function isRequired(f: Field): boolean {
   if (f.kind === 'list') return listBounds(f).min > 0;
-  return f.kind !== 'boolean' && f.kind !== 'choices' && !f.optional;
+  return f.kind !== 'boolean' && f.kind !== 'choices' && !f.optional && defaultOf(f) === undefined;
 }
 
 // --- JSON Schema -----------------------------------------------------------
@@ -472,7 +532,7 @@ function compact(o: Record<string, unknown>): Record<string, unknown> {
  * @param f The field.
  */
 export function fieldSchema(f: Field): JsonSchemaProperty {
-  const base = { title: f.label, description: f.description };
+  const base = { title: f.label, description: f.description, default: defaultOf(f) };
   switch (f.kind) {
     case 'text':
       return compact({
@@ -697,6 +757,8 @@ export function fromForm(entries: Iterable<[string, FormDataEntryValue]>, fields
 function checkField(f: Field, raw: unknown): { value?: unknown; error?: string } {
   // validate() checks lists row by row.
   if (f.kind === 'list') throw new Error('A list field is checked by checkList.');
+  // Left out or left empty: the default, checked like a value sent.
+  if (isMissing(raw)) raw = defaultOf(f);
   if (f.kind === 'boolean') {
     if (isMissing(raw) || raw === false || raw === 'false') return { value: false };
     // "1" is the value most hand-written checkboxes send.

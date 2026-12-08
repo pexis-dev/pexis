@@ -1376,6 +1376,15 @@
               "description": "The options, in order, or a function that loads them for each request.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "default",
+              "type": "V",
+              "required": false,
+              "default": null,
+              "description": "The option's value used when none is chosen: selected in the form,\napplied to a JSON call that leaves the field out, and listed as `default`\nin the schema. The field is then never required.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "extends": [
@@ -2147,6 +2156,15 @@
               "default": null,
               "description": "The latest date allowed, YYYY-MM-DD.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "default",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The date used when none is sent, YYYY-MM-DD: shown in the form, applied\nto a JSON call that leaves the field out, and listed as `default` in the\nschema. The field is then never required.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],
@@ -3398,6 +3416,15 @@
               "description": "The largest value allowed.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "default",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "The value used when none is sent, such as 10 results: shown in the form,\napplied to a JSON call that leaves the field out, and listed as `default`\nin the schema. The field is then never required.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "extends": [
@@ -4003,6 +4030,15 @@
               "default": null,
               "description": "The largest value allowed.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "default",
+              "type": "number",
+              "required": false,
+              "default": null,
+              "description": "The value used when none is sent, such as 10 results: shown in the form,\napplied to a JSON call that leaves the field out, and listed as `default`\nin the schema. The field is then never required.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],
@@ -5815,6 +5851,15 @@
               "default": null,
               "description": "HTML pattern semantics: must match the whole value.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "default",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The value used when none is sent: shown in the form, applied to a JSON\ncall that leaves the field out, and listed as `default` in the schema.\nThe field is then never required.",
+              "stability": "experimental",
               "deprecated": null
             },
             {

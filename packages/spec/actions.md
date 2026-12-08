@@ -36,6 +36,7 @@ The form's `aria-label` is the action's title. If it has none, the text of its f
 | Attribute | Value |
 |---|---|
 | `px-description` | Extra guidance for this one input, for a model to read. Optional. Authors should show the same guidance to people, for example as hint text linked with `aria-describedby`. |
+| `px-default` | The value the server uses when the input is left out or left empty. Optional. A control with one must not be `required`, and should start with that value, so people see what will be used. |
 
 ## Authoring rules
 
@@ -66,7 +67,7 @@ A reader turns each `form[px-action]` into this descriptor:
 }
 ```
 
-`inputSchema` is JSON Schema (draft 2020-12). Each input contributes one property, keyed by its `name`, in document order. A list of rows is one property; see [Repeated groups of fields](#repeated-groups-of-fields). Every property has `title` (the control's label text, whitespace collapsed) and, when `px-description` is present, `description`.
+`inputSchema` is JSON Schema (draft 2020-12). Each input contributes one property, keyed by its `name`, in document order. A list of rows is one property; see [Repeated groups of fields](#repeated-groups-of-fields). Every property has `title` (the control's label text, whitespace collapsed), when `px-description` is present, `description`, and when `px-default` is present, `default`: a number for a property of type `integer` or `number`, the text as written otherwise.
 
 | Control | Schema |
 |---|---|
