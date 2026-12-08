@@ -269,7 +269,7 @@ By default a submitted form loads a new page: a simple page with the action's `m
 | `field.text` | `min`, `max` (characters), `format: 'email' \| 'url' \| 'tel'` (url means http or https), `pattern`, `multiline`, `autocomplete`, `placeholder` (an example value, never instead of the label) |
 | `field.integer`, `field.number` | `min`, `max` |
 | `field.date` | `min`, `max` as `YYYY-MM-DD` |
-| `field.choice` | `options: [{ value, label }]`, or `options: (ctx) => …` to load them for each request ("one of your cars"); agents send the value |
+| `field.choice` | `options: [{ value, label }]`, or `options: (ctx) => …` to load them for each request ("one of your cars"); agents send the value. A select starts with a blank "Choose…" option, left out when the field is required and its value is already one of the options (a saved setting), so there is nothing to choose by mistake |
 | `field.choices` | any number of `options: [{ value, label }]` (or a function of the request), as checkboxes; the value is a list of the checked values, `[]` when none is checked, so it is never required |
 | `field.boolean` | a checkbox: unchecked is `false`, so it is never required. A form sends `on`; `true`, `1` and `false` work too, so a hand-written checkbox may have no `value`, `value="on"` or `value="1"` |
 | `field.list` | rows of the same fields, such as the lines of an order: `fields: { … }` (any kind but `file` and `list`), `itemLabel` (each row's name: "Line 1"), `min` (default 0), `max` (default 50, at most 500). The value is a list of objects. Write actions only. See [Rows of fields](#rows-of-fields) |

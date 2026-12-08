@@ -88,10 +88,15 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
       return html`<input type="number" step="any" inputmode="decimal"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
     case 'date':
       return html`<input type="date"${common}${attr('min', f.min)}${attr('max', f.max)} value="${text}">`;
-    case 'choice':
-      return html`<select${common}><option value="">Choose…</option>${optionsOf(f).map(
+    case 'choice': {
+      const options = optionsOf(f);
+      // A required choice already made has nothing to go back to: a blank
+      // first option would only be a way to send the form with an error.
+      const blank = isRequired(f) && options.some((o) => o.value === text) ? '' : html`<option value="">Choose…</option>`;
+      return html`<select${common}>${blank}${options.map(
         (o) => html`<option value="${o.value}"${flag('selected', o.value === text)}>${o.label}</option>`,
       )}</select>`;
+    }
     case 'choices': {
       // One checkbox per option, each with its own label; the fieldset's legend names the group.
       const checked = Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [];

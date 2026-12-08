@@ -62,6 +62,23 @@ describe('placeholders', () => {
   });
 });
 
+describe('a choice already made', () => {
+  const seating = field.choice({ label: 'Seating', options: [{ value: 'inside', label: 'Inside' }, { value: 'terrace', label: 'Terrace' }] });
+
+  it('leaves out the blank option when the field is required and has a value', () => {
+    const form = String(renderForm(make({}, { seating }), { values: { seating: 'terrace' } }));
+    expect(form).toContain('required><option value="inside">Inside</option><option value="terrace" selected>Terrace</option></select>');
+    expect(form).not.toContain('Choose…');
+  });
+
+  it('keeps it with no value, a value not offered, or an optional field', () => {
+    expect(String(renderForm(make({}, { seating })))).toContain('<option value="">Choose…</option>');
+    expect(String(renderForm(make({}, { seating }), { values: { seating: 'roof' } }))).toContain('<option value="">Choose…</option>');
+    const optional = field.choice({ label: 'Seating', optional: true, options: [{ value: 'inside', label: 'Inside' }] });
+    expect(String(renderForm(make({}, { seating: optional }), { values: { seating: 'inside' } }))).toContain('<option value="">Choose…</option>');
+  });
+});
+
 describe('fields the page supplies', () => {
   const update = make({}, { deal: field.integer({ label: 'Deal', min: 1, hidden: true }), note: field.text({ label: 'Note' }) });
 

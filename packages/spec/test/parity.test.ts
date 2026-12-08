@@ -19,6 +19,7 @@ const cases: Record<string, Fields> = {
     email: field.text({ label: 'Email', format: 'email', placeholder: 'name@example.com' }),
     notes: field.text({ label: 'Notes', multiline: true, optional: true, placeholder: 'Anything we should know' }),
   },
+
   integer: { guests: field.integer({ label: 'Guests', min: 1, max: 12 }) },
   'decimal number': { tip: field.number({ label: 'Tip', min: 0, max: 100 }) },
   date: { date: field.date({ label: 'Date', min: '2026-12-01', max: '2027-12-01' }) },
@@ -141,6 +142,8 @@ describe('server form and browser reader agree', () => {
     check(cases.integer!, 'read', false, undefined, {}, 'Search again');
     check(cases['list of rows']!, 'irreversible', false, undefined, {}, 'Place the order');
   });
+  // A required choice that already has a value shows no blank option; the reader skips that option anyway.
+  it('a required choice already made', () => check({ ...cases.choice!, ...cases.defaults! }, 'write', false, undefined, { values: { seating: 'terrace' } }));
   it('read actions', () => check(cases.integer!, 'read'));
   // A single button: a form whose only input is the button that sends it.
   it('actions with no input', () => check({}));
