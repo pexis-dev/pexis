@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/data",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "entries": [
     {
       "import": "@pexis/data",

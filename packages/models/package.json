@@ -1,6 +1,6 @@
 {
   "name": "@pexis/models",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "Pexis plugin: answers from rules first and models last, with a fallback always, untrusted content kept as data, a daily token budget and spend reports.",
   "keywords": [
     "pexis",
@@ -39,7 +39,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/ai": "0.1.16",
-    "@pexis/core": "0.1.16"
+    "@pexis/ai": "0.1.17",
+    "@pexis/core": "0.1.17"
   }
 }
