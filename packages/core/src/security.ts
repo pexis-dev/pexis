@@ -181,9 +181,11 @@ export interface SecurityOptions {
   /**
    * Limits how often one client can call actions. On by default: 60 reads
    * and 60 changes a minute per client address, counted separately, then 429
-   * with Retry-After. The address comes
-   * from the adapter; with none, nothing is limited. Counts are kept in memory
-   * per process unless you pass a shared store. false turns it off.
+   * with Retry-After. A person's form post from a page of the site goes back
+   * to that page instead, with a notice that says how long to wait. The
+   * address comes from the adapter; requests without one share one count.
+   * Counts are kept in memory per process unless you pass a shared store.
+   * false turns it off.
    */
   rateLimit?: false | { actions?: RateLimitRule; store?: RateLimitStore };
   /**

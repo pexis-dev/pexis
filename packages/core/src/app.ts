@@ -1165,25 +1165,33 @@ export function createApp(options: AppOptions): App {
     return response;
   }
 
-  async function tooManyRequests(ctx: Context, retryAfter: number, target: string | null = null): Promise<Response> {
-    const message = `Too many requests. Please wait ${retryAfter} seconds and try again.`;
-    const response = target
+  async function tooManyRequests(ctx: Context, action: Action, retryAfter: number, target: string | null = null): Promise<Response> {
+    const message = `Too many requests. Please wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.`;
+    // A person's form post from a page of this site goes back there, with the
+    // wait in the notice, rather than to a dead end. The body is never read
+    // (a flood must cost little), so nothing typed travels with it.
+    const mode = ctx.request.headers.get('sec-fetch-mode');
+    const navigation = !target && !ctx.agent && !wantsJson(ctx) && action.method !== 'GET' && (mode === null || mode === 'navigate');
+    const back = returnPage(ctx, (url) => applyRewrites(url).pathname);
+    const response = navigation && back
+      ? new Response(null, { status: 303, headers: { location: back, 'set-cookie': noticeCookie(config.origin, encodeNotice({ message, error: true }), 60), 'cache-control': 'no-store' } })
+      : target
       ? messageFragment(target, 429, message)
       : wantsJson(ctx)
       ? json({ ok: false, message }, 429)
-      : await simplePage(ctx, 429, 'Too many requests', 'Please wait a moment and try again.', html`<h1>Too many requests</h1><p role="alert">${message}</p>`);
+      : await simplePage(ctx, 429, 'Too many requests', 'Please wait a moment and try again.', html`<h1>Too many requests</h1><p role="alert">${message}</p><p><a href="${back ?? '/'}">Back</a></p>`);
     response.headers.set('retry-after', String(retryAfter));
     return response;
   }
 
   /** A call turned away before it ran, recorded so the admin sees floods and bad requests. */
-  function refused(action: Action, ctx: Context, response: Response): Response {
+  function refused(action: Action, ctx: Context, response: Response, status = response.status): Response {
     emit({
       action: action.name,
       at: new Date().toISOString(),
       via: (ctx.request.headers.get('accept') ?? '').includes('application/json') ? 'json' : 'form',
       outcome: 'refused',
-      status: response.status,
+      status,
       durationMs: 0,
       fields: [],
       userAgent: ctx.request.headers.get('user-agent'),
@@ -1205,7 +1213,8 @@ export function createApp(options: AppOptions): App {
     const limitKey = ctx.agent ? `grant-${ctx.agent.grantId}` : ctx.clientAddress;
     const target = fragmentTarget(ctx, action);
     const limited = limitKey === undefined && isInternalRequest(ctx) ? undefined : await actionLimiter?.hit(limitKey, action.risk === 'read' ? 'actions:read' : 'actions:write');
-    if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, limited.retryAfter, target));
+    // Recorded as 429 even when a person is sent back to the page, so the admin still sees the flood.
+    if (limited && !limited.allowed) return refused(action, ctx, await tooManyRequests(ctx, action, limited.retryAfter, target), 429);
     if (ctx.agent) {
       // Whatever the Accept header says: the request is known to be an agent's.
       const why = agentRefusal(ctx.agent, action);

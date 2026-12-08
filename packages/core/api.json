@@ -5492,7 +5492,7 @@
               "type": "false | {\n        actions?: RateLimitRule;\n        store?: RateLimitStore;\n    }",
               "required": false,
               "default": null,
-              "description": "Limits how often one client can call actions. On by default: 60 reads\nand 60 changes a minute per client address, counted separately, then 429\nwith Retry-After. The address comes\nfrom the adapter; with none, nothing is limited. Counts are kept in memory\nper process unless you pass a shared store. false turns it off.",
+              "description": "Limits how often one client can call actions. On by default: 60 reads\nand 60 changes a minute per client address, counted separately, then 429\nwith Retry-After. A person's form post from a page of the site goes back\nto that page instead, with a notice that says how long to wait. The\naddress comes from the adapter; requests without one share one count.\nCounts are kept in memory per process unless you pass a shared store.\nfalse turns it off.",
               "stability": "stable",
               "deprecated": null
             },
