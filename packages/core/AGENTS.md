@@ -207,6 +207,8 @@ export default createApp({
 
 `css` styles are scoped to where they are used and only sent with pages that use them.
 
+The scope is the element that carries the class and everything inside it, components rendered there included. A sheet's rules sit under one generated class with native CSS nesting, so `.note { color: gray }` in a page's sheet means "any `.note` inside this page's element", and it also matches a `.note` in a component the page renders. Class names are not renamed. To keep a rule to the page's own markup, write `& > .note` for a direct child, give the element its own `css` sheet instead of a plain class name, or give the component's class a more specific name. A component's own sheet does not reach out: it applies only inside the component's elements.
+
 ### Tailwind, or any stylesheet
 
 `css` is one way to style, not the only one. Any CSS you build into a file in `public/` works, Tailwind included, and the Content Security Policy already allows stylesheets from your own site. Link it from every page with a three-line plugin:

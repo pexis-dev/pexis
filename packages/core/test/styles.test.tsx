@@ -28,6 +28,13 @@ describe('component styles', () => {
     `).toBe(card);
   });
 
+  // What the guide says: a rule nested in a sheet is a descendant selector, so it
+  // reaches into components rendered inside; & > keeps it to direct children.
+  it('leaves nested rules as descendant selectors, as the guide says', () => {
+    const page = css`.note { color: gray } & > .note { font-weight: 600 }`;
+    expect(page.text).toBe(`.${page.className}{.note { color: gray } & > .note { font-weight: 600 }}`);
+  });
+
   it('ships only the CSS of components a page rendered, after global styles', async () => {
     const pages = [
       definePage({ path: '/', head: { title: 'A', description: 'A.' }, render: () => <section class={card}><span class={[badge, false, 'plain']}>x</span></section> }),
