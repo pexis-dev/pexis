@@ -136,7 +136,7 @@ describe('the fragment', () => {
     expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'");
     const body = await res.text();
     // The list shows the new note, and the form comes back as the person left it.
-    expect(body.startsWith('<p class="px-result" data-kind="ok" tabindex="-1">Saved “Shopping”.</p><ul><li>Shopping</li></ul><form method="post" action="/actions/save_note"')).toBe(true);
+    expect(body.startsWith('<ul><li>Shopping</li></ul><p class="px-result" data-kind="ok" tabindex="-1">Saved “Shopping”.</p><form method="post" action="/actions/save_note"')).toBe(true);
     expect(body).not.toContain('<html');
     expect(body).not.toContain('<h1>');
     expect(body).toContain('px-target="note"');
@@ -148,7 +148,7 @@ describe('the fragment', () => {
     const res = await post('save_note', form({ title: '' }));
     expect(res.status).toBe(422);
     const body = await res.text();
-    expect(body.startsWith('<p class="px-result" data-kind="error" tabindex="-1">Some values need fixing.</p><ul>')).toBe(true);
+    expect(body).toMatch(/^<ul>[\s\S]*<\/ul><p class="px-result" data-kind="error" tabindex="-1">Some values need fixing\.<\/p><form/);
     expect(body).not.toContain('role="alert"');
     expect(body).toMatch(/id="note-title"[^>]*aria-invalid="true"/);
     expect(body).toContain('<p class="px-error" id="note-title-error">');
@@ -161,13 +161,13 @@ describe('the fragment', () => {
   it('answers a refusal and a failure with the message and the region, values kept', async () => {
     const refused = await post('locked', form({ title: 'Mine' }), { 'px-target': 'search' });
     expect(refused.status).toBe(403);
-    expect(await refused.text()).toMatch(/^<p class="px-result" data-kind="error" tabindex="-1">You are not allowed to do this.<\/p><form[\s\S]*id="locked-title"[^>]*value="Mine"/);
+    expect(await refused.text()).toMatch(/^<form[\s\S]*id="search-words"[\s\S]*<\/form>\n?<p class="px-result" data-kind="error" tabindex="-1">You are not allowed to do this.<\/p><form[\s\S]*id="locked-title"[^>]*value="Mine"/);
     const original = console.error;
     console.error = () => {};
     try {
       const failed = await post('save_note', form({ title: 'boom' }));
       expect(failed.status).toBe(500);
-      expect(await failed.text()).toMatch(/^<p class="px-result" data-kind="error" tabindex="-1">Something went wrong. Nothing was changed. Please try again.<\/p><ul>[\s\S]*value="boom"/);
+      expect(await failed.text()).toMatch(/^<ul>[\s\S]*<\/ul><p class="px-result" data-kind="error" tabindex="-1">Something went wrong. Nothing was changed. Please try again.<\/p><form[\s\S]*value="boom"/);
     } finally {
       console.error = original;
     }
@@ -255,6 +255,16 @@ describe('several forms in one region', () => {
     expect(done).toContain('Removed b.');
     expect(done).not.toContain('id="row-b-row"');
     expect(done).toMatch(/id="row-c-row"[^>]*value="c"/);
+  });
+
+  it('puts the message just before the copy that was sent, where the person is, and at the top when that copy is gone', async () => {
+    // Rows a and c are left. A long grid keeps the message in the card that was used.
+    const refused = await (await post('remove_row', form({ row: 'cc' }), { 'px-target': 'rows', 'px-form': '1' })).text();
+    expect(refused).toMatch(/^<form[^>]*>[\s\S]*id="row-a-row"[\s\S]*<\/form>\n?<p class="px-result" data-kind="error" tabindex="-1">Some values need fixing\.<\/p><form[^>]*>[\s\S]*id="row-c-row"/);
+    expect(refused.match(/px-result/g)).toHaveLength(1);
+    const done = await (await post('remove_row', form({ row: 'c' }), { 'px-target': 'rows', 'px-form': '1' })).text();
+    expect(done.startsWith('<p class="px-result" data-kind="ok" tabindex="-1">Removed c.</p><form')).toBe(true);
+    expect(done.match(/px-result/g)).toHaveLength(1);
   });
 });
 

@@ -216,9 +216,9 @@ The form's URL may be an action endpoint or, for a GET form such as a search or 
 
 A server that receives a valid `Px-Target`, from a request that does not ask for JSON and is not an agent's with a token, should reply with an HTML fragment for that region. It must ignore an invalid `Px-Target` and reply as if it were absent.
 
-For an action, the fragment is one message element, then the region's content:
+For an action, the fragment is the region's content with one message element in it, placed just before the copy of the form that was sent (`Px-Form`), so on a long page it shows where the person is; when that copy is not in the region, or the message comes alone, the message goes first. The message should carry `data-kind="ok"` after success and `data-kind="error"` otherwise:
 
-- When the action ran, or was refused or failed while running (status 200, 422, 403 or 500), the message and then the region as the page at `Px-Page` now renders it for the same person, so content the action changed is current. The form that was sent (`Px-Form`) comes back with the values sent; after success, a form the page renders with values of its own (a saved setting, a row's id) keeps those instead. For invalid values, each error is shown with its field and the field has `aria-invalid="true"`. The message has no live-region role: the client moves focus to it (below), and a screen reader reads a focused element in full, while NVDA reads a focused `role="status"` element only as "status bar".
+- When the action ran, or was refused or failed while running (status 200, 422, 403 or 500), the region as the page at `Px-Page` now renders it for the same person, with the message, so content the action changed is current. The form that was sent (`Px-Form`) comes back with the values sent; after success, a form the page renders with values of its own (a saved setting, a row's id) keeps those instead. For invalid values, each error is shown with its field and the field has `aria-invalid="true"`. The message has no live-region role: the client moves focus to it (below), and a screen reader reads a focused element in full, while NVDA reads a focused `role="status"` element only as "status bar".
 - The message alone when the page at `Px-Page` cannot be rendered again (no header, a path that is not a page of this site, a page that sends the person elsewhere, or a page without that region), and when the request was turned away before its input was read (too many requests, a body refused, a time limit). The page keeps its form.
 
 The server must render `Px-Page` only as a page of its own origin, as a GET from the same person would, through the same access rules: never another site, never an action, and never a page that person could not load. The reply must not take the page's own caching, status or cookies. A reply that holds the region carries `Px-Swap: region`.
@@ -231,14 +231,14 @@ The reply echoes `Px-Target: <id>`, has `Content-Type: text/html`, must not be c
 
 A client must accept a reply only when it echoes the same `Px-Target`, is `text/html` and was not redirected. Then:
 
-1. It parses the fragment without running scripts in it. A reply with `Px-Swap: region`, or a fragment with a form, replaces the region's content. A message alone replaces any earlier message at the top of the region and leaves the form as it is.
+1. It parses the fragment without running scripts in it. A reply with `Px-Swap: region`, or a fragment with a form, replaces the region's content. A message alone replaces any earlier message in the region, goes just before the form that was sent, and leaves the form as it is.
 2. When the reply carries `Px-Url` with a path on the page's own origin, it should replace the address in the address bar with it, without adding a history entry, so a reload or a shared link shows the same content.
 3. It should run the change inside a view transition where the browser has them, unless the person asks for reduced motion.
-4. It must move focus, because the control that had it may be gone: to the first field with `aria-invalid="true"` for a 422 reply, otherwise to the message. With no message (a GET to a page), it should keep focus on the new copy of the field that had it, if there is one, otherwise move it to the region.
+4. It must move focus, because the control that had it may be gone: to the first field with `aria-invalid="true"` for a 422 reply, otherwise to the message. With no message (a GET to a page), it should keep focus on the new copy of the field that had it, if there is one, otherwise move it to the region. It should scroll no further than needed to show the element it focuses.
 
 While the request is out, the region should have `aria-busy="true"` and a second submission for the region should be ignored.
 
-When the reply does not count, or no reply comes: a redirect within the site should be followed as a page load; a GET should be repeated as a normal page load; a POST must not be sent again, because it may have taken effect. The client should say so in a message at the top of the region and tell the person to check before trying again.
+When the reply does not count, or no reply comes: a redirect within the site should be followed as a page load; a GET should be repeated as a normal page load; a POST must not be sent again, because it may have taken effect. The client should say so in a message just before the form that was sent, marked `data-kind="error"`, and tell the person to check before trying again.
 
 ## Trust: marking content agents must not obey
 

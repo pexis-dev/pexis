@@ -45,18 +45,26 @@ export function updateInPlace(doc: Document = document): void {
     return params;
   }
 
+  // Focus is what a screen reader reads, so it still moves. The page scrolls
+  // only as far as needed to show the element, never to put it at the center
+  // or the top: the person stays where they were on a long page.
   function focusOn(el: HTMLElement): void {
     if (!el.hasAttribute('tabindex') && el.tabIndex < 0) el.setAttribute('tabindex', '-1');
-    el.focus();
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
-  // The message goes above the form, which stays as the person left it.
-  function showMessage(region: HTMLElement, content: DocumentFragment | HTMLElement): void {
-    for (const old of Array.from(region.children)) if (old.classList.contains('px-result')) old.remove();
-    region.prepend(content);
+  // The message goes just above the form that was sent, which stays as the
+  // person left it: in a long grid, inside the card they used.
+  function showMessage(region: HTMLElement, content: DocumentFragment | HTMLElement, form: HTMLFormElement): void {
+    for (const old of Array.from(region.querySelectorAll('.px-result'))) {
+      if (!old.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]')) old.remove();
+    }
+    if (form.isConnected && region.contains(form)) form.before(content);
+    else region.prepend(content);
   }
 
-  async function send(region: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams, submitter: Submitter | null, index: number): Promise<void> {
+  async function send(region: HTMLElement, form: HTMLFormElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams, submitter: Submitter | null, index: number): Promise<void> {
     busy.add(region);
     region.setAttribute('aria-busy', 'true');
     // aria-disabled, not disabled: a disabled button loses focus.
@@ -100,7 +108,7 @@ export function updateInPlace(doc: Document = document): void {
       message.className = 'px-result';
       message.dataset.kind = 'error';
       message.textContent = UNCONFIRMED;
-      showMessage(region, message);
+      showMessage(region, message, form);
       focusOn(message);
       return;
     }
@@ -125,7 +133,7 @@ export function updateInPlace(doc: Document = document): void {
       // The region as the page renders it, or a fragment with a form, replaces
       // the region; a message alone keeps the form.
       if (whole || content.querySelector('form')) region.replaceChildren(content);
-      else showMessage(region, content);
+      else showMessage(region, content, form);
     };
     const motion = !win!.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const transition = (doc as Document & { startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void> } }).startViewTransition;
@@ -134,8 +142,9 @@ export function updateInPlace(doc: Document = document): void {
     } else {
       update();
     }
-    // The button that had focus is gone: move it to the message, or to the
-    // first field with an error, whose description already names the error.
+    // The button that had focus is gone: move it to the message, which the
+    // server put just before the form that was sent, or to the first field
+    // with an error, whose description already names the error.
     const message = region.querySelector<HTMLElement>('.px-result');
     const invalid = status === 422 ? region.querySelector<HTMLElement>('[aria-invalid="true"]') : null;
     const same = !message && focusedId ? doc.getElementById(focusedId) : null;
@@ -174,6 +183,6 @@ export function updateInPlace(doc: Document = document): void {
     // The server counts the same way: forms for this action that name this region.
     const name = attr(form, 'action');
     const index = Array.from(region.querySelectorAll('form')).filter((f) => attr(f, 'action') === name && attr(f, 'target') === id).indexOf(form);
-    void send(region, id, method, url, params, submitter, Math.max(index, 0));
+    void send(region, form, id, method, url, params, submitter, Math.max(index, 0));
   });
 }

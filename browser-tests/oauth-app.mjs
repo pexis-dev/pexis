@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { oauthServer } from '@pexis/auth/server';
 import { defineLive, live } from '@pexis/client/live';
-import { ActionForm, createApp, defineAction, definePage, definePlugin, html, Region } from '@pexis/core';
+import { ActionForm, createApp, defineAction, definePage, definePlugin, field, globalCss, html, Region } from '@pexis/core';
 import { inPlace } from '@pexis/client/plugin';
 import { serve } from '@pexis/node';
 import { sessions } from '@pexis/sessions';
@@ -64,10 +64,35 @@ const postIt = defineAction({
 const postPage = definePage({ path: '/post', head: { title: 'Post', description: 'Post a listing.' }, render: () => html`<h1>Post</h1>${Region({ id: 'post', children: ActionForm({ action: postIt, target: 'post' }) })}${ActionForm({ action: postIt, submitLabel: 'Post and open it' })}` });
 const browserPage = definePage({ path: '/browser', head: { title: 'Browser', description: 'Your browser.' }, render: () => html`<h1>Your browser</h1>` });
 
+// A long grid of cards that update in place, one form each, as a listings
+// page has: the message goes into the card that was used, so pressing a
+// button far down the page does not move the person back to the top.
+const saveListing = defineAction({
+  name: 'save_listing',
+  title: 'Save listing',
+  description: 'Saves a listing to your shortlist.',
+  risk: 'write',
+  public: true,
+  input: { listing: field.integer({ label: 'Listing', min: 1, max: 12, hidden: true }) },
+  run: ({ listing }) => ({ message: `Saved listing ${listing} to your shortlist.` }),
+});
+const listings = Array.from({ length: 12 }, (_, i) => i + 1);
+const cardsPage = definePage({
+  path: '/cards',
+  head: { title: 'Listings', description: 'A long grid of listings.' },
+  render: () =>
+    html`<h1>Listings</h1>${Region({
+      id: 'cards',
+      children: listings.map((n) => html`<article aria-labelledby="listing-${n}"><h2 id="listing-${n}">Listing ${n}</h2><p>Three bedrooms, near the station.</p>${ActionForm({ action: saveListing, target: 'cards', idPrefix: `card-${n}`, values: { listing: n }, submitLabel: `Save listing ${n}` })}</article>`),
+    })}`,
+});
+
 const app = createApp({
   origin,
-  pages: [livePage, liveInPlace, postPage, browserPage],
-  actions: [touch, postIt],
+  // Tall cards, so the grid is longer than the window.
+  styles: [globalCss`article p { min-height: 12rem; }`],
+  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage],
+  actions: [touch, postIt, saveListing],
   plugins: [live([counter]), inPlace(), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 

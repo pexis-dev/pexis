@@ -55,7 +55,19 @@ export interface InPlaceRender {
    * whether they replace values the page gives that copy (a refusal) or only
    * fill a copy the page leaves empty (success).
    */
-  form?: { action: string; index: number; state: FormState; overrides: boolean };
+  form?: {
+    action: string;
+    index: number;
+    state: FormState;
+    overrides: boolean;
+    /**
+     * The action's message, which goes just before that copy of the form, so
+     * it shows where the person is in a long list rather than at the top.
+     * placed says it found the copy; if not, the message goes at the top.
+     */
+    message?: SafeHtml;
+    placed?: boolean;
+  };
   /** How many copies of the sent action's form the render has met so far. */
   seen?: number;
   /** The region's content, once it has rendered. */
@@ -176,7 +188,14 @@ function actionForm(props: ActionFormProps): SafeHtml {
     if (rendering && sent && sent.action === props.action.name && rendering.region === props.target) {
       const index = rendering.seen ?? 0;
       rendering.seen = index + 1;
-      if (index === sent.index && (sent.overrides || !props.values)) state = sent.state;
+      if (index === sent.index) {
+        if (sent.overrides || !props.values) state = sent.state;
+        options.target = props.target;
+        if (sent.message && !sent.placed) {
+          sent.placed = true;
+          return html`${sent.message}${renderForm(props.action, state, options)}`;
+        }
+      }
     }
   }
   options.target = props.target;

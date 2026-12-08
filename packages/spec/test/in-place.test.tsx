@@ -63,6 +63,9 @@ describe('updating part of the page, end to end', () => {
     expect(sent.at(-1)!.headers.get('px-target')).toBe('note');
     expect(sent.at(-1)!.headers.get('px-page')).toBe(location.pathname + location.search);
     expect(document.querySelector('#note .px-result')!.textContent).toBe('Saved “Shopping” as note 1.');
+    // Just above the form that was sent, after the list, marked as a success.
+    expect(document.querySelector('#note form')!.previousElementSibling).toBe(document.querySelector('#note .px-result'));
+    expect(document.querySelector('#note .px-result')!.getAttribute('data-kind')).toBe('ok');
     // The region came back as the page now renders it: the list shows the note.
     expect([...document.querySelectorAll('#note li')].map((li) => li.textContent)).toEqual(['Shopping']);
     expect(formToTool(document.querySelector('#note form')!)).toEqual(before);

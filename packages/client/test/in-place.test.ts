@@ -149,6 +149,26 @@ describe('updateInPlace', () => {
     expect(region.querySelectorAll('.px-result')).toHaveLength(1);
   });
 
+  it('puts a message alone just above the form that was sent, and focuses it without scrolling it to the top', async () => {
+    const region = document.getElementById('note')!;
+    region.insertAdjacentHTML('beforeend', '<article id="card-2"><form method="post" action="/actions/save_note" px-action="save_note" px-description="Saves." px-target="note"><button type="submit">Save 2</button></form></article>');
+    const second = region.querySelector<HTMLFormElement>('#card-2 form')!;
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    fetchMock.mockResolvedValue(reply('<p class="px-result" data-kind="error" tabindex="-1">Too many requests.</p>', { status: 429 }));
+    submit('#card-2 form');
+    await settle();
+    expect(second.previousElementSibling!.textContent).toBe('Too many requests.');
+    expect(region.firstElementChild!.tagName).toBe('FORM');
+    expect(document.activeElement).toBe(second.previousElementSibling);
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    // The next message, from another form, replaces it wherever it was.
+    fetchMock.mockResolvedValue(reply('<p class="px-result" data-kind="error" tabindex="-1">Still too many.</p>', { status: 429 }));
+    submit('#note > form');
+    await settle();
+    expect(region.querySelectorAll('.px-result')).toHaveLength(1);
+    expect(region.firstElementChild!.textContent).toBe('Still too many.');
+  });
+
   it('never resubmits a POST that may have happened', async () => {
     fetchMock.mockRejectedValue(new TypeError('offline'));
     submit('#note form');

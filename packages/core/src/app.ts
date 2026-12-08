@@ -1139,8 +1139,9 @@ export function createApp(options: AppOptions): App {
   }
 
   /**
-   * The result for an in-place region: the outcome's message, then the region
-   * as the page now renders it (Px-Page names the page), so a list in it shows
+   * The result for an in-place region: the region as the page now renders it
+   * (Px-Page names the page), with the outcome's message just before the form
+   * that was sent (or on top when it is gone), so a list in it shows
    * the change. The form that was sent (Px-Form) comes back as the person left
    * it, with any errors; after success, a copy the page gives its own values
    * (a saved setting, a row's id) keeps them. When the page cannot be rendered again, the
@@ -1160,13 +1161,16 @@ export function createApp(options: AppOptions): App {
     const state: FormState = outcome.kind === 'invalid' ? { values: outcome.values, errors: outcome.errors } : { values: input };
     // Px-Form: which copy of this action's form in the region was sent, so only it shows the values.
     const index = Number(ctx.request.headers.get('px-form') ?? '0');
-    const form = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, state, overrides: outcome.kind !== 'done' };
+    // The message goes just before that copy, where the person is: on a long
+    // grid of cards, in the card they used, so focusing it does not scroll
+    // them back to the top. If that copy is gone, at the top of the region.
+    const form: NonNullable<InPlaceRender['form']> = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, state, overrides: outcome.kind !== 'done', message };
     const page = ctx.request.headers.get('px-page');
     const region = page === null ? null : await renderRegion(page, ctx, target, form, true);
     if (region === null) return fragment(target, status, message);
     // Px-Swap: the reply replaces the whole region, even when it holds no form
     // (a list whose last row was just removed).
-    const response = fragment(target, status, html`${message}${raw(region)}`);
+    const response = fragment(target, status, form.placed ? raw(region) : html`${message}${raw(region)}`);
     response.headers.set('px-swap', 'region');
     return response;
   }

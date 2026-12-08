@@ -41,6 +41,7 @@ More from the same app builder, on long card grids that update in place and long
 
 - **`redirect: true` no longer takes over a form sent in place.** An action returning `{ message, link, redirect: true }` answered 303 even to a form with `target`, so the whole page moved on, and the app read the private `Px-Target` header to tell the cases apart. A form sent in place now stays on the page with the link in the message; a plain form post still goes to the link. One way, with no new API: the action never needs to know which one sent it.
 - **An in-place message says whether it worked.** `.px-result` now has `data-kind="ok"` after success and `data-kind="error"` after invalid values, a refusal, a failure, a rate limit or a reply that never came, and `.px-notice` gains `data-kind="ok"` beside its `error`, so both mark it the same way, for styling only.
+- **Pressing a button far down a grid no longer jumps to the top.** An in-place message went at the top of its region, and focus followed it there, so saving the ninth card of a long grid scrolled the person away. The server now puts the message just above the form that was sent, in the card that was used (at the top only when that form is gone, such as a removed row), and the script focuses it with `preventScroll` and scrolls only as far as it must. Focus still moves to the message, so screen readers read it as before. A browser test on a twelve-card grid checks the position on Chromium, Firefox and WebKit.
 
 ## 0.1.12 (2026-12-07)
 
