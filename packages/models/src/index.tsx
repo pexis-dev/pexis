@@ -141,6 +141,23 @@ export interface Answer<T> {
 }
 
 /**
+ * What ctx.ai.status() found: whether a model can answer now and, if not, why.
+ *
+ * @experimental
+ */
+export interface AiStatus {
+  /** A model is configured for this request, the day's budget is not spent, and the model says it can take a call. */
+  ready: boolean;
+  /** "provider/model" of the first model that is ready, when one is. */
+  model?: string;
+  /**
+   * Why no model can answer, when none can: "no-model", "budget", or the
+   * reason the last model tried gave, such as "credentials" or "unavailable".
+   */
+  reason?: Exclude<FallbackReason, 'rejected' | 'incomplete' | 'refused'>;
+}
+
+/**
  * ctx.ai, added by models(): answers from rules first and models last.
  *
  * @experimental
@@ -160,9 +177,21 @@ export interface Ai {
   answer<T>(question: Question<T>): Promise<Answer<T>>;
   /**
    * Whether any model is configured: `small`, `large` or `pick`. Answers work
-   * either way. It does not say whether a model can answer now.
+   * either way. It does not say whether a model can answer now: status() does.
    */
   readonly available: boolean;
+  /**
+   * Whether a model can answer this person now, without a model call: one is
+   * configured (or `pick` chooses one), the day's token budget is not spent,
+   * and the model's own `ready()` check passes, such as a command-line tool
+   * that is installed and signed in. A model without `ready()` counts as
+   * ready. For a page that shows the AI feature only when it can work, or
+   * tells the person to sign in to their tool. Answers work either way.
+   *
+   * @experimental
+   * @param question The question to check for, passed to `pick`. Default: none, and `pick` gets undefined.
+   */
+  status(question?: Question<unknown>): Promise<AiStatus>;
 }
 
 declare module '@pexis/core' {
@@ -515,7 +544,7 @@ export interface ModelsOptions {
    *
    * @experimental
    * @param ctx The request: who is asking.
-   * @param question What is being asked, such as its `task` and whether it searches the web.
+   * @param question What is being asked, such as its `task` and whether it searches the web; undefined when ctx.ai.status() is asked without one.
    * @example
    * ```ts
    * const api = await loadModel(configFromEnv(process.env));
@@ -523,7 +552,7 @@ export interface ModelsOptions {
    * models({ large: api, pick: (ctx) => (ctx.session.get('ai') === 'cli' ? [cli] : undefined) });
    * ```
    */
-  pick?: (ctx: Context, question: Question<unknown>) => readonly (Model | null | undefined)[] | undefined | Promise<readonly (Model | null | undefined)[] | undefined>;
+  pick?: (ctx: Context, question: Question<unknown> | undefined) => readonly (Model | null | undefined)[] | undefined | Promise<readonly (Model | null | undefined)[] | undefined>;
   /**
    * Most tokens all model calls may use per UTC day: input, output and
    * prompt-cache tokens. Past it, answers come from rules and fallbacks. No
@@ -590,7 +619,7 @@ export function models(options: ModelsOptions = {}): Plugin {
   const ladder = distinct([options.small, options.large]);
   const pick = options.pick;
   // The models to try for this answer: pick()'s, or small then large.
-  async function laddered(ctx: Context, question: Question<unknown>): Promise<Model[]> {
+  async function laddered(ctx: Context, question: Question<unknown> | undefined): Promise<Model[]> {
     const picked = pick ? await pick(ctx, question) : undefined;
     return picked === undefined ? ladder : distinct(picked);
   }
@@ -718,6 +747,23 @@ export function models(options: ModelsOptions = {}): Plugin {
     return done({ value: await question.fallback(), source: 'fallback', usage, reason });
   }
 
+  async function status(ctx: Context, question: Question<unknown> | undefined): Promise<AiStatus> {
+    const tried = await laddered(ctx, question);
+    if (tried.length === 0) return { ready: false, reason: 'no-model' };
+    if (await overBudget()) return { ready: false, reason: 'budget' };
+    let reason: ModelFailure = 'error';
+    for (const model of tried) {
+      try {
+        await model.ready?.(ctx.signal ? { signal: ctx.signal } : {});
+        return { ready: true, model: label(model) };
+      } catch (error) {
+        // A name, never the error's text, which may hold a path or an account.
+        reason = failureOf(error);
+      }
+    }
+    return { ready: false, reason };
+  }
+
   return definePlugin({
     name: 'models',
     setup(api: PluginApi) {
@@ -732,7 +778,7 @@ export function models(options: ModelsOptions = {}): Plugin {
 
       api.use(async (ctx, next) => {
         const tally: RequestTally = { answers: 0, sources: { rule: 0, cache: 0, model: 0, fallback: 0 }, usage: noUsage, ms: 0 };
-        ctx.ai = { available: ladder.length > 0 || pick !== undefined, answer: (q) => answer(q, tally, ctx) };
+        ctx.ai = { available: ladder.length > 0 || pick !== undefined, answer: (q) => answer(q, tally, ctx), status: (q) => status(ctx, q) };
         const response = await next();
         if (!timing || tally.answers === 0) return response;
         const s = tally.sources;

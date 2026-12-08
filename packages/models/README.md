@@ -31,7 +31,7 @@ User content goes to the model as marked-off data it is told never to follow, an
 
 An answer from the fallback carries `reason`, so a page can tell missing credentials (`credentials`) from a rate limit (`rate-limit`), a refusal (`refused`) or a spent budget (`budget`). It is a name, never the error's text. Prompts are never stored, and replies only when a question asks to keep them.
 
-To let people choose which AI answers them, give `models({ pick: (ctx, question) => [model] })` the models to try for each answer, built once at startup; `undefined` uses `small` and `large`.
+To let people choose which AI answers them, give `models({ pick: (ctx, question) => [model] })` the models to try for each answer, built once at startup; `undefined` uses `small` and `large`. `await ctx.ai.status()` says whether a model can answer that person now, with no model call, or why not (`no-model`, `budget`, `credentials`, `unavailable`), from each model's optional `ready()` check.
 
 The same question asked again within 10 minutes (the same task, instructions, prompt and untrusted content, on the same model) gets the same reply with no new call. Add `cache: false` when the answer must be fresh every time, such as a web search for new listings.
 

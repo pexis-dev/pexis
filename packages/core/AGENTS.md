@@ -729,6 +729,8 @@ const theirs = createModel({ provider: 'my-cli', model: 'default' }, [myCli]);
 
 `pick` also gets the question, so a question that searches the web can go to a model that can search. Keep it quick: read the choice from the session or the person's record. Replies to the same question are reused per model, never across models.
 
+`ctx.ai.available` only says a model is configured. To show the feature only when it can work, or to tell the person to sign in to their tool, ask `await ctx.ai.status()`: `{ ready: true, model }`, or `{ ready: false, reason }` with `'no-model'`, `'budget'`, or the model's own reason, such as `'credentials'` (no key, not signed in) or `'unavailable'` (not installed). It makes no model call: a model can say whether it is ready with an optional `ready()` that throws a `ModelError`, which a provider of your own adds (the built-in ones have none, and count as ready). Answers work either way, and fall back when the call fails.
+
 #### Searching the web
 
 A question can let the model search the web while it answers. The provider runs the search on its own servers (Anthropic's provider can; OpenAI's cannot, so its call fails and the fallback answers), and each search counts in `usage.serverToolCalls` and the admin's spend report.

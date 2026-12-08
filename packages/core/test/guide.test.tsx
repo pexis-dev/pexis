@@ -424,3 +424,15 @@ describe('the guide’s AI sections', () => {
     expect(await (await app.fetch(new Request('http://localhost:3000/'))).text()).toContain('<p>From the site.</p>');
   });
 });
+
+describe('the guide’s AI status', () => {
+  it('says why a chosen model cannot answer, with no model call', async () => {
+    expect(guide).toContain('`{ ready: false, reason }`');
+    const { ModelError } = await import('@pexis/ai');
+    const theirs = { ...scriptedModel([]), provider: 'my-cli', ready: async () => { throw new ModelError('credentials', 'Not signed in.'); } };
+    const page = definePage({ load: (ctx) => ctx.ai.status(), head: { title: 'Hi', description: 'Hi.' }, render: ({ data }) => <p>{data.ready ? 'ready' : data.reason}</p> });
+    const app = createApp({ origin: 'http://localhost:3000', pages: [atPath('/', page)], plugins: [models({ pick: () => [theirs] })] });
+    expect(await (await app.fetch(new Request('http://localhost:3000/'))).text()).toContain('<p>credentials</p>');
+    expect(theirs.requests).toEqual([]);
+  });
+});

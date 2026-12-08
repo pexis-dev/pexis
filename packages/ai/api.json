@@ -376,6 +376,15 @@
               "description": "Sends one request and returns the reply, its token use and whether it\nwas cut off. Throws a ModelError when the call fails for a reason it can\nname, such as missing credentials or a rate limit.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "ready",
+              "type": "(options?: {\n        signal?: AbortSignal;\n    }): Promise<void>",
+              "required": false,
+              "default": null,
+              "description": "Whether the model can take a call now, found without making one: an API\nkey is set, a command-line tool is installed and signed in. Resolves when\nit can; throws a ModelError naming why not, such as \"credentials\" (no key,\nnot signed in) or \"unavailable\" (not installed, not reachable). Keep it\ncheap, and keep its answer for a while if finding out is slow: pages ask\nthrough ctx.ai.status(). A model without it counts as ready, and its\ncalls still fall back if it is not.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],

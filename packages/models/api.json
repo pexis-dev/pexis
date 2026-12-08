@@ -28,7 +28,60 @@
               "type": "boolean",
               "required": true,
               "default": null,
-              "description": "Whether any model is configured: `small`, `large` or `pick`. Answers work\neither way. It does not say whether a model can answer now.",
+              "description": "Whether any model is configured: `small`, `large` or `pick`. Answers work\neither way. It does not say whether a model can answer now: status() does.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "status",
+              "type": "(question?: Question<unknown>): Promise<AiStatus>",
+              "required": true,
+              "default": null,
+              "description": "Whether a model can answer this person now, without a model call: one is\nconfigured (or `pick` chooses one), the day's token budget is not spent,\nand the model's own `ready()` check passes, such as a command-line tool\nthat is installed and signed in. A model without `ready()` counts as\nready. For a page that shows the AI feature only when it can work, or\ntells the person to sign in to their tool. Answers work either way.",
+              "stability": "experimental",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AiStatus",
+            "Answer",
+            "Question"
+          ]
+        },
+        {
+          "name": "AiStatus",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What ctx.ai.status() found: whether a model can answer now and, if not, why.",
+          "description": "",
+          "members": [
+            {
+              "name": "ready",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "A model is configured for this request, the day's budget is not spent, and the model says it can take a call.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "\"provider/model\" of the first model that is ready, when one is.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "reason",
+              "type": "Exclude<FallbackReason, 'rejected' | 'incomplete' | 'refused'>",
+              "required": false,
+              "default": null,
+              "description": "Why no model can answer, when none can: \"no-model\", \"budget\", or the\nreason the last model tried gave, such as \"credentials\" or \"unavailable\".",
               "stability": "stable",
               "deprecated": null
             }
@@ -36,8 +89,7 @@
           "examples": [],
           "see": [],
           "references": [
-            "Answer",
-            "Question"
+            "FallbackReason"
           ]
         },
         {
@@ -686,7 +738,7 @@
             },
             {
               "name": "pick",
-              "type": "(ctx: Context, question: Question<unknown>) => readonly (Model | null | undefined)[] | undefined | Promise<readonly (Model | null | undefined)[] | undefined>",
+              "type": "(ctx: Context, question: Question<unknown> | undefined) => readonly (Model | null | undefined)[] | undefined | Promise<readonly (Model | null | undefined)[] | undefined>",
               "required": false,
               "default": null,
               "description": "Chooses the models for one answer, in the order to try them, in place of\n`small` and `large`: such as the one the signed-in person chose in their\nsettings, or one that can search the web for a question that searches.\nReturn undefined to use `small` and `large`, or an empty list for no model,\nso the answer comes from the rule or the fallback with reason \"no-model\".\nNull entries and repeats are skipped.\n\nBuild the models once, at startup, and return them from here; never\nbuild one per call. It runs for every answer that reaches the models, so\nkeep it quick: read the choice from the session or the person's record.",

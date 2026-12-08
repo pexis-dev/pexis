@@ -167,6 +167,19 @@ export interface Model {
    * name, such as missing credentials or a rate limit.
    */
   generate(request: ModelRequest): Promise<ModelResult>;
+  /**
+   * Whether the model can take a call now, found without making one: an API
+   * key is set, a command-line tool is installed and signed in. Resolves when
+   * it can; throws a ModelError naming why not, such as "credentials" (no key,
+   * not signed in) or "unavailable" (not installed, not reachable). Keep it
+   * cheap, and keep its answer for a while if finding out is slow: pages ask
+   * through ctx.ai.status(). A model without it counts as ready, and its
+   * calls still fall back if it is not.
+   *
+   * @experimental
+   * @param options A signal that cancels the check, such as ctx.signal.
+   */
+  ready?(options?: { signal?: AbortSignal }): Promise<void>;
 }
 
 /**

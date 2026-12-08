@@ -447,3 +447,36 @@ describe('choosing the model for each answer', () => {
     expect(answers[0]).toMatchObject({ source: 'model', model: 'scripted/scripted', value: 'Second.' });
   });
 });
+
+// Whether the chosen model can answer now: a CLI installed but not signed in, a key missing.
+describe('ctx.ai.status', () => {
+  function statusOf(options: ModelsOptions, headers: Record<string, string> = {}) {
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home page.' }, load: (ctx: Context) => ctx.ai.status(), render: ({ data }) => <p>{JSON.stringify(data)}</p> });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [models(options)] });
+    return app.fetch(new Request(`${ORIGIN}/`, { headers })).then((r) => r.text()).then((html) => JSON.parse(/<p>(.*)<\/p>/.exec(html)![1]!.replaceAll('&quot;', '"')) as unknown);
+  }
+  const notSignedIn: Model = { provider: 'cli', model: 'm', generate: async () => ({ text: '', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: false }), ready: async () => { throw new ModelError('credentials', 'Not signed in.'); } };
+  const notInstalled: Model = { ...notSignedIn, ready: async () => { throw new ModelError('unavailable', 'Not installed.'); } };
+  const fine: Model = { ...notSignedIn, provider: 'api', ready: async () => {} };
+
+  it('is ready with a model that says so, or has no ready() to ask', async () => {
+    expect(await statusOf({ large: fine })).toEqual({ ready: true, model: 'api/m' });
+    expect(await statusOf({ large: scriptedModel([]) })).toEqual({ ready: true, model: 'scripted/scripted' });
+  });
+
+  it('names why not: no model, a spent budget, or the model’s own reason', async () => {
+    expect(await statusOf({})).toEqual({ ready: false, reason: 'no-model' });
+    expect(await statusOf({ large: notSignedIn })).toEqual({ ready: false, reason: 'credentials' });
+    expect(await statusOf({ large: fine, tokensPerDay: 0 })).toEqual({ ready: false, reason: 'budget' });
+    // An error that is not a ModelError counts as "error"; the next model may still be ready.
+    const broken: Model = { ...notSignedIn, ready: async () => { throw new Error('boom'); } };
+    expect(await statusOf({ small: broken })).toEqual({ ready: false, reason: 'error' });
+    expect(await statusOf({ small: notInstalled, large: fine })).toEqual({ ready: true, model: 'api/m' });
+  });
+
+  it('asks about the models pick() chooses for the person', async () => {
+    const pick = (ctx: Context) => (ctx.request.headers.get('x-choice') === 'cli' ? [notInstalled] : undefined);
+    expect(await statusOf({ large: fine, pick }, { 'x-choice': 'cli' })).toEqual({ ready: false, reason: 'unavailable' });
+    expect(await statusOf({ large: fine, pick })).toEqual({ ready: true, model: 'api/m' });
+  });
+});
