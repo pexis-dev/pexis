@@ -76,6 +76,25 @@ describe('page rules', () => {
     expect(undeclared).toHaveLength(1);
     expect(undeclared[0]?.severity).toBe('warning');
     expect(undeclared[0]?.element).toBe('form[action="/subscribe"]');
+    // A people-only form is deliberate: the message names the way to say so.
+    expect(undeclared[0]?.message).toContain('px-agent="exclude"');
+  });
+
+  it('skip a hand-written form that posts to a people-only action the server does not publish', () => {
+    const contact = '<form method="post" action="/actions/contact"><label for="m">Message</label><input id="m" name="message"></form>';
+    const elsewhere = '<form method="post" action="https://other.example/actions/contact"><label for="o">Other</label><input id="o" name="other"></form>';
+    const document = new DOMParser().parseFromString(good.replace('</main>', `${contact}${elsewhere}</main>`), 'text/html');
+    const undeclared = (serverTools?: Record<string, unknown> | null) =>
+      checkPage({ url: new URL('https://example.com/'), document, ...(serverTools === undefined ? {} : { serverTools }) })
+        .filter((f) => f.rule === 'agents/undeclared-form')
+        .map((f) => f.element);
+    // The site publishes "book" to agents but not "contact" (agents: false): adding px-action would describe a tool that does not exist.
+    expect(undeclared({ book: {} })).toEqual(['form[action="https://other.example/actions/contact"]']);
+    // A published action, written by hand, should be declared.
+    expect(undeclared({ book: {}, contact: {} })).toContain('form[action="/actions/contact"]');
+    // Without the site's tools, the check cannot tell, so it still warns.
+    expect(undeclared()).toContain('form[action="/actions/contact"]');
+    expect(undeclared(null)).toContain('form[action="/actions/contact"]');
   });
 
   it('warn when the HTML has little text before JavaScript runs', () => {

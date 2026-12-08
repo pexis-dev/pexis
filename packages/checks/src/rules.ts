@@ -563,18 +563,35 @@ const undeclaredForm = page({
   evidence: 'emerging',
   severity: 'warning',
   summary: 'Forms are declared as agent actions.',
-  check: ({ document }) =>
+  check: ({ document, url, serverTools }) =>
     all(document, 'form')
       .filter((form) => !form.matches(ACTION_FORMS))
       // User content is not the site's own form, and people-only forms are deliberate.
       .filter((form) => !form.closest(UNTRUSTED) && !form.closest('[px-agent="exclude"], [data-px-agent="exclude"]'))
       // Sign-in and upload forms must not be exposed to agents.
       .filter((form) => !form.querySelector('input[type="password" i], input[type="file" i]'))
+      .filter((form) => !unpublishedAction(form, url, serverTools))
       .map((form) => ({
-        message: 'This form is not declared as an action, so agents have to guess how to use it. Add px-action and px-description.',
+        message: 'This form is not declared as an action, so agents have to guess how to use it. Add px-action and px-description, or px-agent="exclude" if it is for people only.',
         element: describeElement(form),
       })),
 });
+
+/**
+ * Whether the form posts to one of this site's actions that the site does
+ * not publish to agents: a people-only action (agents: false), since
+ * /pexis/actions.json lists every other one. Declaring it with px-action
+ * would describe a tool the server refuses. Unknown without the site's tools.
+ */
+function unpublishedAction(form: Element, url: URL, serverTools: Record<string, unknown> | null | undefined): boolean {
+  if (!serverTools) return false;
+  const target = form.getAttribute('action') ?? '';
+  if (!URL.canParse(target, url)) return false;
+  const to = new URL(target, url);
+  // Action names are letters, digits and underscores, so no decoding is needed.
+  const name = /^\/actions\/(\w+)$/.exec(to.pathname)?.[1];
+  return to.origin === url.origin && name !== undefined && !Object.hasOwn(serverTools, name);
+}
 
 const inPlaceScript = page({
   id: 'agents/in-place-script',
