@@ -1526,6 +1526,7 @@ export function createApp(options: AppOptions): App {
         return callAction(this ?? ctx, action as unknown as Action, input as Record<string, unknown>, () => ++calls);
       },
       ...(connection.clientAddress ? { clientAddress: connection.clientAddress } : {}),
+      ...(connection.waitUntil ? { waitUntil: connection.waitUntil } : {}),
       ...(connection.agent ? { agent: Object.freeze({ ...connection.agent, scopes: Object.freeze([...connection.agent.scopes]) }) } : {}),
       // Enumerable, so copies of the context (a rewritten page's) keep it.
       ...(internal ? { [INTERNAL_REQUEST]: true } : {}),

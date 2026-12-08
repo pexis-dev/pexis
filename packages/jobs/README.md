@@ -42,7 +42,7 @@ Pass `loadUser`, the same loader the app uses elsewhere (such as `oauthServer({ 
 
 Jobs run at least once: a failed attempt is retried 30 seconds later, then 1, 2 and 4 minutes, up to an hour apart, five attempts by default; an attempt that runs out of time (`timeoutSeconds`, 60 by default) or whose server stops runs again. Make a job's work safe to repeat. `key` stops the same work being enqueued twice. Input values are deleted when a job finishes and never logged. A failed attempt is recorded by the error's name only, such as `TypeError in job send_receipt (attempt 2)`, never its message, which can quote input values. The admin shows counts and the latest failures.
 
-Due jobs run on the app's tick: every 30 seconds on Node and Bun, on a Cron Trigger on Cloudflare Workers, and on a scheduled event on AWS Lambda. Pass `store: jobStore(db)` from `@pexis/data` when several servers share the work, or jobs must survive a restart.
+On a Node or Bun server, a job enqueued without `delaySeconds` starts as soon as the response is sent, in the same process. Other due jobs run on the app's tick: every 30 seconds on Node and Bun, on a Cron Trigger on Cloudflare Workers, and on a scheduled event on AWS Lambda. Pass `store: jobStore(db)` from `@pexis/data` when several servers share the work, or jobs must survive a restart.
 
 ## More
 

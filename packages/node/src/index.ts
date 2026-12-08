@@ -236,6 +236,9 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
   // Off Lambda nothing replaces a client's own x-amzn-request-context.
   const onLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
   const files = options.publicDir ? publicFiles(options.publicDir) : null;
+  // A Node server goes on running after a response, so work such as a job
+  // can start at once; on Lambda the sandbox is frozen once it answers.
+  const waitUntil = onLambda ? undefined : (work: Promise<unknown>) => void work.catch((error: unknown) => console.error('[pexis] Work after a response failed:', error instanceof Error ? error.name : 'Error'));
 
   /** The client's address, or null when the proxy left out the header it must send. */
   function clientOf(req: IncomingMessage): string | undefined | null {
@@ -272,7 +275,7 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
   async function respond(req: IncomingMessage, res: ServerResponse, base: string, clientAddress: string | undefined): Promise<void> {
     try {
       const request = toRequest(req, base);
-      const response = (files && (await files(request))) ?? (await handler(request, clientAddress ? { clientAddress } : {}));
+      const response = (files && (await files(request))) ?? (await handler(request, { ...(clientAddress ? { clientAddress } : {}), ...(waitUntil ? { waitUntil } : {}) }));
       const cookies = response.headers.getSetCookie();
       response.headers.forEach((value, key) => {
         if (key !== 'set-cookie') res.setHeader(key, value);

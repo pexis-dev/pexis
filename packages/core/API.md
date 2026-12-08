@@ -19,7 +19,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `NavigationOptions` | View Transitions and Speculation Rules (`prefetch`), both off by default. |
 | `SecurityOptions` | The Content Security Policy, body limit, CORS, rate limits and time limit. |
 | `ErrorPage` | Your own 404 or 500 page: `{ head, render }`, for `createApp({ errorPages })`. |
-| `Connection` | What an adapter knows about the connection: `clientAddress`. |
+| `Connection` | What an adapter knows about the connection: `clientAddress`, and `waitUntil` (experimental) where the host goes on running after a response. |
 
 ## Pages and layouts
 
@@ -93,7 +93,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 
 | Export | What it is |
 |---|---|
-| `Context` | What pages, actions, middleware and plugins receive: `request`, `url`, `params`, `route`, `app`, `nonce`, `lang`, `clientAddress`, `response`, `signal`, `call`, `agent` and `bearer` (experimental), and fields plugins add (`db`, `user`, `session`, `ai`). |
+| `Context` | What pages, actions, middleware and plugins receive: `request`, `url`, `params`, `route`, `app`, `nonce`, `lang`, `clientAddress`, `response`, `signal`, `call`, `agent`, `bearer` and `waitUntil` (experimental: keeps work going after the response, set only on hosts that go on running, Node and Bun servers), and fields plugins add (`db`, `user`, `session`, `ai`). |
 | `AgentIdentity` | An agent acting for a person with a token: `user`, `clientId`, `scopes`, `grantId`. Set as `Connection.agent` by plugin code through `api.fetch`, never by an adapter, and seen as `ctx.agent`. Experimental. |
 | `BearerCheck` | `ctx.bearer`: the result of checking an `Authorization: Bearer` token, `{ ok: true, agent }` or `{ ok: false, error: 'invalid_token' }`, set by an authorization plugin only on the routes it protects. Experimental. |
 | `agentRefusal(agent, action)` | Why an agent may not run an action (needs approval, people only, or outside its scopes), or null. The core applies it to every agent request; for plugins that list or stage actions. Experimental. |
@@ -138,4 +138,4 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 These may change or go without a deprecation period while they are designed:
 
 - In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/webhooks`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
-- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.
+- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `ctx.waitUntil` and `Connection.waitUntil`, `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

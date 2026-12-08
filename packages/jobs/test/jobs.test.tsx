@@ -124,6 +124,49 @@ describe('defineJob', () => {
   });
 });
 
+describe('starting a job at once', () => {
+  const postWith = (app: ReturnType<typeof makeApp>['app'], body: Record<string, string>, waitUntil?: (work: Promise<unknown>) => void) =>
+    app.fetch(
+      new Request(`${ORIGIN}/actions/book`, { method: 'POST', body: new URLSearchParams(body), headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }),
+      waitUntil ? { waitUntil } : {},
+    );
+
+  it('runs a job right after the response, where the host keeps running', async () => {
+    const { app, seen } = makeApp();
+    const kept: Promise<unknown>[] = [];
+    const res = await postWith(app, { booking: 'AST-1', guests: '2' }, (work) => void kept.push(work));
+    expect(await res.json()).toMatchObject({ ok: true, message: 'queued' });
+    expect(kept).toHaveLength(1);
+    await Promise.all(kept);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ input: { booking: 'AST-1', guests: 2 }, attempt: 1 });
+    // Nothing is left for the next tick.
+    await app.tick();
+    expect(seen).toHaveLength(1);
+  });
+
+  it('runs jobs enqueued while a wake is running too', async () => {
+    const { app, seen } = makeApp();
+    const kept: Promise<unknown>[] = [];
+    const keep = (work: Promise<unknown>) => void kept.push(work);
+    await Promise.all([postWith(app, { booking: 'AST-1', guests: '2' }, keep), postWith(app, { booking: 'AST-2', guests: '2' }, keep)]);
+    await Promise.all(kept);
+    expect(seen.map((s) => (s.input as { booking: string }).booking).sort()).toEqual(['AST-1', 'AST-2']);
+  });
+
+  it('leaves the job to the tick where the host stops after the response, or nothing was added', async () => {
+    const { app, seen } = makeApp();
+    await postWith(app, { booking: 'AST-1', guests: '2' });
+    expect(seen).toEqual([]);
+    const kept: Promise<unknown>[] = [];
+    // The same key again adds nothing, so there is nothing to start.
+    await postWith(app, { booking: 'AST-1', guests: '2' }, (work) => void kept.push(work));
+    expect(kept).toEqual([]);
+    await app.tick();
+    expect(seen).toHaveLength(1);
+  });
+});
+
 describe('jobs', () => {
   it('runs a job on the next tick, acting for the person who enqueued it', async () => {
     const { app, seen, results, store } = makeApp();

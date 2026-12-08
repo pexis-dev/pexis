@@ -1523,6 +1523,15 @@
               "description": "Set only by plugin code through api.fetch, never by an adapter: the\nrequest is an agent acting for a person with a token it was granted\n(such as an MCP client signed in through OAuth).",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "waitUntil",
+              "type": "(work: Promise<unknown>) => void",
+              "required": false,
+              "default": null,
+              "description": "Keeps work going after the response, as ctx.waitUntil: set by an\nadapter whose host goes on running after a response (Node and Bun\nservers), and left out where it may stop (Lambda, Workers).",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
@@ -1651,6 +1660,15 @@
               "default": null,
               "description": "The client's network address, as the adapter saw it (the socket, or a\nproxy header the adapter was told to trust). Undefined when the adapter\ncannot know it; rate limits then count all such requests together. Used\nfor rate limiting; never read X-Forwarded-For yourself.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "waitUntil",
+              "type": "(work: Promise<unknown>) => void",
+              "required": false,
+              "default": null,
+              "description": "Keeps work going after the response is sent, on hosts where the process\ngoes on running: a Node or Bun server. Undefined where the host may stop\nonce the response is sent (AWS Lambda, Workers), so check for it. For\nplugins, such as @pexis/jobs starting a job at once; the work must catch\nits own errors.",
+              "stability": "experimental",
               "deprecated": null
             },
             {

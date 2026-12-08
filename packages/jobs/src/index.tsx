@@ -521,6 +521,8 @@ export function jobs(options: JobsOptions): Plugin {
       }
 
       api.use(async (ctx: Context, next) => {
+        // Whether this request added a job that is due now, to start once the response is sent.
+        let due = false;
         ctx.enqueue = async (given, input, opts) => {
           const job = byName.get(given.name);
           if (!job || job !== (given as unknown)) {
@@ -532,9 +534,15 @@ export function jobs(options: JobsOptions): Plugin {
           }
           const checked = validate(job.input, input as Record<string, unknown>);
           if (!checked.ok) throw new Error(`ctx.enqueue: job "${job.name}" was given input that does not fit its fields: ${Object.keys(checked.errors).join(', ')}.`);
-          return add(job, checked.value as Record<string, unknown>, userOf(ctx), opts);
+          const queued = await add(job, checked.value as Record<string, unknown>, userOf(ctx), opts);
+          if (queued.added && !opts?.delaySeconds) due = true;
+          return queued;
         };
-        return next();
+        const response = await next();
+        // After the action has finished, so its own writes (a transaction
+        // around the enqueue) are committed before the job looks for them.
+        if (due && ctx.waitUntil) ctx.waitUntil(wake());
+        return response;
       });
 
       for (const job of options.jobs) {
@@ -605,16 +613,45 @@ export function jobs(options: JobsOptions): Plugin {
         return fail(why, true);
       }
 
-      api.tick(async () => {
-        const started = Date.now();
-        for (const job of options.jobs) {
-          if (job.everySeconds !== null && (await store.schedule(job.name, started, job.everySeconds * 1000))) await add(job, {}, null);
-        }
+      /** Claims and runs due jobs until none are left or the budget is spent. */
+      async function runDue(started: number): Promise<void> {
         while (Date.now() - started < TICK_BUDGET_MS) {
           const claimed = await store.claim(Date.now(), leases, BATCH);
           if (claimed.length === 0) break;
           await Promise.all(claimed.map(runOne));
         }
+      }
+
+      // One wake at a time in this process. A job added while one runs asks
+      // for another round, since the running one may already have found
+      // nothing left. Claims are leases, so a tick at the same time never
+      // runs a job twice.
+      let waking: Promise<void> | undefined;
+      let again = false;
+      function wake(): Promise<void> {
+        if (waking) {
+          again = true;
+          return waking;
+        }
+        waking = (async () => {
+          do {
+            again = false;
+            await runDue(Date.now());
+          } while (again);
+        })()
+          .catch((error: unknown) => console.error('[pexis] Starting background jobs failed:', error instanceof Error ? error.name : 'Error'))
+          .finally(() => {
+            waking = undefined;
+          });
+        return waking;
+      }
+
+      api.tick(async () => {
+        const started = Date.now();
+        for (const job of options.jobs) {
+          if (job.everySeconds !== null && (await store.schedule(job.name, started, job.everySeconds * 1000))) await add(job, {}, null);
+        }
+        await runDue(started);
       });
 
       api.adminPanel({

@@ -71,6 +71,16 @@ export interface Context {
    */
   readonly clientAddress?: string;
   /**
+   * Keeps work going after the response is sent, on hosts where the process
+   * goes on running: a Node or Bun server. Undefined where the host may stop
+   * once the response is sent (AWS Lambda, Workers), so check for it. For
+   * plugins, such as @pexis/jobs starting a job at once; the work must catch
+   * its own errors.
+   *
+   * @experimental
+   */
+  readonly waitUntil?: (work: Promise<unknown>) => void;
+  /**
    * What a page or action adds to its response: headers (cookies, caching)
    * and, for a page, its status. Set them in load() or run():
    *
@@ -202,6 +212,14 @@ export interface Connection {
    * @experimental
    */
   agent?: AgentIdentity;
+  /**
+   * Keeps work going after the response, as ctx.waitUntil: set by an
+   * adapter whose host goes on running after a response (Node and Bun
+   * servers), and left out where it may stop (Lambda, Workers).
+   *
+   * @experimental
+   */
+  waitUntil?: (work: Promise<unknown>) => void;
 }
 
 /**

@@ -134,6 +134,9 @@ export function guarded(app: Servable, options: ServeOptions = {}): FetchHandler
   };
 }
 
+// A Bun server goes on running after a response, so work such as a job can start at once.
+const keepRunning = (work: Promise<unknown>): void => void work.catch((error: unknown) => console.error('[pexis] Work after a response failed:', error instanceof Error ? error.name : 'Error'));
+
 /**
  * Starts a Bun web server for an app, with Host checking, the client's address
  * and public files, as `@pexis/node` does on Node.
@@ -161,7 +164,7 @@ export function serve(app: Servable, options: ServeOptions = {}): BunServer {
     hostname: options.hostname ?? 'localhost',
     fetch: (request, server) => {
       const clientAddress = forwardedClient(server.requestIP(request)?.address, request.headers.get('x-forwarded-for'), options.trustedProxies ?? 0);
-      return handler(request, clientAddress ? { clientAddress } : {});
+      return handler(request, { ...(clientAddress ? { clientAddress } : {}), waitUntil: keepRunning });
     },
   });
   const tick = typeof app === 'function' || !app.tick ? null : app.tick.bind(app);

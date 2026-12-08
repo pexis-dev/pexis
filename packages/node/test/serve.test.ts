@@ -426,3 +426,38 @@ describe('serve: background work', () => {
     }
   });
 });
+
+describe('serve: work after the response', () => {
+  const start = async () => {
+    const seen: unknown[] = [];
+    const server = serve((_request, connection) => {
+      seen.push(connection?.waitUntil);
+      return new Response('ok');
+    }, { port: 0, hostname: '127.0.0.1' });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    await fetch(`http://127.0.0.1:${port}/`);
+    await new Promise((r) => server.close(r));
+    return seen;
+  };
+
+  it('lets work go on after the response, since the server keeps running', async () => {
+    const [waitUntil] = await start();
+    expect(typeof waitUntil).toBe('function');
+    // A failure is logged by name, never thrown at the process.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    (waitUntil as (work: Promise<unknown>) => void)(Promise.reject(new TypeError('secret value')));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(error).toHaveBeenCalledWith('[pexis] Work after a response failed:', 'TypeError');
+    error.mockRestore();
+  });
+
+  it('offers none on Lambda, where the sandbox is frozen once it answers', async () => {
+    vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'site');
+    try {
+      expect(await start()).toEqual([undefined]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
