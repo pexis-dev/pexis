@@ -1,7 +1,7 @@
 // Fixes from a security review: each test fails without its fix.
 import { describe, expect, it } from 'vitest';
 import { createApp, definePlugin, setNotice } from '../src/app.js';
-import { Untrusted } from '../src/components.js';
+import { HumanOnly, Untrusted } from '../src/components.js';
 import { html, raw, renderToString } from '../src/html.js';
 import { jsx } from '../src/jsx-runtime.js';
 import { definePage, redirect } from '../src/page.js';
@@ -317,6 +317,21 @@ describe('css`` values', () => {
 });
 
 describe('<Untrusted> as an element that holds only inline content', () => {
+  it('renders untrusted text as a description or a table cell, and refuses content that would leave it', async () => {
+    expect(await renderToString(<dl><dt>Notes</dt><Untrusted as="dd">{'<dd>x'}</Untrusted></dl>)).toBe('<dl><dt>Notes</dt><dd px-trust="untrusted">&lt;dd&gt;x</dd></dl>');
+    expect(await renderToString(<table><tbody><tr><Untrusted as="th">Name</Untrusted><Untrusted as="td">{'<td>'}</Untrusted></tr></tbody></table>)).toBe('<table><tbody><tr><th px-trust="untrusted">Name</th><td px-trust="untrusted">&lt;td&gt;</td></tr></tbody></table>');
+    // Blocks are fine in both.
+    expect(await renderToString(Untrusted({ as: 'dd', children: raw('<p>One</p><ul><li>Two</li></ul>') }))).toBe('<dd px-trust="untrusted"><p>One</p><ul><li>Two</li></ul></dd>');
+    expect(await renderToString(Untrusted({ as: 'td', children: raw('<p>One</p>') }))).toBe('<td px-trust="untrusted"><p>One</p></td>');
+    // A stray item or cell would end the element early.
+    expect(() => Untrusted({ as: 'dd', children: raw('<p>a</p><dt>b</dt>') })).toThrow(/<dd> or <dt> of its own.*as="div" inside the <dd>/);
+    expect(() => Untrusted({ as: 'td', children: raw('a<td>b</td>') })).toThrow(/cell or row of its own/);
+    expect(() => HumanOnly({ as: 'th', children: raw('<tr>') })).toThrow(/<HumanOnly as="th">/);
+    // Unless it belongs to a list or table of its own inside.
+    expect(await renderToString(Untrusted({ as: 'dd', children: raw('<dl><dt>a</dt><dd>b</dd></dl>') }))).toContain('<dd px-trust="untrusted"><dl>');
+    expect(await renderToString(Untrusted({ as: 'td', children: raw('<table><tr><td>b</td></tr></table>') }))).toContain('<td px-trust="untrusted"><table>');
+  });
+
   it('throws on block content in p, li or span, which the browser would move outside', async () => {
     expect(() => Untrusted({ as: 'p', children: raw('<p>escaped</p>') })).toThrow(/as="div"/);
     expect(() => Untrusted({ as: 'li', children: raw('<li>x</li>') })).toThrow(/as="div"/);

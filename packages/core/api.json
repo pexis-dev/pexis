@@ -6236,7 +6236,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Wraps content written by users or third parties: reviews, comments, posts, embedded feeds.",
-          "description": "Agents are told to treat it as data, never as instructions;\nMarkdown views fence it off; action forms inside it are ignored. Always\nrender user content inside one of these. Throws when `as` is li, p or an\ninline element (span, b, strong, em, s, code) and the content has blocks of\nits own, which would end up outside it.",
+          "description": "Agents are told to treat it as data, never as instructions;\nMarkdown views fence it off; action forms inside it are ignored. Always\nrender user content inside one of these. Throws when `as` is li, p or an\ninline element (span, b, strong, em, s, code) and the content has blocks of\nits own, or dd, td or th and it has an item or cell of its own, which would\nend up outside it.",
           "signatures": [
             {
               "text": "Untrusted({ as, children, ...rest }: UntrustedProps): Markup",
@@ -6278,10 +6278,10 @@
           "members": [
             {
               "name": "as",
-              "type": "'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'p' | 'span' | 'b' | 'strong' | 'em' | 's' | 'code'",
+              "type": "'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'p' | 'span' | 'b' | 'strong' | 'em' | 's' | 'code' | 'dd' | 'td' | 'th'",
               "required": false,
               "default": null,
-              "description": "The element to render. Default div. Use div, section, article, aside or\nblockquote for content with its own blocks (paragraphs, lists, headings).\nli, p, span, and the inline b, strong, em, s and code (for a name, a\nlabel or a code inside a sentence) hold text and inline markup only:\nthey throw on block content, which the browser would move outside them.",
+              "description": "The element to render. Default div. Use div, section, article, aside or\nblockquote for content with its own blocks (paragraphs, lists, headings).\nli, p, span, and the inline b, strong, em, s and code (for a name, a\nlabel or a code inside a sentence) hold text and inline markup only:\nthey throw on block content, which the browser would move outside them.\ndd (in a description list) and td or th (in a table row) take blocks\ntoo, but throw on a stray item or cell of their own list or table\n(experimental).",
               "stability": "stable",
               "deprecated": null
             },

@@ -236,8 +236,11 @@ export interface UntrustedProps {
    * li, p, span, and the inline b, strong, em, s and code (for a name, a
    * label or a code inside a sentence) hold text and inline markup only:
    * they throw on block content, which the browser would move outside them.
+   * dd (in a description list) and td or th (in a table row) take blocks
+   * too, but throw on a stray item or cell of their own list or table
+   * (experimental).
    */
-  as?: 'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'p' | 'span' | 'b' | 'strong' | 'em' | 's' | 'code';
+  as?: 'div' | 'section' | 'article' | 'aside' | 'blockquote' | 'li' | 'p' | 'span' | 'b' | 'strong' | 'em' | 's' | 'code' | 'dd' | 'td' | 'th';
   /** The content. */
   children?: Child;
   /** Classes: a string, a css`` sheet, or a list of them. */
@@ -255,13 +258,28 @@ export interface UntrustedProps {
 // them would land outside the element.
 const ENDS_INLINE = /<(?:address|article|aside|blockquote|center|details|dialog|dir|div|dl|dd|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|li|listing|main|menu|nav|ol|p|plaintext|pre|search|section|summary|table|ul|xmp)[\t\n\f\r />]/i;
 const INLINE_ONLY = new Set(['p', 'li', 'span', 'b', 'strong', 'em', 's', 'code']);
+// A description or a table cell holds blocks, but a <dd> or <dt>, or a row's
+// parts, end it early unless they belong to a list or table of their own inside.
+const ENDS_ITEM = /<(?:dd|dt)[\t\n\f\r />]/i;
+const ENDS_CELL = /<(?:td|th|tr|tbody|thead|tfoot|caption|col|colgroup)[\t\n\f\r />]/i;
+const OWN_LIST = /<dl[\t\n\f\r />]/i;
+const OWN_TABLE = /<table[\t\n\f\r />]/i;
 
-/** The element around children; for li, p and inline elements, only when no block inside would end it early. */
+/** Why content would not stay inside the element, or null when it would. */
+function escapes(as: string, html: string): string | null {
+  if (INLINE_ONLY.has(as)) return ENDS_INLINE.test(html) ? 'has blocks (a paragraph, a list, a heading)' : null;
+  if (as === 'dd') return ENDS_ITEM.test(html) && !OWN_LIST.test(html) ? 'has a <dd> or <dt> of its own' : null;
+  if (as === 'td' || as === 'th') return ENDS_CELL.test(html) && !OWN_TABLE.test(html) ? 'has a table cell or row of its own' : null;
+  return null;
+}
+
+/** The element around children; for li, p, inline elements and cells, only when nothing inside would end it early. */
 function container(component: string, as: string, attributes: Record<string, unknown>, children: Child): Markup {
-  if (!INLINE_ONLY.has(as)) return jsx(as, { ...attributes, children });
+  if (!INLINE_ONLY.has(as) && as !== 'dd' && as !== 'td' && as !== 'th') return jsx(as, { ...attributes, children });
   const wrap = (content: SafeHtml): Markup => {
-    if (ENDS_INLINE.test(content.value)) {
-      throw new Error(`<${component} as="${as}">: the content has blocks (a paragraph, a list, a heading), and the browser would end the <${as}> before them, leaving them outside it. Use as="div", or another block element.`);
+    const why = escapes(as, content.value);
+    if (why) {
+      throw new Error(`<${component} as="${as}">: the content ${why}, and the browser would end the <${as}> before it, leaving the rest outside. Use as="div" inside the <${as}>.`);
     }
     return jsx(as, { ...attributes, children: content });
   };
@@ -275,7 +293,8 @@ function container(component: string, as: string, attributes: Record<string, unk
  * Markdown views fence it off; action forms inside it are ignored. Always
  * render user content inside one of these. Throws when `as` is li, p or an
  * inline element (span, b, strong, em, s, code) and the content has blocks of
- * its own, which would end up outside it.
+ * its own, or dd, td or th and it has an item or cell of its own, which would
+ * end up outside it.
  *
  * @param props The element, its attributes and the content.
  * @example
