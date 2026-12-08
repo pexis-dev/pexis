@@ -15,6 +15,10 @@ Gaps an app builder found while building a feature that searches the web with a 
 - **`pexis new` pre-approves esbuild's install script.** npm 11 skips a dependency's install scripts unless `package.json` lists it in `allowScripts`, and warns after every install. The starter's `package.json` now has `"allowScripts": { "esbuild": true }`: esbuild, through `@pexis/cli`, is the only dependency with one, and its binary runs on every build anyway. By name rather than version, so upgrading does not bring the warning back. Older npm versions ignore the field.
 - **`sameAccount()` from `@pexis/auth`** (experimental): the comparison `updateIfUnchanged()` makes between the stored account and the one read, so a custom `AccountStore` over its own users table matches Pexis's stores exactly instead of copying it. `accountStore(db)` in `@pexis/data` now uses it too. Asked for by an app upgrading to 0.1.12.
 
+Gaps a marketing site found on 0.1.12, with people-only contact and booking forms written by hand.
+
+- **The guide shows how to style the notice after a people-only action.** Unstyled, `.px-notice` is a line of plain text above the page, easy to miss over a dark hero. The core still sends no styles of its own: a default would guess a look every site then undoes (STANDARDS.md, "Deliberately not used", says why). The guide gives the few lines of `globalCss` for `.px-notice` and `.px-notice[data-kind="error"]`, tested as written.
+
 ## 0.1.12 (2026-12-07)
 
 A security review of the whole framework, with every finding fixed. Six reviewers read the core, rendering, sign-in and sessions, the adapters, the data stores and jobs, and the CLI and release workflow; each fix comes with a test that fails without it.

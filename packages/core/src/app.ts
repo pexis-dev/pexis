@@ -911,7 +911,8 @@ export function createApp(options: AppOptions): App {
     // focused element in full (a focused role="status" is read by NVDA only
     // as "status bar"), and the page works without script. A refusal is the
     // same, marked data-kind="error" for styling; role="alert" on a focused
-    // element would be announced twice.
+    // element would be announced twice. It carries no styles: the site gives
+    // it its look (the guide shows how; STANDARDS.md, "Deliberately not used").
     // Only a navigation shows it: when the in-place script's fetch follows a
     // redirect, the page it then loads must still have the notice.
     const mode = ctx.request.headers.get('sec-fetch-mode');

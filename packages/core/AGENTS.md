@@ -346,6 +346,18 @@ On submit, a small script (sent only to pages with a region) sends the same form
 - On a long page, a hand-written form can name where the message goes: `<input type="hidden" name="px-near" value="car-12">` puts it just before the element with `id="car-12"`, focused, so the page opens there. (Not a `#car-12` address: browsers skip focusing the message when there is one.)
 - The reply brings no styles of its own: use the same `css` classes as the page.
 
+The notice after a people-only action has no look of its own either: the core sends no styles, so unstyled it is a line of plain text above the page, easy to miss over a dark hero. Style it once for the whole site, and give errors their own color:
+
+```ts
+// createApp({ styles: [base, notices] })
+const notices = globalCss`
+  .px-notice { max-width: 40rem; margin: 1rem auto; padding: .75rem 1rem; font-size: 1rem; color: #1b2733; background: #fff; border-left: 4px solid #1d6b3a; border-radius: 8px; }
+  .px-notice[data-kind="error"] { border-left-color: #a3261b; }
+`;
+```
+
+Use `.px-notice`, not `main > .px-notice`: with `px-near` it sits just before the element named, wherever that is. Keep the focus outline, since the notice is focused when the page opens. With `@pexis/components`, `var(--px-surface)`, `var(--px-success)` and `var(--px-danger)` match its `<Notice>`.
+
 ### Using another team's action: `ctx.call`
 
 When code needs what another action does, call the action rather than its files. Experimental.

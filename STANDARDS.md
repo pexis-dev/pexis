@@ -135,6 +135,7 @@ These are not yet supported everywhere. Pexis uses them as progressive enhanceme
 | `llms.txt` | As of 2026 no major AI platform has committed to reading it, and most published files are never requested. Pexis serves Markdown per page instead. |
 | `alert()`, `confirm()`, `prompt()` | They freeze the page and block agents and assistive tools. A build check rejects them. |
 | Client-side hydration and a virtual DOM | Pages are complete HTML. JavaScript is opt-in, per page, for behavior that needs it. |
+| Default styles in the core for what it renders (the `.px-notice` message after a people-only action, the `.px-result` message after an in-place update) | Each site has its own look: a default would guess colors and spacing that every site then has to undo, on top of a dark hero or inside a card alike. The core marks them with a class and `data-kind="error"`, the guide shows the few lines of `globalCss` that style them, and the theme belongs to `@pexis/components`. |
 | Multipart request bodies | Pexis forms never upload files, so the server refuses them before reading. |
 | A private client-server wire protocol | Plain forms and JSON only. Custom serialization protocols are where the worst framework vulnerabilities of 2025 lived. |
 

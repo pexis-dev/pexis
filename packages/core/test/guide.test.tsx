@@ -322,6 +322,27 @@ describe('the guide’s plugin sections', () => {
     expect(await reply.text()).toMatch(/^<p class="px-result" tabindex="-1">Booked for Ada.<\/p><ul><li>Ada, 2026-12-24<\/li><\/ul><form/);
   });
 
+  it('the notice after a people-only action is styled as written, under the Content Security Policy', async () => {
+    expect(guide).toContain('.px-notice[data-kind="error"] { border-left-color: #a3261b; }');
+    const notices = globalCss`
+  .px-notice { max-width: 40rem; margin: 1rem auto; padding: .75rem 1rem; font-size: 1rem; color: #1b2733; background: #fff; border-left: 4px solid #1d6b3a; border-radius: 8px; }
+  .px-notice[data-kind="error"] { border-left-color: #a3261b; }
+`;
+    const contact = defineAction({ name: 'contact', title: 'Contact us', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message' }) }, run: () => invalid('We could not send that. Please try again.') });
+    const home = definePage({ path: '/contact', head: { title: 'Contact', description: 'Contact.' }, render: () => <h1>Contact</h1> });
+    const origin = 'http://localhost:3000';
+    const app = createApp({ origin, pages: [home], actions: [contact], styles: [notices] });
+    const sent = await app.fetch(new Request(`${origin}/actions/contact`, { method: 'POST', body: new URLSearchParams({ message: 'Hello' }), headers: { origin, referer: `${origin}/contact`, 'content-type': 'application/x-www-form-urlencoded' } }));
+    expect(sent.status).toBe(303);
+    const res = await app.fetch(new Request(`${origin}/contact`, { headers: { cookie: sent.headers.getSetCookie()[0]!.split(';')[0]! } }));
+    const page = await res.text();
+    expect(page).toContain('<p class="px-notice" data-kind="error" tabindex="-1" autofocus>We could not send that. Please try again.</p>');
+    // In the page's one nonce'd <style>, with the rules the guide shows.
+    const nonce = /<style nonce="([^"]+)">[^<]*\.px-notice\[data-kind="error"\] \{ border-left-color: #a3261b; \}/.exec(page)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(res.headers.get('content-security-policy')).toContain(`'nonce-${nonce}'`);
+  });
+
   it('components, translations, MCP and approvals run as written', async () => {
     const { Accordion, Dialog, inputs } = await import('../../components/src/index.js');
     const { i18n, LanguageLinks, t } = await import('../../i18n/src/index.js');
