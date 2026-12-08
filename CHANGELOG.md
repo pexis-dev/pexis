@@ -32,6 +32,7 @@ Gaps an app builder found on 0.1.12 while building a private rental-investment f
 - **`db.batch()` says what each statement changed.** It resolved to nothing; it now resolves to one `{ changes, lastInsertRowid }` per statement, in order, as `run()` answers, on every driver. A `Driver` with its own `batch` (for plugins) now returns those results too.
 - **A job starts as soon as the response is sent.** A job enqueued without `delaySeconds` waited for the next tick, up to 30 seconds. On a Node or Bun server, `@pexis/jobs` now runs due jobs in the same process right after the response of the request that enqueued one. It uses the new `ctx.waitUntil` (experimental), which `@pexis/node` and `@pexis/bun` set through `Connection.waitUntil` and leave out on AWS Lambda, where the sandbox is frozen once it answers; there, and on Workers, jobs still run on the schedule.
 - **`jobs/` is a folder of its own.** The guide's job example lives in `jobs/`, but the folder rules let actions import only `lib/`. Now `jobs/` is a layer: actions may import jobs to enqueue them, jobs may use `lib/` and actions (for `ctx.call`) but nothing that renders, and `lib/` may not import jobs. `structure/layers` checks it, and RULES.md and the guide's table say so.
+- **An async render that returns nothing renders nothing.** `renderToString()` threw "A render returned object" for an async component or live region whose promise resolved to `null`, though its own message says null is allowed. Found while writing the live-region pattern below.
 
 ## 0.1.12 (2026-12-07)
 

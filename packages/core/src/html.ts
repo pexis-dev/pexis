@@ -413,6 +413,8 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeH
 export async function renderToString(markup: Markup | null | undefined): Promise<string> {
   if (markup === null || markup === undefined) return '';
   const value: unknown = await markup;
+  // An async render that has nothing to show resolves to null.
+  if (value === null || value === undefined) return '';
   // Plain text or a number, as a .jsx render might return: shown as escaped text.
   if (typeof value === 'string' || typeof value === 'number') return escapeHtml(String(value));
   if (!isSafeHtml(value)) throw new Error(`A render returned ${typeof value}, not markup. Return JSX, html\`...\`, text or null.`);

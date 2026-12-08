@@ -198,3 +198,12 @@ describe('inline SVG', () => {
     expect(await text(<use href="javascript:alert(1)" />)).toBe('<use href="about:blank#blocked"></use>');
   });
 });
+
+describe('renderToString', () => {
+  // An async render that has nothing to show, such as a live region with no news.
+  it('renders an async nothing as nothing', async () => {
+    expect(await renderToString((async () => null)() as never)).toBe('');
+    expect(await renderToString((async () => undefined)() as never)).toBe('');
+    await expect(renderToString((async () => ({}))() as never)).rejects.toThrow('A render returned object, not markup');
+  });
+});
