@@ -146,7 +146,7 @@ export default definePage({
 ```
 
 - Every page needs a title and a description. The checks fail without them.
-- `index: false` keeps a page out of search results, the sitemap and the checks (account pages, drafts).
+- `index: false` keeps a page out of search results and the sitemap (account pages, drafts). The checks still read it, with every rule but the search ones; one that needs a signed-in person, or has parameters and no `entries()`, is listed as not checked.
 - Values in JSX are escaped. Never build HTML from strings; `raw()` is for markup you wrote yourself, never for user input.
 - Charts and icons can be inline SVG in JSX, drawn on the server: `svg`, `g`, `line`, `rect`, `circle`, `ellipse`, `path`, `polyline`, `polygon`, `text`, `tspan`, `title`, `desc`, `defs`, `use` and `symbol` are typed, with attributes spelled as in SVG (`viewBox`, `stroke-width`, `text-anchor`). Give a chart `role="img"` and a `<title>` first inside it, so it has a name. For an element that is not listed, add it to `JSX.IntrinsicElements` in a `declare module '@pexis/core/jsx-runtime'` block.
 - `redirect('/somewhere')` only goes to this site; another site needs `redirect(url, 303, { external: true })`, and never with a URL a visitor supplied.

@@ -17,6 +17,12 @@ A rule moves from warning to error only when a standard or a measured effect bac
 
 `llms.txt` is deliberately not checked. As of late 2026 no major AI platform has committed to reading it, and most published files are never requested.
 
+## Pages kept out of search
+
+A page marked `index: false`, such as an account page, is not in the sitemap and tells crawlers `noindex`, but people still use it, so it is still checked: by every rule except those about being found. The `seo`, `aeo` and `geo` rules are skipped there, except the ones that also serve people, which run on every page: `seo/title`, `seo/viewport`, `seo/h1`, `seo/heading-order`, `seo/crawlable-links`, `seo/link-href` and `aeo/main-landmark`. A rule a plugin adds says which it is with `privatePages`.
+
+The checks are not signed in, so a private page that does not answer 200 with HTML, such as one that redirects to sign in, is listed as not checked rather than reported as an error, and so is a page with parameters and no `entries()` to list its addresses. The report ends with how many pages were checked, how many of them are private, and how many were skipped, so a run that checked nothing never reads as a pass.
+
 ## Page rules
 
 | Rule | Category | Evidence | Severity | Checks |

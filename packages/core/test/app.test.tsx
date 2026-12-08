@@ -87,6 +87,8 @@ describe('pages and routing', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(await res.text()).toContain('<meta name="robots" content="noindex">');
     expect(await app.entries()).toEqual(['/', '/items/soup', '/items/pie-day']);
+    // The checks still read the pages kept out of search.
+    expect(await app.entries({ private: true })).toEqual(['/drafts']);
   });
 
   it('answers HEAD without a body, and 404 for unknown paths', async () => {

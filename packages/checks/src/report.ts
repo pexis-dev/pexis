@@ -27,12 +27,25 @@ export function formatReport(report: Report): string {
     const path = new URL(page).pathname;
     if (!groups.has(path)) out.push(`${path}  ok`);
   }
+  for (const page of report.privatePages ?? []) {
+    const path = new URL(page).pathname;
+    if (!groups.has(path)) out.push(`${path}  ok (private: search rules skipped)`);
+  }
   for (const [where, findings] of groups) {
     out.push(where);
     findings.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1));
     out.push(...findings.map(line));
   }
+  const skipped = report.skipped ?? [];
+  if (skipped.length) {
+    out.push('', 'Not checked');
+    out.push(...skipped.map((s) => `  ${s.path}  ${s.reason}`));
+  }
   out.push('');
+  // Say how much was read, so "0 errors" after checking nothing never looks like a pass.
+  const checked = report.pages.length + (report.privatePages?.length ?? 0);
+  const privately = report.privatePages?.length ? ` (${report.privatePages.length} kept out of search)` : '';
+  out.push(`Checked ${checked} ${checked === 1 ? 'page' : 'pages'}${privately}, skipped ${skipped.length}.`);
   out.push(`${report.errors} ${report.errors === 1 ? 'error' : 'errors'}, ${report.warnings} ${report.warnings === 1 ? 'warning' : 'warnings'}`);
   return out.join('\n');
 }

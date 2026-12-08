@@ -20,6 +20,8 @@ const ACTION_FORMS = 'form[px-action], form[data-px-action]';
 
 const title = page({
   id: 'seo/title',
+  // People need this on every page, found by search or not.
+  privatePages: true,
   category: 'seo',
   evidence: 'standard',
   severity: 'error',
@@ -118,6 +120,8 @@ const hreflang = page({
 
 const viewport = page({
   id: 'seo/viewport',
+  // People need this on every page, found by search or not.
+  privatePages: true,
   category: 'seo',
   evidence: 'platform',
   severity: 'error',
@@ -130,6 +134,8 @@ const viewport = page({
 
 const h1 = page({
   id: 'seo/h1',
+  // People need this on every page, found by search or not.
+  privatePages: true,
   category: 'seo',
   evidence: 'platform',
   severity: 'warning',
@@ -144,6 +150,8 @@ const h1 = page({
 
 const headingOrder = page({
   id: 'seo/heading-order',
+  // People need this on every page, found by search or not.
+  privatePages: true,
   category: 'seo',
   evidence: 'platform',
   severity: 'warning',
@@ -181,6 +189,8 @@ const noindex = page({
 
 const crawlableLinks = page({
   id: 'seo/crawlable-links',
+  // People need this on every page, found by search or not.
+  privatePages: true,
   category: 'seo',
   evidence: 'platform',
   severity: 'error',
@@ -196,6 +206,8 @@ const crawlableLinks = page({
 
 const linkHref = page({
   id: 'seo/link-href',
+  // People need this on every page, found by search or not.
+  privatePages: true,
   category: 'seo',
   evidence: 'platform',
   severity: 'warning',
@@ -272,6 +284,8 @@ const structuredDataPresent = page({
 
 const mainLandmark = page({
   id: 'aeo/main-landmark',
+  // People need this on every page, found by search or not.
+  privatePages: true,
   category: 'aeo',
   evidence: 'standard',
   severity: 'warning',

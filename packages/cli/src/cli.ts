@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
-import { checkSite, formatReport } from '@pexis/checks';
+import { checkSite, formatReport, pagesOf, type AppPages } from '@pexis/checks';
 import { checkInBrowser, type BrowserPage } from '@pexis/checks/browser';
 import { createServer, type Server } from 'node:http';
 import { bundleOptions, copyAgentTools, copyPublicFiles, findApp, findConfig, formatErrors, GENERATED, loadConfig, rawTextPlugin, TARGETS, watchedFolders, writeGeneratedModule, type Target } from './project.js';
@@ -291,9 +291,8 @@ async function infra(): Promise<void> {
 
 const posixPath = (path: string) => path.split('\\').join('/');
 
-interface AppLike {
+interface AppLike extends AppPages {
   fetch(request: Request): Promise<Response>;
-  entries(): Promise<string[]>;
   config: { origin: string; checks?: { overrides?: Record<string, 'error' | 'warning' | 'off'> } };
   checkRules?: readonly unknown[];
 }
@@ -353,15 +352,17 @@ async function check(): Promise<void> {
   const app = loaded.default;
   if (!app || typeof app.fetch !== 'function') fail('The app file must default-export createApp({...}).');
   const overrides = app.config.checks?.overrides;
+  const pages = await pagesOf(app);
   const report = await checkSite({
     handler: (request) => app.fetch(request),
     origin: app.config.origin,
-    paths: await app.entries(),
+    ...pages,
     ...(overrides ? { overrides } : {}),
     ...(app.checkRules?.length ? { rules: app.checkRules as never } : {}),
   });
   if (flag('browser')) {
-    const found = await browserFindings(app, await app.entries(), overrides);
+    // Contrast and Core Web Vitals matter on private pages too: those that answered without signing in.
+    const found = await browserFindings(app, [...pages.paths, ...report.privatePages.map((u) => { const url = new URL(u); return url.pathname + url.search; })], overrides);
     report.findings.push(...found);
     report.errors = report.findings.filter((f) => f.severity === 'error').length;
     report.warnings = report.findings.filter((f) => f.severity === 'warning').length;

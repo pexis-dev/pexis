@@ -34,6 +34,14 @@ interface RuleBase {
   severity: Severity;
   /** What a passing page or site does, in one sentence. */
   summary: string;
+  /**
+   * Whether the rule also runs on pages kept out of search (`index: false`),
+   * such as account pages. Default: false for `seo`, `aeo` and `geo` rules,
+   * which are about being found, and true for the others.
+   *
+   * @experimental
+   */
+  privatePages?: boolean;
 }
 
 /** A file fetched while checking, such as a page's Markdown version. */

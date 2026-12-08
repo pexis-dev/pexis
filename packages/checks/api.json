@@ -7,6 +7,37 @@
       "import": "@pexis/checks",
       "exports": [
         {
+          "name": "AppPages",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "The parts of a Pexis app `pagesOf` reads.",
+          "description": "",
+          "members": [
+            {
+              "name": "entries",
+              "type": "(options?: {\n        private?: boolean;\n    }): Promise<string[]>",
+              "required": true,
+              "default": null,
+              "description": "The app's public page paths, or with `{ private: true }` those kept out of search.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "pages",
+              "type": "readonly {\n        path: string;\n        hasParams: boolean;\n        entries?: unknown;\n    }[]",
+              "required": false,
+              "default": null,
+              "description": "The app's pages, to find those it cannot list.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "Category",
           "kind": "type",
           "stability": "stable",
@@ -493,6 +524,40 @@
           ]
         },
         {
+          "name": "pagesOf",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Which pages of a Pexis app to check: the public ones, those kept out of search, and those it cannot list (a page with parameters and no entries()), as `checkSite` takes them.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "pagesOf(app: AppPages): Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped'>>>",
+              "parameters": [
+                {
+                  "name": "app",
+                  "type": "AppPages",
+                  "required": true,
+                  "default": null,
+                  "description": "The app from createApp().",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped'>>>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "AppPages",
+            "SiteCheckOptions"
+          ]
+        },
+        {
           "name": "Report",
           "kind": "interface",
           "stability": "stable",
@@ -523,8 +588,26 @@
               "type": "string[]",
               "required": true,
               "default": null,
-              "description": "Absolute URLs of the pages that were checked.",
+              "description": "Absolute URLs of the public pages that were checked.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "privatePages",
+              "type": "string[]",
+              "required": true,
+              "default": null,
+              "description": "Absolute URLs of the pages kept out of search that were checked.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "skipped",
+              "type": "SkippedPage[]",
+              "required": true,
+              "default": null,
+              "description": "Pages that were not checked, and why.",
+              "stability": "experimental",
               "deprecated": null
             },
             {
@@ -558,7 +641,8 @@
           "examples": [],
           "see": [],
           "references": [
-            "Finding"
+            "Finding",
+            "SkippedPage"
           ]
         },
         {
@@ -699,6 +783,24 @@
               "deprecated": null
             },
             {
+              "name": "privatePaths",
+              "type": "string[]",
+              "required": false,
+              "default": null,
+              "description": "Paths of pages kept out of search (`index: false`), such as account\npages: checked by every rule that applies to them (all but most search\nrules, see `Rule.privatePages`), and left out of the sitemap checks. One\nthat does not answer 200 with HTML to a visitor who is not signed in is\nskipped, not an error.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "skipped",
+              "type": "SkippedPage[]",
+              "required": false,
+              "default": null,
+              "description": "Pages the caller could not list, such as a page with parameters and no\nentries(), to report as skipped.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "overrides",
               "type": "Overrides",
               "required": false,
@@ -722,7 +824,8 @@
           "references": [
             "FetchHandler",
             "Overrides",
-            "Rule"
+            "Rule",
+            "SkippedPage"
           ]
         },
         {
@@ -810,6 +913,37 @@
             "Issue",
             "SiteContext"
           ]
+        },
+        {
+          "name": "SkippedPage",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A page the checks did not read, and why.",
+          "description": "",
+          "members": [
+            {
+              "name": "path",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The page's path, or its path pattern when it has parameters.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "reason",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "Why it was not checked, in a few words.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         }
       ]
     },

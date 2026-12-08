@@ -842,10 +842,10 @@
             },
             {
               "name": "entries",
-              "type": "(): Promise<string[]>",
+              "type": "(options?: {\n        private?: boolean;\n    }): Promise<string[]>",
               "required": true,
               "default": null,
-              "description": "Every public page path, with route parameters filled in.",
+              "description": "Every public page path, with route parameters filled in. With\n`{ private: true }` (experimental), the paths of the pages kept out of\nsearch (`index: false`) instead, for the checks that still apply to them.",
               "stability": "stable",
               "deprecated": null
             },

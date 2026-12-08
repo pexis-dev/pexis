@@ -13,7 +13,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | Export | What it is |
 |---|---|
 | `createApp(options)` | Builds the app: pages, actions, layout, plugins, security and navigation options, error pages. Returns an `App` with `fetch(request, connection?)`. |
-| `App` | The app: `fetch`, `config`, `pages`, `actions`, `entries()`, `checkRules`, `matches(request)`: whether one of its pages, actions or plugin routes answers the request, for mounting Pexis inside another server, and `tick()`, which runs plugins' work outside requests (such as due jobs) and is called by the adapters. |
+| `App` | The app: `fetch`, `config`, `pages`, `actions`, `entries()` (the public page paths; `entries({ private: true })`, experimental, lists the pages kept out of search instead), `checkRules`, `matches(request)`: whether one of its pages, actions or plugin routes answers the request, for mounting Pexis inside another server, and `tick()`, which runs plugins' work outside requests (such as due jobs) and is called by the adapters. |
 | `AppOptions` | The options `createApp` takes. |
 | `AppConfig` | The settings plugins and checks read: `origin`, `lang`, `checks`. |
 | `NavigationOptions` | View Transitions and Speculation Rules (`prefetch`), both off by default. |
@@ -138,4 +138,4 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 These may change or go without a deprecation period while they are designed:
 
 - In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/webhooks`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
-- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `ctx.waitUntil` and `Connection.waitUntil`, `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.
+- In core: `app.tick()` and `api.tick(work)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `ctx.waitUntil` and `Connection.waitUntil`, `app.entries({ private: true })`, `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` with `FormOptions.target` and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

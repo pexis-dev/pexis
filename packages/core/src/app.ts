@@ -167,8 +167,12 @@ export interface App {
   readonly pages: readonly Page[];
   /** Every action, plugins' included. */
   readonly actions: readonly Action[];
-  /** Every public page path, with route parameters filled in. */
-  entries(): Promise<string[]>;
+  /**
+   * Every public page path, with route parameters filled in. With
+   * `{ private: true }` (experimental), the paths of the pages kept out of
+   * search (`index: false`) instead, for the checks that still apply to them.
+   */
+  entries(options?: { private?: boolean }): Promise<string[]>;
   /** Check rules from plugins and the app, for @pexis/checks. */
   readonly checkRules: readonly CheckRuleLike[];
   /**
@@ -742,10 +746,11 @@ export function createApp(options: AppOptions): App {
     return { kind: 'none' };
   }
 
-  async function entries(): Promise<string[]> {
+  async function entries(options: { private?: boolean } = {}): Promise<string[]> {
     const out: string[] = [];
+    const wanted = !options.private;
     for (const page of pages) {
-      if (!page.index) continue;
+      if (page.index !== wanted) continue;
       if (!page.hasParams) out.push(page.path);
       else if (page.entries) for (const params of await page.entries()) out.push(compiled.get(page)!.fill(params));
     }

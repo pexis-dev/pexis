@@ -1,5 +1,5 @@
 export { checkPage, checkSiteFiles } from './engine.js';
-export { checkSite, type Report, type SiteCheckOptions, type FetchHandler } from './runner.js';
+export { checkSite, pagesOf, type AppPages, type Report, type SiteCheckOptions, type SkippedPage, type FetchHandler } from './runner.js';
 export { formatReport } from './report.js';
 export { rules } from './rules.js';
 export {

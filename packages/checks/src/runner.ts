@@ -21,10 +21,69 @@ export interface SiteCheckOptions {
   origin: string;
   /** Paths of the public pages to check, for example ["/", "/menu"]. */
   paths: string[];
+  /**
+   * Paths of pages kept out of search (`index: false`), such as account
+   * pages: checked by every rule that applies to them (all but most search
+   * rules, see `Rule.privatePages`), and left out of the sitemap checks. One
+   * that does not answer 200 with HTML to a visitor who is not signed in is
+   * skipped, not an error.
+   *
+   * @experimental
+   */
+  privatePaths?: string[];
+  /**
+   * Pages the caller could not list, such as a page with parameters and no
+   * entries(), to report as skipped.
+   *
+   * @experimental
+   */
+  skipped?: SkippedPage[];
   /** Severities by rule id, to raise, lower or turn off ("off") a rule for this project. */
   overrides?: Overrides;
   /** Extra rules from plugins and the app, run alongside the built-in ones. */
   rules?: readonly Rule[];
+}
+
+/**
+ * A page the checks did not read, and why.
+ *
+ * @experimental
+ */
+export interface SkippedPage {
+  /** The page's path, or its path pattern when it has parameters. */
+  path: string;
+  /** Why it was not checked, in a few words. */
+  reason: string;
+}
+
+/**
+ * The parts of a Pexis app `pagesOf` reads.
+ *
+ * @category plugins
+ * @experimental
+ */
+export interface AppPages {
+  /** The app's public page paths, or with `{ private: true }` those kept out of search. */
+  entries(options?: { private?: boolean }): Promise<string[]>;
+  /** The app's pages, to find those it cannot list. */
+  pages?: readonly { path: string; hasParams: boolean; entries?: unknown }[];
+}
+
+/**
+ * Which pages of a Pexis app to check: the public ones, those kept out of
+ * search, and those it cannot list (a page with parameters and no
+ * entries()), as `checkSite` takes them.
+ *
+ * @category plugins
+ * @experimental
+ * @param app The app from createApp().
+ */
+export async function pagesOf(app: AppPages): Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped'>>> {
+  return {
+    paths: await app.entries(),
+    privatePaths: await app.entries({ private: true }),
+    skipped: (app.pages ?? []).filter((page) => page.hasParams && !page.entries).map((page) => ({ path: page.path, reason: 'has parameters and no entries() to list its addresses' })),
+  };
 }
 
 /** The result of `checkSite`. Print it with `formatReport`. */
@@ -33,8 +92,20 @@ export interface Report {
   ruleset: string;
   /** The site's origin, without a trailing slash. */
   origin: string;
-  /** Absolute URLs of the pages that were checked. */
+  /** Absolute URLs of the public pages that were checked. */
   pages: string[];
+  /**
+   * Absolute URLs of the pages kept out of search that were checked.
+   *
+   * @experimental
+   */
+  privatePages: string[];
+  /**
+   * Pages that were not checked, and why.
+   *
+   * @experimental
+   */
+  skipped: SkippedPage[];
   /** Everything the checks found, page findings first, then site-wide ones. */
   findings: Finding[];
   /** How many findings are errors. More than zero should fail the build. */
@@ -125,8 +196,13 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
   const origin = trimSlashes(options.origin);
   const overrides = options.overrides ?? {};
   const allRules = [...builtInRules, ...(options.rules ?? [])];
+  // Search, answer and generative engines never see a private page, so their
+  // rules do not apply, except those that also serve people (Rule.privatePages).
+  const privateRules = allRules.filter((rule) => rule.privatePages ?? !['seo', 'aeo', 'geo'].includes(rule.category));
   const findings: Finding[] = [];
   const pages: string[] = [];
+  const privatePages: string[] = [];
+  const skipped: SkippedPage[] = [...(options.skipped ?? [])];
 
   const window = new Window({
     url: origin,
@@ -152,10 +228,16 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
       }
     }
 
-    for (const path of options.paths) {
+    const toCheck = [...options.paths.map((path) => ({ path, private: false })), ...(options.privatePaths ?? []).map((path) => ({ path, private: true }))];
+    for (const { path, private: isPrivate } of toCheck) {
       const url = new URL(path, origin);
-      pages.push(url.href);
       const page = await fetchText(options.handler, url.href, 'text/html');
+      // A private page often needs a signed-in person; the checks are not one.
+      if (isPrivate && (page.status !== 200 || !page.type.includes('text/html'))) {
+        skipped.push({ path: url.pathname + url.search, reason: `answers ${page.status} to a visitor who is not signed in` });
+        continue;
+      }
+      (isPrivate ? privatePages : pages).push(url.href);
       if (page.status !== 200 || !page.type.includes('text/html')) {
         if (overrides['site/page-status'] !== 'off') {
           findings.push({
@@ -183,7 +265,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
         if (mdUrl.origin === url.origin) markdown = await fetchText(options.handler, mdUrl.href, 'text/markdown');
       }
       const resources = await measure(options.handler, document, url);
-      findings.push(...checkPage({ url, document, markdown, resources, serverTools }, { overrides, rules: allRules }));
+      findings.push(...checkPage({ url, document, markdown, resources, serverTools }, { overrides, rules: isPrivate ? privateRules : allRules }));
     }
 
     const robots = await fetchText(options.handler, `${origin}/robots.txt`, 'text/plain');
@@ -204,6 +286,8 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
     ruleset: RULESET_VERSION,
     origin,
     pages,
+    privatePages,
+    skipped,
     findings,
     errors: findings.filter((f) => f.severity === 'error').length,
     warnings: findings.filter((f) => f.severity === 'warning').length,
