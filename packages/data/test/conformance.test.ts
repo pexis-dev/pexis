@@ -153,6 +153,15 @@ for (const target of targets) {
       expect((await db.all<{ v: string }>(sql`SELECT v FROM conf_t ORDER BY v`)).map((r) => r.v)).toEqual(['kept']);
     });
 
+    it('says what each statement of a batch changed, in order', async () => {
+      await db.run(sql`DELETE FROM conf_t`);
+      const results = await db.batch([sql`INSERT INTO conf_t VALUES (${'x'})`, sql`INSERT INTO conf_t VALUES (${'y'})`, sql`DELETE FROM conf_t`, sql`DELETE FROM conf_t WHERE v = ${'none'}`]);
+      expect(results.map((r) => r.changes)).toEqual([1, 1, 2, 0]);
+      // Inside a transaction, a batch runs in it and still answers.
+      expect((await db.transaction((tx) => tx.batch([sql`INSERT INTO conf_t VALUES (${'z'})`]))).map((r) => r.changes)).toEqual([1]);
+      await db.run(sql`DELETE FROM conf_t`);
+    });
+
     it('keeps another request’s write when a concurrent transaction rolls back', async () => {
       await db.run(sql`DELETE FROM conf_t`);
       let midway!: () => void;

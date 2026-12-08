@@ -47,8 +47,7 @@ export function libsql(options: LibsqlOptions): Database {
       return rowsOf(await target().execute({ sql: text, args: args(params) }));
     },
     async run(text, params) {
-      const result = await target().execute({ sql: text, args: args(params) });
-      return { changes: result.rowsAffected, ...(result.lastInsertRowid === undefined ? {} : { lastInsertRowid: result.lastInsertRowid }) };
+      return changed(await target().execute({ sql: text, args: args(params) }));
     },
     async exec(text) {
       await target().executeMultiple(text);
@@ -56,13 +55,15 @@ export function libsql(options: LibsqlOptions): Database {
     async batch(statements) {
       const store = owner.getStore();
       if (store) {
-        for (const s of statements) await store.tx.execute({ sql: s.text, args: args(s.params) });
-        return;
+        const results = [];
+        for (const s of statements) results.push(changed(await store.tx.execute({ sql: s.text, args: args(s.params) })));
+        return results;
       }
-      await client.batch(
+      const results = await client.batch(
         statements.map((s) => ({ sql: s.text, args: args(s.params) })),
         'write',
       );
+      return results.map(changed);
     },
     async transaction(fn) {
       const store = owner.getStore();
@@ -95,4 +96,9 @@ export function libsql(options: LibsqlOptions): Database {
     },
     close: () => client.close(),
   });
+}
+
+/** What a write changed, as Database.run() says it. */
+function changed(result: { rowsAffected: number; lastInsertRowid?: bigint | undefined }): { changes: number; lastInsertRowid?: bigint } {
+  return { changes: result.rowsAffected, ...(result.lastInsertRowid === undefined ? {} : { lastInsertRowid: result.lastInsertRowid }) };
 }

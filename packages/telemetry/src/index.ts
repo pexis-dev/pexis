@@ -316,7 +316,7 @@ interface DatabaseLike {
   all(query: unknown): Promise<unknown[]>;
   get(query: unknown): Promise<unknown>;
   run(query: unknown): Promise<unknown>;
-  batch(queries: readonly unknown[]): Promise<void>;
+  batch(queries: readonly unknown[]): Promise<unknown>;
 }
 
 /** The statement's first keyword (SELECT, INSERT, ...): never the text, which can name values in some drivers' errors. */

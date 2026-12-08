@@ -13,7 +13,7 @@ export interface D1DatabaseLike {
   /** Prepares a statement. */
   prepare(query: string): D1StatementLike;
   /** Runs statements atomically. */
-  batch(statements: D1StatementLike[]): Promise<unknown[]>;
+  batch(statements: D1StatementLike[]): Promise<{ meta: { changes?: number; last_row_id?: number } }[]>;
   /** Runs trusted SQL, for migrations. */
   exec(query: string): Promise<unknown>;
 }
@@ -50,14 +50,13 @@ export function d1(binding: D1DatabaseLike | (() => D1DatabaseLike)): Database {
       return (await statement(text, params).all()).results as Row[];
     },
     async run(text, params) {
-      const { meta } = await statement(text, params).run();
-      return { changes: meta.changes ?? 0, ...(meta.last_row_id === undefined ? {} : { lastInsertRowid: meta.last_row_id }) };
+      return changed((await statement(text, params).run()).meta);
     },
     async exec(text) {
       await get().exec(text);
     },
     async batch(statements) {
-      await get().batch(statements.map((s) => statement(s.text, s.params)));
+      return (await get().batch(statements.map((s) => statement(s.text, s.params)))).map((result) => changed(result.meta));
     },
     async transaction() {
       throw new Error(
@@ -65,4 +64,9 @@ export function d1(binding: D1DatabaseLike | (() => D1DatabaseLike)): Database {
       );
     },
   });
+}
+
+/** What a write changed, as Database.run() says it. */
+function changed(meta: { changes?: number; last_row_id?: number }): { changes: number; lastInsertRowid?: number } {
+  return { changes: meta.changes ?? 0, ...(meta.last_row_id === undefined ? {} : { lastInsertRowid: meta.last_row_id }) };
 }

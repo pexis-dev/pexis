@@ -264,10 +264,10 @@
             },
             {
               "name": "batch",
-              "type": "(queries: readonly Sql[]): Promise<void>",
+              "type": "(queries: readonly Sql[]): Promise<{\n        changes: number;\n        lastInsertRowid?: number | bigint;\n    }[]>",
               "required": true,
               "default": null,
-              "description": "Runs writes atomically, all or none. Works on every driver, including D1, which has no transaction().",
+              "description": "Runs writes atomically, all or none, and returns what each one changed,\nin order, as run() does. Works on every driver, including D1, which has\nno transaction().",
               "stability": "stable",
               "deprecated": null
             },
@@ -418,10 +418,10 @@
             },
             {
               "name": "batch",
-              "type": "(statements: {\n        text: string;\n        params: SqlValue[];\n    }[]): Promise<void>",
+              "type": "(statements: {\n        text: string;\n        params: SqlValue[];\n    }[]): Promise<{\n        changes: number;\n        lastInsertRowid?: number | bigint;\n    }[]>",
               "required": false,
               "default": null,
-              "description": "Runs statements atomically, all or none. For engines whose only atomic\nunit is a batch (Cloudflare D1). Without it, a transaction is used.",
+              "description": "Runs statements atomically, all or none, and returns what each changed,\nin order. For engines whose only atomic unit is a batch (Cloudflare D1).\nWithout it, a transaction is used.",
               "stability": "stable",
               "deprecated": null
             },
@@ -1299,7 +1299,7 @@
             },
             {
               "name": "batch",
-              "type": "(statements: D1StatementLike[]): Promise<unknown[]>",
+              "type": "(statements: D1StatementLike[]): Promise<{\n        meta: {\n            changes?: number;\n            last_row_id?: number;\n        };\n    }[]>",
               "required": true,
               "default": null,
               "description": "Runs statements atomically.",

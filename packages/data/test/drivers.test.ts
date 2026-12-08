@@ -129,7 +129,7 @@ describe('Cloudflare D1 driver', () => {
     await db.migrate([{ id: '001', sql: 'CREATE TABLE t (v TEXT NOT NULL)' }]);
     await expect(db.batch([sql`INSERT INTO t VALUES (${'a'})`, sql`INSERT INTO t VALUES (${null})`])).rejects.toThrow();
     expect(await db.all(sql`SELECT v FROM t`)).toEqual([]);
-    await db.batch([sql`INSERT INTO t VALUES (${'a'})`, sql`INSERT INTO t VALUES (${'b'})`]);
+    expect(await db.batch([sql`INSERT INTO t VALUES (${'a'})`, sql`INSERT INTO t VALUES (${'b'})`])).toEqual([{ changes: 1, lastInsertRowid: 1 }, { changes: 1, lastInsertRowid: 2 }]);
     expect(await db.all(sql`SELECT v FROM t ORDER BY v`)).toEqual([{ v: 'a' }, { v: 'b' }]);
     await expect(db.transaction(async () => 1)).rejects.toThrow(/db\.batch/);
   });

@@ -49,10 +49,11 @@ export interface Driver {
   /** Runs fn in a transaction: commit on success, roll back on error. */
   transaction<T>(fn: () => Promise<T>): Promise<T>;
   /**
-   * Runs statements atomically, all or none. For engines whose only atomic
-   * unit is a batch (Cloudflare D1). Without it, a transaction is used.
+   * Runs statements atomically, all or none, and returns what each changed,
+   * in order. For engines whose only atomic unit is a batch (Cloudflare D1).
+   * Without it, a transaction is used.
    */
-  batch?(statements: { text: string; params: SqlValue[] }[]): Promise<void>;
+  batch?(statements: { text: string; params: SqlValue[] }[]): Promise<{ changes: number; lastInsertRowid?: number | bigint }[]>;
   /**
    * Runs fn while holding a lock that every server using this database
    * shares, so they migrate one at a time. For engines whose schema changes
@@ -87,8 +88,12 @@ export interface Database {
   run(query: Sql): Promise<{ changes: number; lastInsertRowid?: number | bigint }>;
   /** Runs fn in a transaction: commit when it returns, roll back when it throws. Not on D1: use batch(). */
   transaction<T>(fn: (db: Database) => Promise<T>): Promise<T>;
-  /** Runs writes atomically, all or none. Works on every driver, including D1, which has no transaction(). */
-  batch(queries: readonly Sql[]): Promise<void>;
+  /**
+   * Runs writes atomically, all or none, and returns what each one changed,
+   * in order, as run() does. Works on every driver, including D1, which has
+   * no transaction().
+   */
+  batch(queries: readonly Sql[]): Promise<{ changes: number; lastInsertRowid?: number | bigint }[]>;
   /** Applies migrations that have not run yet, in order. Returns the ids applied. */
   migrate(migrations: readonly Migration[]): Promise<string[]>;
   /** The database's own tables, by name. */
@@ -178,8 +183,10 @@ export function createDatabase(driver: Driver): Database {
       queries.forEach(assertQuery);
       const statements = queries.map((q) => ({ text: text(q), params: q.params }));
       if (driver.batch) return driver.batch(statements);
-      await driver.transaction(async () => {
-        for (const s of statements) await driver.run(s.text, s.params);
+      return driver.transaction(async () => {
+        const results = [];
+        for (const s of statements) results.push(await driver.run(s.text, s.params));
+        return results;
       });
     },
     async migrate(migrations) {

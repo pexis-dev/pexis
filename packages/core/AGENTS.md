@@ -472,6 +472,8 @@ await ctx.db.run(sql`INSERT INTO bookings (name) VALUES (${input.name})`);
 const rows = await ctx.db.all(sql`SELECT name FROM bookings ORDER BY id DESC`);
 ```
 
+Writes that must happen together go in `ctx.db.transaction(async (tx) => …)`, or in ``ctx.db.batch([sql`…`, sql`…`])``, which runs them all or none on every database, D1 included, which has no transactions. A batch resolves to what each statement changed, in order, as `run()` answers: `const [, moved] = await ctx.db.batch([insert, update]); if (moved.changes === 0) …`.
+
 **Another database library works too.** `load()` and `run()` are plain TypeScript, so Drizzle, Prisma, Kysely or any database client can do the queries: create the client once in `lib/`, import it, and call it, as in any Node app. Pexis's own `sql` is one option, not a requirement. The shared stores for sessions, rate limits, approvals and the rest still come from `@pexis/data`, so an app on several servers also gives `connect(process.env.DATABASE_URL)` to those stores; both can use the same database. On serverless hosts, use the library's HTTP or pooled driver, as you would elsewhere.
 
 Search, experimental: `searchIndex(db, { name: 'menu' })` from `@pexis/data` finds documents by their words on every database. Give it an embedder (`await loadEmbedder(configFromEnv(process.env, 'PEXIS_AI_EMBED'))` from `@pexis/ai`) and it also finds by meaning ("something warm" finds the soup), falling back to words if the model is down. Each hit says whether it matched by words, meaning or both.
