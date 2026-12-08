@@ -412,3 +412,76 @@ describe('jobs', () => {
     expect(warn.mock.calls.flat().join(' ')).toMatch(/background jobs/);
   });
 });
+
+describe('a job cut off when the server stops', () => {
+  function stoppable(attempts: number) {
+    const events: string[] = [];
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const fetchListings = defineJob({
+      name: 'fetch_listings',
+      input: {},
+      attempts,
+      async run(ctx) {
+        started();
+        // As a child process or a fetch given ctx.signal would.
+        await new Promise<void>((_, reject) => ctx.signal.addEventListener('abort', () => {
+          events.push('aborted');
+          reject(ctx.signal.reason);
+        }));
+      },
+    });
+    const start = defineAction({
+      name: 'start',
+      title: 'Start',
+      description: 'Starts the fetch.',
+      risk: 'write',
+      public: true,
+      input: {},
+      run: async (_input, ctx) => ({ message: (await ctx.enqueue(fetchListings, {})).id ?? '' }),
+    });
+    const store = memoryJobStore();
+    const app = createApp({ origin: ORIGIN, actions: [start], plugins: [jobs({ jobs: [fetchListings], store })] });
+    return { app, store, events, running };
+  }
+
+  it('aborts ctx.signal, and records the attempt so the job runs again at once', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { app, store, events, running } = stoppable(3);
+    const id = ((await (await post(app, 'start', {})).json()) as { message: string }).message;
+    const tick = app.tick();
+    await running;
+    expect((await store.get(id))!.status).toBe('running');
+    await app.stop();
+    expect(events).toEqual(['aborted']);
+    const job = (await store.get(id))!;
+    expect(job).toMatchObject({ status: 'pending', attempts: 1, lockedUntil: null, error: 'Interrupted: the server stopped during attempt 1.' });
+    expect(job.runAt).toBeLessThanOrEqual(Date.now());
+    expect(log).toHaveBeenCalledWith('[pexis] reload interrupted job fetch_listings (attempt 1 of 3; it runs again when the server is back)');
+    await tick;
+    // The attempt's own end is not recorded over the stop's, nor logged as a failure.
+    expect((await store.get(id))!.status).toBe('pending');
+    expect(error).not.toHaveBeenCalled();
+    // A stopping server claims nothing more.
+    await app.tick();
+    expect((await store.get(id))!.status).toBe('pending');
+  });
+
+  it('fails a job cut off on its last attempt, saying why, and says "Stopping" in production', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const { app, store, running } = stoppable(1);
+      const id = ((await (await post(app, 'start', {})).json()) as { message: string }).message;
+      void app.tick();
+      await running;
+      await app.stop();
+      expect(await store.get(id)).toMatchObject({ status: 'failed', error: 'Stopped: the server stopped during the last attempt (1).' });
+      expect(log).toHaveBeenCalledWith('[pexis] Stopping interrupted job fetch_listings (attempt 1 of 1, the last: it will not run again)');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

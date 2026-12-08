@@ -437,6 +437,14 @@ describe('the guide’s AI status', () => {
   });
 });
 
+describe('the guide on jobs when the server stops', () => {
+  it('says to pass ctx.signal to child processes, and how to stop a process group', () => {
+    expect(guide).toContain("spawn('ffmpeg', args, { signal: ctx.signal })");
+    expect(guide).toContain("process.kill(-child.pid!, 'SIGTERM'); // the minus sign: the whole group");
+    expect(guide).toContain('`pexis dev` prints `reload interrupted job send_receipt`');
+  });
+});
+
 describe('the guide on command-line models', () => {
   it('says how prompt-cache tokens count against the budget, and the rules a provider keeps', () => {
     expect(guide).toContain('`tokensPerDay` counts every token one for one');

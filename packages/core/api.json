@@ -875,6 +875,15 @@
               "description": "Runs the work plugins do outside requests, such as background jobs that\nare due. The adapters call it: every 30 seconds on a long-running Node or\nBun server, from a Worker's Cron Trigger, and from a scheduled event on\nAWS Lambda. Another host calls it about once a minute. Calling it more\noften, or twice at once, is safe: it only runs work that is already due.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "stop",
+              "type": "(): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Tells the app its server is stopping: aborts `ctx.signal` on every\nrequest still running, then runs the work plugins asked to do at a stop\n(`api.onStop`), such as the jobs plugin recording a job it cut off.\nResolves when that work is done; requests are not waited for. The Node\nand Bun adapters call it on SIGTERM and SIGINT; call it yourself when\nyou mount the app in a server of your own. Calling it again does nothing.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
@@ -1714,7 +1723,7 @@
               "type": "AbortSignal",
               "required": true,
               "default": null,
-              "description": "Aborted when the request runs out of time (security.timeoutSeconds).\nPass it on, so slow work stops with the request instead of running on:\nfetch(url, { signal: ctx.signal }).",
+              "description": "Aborted when the request runs out of time (security.timeoutSeconds), or\nwhen the server stops (`app.stop()`, which the Node and Bun adapters\ncall on SIGTERM and SIGINT, so also when `pexis dev` reloads). Pass it\non, so slow work stops with the request instead of running on:\nfetch(url, { signal: ctx.signal }), spawn(cmd, args, { signal: ctx.signal }).",
               "stability": "stable",
               "deprecated": null
             },
@@ -4775,6 +4784,15 @@
               "required": true,
               "default": null,
               "description": "Adds work to do outside requests, run each time the host calls\n`app.tick()`: about every 30 seconds, or a minute on serverless hosts.\nIt must only do work that is due, since a tick can come early, late or\ntwice at once. A tick that fails is logged and the next one runs as usual.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "onStop",
+              "type": "(work: () => void | Promise<void>): void",
+              "required": true,
+              "default": null,
+              "description": "Adds work to do when the server stops (`app.stop()`), after every\nrunning request's `ctx.signal` is aborted: such as recording that a\nbackground job was cut off, so it runs again at once instead of when its\nlease ends. Keep it short: the adapters wait about two seconds in all\nbefore the process exits. Work that fails is logged by its error's name.",
               "stability": "experimental",
               "deprecated": null
             }

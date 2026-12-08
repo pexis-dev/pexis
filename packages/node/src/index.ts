@@ -209,7 +209,31 @@ function toRequest(req: IncomingMessage, base: string): Request {
   return new Request(new URL(`${base}${req.url}`), init);
 }
 
-type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; matches?: (request: Request) => boolean; tick?: () => Promise<void> };
+type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; matches?: (request: Request) => boolean; tick?: () => Promise<void>; stop?: () => Promise<void> };
+
+/** How long a stop may take before the process exits anyway, so a restart is not held up. */
+const STOP_MS = 2_000;
+const stoppers = new Set<() => Promise<void>>();
+const SIGNALS = ['SIGTERM', 'SIGINT'] as const;
+
+async function onSignal(signal: NodeJS.Signals): Promise<void> {
+  // A second signal while stopping ends the process at once, as it would have.
+  for (const s of SIGNALS) process.off(s, onSignal);
+  const all = Promise.all([...stoppers].map((stop) => stop().catch(() => {})));
+  await Promise.race([all, new Promise((resolve) => setTimeout(resolve, STOP_MS).unref())]);
+  // Exit as the signal would have, unless the app listens for it itself.
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+}
+
+/** Stops the server and tells the app (app.stop()) when the process is asked to stop. */
+function stopOnSignals(stop: () => Promise<void>): () => void {
+  if (stoppers.size === 0) for (const s of SIGNALS) process.on(s, onSignal);
+  stoppers.add(stop);
+  return () => {
+    stoppers.delete(stop);
+    if (stoppers.size === 0) for (const s of SIGNALS) process.off(s, onSignal);
+  };
+}
 
 /**
  * Answers one Node request with the app: the Host check, the public origin,
@@ -326,6 +350,10 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
  * and answered with 500. The app's background work (`app.tick()`, such as
  * due jobs) runs every 30 seconds; on AWS Lambda it runs when Lambda Web
  * Adapter passes a scheduled event to `AWS_LWA_PASS_THROUGH_PATH` instead.
+ * On SIGTERM or SIGINT it stops listening and calls `app.stop()`, which
+ * aborts `ctx.signal` on running requests and lets plugins record work cut
+ * off, waiting at most two seconds, then exits as the signal would have
+ * (unless the app listens for the signal itself).
  *
  * @example
  * ```ts
@@ -369,6 +397,13 @@ export function serve(app: Servable, options: ServeOptions = {}): Server {
     timer.unref();
     server.on('close', () => clearInterval(timer));
   }
+  const appStop = typeof app === 'function' || !app.stop ? null : app.stop.bind(app);
+  const forget = stopOnSignals(async () => {
+    server.close();
+    server.closeIdleConnections();
+    await appStop?.();
+  });
+  server.on('close', forget);
   server.listen(port, hostname);
   return server;
 }

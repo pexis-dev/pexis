@@ -54,7 +54,30 @@ const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 /** How often serve() runs the app's background work (app.tick()). */
 const TICK_MS = 30_000;
 
-type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; tick?: () => Promise<void> };
+type Servable = FetchHandler | { fetch: FetchHandler; config?: { origin: string }; tick?: () => Promise<void>; stop?: () => Promise<void> };
+
+/** How long a stop may take before the process exits anyway, as on Node. */
+const STOP_MS = 2_000;
+const SIGNALS = ['SIGTERM', 'SIGINT'] as const;
+type StopSignal = (typeof SIGNALS)[number];
+// Bun's process, as far as stopping uses it (the package has no Node types).
+declare const process: {
+  on(signal: StopSignal, listener: (signal: StopSignal) => void): void;
+  off(signal: StopSignal, listener: (signal: StopSignal) => void): void;
+  listenerCount(signal: StopSignal): number;
+  kill(pid: number, signal: StopSignal): void;
+  pid: number;
+};
+
+/** On SIGTERM or SIGINT: runs stop(), waiting at most STOP_MS, then exits as the signal would have. */
+function stopOnSignals(stop: () => Promise<void>): void {
+  const onSignal = async (signal: StopSignal): Promise<void> => {
+    for (const s of SIGNALS) process.off(s, onSignal);
+    await Promise.race([stop().catch(() => {}), new Promise((resolve) => setTimeout(resolve, STOP_MS))]);
+    if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+  };
+  for (const s of SIGNALS) process.on(s, onSignal);
+}
 
 /**
  * Whether a request's Host header names one of the allowed host names.
@@ -142,7 +165,8 @@ const keepRunning = (work: Promise<unknown>): void => void work.catch((error: un
  * and public files, as `@pexis/node` does on Node.
  *
  * The app's background work (`app.tick()`, such as due jobs) runs every 30
- * seconds while the server is up. Throws when not run under Bun.
+ * seconds while the server is up. On SIGTERM or SIGINT it stops the server
+ * and calls `app.stop()`, waiting at most two seconds, as on Node. Throws when not run under Bun.
  *
  * @param app The app from `createApp()`, or a bare fetch handler.
  * @param options Where to listen and which requests to accept. Default: `{}`.
@@ -166,6 +190,11 @@ export function serve(app: Servable, options: ServeOptions = {}): BunServer {
       const clientAddress = forwardedClient(server.requestIP(request)?.address, request.headers.get('x-forwarded-for'), options.trustedProxies ?? 0);
       return handler(request, { ...(clientAddress ? { clientAddress } : {}), waitUntil: keepRunning });
     },
+  });
+  const appStop = typeof app === 'function' || !app.stop ? null : app.stop.bind(app);
+  stopOnSignals(async () => {
+    server.stop();
+    await appStop?.();
   });
   const tick = typeof app === 'function' || !app.tick ? null : app.tick.bind(app);
   if (!tick) return server;

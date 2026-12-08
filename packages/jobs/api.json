@@ -282,7 +282,7 @@
               "type": "number",
               "required": false,
               "default": "60",
-              "description": "How long one attempt may take. Past it, ctx.signal is aborted and the\nattempt counts as failed. On AWS Lambda, keep the function's timeout above it.",
+              "description": "How long one attempt may take. Past it, ctx.signal is aborted and the\nattempt counts as failed. ctx.signal is aborted too when the server\nstops (app.stop()), and the attempt is then recorded as cut off, to run\nagain at once. On AWS Lambda, keep the function's timeout above it.",
               "stability": "stable",
               "deprecated": null
             },

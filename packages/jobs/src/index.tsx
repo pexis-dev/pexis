@@ -76,7 +76,9 @@ export interface JobDefinition<F extends Fields> {
   attempts?: number;
   /**
    * How long one attempt may take. Past it, ctx.signal is aborted and the
-   * attempt counts as failed. On AWS Lambda, keep the function's timeout above it.
+   * attempt counts as failed. ctx.signal is aborted too when the server
+   * stops (app.stop()), and the attempt is then recorded as cut off, to run
+   * again at once. On AWS Lambda, keep the function's timeout above it.
    *
    * @default 60
    */
@@ -455,6 +457,12 @@ function userOf(ctx: Context): JobUser | null {
   return { ...(JSON.parse(JSON.stringify(user)) as Record<string, unknown>), id: String(id) };
 }
 
+/** Whether this is a production server, where a stop is a deploy rather than a reload. */
+function production(): boolean {
+  // Stops are only told on Node and Bun, which have process.env.
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV === 'production';
+}
+
 function when(ms: number): string {
   return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 }
@@ -489,6 +497,11 @@ export function jobs(options: JobsOptions): Plugin {
   // The requests this process makes to run a job, by the Request itself: a
   // request from outside is never in here, so it cannot run a job.
   const running = new WeakMap<Request, { job: Job<any>; stored: StoredJob; input: Record<string, unknown>; error?: unknown }>();
+  // The attempts this process is running now, so a stop can record them.
+  const inFlight = new Set<StoredJob>();
+  // The attempts a stop recorded as cut off: their own result is not recorded.
+  const cutOff = new Set<StoredJob>();
+  let stopping = false;
 
   return definePlugin({
     name: 'jobs',
@@ -595,11 +608,17 @@ export function jobs(options: JobsOptions): Plugin {
         running.set(request, entry);
         const agent: AgentIdentity | undefined = user ? { user, clientId: `job:${job.name}`, scopes: ['actions:write'], grantId: `job:${stored.id}` } : undefined;
         let response: Response;
+        inFlight.add(stored);
         try {
           response = await api.fetch(request, agent ? { agent } : {});
         } catch (error) {
+          if (cutOff.has(stored)) return;
           return fail(failure(error, job.name, stored.attempts), true);
+        } finally {
+          inFlight.delete(stored);
         }
+        // A stop has already recorded this attempt as cut off.
+        if (cutOff.has(stored)) return;
         if (response.status >= 200 && response.status < 300) {
           await store.settle(stored.id, stored.attempts, { status: 'done' }, Date.now());
           return;
@@ -615,7 +634,7 @@ export function jobs(options: JobsOptions): Plugin {
 
       /** Claims and runs due jobs until none are left or the budget is spent. */
       async function runDue(started: number): Promise<void> {
-        while (Date.now() - started < TICK_BUDGET_MS) {
+        while (!stopping && Date.now() - started < TICK_BUDGET_MS) {
           const claimed = await store.claim(Date.now(), leases, BATCH);
           if (claimed.length === 0) break;
           await Promise.all(claimed.map(runOne));
@@ -645,6 +664,36 @@ export function jobs(options: JobsOptions): Plugin {
           });
         return waking;
       }
+
+      // The server is stopping (a deploy, or pexis dev reloading): ctx.signal
+      // is already aborted in every running job. Record each attempt as cut
+      // off, so the job runs again as soon as a server is back instead of
+      // when its lease ends, and so the store does not wait on a process
+      // that is gone. Only this process knows which rows are its own: a
+      // running row in a shared store may be another server's, live.
+      api.onStop(async () => {
+        stopping = true;
+        const now = Date.now();
+        const reload = !production();
+        for (const stored of inFlight) cutOff.add(stored);
+        await Promise.all(
+          [...cutOff].map(async (stored) => {
+            const job = byName.get(stored.name)!;
+            const last = stored.attempts >= job.attempts;
+            console.log(
+              reload
+                ? `[pexis] reload interrupted job ${job.name} (attempt ${stored.attempts} of ${job.attempts}${last ? ', the last: it will not run again' : '; it runs again when the server is back'})`
+                : `[pexis] Stopping interrupted job ${job.name} (attempt ${stored.attempts} of ${job.attempts}${last ? ', the last: it will not run again' : '; it runs again when a server is back'})`,
+            );
+            await store.settle(
+              stored.id,
+              stored.attempts,
+              last ? { status: 'failed', error: `Stopped: the server stopped during the last attempt (${stored.attempts}).` } : { status: 'pending', runAt: now, error: `Interrupted: the server stopped during attempt ${stored.attempts}.` },
+              now,
+            );
+          }),
+        );
+      });
 
       api.tick(async () => {
         const started = Date.now();

@@ -191,6 +191,17 @@ export interface App {
    * @experimental
    */
   tick(): Promise<void>;
+  /**
+   * Tells the app its server is stopping: aborts `ctx.signal` on every
+   * request still running, then runs the work plugins asked to do at a stop
+   * (`api.onStop`), such as the jobs plugin recording a job it cut off.
+   * Resolves when that work is done; requests are not waited for. The Node
+   * and Bun adapters call it on SIGTERM and SIGINT; call it yourself when
+   * you mount the app in a server of your own. Calling it again does nothing.
+   *
+   * @experimental
+   */
+  stop(): Promise<void>;
 }
 
 /** Where agents read the site's tools: `/pexis/actions.json`. Every page names it in a `Link` header. */
@@ -685,6 +696,9 @@ export function createApp(options: AppOptions): App {
   for (const rule of options.checks?.rules ?? []) addRule(rule);
   const adminPanels: AdminPanel[] = [];
   const ticks: (() => Promise<void>)[] = [];
+  const stops: (() => void | Promise<void>)[] = [];
+  // Aborted by app.stop(): every request's ctx.signal follows it.
+  const stopping = new AbortController();
   const rewrites: Rewrite[] = [];
   const entryTransforms: ((paths: string[]) => string[] | Promise<string[]>)[] = [];
   const applyRewrites = (url: URL): { pathname: string; context: Record<string, unknown> } => {
@@ -757,6 +771,9 @@ export function createApp(options: AppOptions): App {
     fetch: (request, connection) => serve(request, connection ?? {}, true),
     tick: (work) => {
       ticks.push(work);
+    },
+    onStop: (work) => {
+      stops.push(work);
     },
   };
 
@@ -1678,7 +1695,7 @@ export function createApp(options: AppOptions): App {
       app: config,
       nonce: createNonce(),
       response: { headers: new Headers() },
-      signal: controller.signal,
+      signal: AbortSignal.any([controller.signal, stopping.signal]),
       // Copies of the context (a rewritten page's) share this request's count
       // but check against their own route.
       call(action, input) {
@@ -1762,7 +1779,22 @@ export function createApp(options: AppOptions): App {
     ).then(() => {
       ticking = undefined;
     }));
-  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules, matches, tick });
+  let stopped: Promise<void> | undefined;
+  const stop = (): Promise<void> =>
+    (stopped ??= (async () => {
+      stopping.abort(new Error('The server is stopping.'));
+      await Promise.all(
+        stops.map(async (work) => {
+          try {
+            await work();
+          } catch (error) {
+            // The name only: a message can quote values.
+            console.error('[pexis] Work at stop failed:', error instanceof Error ? error.name : 'Error');
+          }
+        }),
+      );
+    })());
+  app = Object.freeze({ fetch, config, pages: orderedPages, actions: registry.list(), entries, checkRules, matches, tick, stop });
   return app;
 }
 

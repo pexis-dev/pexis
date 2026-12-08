@@ -461,3 +461,42 @@ describe('serve: work after the response', () => {
     }
   });
 });
+
+describe('serve: stopping', () => {
+  it('on SIGTERM, aborts running requests’ ctx.signal, runs app.stop() and exits as the signal would', async () => {
+    const { spawn } = await import('node:child_process');
+    const { fileURLToPath } = await import('node:url');
+    // A process of its own, since the signal ends it.
+    const script = `
+      import { createApp, definePlugin } from '@pexis/core';
+      import { serve } from '@pexis/node';
+      const app = createApp({ origin: 'http://localhost', plugins: [definePlugin({ name: 'slow', setup(api) {
+        api.route('GET', '/slow', (ctx) => new Promise((resolve) => {
+          console.log('started');
+          ctx.signal.addEventListener('abort', () => { console.log('aborted'); resolve(new Response('stopped')); });
+        }));
+        api.onStop(() => console.log('stop work'));
+      } })] });
+      const server = serve(app, { port: 0, hostname: '127.0.0.1' });
+      server.on('listening', () => console.log('port ' + server.address().port));
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: fileURLToPath(new URL('../../..', import.meta.url)), stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    const seen = (text: string) => new Promise<void>((resolve) => {
+      const check = () => out.includes(text) && resolve();
+      child.stdout!.on('data', (chunk) => ((out += chunk), check()));
+      check();
+    });
+    await seen('port ');
+    const port = /port (\d+)/.exec(out)![1];
+    void fetch(`http://127.0.0.1:${port}/slow`).catch(() => {});
+    await seen('started');
+    const exited = new Promise<NodeJS.Signals | null>((resolve) => child.on('exit', (_code, signal) => resolve(signal)));
+    const sent = Date.now();
+    child.kill('SIGTERM');
+    expect(await exited).toBe('SIGTERM');
+    expect(Date.now() - sent).toBeLessThan(2_000);
+    expect(out).toContain('aborted');
+    expect(out).toContain('stop work');
+  });
+});

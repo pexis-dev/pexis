@@ -98,9 +98,11 @@ export interface Context {
     readonly headers: Headers;
   };
   /**
-   * Aborted when the request runs out of time (security.timeoutSeconds).
-   * Pass it on, so slow work stops with the request instead of running on:
-   * fetch(url, { signal: ctx.signal }).
+   * Aborted when the request runs out of time (security.timeoutSeconds), or
+   * when the server stops (`app.stop()`, which the Node and Bun adapters
+   * call on SIGTERM and SIGINT, so also when `pexis dev` reloads). Pass it
+   * on, so slow work stops with the request instead of running on:
+   * fetch(url, { signal: ctx.signal }), spawn(cmd, args, { signal: ctx.signal }).
    */
   readonly signal: AbortSignal;
   /**
@@ -574,6 +576,16 @@ export interface PluginApi {
    * @experimental
    */
   tick(work: () => Promise<void>): void;
+  /**
+   * Adds work to do when the server stops (`app.stop()`), after every
+   * running request's `ctx.signal` is aborted: such as recording that a
+   * background job was cut off, so it runs again at once instead of when its
+   * lease ends. Keep it short: the adapters wait about two seconds in all
+   * before the process exits. Work that fails is logged by its error's name.
+   *
+   * @experimental
+   */
+  onStop(work: () => void | Promise<void>): void;
 }
 
 /** A plugin, from definePlugin(): adds features to an app through the plugin API. */

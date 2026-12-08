@@ -109,7 +109,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Starts a Bun web server for an app, with Host checking, the client's address and public files, as `@pexis/node` does on Node.",
-          "description": "The app's background work (`app.tick()`, such as due jobs) runs every 30\nseconds while the server is up. Throws when not run under Bun.",
+          "description": "The app's background work (`app.tick()`, such as due jobs) runs every 30\nseconds while the server is up. On SIGTERM or SIGINT it stops the server\nand calls `app.stop()`, waiting at most two seconds, as on Node. Throws when not run under Bun.",
           "signatures": [
             {
               "text": "serve(app: Servable, options?: ServeOptions): BunServer",
