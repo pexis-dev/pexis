@@ -86,6 +86,20 @@ describe('a choice already made', () => {
     const optional = field.choice({ label: 'Seating', optional: true, options: [{ value: 'inside', label: 'Inside' }] });
     expect(String(renderForm(make({}, { seating: optional }), { values: { seating: 'inside' } }))).toContain('<option value="">Choose…</option>');
   });
+
+  it('names the blank option with emptyLabel, escaped', () => {
+    const inspected = field.choice({ label: 'Roof', optional: true, emptyLabel: 'Not checked', options: [{ value: 'good', label: 'Good' }, { value: 'poor', label: 'Poor' }] });
+    const form = String(renderForm(make({}, { inspected })));
+    expect(form).toContain('<option value="">Not checked</option><option value="good">Good</option>');
+    expect(form).not.toContain('Choose…');
+    const required = field.choice({ label: 'Seating', emptyLabel: 'Pick <one>', options: [{ value: 'inside', label: 'Inside' }] });
+    expect(String(renderForm(make({}, { seating: required })))).toContain('<option value="">Pick &lt;one&gt;</option>');
+    expect(String(renderForm(make({}, { seating: required }), { values: { seating: 'inside' } }))).not.toContain('Pick');
+  });
+
+  it('refuses an emptyLabel with no text', () => {
+    expect(() => field.choice({ label: 'Roof', optional: true, emptyLabel: ' ', options: [{ value: 'good', label: 'Good' }] })).toThrow(/empty emptyLabel/);
+  });
 });
 
 describe('fields the page supplies', () => {

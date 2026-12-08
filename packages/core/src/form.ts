@@ -92,7 +92,7 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
       const options = optionsOf(f);
       // A required choice already made has nothing to go back to: a blank
       // first option would only be a way to send the form with an error.
-      const blank = isRequired(f) && options.some((o) => o.value === text) ? '' : html`<option value="">Choose…</option>`;
+      const blank = isRequired(f) && options.some((o) => o.value === text) ? '' : html`<option value="">${f.emptyLabel ?? 'Choose…'}</option>`;
       return html`<select${common}>${blank}${options.map(
         (o) => html`<option value="${o.value}"${flag('selected', o.value === text)}>${o.label}</option>`,
       )}</select>`;

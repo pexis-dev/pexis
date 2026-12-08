@@ -35,6 +35,18 @@ const cases: Record<string, Fields> = {
       ],
     }),
   },
+  // The empty option's text is for people: it is never one of the values.
+  'choice with a named empty option': {
+    roof: field.choice({
+      label: 'Roof',
+      optional: true,
+      emptyLabel: 'Not checked',
+      options: [
+        { value: 'good', label: 'Good' },
+        { value: 'poor', label: 'Poor' },
+      ],
+    }),
+  },
   checkbox: { newsletter: field.boolean({ label: 'Send me news' }) },
   'group of checkboxes': {
     allergies: field.choices({

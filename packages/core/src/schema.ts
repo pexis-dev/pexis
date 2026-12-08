@@ -168,6 +168,15 @@ export interface ChoiceField<V extends string = string> extends FieldBase {
    * @experimental
    */
   default?: V;
+  /**
+   * The text of the empty first option, which sends no value: "Not checked"
+   * for an optional field whose empty answer means something. Default
+   * "Choose…". A required field shows it only until a choice is made. Agents
+   * see no difference: an empty option is never one of the values.
+   *
+   * @experimental
+   */
+  emptyLabel?: string;
 }
 
 /**
@@ -408,6 +417,8 @@ export const field = {
   choice<const V extends string, const O extends Without<ChoiceField<V>, 'kind'>>(
     options: O & { options: readonly ChoiceOption<V>[] | LoadOptions },
   ): O & { kind: 'choice' } {
+    // An option with no text has no accessible name.
+    if (options.emptyLabel !== undefined && !options.emptyLabel.trim()) throw new Error(`field.choice "${options.label}" has an empty emptyLabel; leave it out for "Choose…".`);
     return withDefault({ ...options, kind: 'choice' });
   },
   /**

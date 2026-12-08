@@ -1385,6 +1385,15 @@
               "description": "The option's value used when none is chosen: selected in the form,\napplied to a JSON call that leaves the field out, and listed as `default`\nin the schema. The field is then never required.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "emptyLabel",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The text of the empty first option, which sends no value: \"Not checked\"\nfor an optional field whose empty answer means something. Default\n\"Choose…\". A required field shows it only until a choice is made. Agents\nsee no difference: an empty option is never one of the values.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "extends": [
