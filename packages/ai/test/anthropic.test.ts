@@ -72,6 +72,13 @@ describe('anthropic provider', () => {
     expect(seen.at(-1)!.body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, allowed_domains: ['listings.example'] }]);
   });
 
+  it('leaves out the sites a search is told to skip', async () => {
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    reply = searched('end_turn', [...search, { type: 'text', text: 'One flat.' }]);
+    await model.generate({ system: 'Find rentals.', prompt: 'Two bedrooms.', maxTokens: 500, webSearch: { maxUses: 2, blockedDomains: ['spam.example'] } });
+    expect(seen.at(-1)!.body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 2, blocked_domains: ['spam.example'] }]);
+  });
+
   it('resumes a turn the API paused during searches, adding up its usage', async () => {
     const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
     const before = seen.length;

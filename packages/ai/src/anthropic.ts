@@ -69,7 +69,7 @@ export const provider = defineProvider({
       async generate(request) {
         const search = request.webSearch;
         const tools: Anthropic.ToolUnion[] | undefined = search
-          ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: search.maxUses, ...(search.allowedDomains ? { allowed_domains: [...search.allowedDomains] } : {}) }]
+          ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: search.maxUses, ...(search.allowedDomains ? { allowed_domains: [...search.allowedDomains] } : {}), ...(search.blockedDomains ? { blocked_domains: [...search.blockedDomains] } : {}) }]
           : undefined;
         const messages: Anthropic.MessageParam[] = [{ role: 'user', content: request.prompt }];
         let usage: Usage | undefined;

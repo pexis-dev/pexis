@@ -52,6 +52,14 @@ export interface WebSearch {
   maxUses: number;
   /** Only results from these sites, such as "example.com" (its subdomains included). Default: any site. */
   allowedDomains?: readonly string[];
+  /**
+   * No results from these sites (their subdomains included), such as a
+   * listings aggregator that copies others. Give this or `allowedDomains`,
+   * not both: the providers take one or the other.
+   *
+   * @experimental
+   */
+  blockedDomains?: readonly string[];
 }
 
 /** Tokens used by one or more model calls. Every model call reports this. */

@@ -311,6 +311,9 @@ describe('web search', () => {
     expect(answers.map((a) => a.value)).toEqual(['Without a search.', 'With a search.']);
     expect(small.requests.map((r) => r.webSearch)).toEqual([undefined, { maxUses: 2, allowedDomains: ['listings.example'] }]);
     expect(() => buildRequest({ system: 's', prompt: 'p', parse: (t) => t, webSearch: { maxUses: 0 } })).toThrow(/maxUses/);
+    expect(buildRequest({ system: 's', prompt: 'p', parse: (t) => t, webSearch: { maxUses: 1, blockedDomains: ['spam.example'] } }).webSearch).toEqual({ maxUses: 1, blockedDomains: ['spam.example'] });
+    // Sites to keep and sites to skip contradict each other: the providers take one or the other.
+    expect(() => buildRequest({ system: 's', prompt: 'p', parse: (t) => t, webSearch: { maxUses: 1, allowedDomains: ['a.example'], blockedDomains: ['b.example'] } })).toThrow(/allowedDomains or blockedDomains/);
   });
 });
 

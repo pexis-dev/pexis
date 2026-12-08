@@ -759,6 +759,15 @@
               "description": "Only results from these sites, such as \"example.com\" (its subdomains included). Default: any site.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "blockedDomains",
+              "type": "readonly string[]",
+              "required": false,
+              "default": null,
+              "description": "No results from these sites (their subdomains included), such as a\nlistings aggregator that copies others. Give this or `allowedDomains`,\nnot both: the providers take one or the other.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],

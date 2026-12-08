@@ -739,6 +739,8 @@ const listings = await ctx.ai.answer({
 
 Search results are written by strangers, so the reply is untrusted twice over: check it in `parse`, render it inside `<Untrusted>`, and never turn a URL from it into a link without checking it.
 
+`allowedDomains` keeps the search to those sites. To search everywhere except some, give `blockedDomains: ['aggregator.example']` (experimental) instead; a search takes one or the other.
+
 Models in Pexis never call your code. There are no tools that run in your app, because a model choosing to run code would be a second way to act that skips the action registry, its permission checks and its approvals. When an AI should act on your site, let it call your actions over MCP (see "Agents outside the browser").
 
 When a feature needs more than `webSearch` from a vendor, such as fetching pages, a newer search tool or another vendor's search, call the SDK inside a provider made with `defineProvider()`. It is the one place an app calls a model SDK itself. Turn the extra tools on only when the request has `webSearch`, so other questions stay without them, and pass on `request.signal`:

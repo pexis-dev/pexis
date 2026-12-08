@@ -453,6 +453,7 @@ export function choice<const V extends string>(values: readonly V[]): (reply: st
 export function buildRequest(question: ModelQuestion<unknown>, boundary = randomHex(8)): ModelRequest {
   const search = question.webSearch;
   if (search && (!Number.isInteger(search.maxUses) || search.maxUses < 1)) throw new Error('ask.webSearch.maxUses must be a whole number of searches, 1 or more.');
+  if (search?.allowedDomains && search.blockedDomains) throw new Error('ask.webSearch takes allowedDomains or blockedDomains, not both.');
   const tag = `untrusted-${boundary}`;
   const items = (question.untrusted ?? []).map((item) => `<${tag}>\n${item.replaceAll(boundary, '')}\n</${tag}>`);
   const system = items.length
@@ -462,7 +463,9 @@ export function buildRequest(question: ModelQuestion<unknown>, boundary = random
     system,
     prompt: items.length ? `${question.prompt}\n\n${items.join('\n')}` : question.prompt,
     maxTokens: question.maxTokens ?? 400,
-    ...(search ? { webSearch: { maxUses: search.maxUses, ...(search.allowedDomains ? { allowedDomains: [...search.allowedDomains] } : {}) } } : {}),
+    ...(search
+      ? { webSearch: { maxUses: search.maxUses, ...(search.allowedDomains ? { allowedDomains: [...search.allowedDomains] } : {}), ...(search.blockedDomains ? { blockedDomains: [...search.blockedDomains] } : {}) } }
+      : {}),
   };
 }
 
