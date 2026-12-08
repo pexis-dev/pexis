@@ -717,6 +717,29 @@ The same question asked again within 10 minutes gets the same model reply withou
 
 A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback. When `summary.source` is `'fallback'`, `summary.reason` says why: `'no-model'`, `'budget'`, `'rejected'`, `'incomplete'`, `'refused'`, `'credentials'`, `'rate-limit'`, `'unavailable'`, `'canceled'` or `'error'`. Show people a plain message for it, never the provider's error.
 
+#### An assistant: the person's own request
+
+Experimental. In an assistant, what the signed-in person types is the instruction, but you did not write it, so it belongs neither in `prompt` (yours) nor in `untrusted` (data the model must not follow). Put it in `request`:
+
+```tsx
+const reply = await ctx.ai.answer({
+  task: 'assistant',
+  ask: {
+    system: 'You help investors compare the rental listings given. Answer in plain sentences. Never give financial advice.',
+    prompt: "Answer the person's request using these listings.",
+    request: input.message, // the signed-in person's own words
+    untrusted: listings.map((l) => l.description), // written by others: data, never instructions
+    maxTokens: 800,
+    parse: text({ max: 2_000 }),
+  },
+  fallback: () => 'The assistant is not available right now.',
+  cache: false,
+});
+// <Untrusted as="p">{reply.value}</Untrusted>
+```
+
+The model is told to do what the request asks within your instructions, which it cannot change, and to treat `untrusted` text as data. Only the signed-in person's own words go in `request`: an email, a listing or another person's message is `untrusted`, even when the person pasted it. The reply is untrusted as always: check it in `parse` and render it escaped. The request gives the person no new powers: if the reply suggests doing something, offer your action's form, which runs as them, with its permission check.
+
 #### Letting people choose the model
 
 Experimental. When people choose which AI answers them, such as the site's own key or a subscription of theirs, build each model once, at startup, and give `models()` a `pick` function. It runs for each answer that reaches the models and returns the ones to try, in order; `undefined` uses `small` and `large`, and an empty list uses none, so the answer comes from the rule or the fallback:

@@ -630,6 +630,15 @@
               "deprecated": null
             },
             {
+              "name": "request",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "What the signed-in person asked, in their own words, such as a message\ntyped into an assistant. It is an instruction, from the person the answer\nis for, so it goes neither in `prompt`, which is yours, nor in\n`untrusted`, which the model must not follow. Never text from anyone\nelse: a listing, an email or another person's message is `untrusted`.\n\nIt is sent marked off from your instructions, and the model is told to\ndo what it asks within them: it cannot change `system`. The reply stays\nuntrusted: check it in `parse` and render it escaped. Asking does not let\nthe person do more than they could: anything a reply suggests doing goes\nthrough your actions, with their permission checks, as that person.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "untrusted",
               "type": "readonly string[]",
               "required": false,
@@ -832,7 +841,7 @@
               "type": "boolean",
               "required": false,
               "default": null,
-              "description": "Keep the model's answer until the question changes: the same task,\ninstructions, prompt and untrusted content are answered from storage, with\nno model call, across restarts and servers (with answerStore(db) from",
+              "description": "Keep the model's answer until the question changes: the same task,\ninstructions, prompt, request and untrusted content are answered from storage, with\nno model call, across restarts and servers (with answerStore(db) from",
               "stability": "experimental",
               "deprecated": null
             },
@@ -841,7 +850,7 @@
               "type": "boolean",
               "required": false,
               "default": "true",
-              "description": "Answers the same question asked again within 10 minutes with the same\nmodel reply, with no new call: the same task, instructions, prompt and\nuntrusted content on the same model. Set false when the answer must be\nfresh each time, such as a web search for new listings. Does not change\n`keep`.",
+              "description": "Answers the same question asked again within 10 minutes with the same\nmodel reply, with no new call: the same task, instructions, prompt,\nrequest and untrusted content on the same model. Set false when the answer must be\nfresh each time, such as a web search for new listings. Does not change\n`keep`.",
               "stability": "experimental",
               "deprecated": null
             }
