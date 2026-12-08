@@ -391,6 +391,9 @@ function backLink(ctx: Context): string {
 // a short-lived HttpOnly cookie, never the URL, since it can hold personal
 // details. It is shown escaped, so even an edited cookie is only text.
 const NOTICE_MAX = 1000;
+// How much of a rate-limited form post is read to give it back: enough for
+// an ordinary form, small enough that a flood of them stays cheap.
+const REFILL_MAX_BYTES = 64 * 1024;
 const SOME_VALUES = 'Some values need fixing.';
 
 function noticeCookieName(origin: string): string {
@@ -1196,13 +1199,17 @@ export function createApp(options: AppOptions): App {
 
   async function tooManyRequests(ctx: Context, action: Action, retryAfter: number, target: string | null = null): Promise<Response> {
     const message = `Too many requests. Please wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.`;
-    // A person's form post from a page of this site goes back there, with the
-    // wait in the notice, rather than to a dead end. The body is never read
-    // (a flood must cost little), so nothing typed travels with it.
+    // A person's form post comes back as its form, filled in as they left it,
+    // when that costs little (refilledForm); otherwise, from a page of this
+    // site, it goes back there with the wait in the notice. Nothing typed is
+    // ever stored or carried in the notice.
     const mode = ctx.request.headers.get('sec-fetch-mode');
     const navigation = !target && !ctx.agent && !wantsJson(ctx) && action.method !== 'GET' && (mode === null || mode === 'navigate');
     const back = returnPage(ctx, (url) => applyRewrites(url).pathname);
-    const response = navigation && back
+    const refill = navigation && mode === 'navigate' ? await refilledForm(ctx, action, message, back) : null;
+    const response = refill
+      ? refill
+      : navigation && back
       ? new Response(null, { status: 303, headers: { location: back, 'set-cookie': noticeCookie(config.origin, encodeNotice({ message, error: true }), 60), 'cache-control': 'no-store' } })
       : target
       ? messageFragment(target, 429, message)
@@ -1210,6 +1217,38 @@ export function createApp(options: AppOptions): App {
       ? json({ ok: false, message }, 429)
       : await simplePage(ctx, 429, 'Too many requests', 'Please wait a moment and try again.', html`<h1>Too many requests</h1><p role="alert">${message}</p><p><a href="${back ?? '/'}">Back</a></p>`);
     response.headers.set('retry-after', String(retryAfter));
+    return response;
+  }
+
+  /**
+   * A person's rate-limited form post, answered with its form as they left it,
+   * so sending it again after the wait needs no retyping. The values go back
+   * in this one answer and are kept nowhere. Only when it costs little, since
+   * a flood is what gets here: a browser navigation (Fetch Metadata says so),
+   * a small URL-encoded body (multipart may carry files and is not read), and
+   * no options loaded per request. Otherwise null, and the caller sends the
+   * person back to the page.
+   */
+  async function refilledForm(ctx: Context, action: Action, message: string, back: string | null): Promise<Response | null> {
+    const type = (ctx.request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (type !== 'application/x-www-form-urlencoded' || hasRequestOptions(action.input)) return null;
+    let values: Record<string, unknown>;
+    try {
+      values = await readActionInput(ctx.request, ctx.url, Math.min(maxBodyBytes, REFILL_MAX_BYTES), action.input, 0);
+    } catch (error) {
+      if (error instanceof BodyError) return null;
+      throw error;
+    }
+    let form: SafeHtml;
+    try {
+      form = renderForm(action, { values });
+    } catch {
+      // A form the page must supply values for (a required hidden field) and
+      // the post left them out: the page it came from has them.
+      return null;
+    }
+    const response = await simplePage(ctx, 429, action.title, action.description, html`<h1>${action.title}</h1><p role="alert">${message}</p>${form}${back ? html`<p><a href="${back}">Back</a></p>` : ''}`);
+    response.headers.set('cache-control', 'no-store');
     return response;
   }
 

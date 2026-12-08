@@ -31,43 +31,95 @@ describe('action rate limiting', () => {
     expect(await refused.text()).toContain('<h1>Too many requests</h1>');
   });
 
-  it('sends a person\'s form post back to the page it came from, with how long to wait', async () => {
-    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message' }) }, run: () => ({ message: 'Sent.' }) });
+  it('answers a person\'s form post with its form, filled in as they left it, and how long to wait', async () => {
+    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message', multiline: true }), topic: field.choice({ label: 'Topic', options: [{ value: 'cloud', label: 'Cloud' }, { value: 'seo', label: 'SEO' }] }) }, run: () => ({ message: 'Sent.' }) });
     const page = definePage({ path: '/contact', head: { title: 'Contact', description: 'Contact us.' }, render: () => <h1>Contact</h1> });
-    const events: { outcome: string; status: number }[] = [];
+    const events: { outcome: string; status: number; fields: string[] }[] = [];
     const listen = definePlugin({ name: 'listen', setup: (api) => api.onAction((e) => events.push(e)) });
     const app = createApp({ origin, pages: [home, page], actions: [ping, contact], plugins: [listen], security: { rateLimit: { actions: { limit: 1, windowSeconds: 60 } } } });
     const post = (name: string, headers: Record<string, string>) =>
-      app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', body: new URLSearchParams({ message: 'Private words', note: 'Private words' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...headers } }), { clientAddress: '203.0.113.7' });
+      app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', body: new URLSearchParams({ message: 'Private <words>', topic: 'seo', note: 'Private <words>' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...headers } }), { clientAddress: '203.0.113.7' });
     const from = { referer: `${origin}/contact?topic=cloud` };
     expect((await post('contact', from)).status).toBe(303);
-    for (const name of ['contact', 'ping']) {
+    for (const [name, title] of [['contact', 'Contact'], ['ping', 'Ping']] as const) {
       const refused = await post(name, from);
-      expect(refused.status, name).toBe(303);
-      expect(refused.headers.get('location')).toBe('/contact?topic=cloud');
+      expect(refused.status, name).toBe(429);
       expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
       expect(refused.headers.get('cache-control')).toBe('no-store');
-      const cookie = refused.headers.getSetCookie()[0]!.split(';')[0]!;
-      const shown = await (await app.fetch(new Request(`${origin}/contact?topic=cloud`, { headers: { cookie } }))).text();
-      expect(shown).toMatch(/<p class="px-notice" data-kind="error" tabindex="-1" autofocus>Too many requests\. Please wait \d+ seconds? and try again\.<\/p><h1>Contact<\/h1>/);
-      // What was typed is never carried in the cookie or the address.
-      expect(atob(cookie.split('=')[1]!.replaceAll('-', '+').replaceAll('_', '/'))).not.toContain('Private');
+      // Nothing is stored for later: no cookie, no redirect.
+      expect(refused.headers.get('set-cookie')).toBeNull();
+      expect(refused.headers.get('location')).toBeNull();
+      const body = await refused.text();
+      expect(body).toMatch(new RegExp(`<h1>${title}</h1><p role="alert">Too many requests\\. Please wait \\d+ seconds? and try again\\.</p>`));
+      expect(body).toContain(`action="/actions/${name}"`);
+      // What they typed comes back, escaped, so sending again after the wait needs no retyping.
+      expect(body).toContain('Private &lt;words&gt;');
+      expect(body).not.toContain('Private <words>');
+      if (name === 'contact') expect(body).toMatch(/<option value="seo" selected>/);
+      expect(body).toContain('<a href="/contact?topic=cloud">Back</a>');
     }
-    // The admin still sees a flood: recorded as refused with 429, not as the redirect.
+    // The admin still sees a flood, recorded as refused with 429, and never the values.
     expect(events.filter((e) => e.outcome === 'refused').map((e) => e.status)).toEqual([429, 429]);
-    // Scripts and agents still get 429 with Retry-After.
+    expect(JSON.stringify(events)).not.toContain('Private');
+    // Scripts and agents still get 429 with Retry-After, and the body is not read for them.
     const json = await post('ping', { ...from, accept: 'application/json' });
     expect(json.status).toBe(429);
     expect(json.headers.get('retry-after')).toBeTruthy();
-    // A fetch from a script, or no page of this site to go back to: the 429 page, with a way back.
-    for (const headers of [{ ...from, 'sec-fetch-mode': 'cors' }, { referer: 'https://evil.example/contact' }, { referer: `${origin}/actions/contact` }, {}]) {
-      const res = await post('contact', headers);
+    expect(await json.text()).not.toContain('Private');
+  });
+
+  it('sends a form post back with a notice when its form cannot be filled in cheaply', async () => {
+    let loads = 0;
+    const book = defineAction({ name: 'book', title: 'Book', description: 'Books a slot.', risk: 'write', public: true, agents: false, input: { slot: field.choice({ label: 'Slot', options: () => (loads++, [{ value: 'a', label: 'A' }]) }) }, run: () => ({ message: 'Booked.' }) });
+    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message' }) }, run: () => ({ message: 'Sent.' }) });
+    const page = definePage({ path: '/contact', head: { title: 'Contact', description: 'Contact us.' }, render: () => <h1>Contact</h1> });
+    const app = createApp({ origin, pages: [home, page], actions: [book, contact], security: { rateLimit: { actions: { limit: 1, windowSeconds: 60 } } } });
+    const send = (name: string, body: BodyInit, headers: Record<string, string>) =>
+      app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', body, headers: { origin, 'sec-fetch-site': 'same-origin', referer: `${origin}/contact`, ...headers } }), { clientAddress: '198.51.100.9' });
+    const form = { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+    await send('contact', new URLSearchParams({ message: 'hi' }), form);
+    loads = 0;
+    const multipart = new FormData();
+    multipart.set('message', 'Private words');
+    const cases: [string, BodyInit, Record<string, string>][] = [
+      // Options loaded per request would make each refused request cost a query.
+      ['book', new URLSearchParams({ slot: 'a' }), form],
+      // Multipart may carry files, and is not read.
+      ['contact', multipart, { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }],
+      // Without Fetch Metadata it may not be a browser: the body is not read.
+      ['contact', new URLSearchParams({ message: 'Private words' }), { 'content-type': 'application/x-www-form-urlencoded' }],
+      // Too big to read for a refused request.
+      ['contact', new URLSearchParams({ message: 'x'.repeat(70_000) }), form],
+    ];
+    for (const [name, body, headers] of cases) {
+      const refused = await send(name, body, headers);
+      expect(refused.status, `${name} ${JSON.stringify(headers)}`).toBe(303);
+      expect(refused.headers.get('location')).toBe('/contact');
+      expect(refused.headers.get('retry-after')).toBeTruthy();
+      const cookie = refused.headers.getSetCookie()[0]!.split(';')[0]!;
+      expect(atob(cookie.split('=')[1]!.replaceAll('-', '+').replaceAll('_', '/'))).not.toContain('Private');
+      const shown = await (await app.fetch(new Request(`${origin}/contact`, { headers: { cookie } }))).text();
+      expect(shown).toMatch(/<p class="px-notice" data-kind="error" tabindex="-1" autofocus>Too many requests\. Please wait \d+ seconds? and try again\.<\/p><h1>Contact<\/h1>/);
+    }
+    expect(loads).toBe(0);
+  });
+
+  it('shows the 429 page with a way back when there is no page of this site to return to', async () => {
+    const contact = defineAction({ name: 'contact', title: 'Contact', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message' }) }, run: () => ({ message: 'Sent.' }) });
+    const app = createApp({ origin, pages: [home], actions: [contact], security: { rateLimit: { actions: { limit: 1, windowSeconds: 60 } } } });
+    const post = (headers: Record<string, string>) =>
+      app.fetch(new Request(`${origin}/actions/contact`, { method: 'POST', body: new URLSearchParams({ message: 'Private words' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', ...headers } }), { clientAddress: '192.0.2.4' });
+    await post({});
+    // A fetch from a script, or no page of this site to go back to.
+    for (const headers of [{ referer: `${origin}/`, 'sec-fetch-mode': 'cors' }, { referer: 'https://evil.example/contact' }, { referer: `${origin}/actions/contact` }, {}]) {
+      const res = await post(headers);
       expect(res.status, JSON.stringify(headers)).toBe(429);
       expect(res.headers.get('retry-after')).toBeTruthy();
       const body = await res.text();
       expect(body).toContain('<h1>Too many requests</h1>');
-      expect(body).toMatch(/<p><a href="(\/|\/contact\?topic=cloud)">Back<\/a><\/p>/);
+      expect(body).toMatch(/<p><a href="\/">Back<\/a><\/p>/);
       expect(body).not.toContain('evil.example');
+      expect(body).not.toContain('Private');
     }
   });
 
