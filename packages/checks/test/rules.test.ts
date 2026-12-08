@@ -324,6 +324,19 @@ describe('prompt injection rules', () => {
     expect(found(`<div id="b">${link}</div>`)).not.toContain('agents/in-place-script');
   });
 
+  it('warns when a form or link also updates a region that is missing, its own, or nested with its own', () => {
+    const form = (also: string) => `<div id="b"><form method="post" action="/actions/book" aria-label="Book" px-action="book" px-description="Books." px-target="b" px-also="${also}"><label for="n">Name</label><input id="n" name="name"><p id="inside">1</p></form></div><p id="count">0</p><script type="module" src="/pexis/in-place.js"></script>`;
+    const rule = (body: string) => run2(body).filter((f) => f.rule === 'agents/also-region');
+    expect(rule(form('count'))).toEqual([]);
+    expect(rule(form('gone'))[0]?.message).toMatch(/"gone", which is not the id of an element/);
+    expect(rule(form('b'))[0]?.message).toMatch(/its own target/);
+    expect(rule(form('inside'))[0]?.message).toMatch(/inside its target "b"/);
+    expect(rule(form('count gone b'))).toHaveLength(2);
+    expect(rule(form('gone'))[0]?.severity).toBe('warning');
+    const link = '<div id="b"><a href="/deals?page=2#b" px-target="b" px-also="total">Next</a></div><script type="module" src="/pexis/in-place.js"></script>';
+    expect(rule(link)[0]?.message).toMatch(/^This link also updates "total"/);
+  });
+
   it('compares page actions with the tools the server declares', () => {
     const document = new DOMParser().parseFromString(good, 'text/html');
     const tool = {

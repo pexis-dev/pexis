@@ -375,6 +375,25 @@ describe('updateInPlace', () => {
     document.head.innerHTML = '';
   });
 
+  it('updates the other regions a streamed result names', async () => {
+    const badge = document.createElement('p');
+    badge.id = 'badge';
+    badge.textContent = '0';
+    document.body.append(badge);
+    const s = streamed();
+    fetchMock.mockResolvedValue(s.res);
+    submit('#note form');
+    await settle();
+    s.event('append', 'Working');
+    s.event('done', { status: 200, swap: 'region', url: null, also: 'badge', html: `<p class="px-result" data-kind="ok" tabindex="-1">Answered.</p>${fragmentForm('x')}<template px-region="badge">1</template>` });
+    s.end();
+    await settle();
+    await settle();
+    expect(badge.textContent).toBe('1');
+    expect(document.querySelector('#note template')).toBeNull();
+    badge.remove();
+  });
+
   it('says the result is unconfirmed when the stream ends without its result, and never resends', async () => {
     const s = streamed();
     fetchMock.mockResolvedValue(s.res);

@@ -104,7 +104,44 @@ export function updateInPlace(doc: Document = document): void {
     status: number;
     swap: string | null;
     url: string | null;
+    also: string | null;
     html: string;
+  }
+
+  // Whether an element can take another region's content: not one that holds
+  // the region or sits inside it, since replacing one would undo or repeat the
+  // other, and not one in content from users, where an id could be planted.
+  const apart = (el: Element, region: HTMLElement): boolean => !el.contains(region) && !region.contains(el) && !el.closest('[px-trust="untrusted"], [data-px-trust="untrusted"]');
+
+  // Other regions a form or link updates with its own (px-also), each once, at most 8.
+  function othersOf(el: Element, region: HTMLElement, id: string): string[] {
+    const ids: string[] = [];
+    for (const other of (attr(el, 'also') ?? '').split(/\s+/)) {
+      if (!ID.test(other) || other === id || ids.includes(other)) continue;
+      const found = doc.getElementById(other);
+      if (found && apart(found, region)) ids.push(other);
+    }
+    return ids.slice(0, 8);
+  }
+
+  // The other regions' content, from the end of the fragment: one
+  // <template px-region> per id the reply named, in the same order. They are
+  // taken out, so the region gets only its own content; a reply whose ends do
+  // not match gets none of them applied.
+  function takeOthers(content: DocumentFragment, named: string | null): [HTMLElement, DocumentFragment][] {
+    const ids = (named ?? '').split(' ').filter(Boolean);
+    const found: HTMLTemplateElement[] = [];
+    let last = content.lastElementChild;
+    for (let i = ids.length - 1; i >= 0; i--) {
+      if (last?.tagName !== 'TEMPLATE' || last.getAttribute('px-region') !== ids[i]) {
+        for (const t of Array.from(content.children)) if (t.tagName === 'TEMPLATE' && t.hasAttribute('px-region')) t.remove();
+        return [];
+      }
+      found.unshift(last as HTMLTemplateElement);
+      last = last.previousElementSibling;
+    }
+    for (const t of found) t.remove();
+    return found.map((t) => [doc.getElementById(t.getAttribute('px-region')!), t.content] as const).filter((pair): pair is [HTMLElement, DocumentFragment] => pair[0] !== null);
   }
 
   // Text an action shows while it runs (ctx.partial), as server-sent events:
@@ -154,7 +191,7 @@ export function updateInPlace(doc: Document = document): void {
         const parsed: unknown = JSON.parse(data);
         if (name === 'done') {
           const d = parsed as Partial<Done>;
-          return typeof d.status === 'number' && typeof d.html === 'string' ? { status: d.status, swap: typeof d.swap === 'string' ? d.swap : null, url: typeof d.url === 'string' ? d.url : null, html: d.html } : null;
+          return typeof d.status === 'number' && typeof d.html === 'string' ? { status: d.status, swap: typeof d.swap === 'string' ? d.swap : null, url: typeof d.url === 'string' ? d.url : null, also: typeof d.also === 'string' ? d.also : null, html: d.html } : null;
         }
         if (typeof parsed !== 'string') continue;
         if (name === 'append') text += parsed;
@@ -181,7 +218,8 @@ export function updateInPlace(doc: Document = document): void {
   let shownAt = win.location.pathname + win.location.search;
 
   // `form` is what was used: a form, or the link for a link (index null).
-  async function send(region: HTMLElement, form: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams | null, submitter: Submitter | null, index: number | null, mode: AddressMode = 'replace'): Promise<void> {
+  // `also` names the other regions to update with this one.
+  async function send(region: HTMLElement, form: HTMLElement, id: string, method: 'get' | 'post', url: URL, params: URLSearchParams | null, submitter: Submitter | null, index: number | null, mode: AddressMode = 'replace', also: string[] = []): Promise<void> {
     busy.add(region);
     region.setAttribute('aria-busy', 'true');
     // aria-disabled, not disabled: a disabled button loses focus.
@@ -206,6 +244,7 @@ export function updateInPlace(doc: Document = document): void {
       // Px-Stream: this script can show text the action sends while it runs.
       const headers: Record<string, string> = { accept: 'text/html', 'px-target': id, 'px-page': page, 'px-stream': '1' };
       if (index !== null) headers['px-form'] = String(index);
+      if (also.length) headers['px-also'] = also.join(' ');
       // The sheets the page has, so the reply brings only rules it lacks;
       // left out when too long for a header, and the reply brings them all.
       const held = [...sheetsHeld()].join(' ');
@@ -260,6 +299,8 @@ export function updateInPlace(doc: Document = document): void {
     const content = template.content;
     adoptStyles(content);
     const status = done ? done.status : response!.status;
+    // Checked again here: the page may have changed while the reply was out.
+    const others = takeOthers(content, done ? done.also : response!.headers.get('px-also')).filter(([el]) => apart(el, region));
     // A page sent in place (a search that goes to a page) names its address,
     // so the address bar, a reload and a shared link show the same results.
     const address = done ? done.url : response!.headers.get('px-url');
@@ -275,6 +316,7 @@ export function updateInPlace(doc: Document = document): void {
           win!.history.replaceState(mark(state), '', win!.location.href);
           win!.history.pushState(mark(null), '', next.href);
           paged.add(id);
+          for (const [el] of others) paged.add(el.id);
         } else win!.history.replaceState(win!.history.state, '', next.href);
         shownAt = win!.location.pathname + win!.location.search;
       }
@@ -291,6 +333,7 @@ export function updateInPlace(doc: Document = document): void {
       shown.el?.remove();
       if (whole || content.querySelector('form')) region.replaceChildren(content);
       else showMessage(region, content, form);
+      for (const [el, part] of others) el.replaceChildren(part);
     };
     const motion = !win!.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const transition = (doc as Document & { startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void>; ready?: Promise<void>; finished?: Promise<void> } }).startViewTransition;
@@ -335,7 +378,7 @@ export function updateInPlace(doc: Document = document): void {
     if (url.pathname === win.location.pathname && url.search === win.location.search && url.hash) return;
     event.preventDefault();
     if (busy.has(region)) return;
-    void send(region, link, id, 'get', url, null, null, null, 'push');
+    void send(region, link, id, 'get', url, null, null, null, 'push', othersOf(link, region, id));
   });
 
   // Back or Forward to an address a link showed, or to the one before it:
@@ -386,6 +429,6 @@ export function updateInPlace(doc: Document = document): void {
     // The server counts the same way: forms for this action that name this region.
     const name = attr(form, 'action');
     const index = Array.from(region.querySelectorAll('form')).filter((f) => attr(f, 'action') === name && attr(f, 'target') === id).indexOf(form);
-    void send(region, form, id, method, url, params, submitter, Math.max(index, 0), 'replace');
+    void send(region, form, id, method, url, params, submitter, Math.max(index, 0), 'replace', othersOf(form, region, id));
   });
 }

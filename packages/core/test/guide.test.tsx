@@ -322,6 +322,26 @@ describe('the guide’s plugin sections', () => {
     expect(await reply.text()).toMatch(/^<ul><li>Ada, 2026-12-24<\/li><\/ul><p class="px-result" data-kind="ok" tabindex="-1">Booked for Ada.<\/p><form/);
   });
 
+  it('one reply updates a count in the layout, as written', async () => {
+    expect(guide).toContain("<ActionForm action={addToCart} target=\"dishes\" also={['cart-count']} />");
+    expect(guide).toContain('<Region id="cart-count">{count} in your cart</Region>');
+    const cart: string[] = [];
+    const addToCart = defineAction({ name: 'add_to_cart', title: 'Add to cart', description: 'Adds a dish.', risk: 'write', public: true, input: { dish: field.text({ label: 'Dish' }) }, run: (input) => { cart.push(input.dish); return { message: `Added ${input.dish}. ${cart.length} in your cart.` }; } });
+    const layout = defineLayout(() => {
+      const count = cart.length;
+      return <><header><Region id="cart-count">{count} in your cart</Region></header><main><Region id="dishes"><ActionForm action={addToCart} target="dishes" also={['cart-count']} /></Region></main></>;
+    });
+    const home = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p>Today</p> });
+    const origin = 'http://localhost:3000';
+    const app = createApp({ origin, layout, pages: [home], actions: [addToCart] });
+    expect(await (await app.fetch(new Request(`${origin}/`))).text()).toContain('px-target="dishes" px-also="cart-count"');
+    const reply = await app.fetch(new Request(`${origin}/actions/add_to_cart`, { method: 'POST', body: new URLSearchParams({ dish: 'soup' }), headers: { origin, 'px-target': 'dishes', 'px-page': '/', 'px-also': 'cart-count' } }));
+    expect(reply.headers.get('px-also')).toBe('cart-count');
+    const body = await reply.text();
+    expect(body).toContain('Added soup. 1 in your cart.');
+    expect(body).toMatch(/<template px-region="cart-count">1 in your cart<\/template>$/);
+  });
+
   it('an attribute selector in a css value needs no quotes, as written', () => {
     expect(guide).toContain("  [name=${field}] { font-weight: 600; }\n  [name='${field}.confirm'] { font-weight: 400; }");
     const field = 'email';

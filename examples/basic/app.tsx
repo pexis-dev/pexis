@@ -264,6 +264,11 @@ const SiteLayout = defineLayout(({ children }) => (
       <nav aria-label="Main" class={navStyle}>
         <NavLink href="/">Aster</NavLink> <NavLink href="/menu">Menu</NavLink>
       </nav>
+      {/* Booking or canceling on the home page updates this too, in the same
+          reply (also on the forms), though it is in the layout. */}
+      <Region id="booked">
+        {bookings.length} {bookings.length === 1 ? 'table' : 'tables'} booked
+      </Region>
     </header>
     <main>{children}</main>
     <footer>
@@ -332,9 +337,9 @@ const home = definePage({
               ))}
             </ul>
           )}
-          <ActionForm action={bookTable} target="booking" />
+          <ActionForm action={bookTable} target="booking" also={['booked']} />
           <h3>Cancel a booking</h3>
-          <ActionForm action={cancelBooking} target="booking" idPrefix="cancel" />
+          <ActionForm action={cancelBooking} target="booking" idPrefix="cancel" also={['booked']} />
         </Region>
       </section>
 

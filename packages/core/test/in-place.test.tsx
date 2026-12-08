@@ -523,7 +523,7 @@ describe('text shown while an action runs', () => {
       return { message: `Answered ${input.question}.` };
     },
   });
-  const assistantPage = definePage({ path: '/assistant', head: { title: 'Assistant', description: 'Assistant.' }, render: () => <Region id="chat"><ActionForm action={steps} target="chat" /></Region> });
+  const assistantPage = definePage({ path: '/assistant', head: { title: 'Assistant', description: 'Assistant.' }, render: () => <><Region id="badge">Ready</Region><Region id="chat"><ActionForm action={steps} target="chat" also={['badge']} /></Region></> });
   const streamed = createApp({ origin, pages: [assistantPage], actions: [steps] });
   const ask = (question: string, headers: Record<string, string> = {}) =>
     streamed.fetch(new Request(`${origin}/actions/ask_assistant`, { method: 'POST', body: form({ question }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'chat', 'px-page': '/assistant', 'px-stream': '1', ...headers } }));
@@ -552,6 +552,15 @@ describe('text shown while an action runs', () => {
     expect(done.html).toBe(plain);
     expect(done.html).toContain('Answered yield.');
     expect(events).toHaveLength(4);
+  });
+
+  it('names the other regions it added in the last event', async () => {
+    const events = eventsOf(await (await ask('yield', { 'px-also': 'badge' })).text());
+    const [kind, done] = events.at(-1)!;
+    expect(kind).toBe('done');
+    expect(done.also).toBe('badge');
+    expect(done.html.endsWith('<template px-region="badge">Ready</template>')).toBe(true);
+    expect(eventsOf(await (await ask('yield')).text()).at(-1)![1].also).toBeNull();
   });
 
   it('answers as before when the action finishes without text, or the script cannot read a stream', async () => {

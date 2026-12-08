@@ -1,5 +1,5 @@
 import { peekContext } from './context.js';
-import { checkTarget, renderForm, TARGET_ID, type FormOptions, type FormState } from './form.js';
+import { checkAlso, checkTarget, renderForm, TARGET_ID, type FormOptions, type FormState } from './form.js';
 import { html, type Markup, type SafeHtml } from './html.js';
 import { loadOptions } from './schema.js';
 import { Fragment, jsx, type Child } from './jsx-runtime.js';
@@ -29,6 +29,15 @@ export interface ActionFormProps {
    * @experimental
    */
   target?: string;
+  /**
+   * Other regions the same reply updates, by id, such as a cart count in the
+   * site's header that changes when this form adds to the cart. With
+   * JavaScript on, the server renders them from the same rendering of the
+   * page as the target; with it off, the whole page loads anyway. Needs target.
+   *
+   * @experimental
+   */
+  also?: readonly string[];
   /**
    * The submit button's text for this form, such as "Search again" on a
    * results page, instead of the action's title. The form's name and the
@@ -79,6 +88,10 @@ export interface InPlaceRender {
   seen?: number;
   /** The region's content, once it has rendered. */
   captured?: Markup;
+  /** Other regions the same reply updates (Px-Also), by id. */
+  also?: readonly string[];
+  /** The content of each of those regions the render has met. */
+  others?: Map<string, Markup>;
 }
 
 function inPlaceRender(ctx: Context | undefined): InPlaceRender | undefined {
@@ -147,6 +160,7 @@ export function Region({ id, as = 'div', children, ...rest }: RegionProps): Mark
     const rendering = inPlaceRender(ctx);
     // Rendering the page again for this region: keep its content for the reply.
     if (rendering?.region === id) rendering.captured = jsx(Fragment, { children });
+    else if (rendering?.also?.includes(id)) (rendering.others ??= new Map()).set(id, jsx(Fragment, { children }));
   }
   return jsx(as, { ...rest, id, children });
 }
@@ -182,6 +196,10 @@ function actionForm(props: ActionFormProps): SafeHtml {
   if (props.url) options.url = props.url;
   if (props.idPrefix) options.idPrefix = props.idPrefix;
   if (props.submitLabel !== undefined) options.submitLabel = props.submitLabel;
+  if (props.also?.length) {
+    checkAlso(props.action, props.target, props.also);
+    options.also = props.also;
+  }
   if (props.target === undefined) return renderForm(props.action, state, options);
   checkTarget(props.action, props.target);
   const ctx = peekContext();

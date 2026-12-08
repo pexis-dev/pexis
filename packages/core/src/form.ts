@@ -33,6 +33,13 @@ export interface FormOptions {
    */
   target?: string;
   /**
+   * The ids of other regions the same reply updates with JavaScript on
+   * (px-also), such as a count in the site's header. Needs target.
+   *
+   * @experimental
+   */
+  also?: readonly string[];
+  /**
    * The submit button's text, such as "Search again", instead of the
    * action's title. The form's name, and the tool agents see, keep the title.
    *
@@ -43,6 +50,16 @@ export interface FormOptions {
 
 /** What a px-target value must look like: an id that is safe to send as a header. */
 export const TARGET_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+/** Throws when also cannot name other regions for a form with this target. */
+export function checkAlso(action: Action, target: string | undefined, also: readonly string[]): void {
+  if (target === undefined) throw new Error(`"${action.name}" names other regions to update (also) without a target. Give it the id of the <Region> around the form as target.`);
+  if (also.length > 8) throw new Error(`"${action.name}" names ${also.length} other regions to update (also); 8 at most.`);
+  for (const id of also) {
+    if (!TARGET_ID.test(id)) throw new Error(`The region "${id}" in also for "${action.name}" must start with a letter and use only letters, digits, hyphens and underscores (64 characters at most).`);
+    if (id === target) throw new Error(`"${action.name}" names its own target "${id}" in also; also is for other regions.`);
+  }
+}
 
 /** Throws when target cannot name an in-place region for this action. */
 export function checkTarget(action: Action, target: string): void {
@@ -296,6 +313,7 @@ ${current.blocks}
  */
 export function renderForm(action: Action, state: FormState = {}, options: FormOptions = {}): SafeHtml {
   if (options.target !== undefined) checkTarget(action, options.target);
+  if (options.also?.length) checkAlso(action, options.target, options.also);
   const prefix = options.idPrefix ?? options.target ?? action.name;
   const url = options.url ?? `/actions/${action.name}`;
   if (options.submitLabel !== undefined && options.submitLabel.trim() === '') throw new Error(`The submit label for "${action.name}" is empty; leave it out to use the action's title.`);
@@ -311,7 +329,7 @@ export function renderForm(action: Action, state: FormState = {}, options: FormO
   const guard = !hasList ? '' : confirmStep(action) !== undefined ? html`<button type="submit" disabled hidden>${label}</button>
 ` : html`<button type="submit" hidden>${label}</button>
 `;
-  const target = options.target === undefined ? '' : html` px-target="${options.target}"`;
+  const target = options.target === undefined ? '' : html` px-target="${options.target}"${options.also?.length ? html` px-also="${[...new Set(options.also)].join(' ')}"` : ''}`;
   if (action.agents === false) {
     // A people-only action: a plain form, marked so agent tooling leaves it alone.
     const files = Object.values(action.input).some((f) => f.kind === 'file') ? raw(' enctype="multipart/form-data"') : '';

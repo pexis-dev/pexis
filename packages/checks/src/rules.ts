@@ -694,6 +694,37 @@ const targetRegion = page({
       })),
 });
 
+const alsoRegion = page({
+  id: 'agents/also-region',
+  category: 'agents',
+  evidence: 'pexis',
+  // The form still updates its own region; only the other one goes stale: a warning.
+  severity: 'warning',
+  summary: 'The other regions a form or link updates (px-also) are on the page, outside its own region.',
+  check: ({ document }) =>
+    all(document, TARGETED)
+      .filter((el) => !el.closest(UNTRUSTED))
+      .flatMap((el) => {
+        const target = el.getAttribute('px-target') ?? el.getAttribute('data-px-target') ?? '';
+        const region = document.getElementById(target);
+        const kind = el.tagName === 'A' ? 'link' : 'form';
+        return (el.getAttribute('px-also') ?? el.getAttribute('data-px-also') ?? '')
+          .split(/\s+/)
+          .filter(Boolean)
+          .flatMap((id) => {
+            const other = document.getElementById(id);
+            const problem = !other
+              ? 'is not the id of an element on this page'
+              : id === target
+                ? 'is its own target'
+                : region && (other.contains(region) || region.contains(other))
+                  ? `is inside its target "${target}" or around it, so it is updated with it already`
+                  : null;
+            return problem ? [{ message: `This ${kind} also updates "${id}", which ${problem}. It is left as it is. Wrap the part to update in <Region id="${id}">, outside the ${kind}'s own region.`, element: describeElement(el) }] : [];
+          });
+      }),
+});
+
 // --- Generative engines (GEO) ------------------------------------------------
 
 const markdownAlternate = page({
@@ -934,6 +965,7 @@ export const rules: readonly Rule[] = [
   undeclaredForm,
   inPlaceScript,
   targetRegion,
+  alsoRegion,
   markdownAlternate,
   markdownParity,
   serverRenderedText,

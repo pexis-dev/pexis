@@ -50,6 +50,27 @@ test.describe('forms that update in place', () => {
     expect(problems).toEqual([]);
   });
 
+  test('a booking also updates the count in the header, from the same reply', async ({ page }) => {
+    const problems = watchForProblems(page);
+    await page.goto('/');
+    await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
+    const count = page.locator('header #booked');
+    const before = Number((await count.textContent())!.trim().split(' ')[0]);
+    const replies: string[] = [];
+    page.on('response', (r) => {
+      if (r.url().endsWith('/actions/book_table')) replies.push(r.headers()['px-also'] ?? '');
+    });
+    const form = await fillBooking(page);
+    await form.getByRole('button', { name: 'Book a table' }).click();
+    await expect(page.locator('#booking .px-result')).toBeFocused();
+    // Other tests book tables on the same server too, so at least one more.
+    await expect.poll(async () => Number((await count.textContent())!.trim().split(' ')[0])).toBeGreaterThan(before);
+    await expect(count).toHaveText(/^\d+ tables? booked$/);
+    expect(replies).toEqual(['booked']);
+    expect(await page.locator('template').count()).toBe(0);
+    expect(problems).toEqual([]);
+  });
+
   test('the server’s errors appear on the fields, and focus moves to the first one', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);

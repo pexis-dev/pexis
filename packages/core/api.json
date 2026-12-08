@@ -439,6 +439,15 @@
               "deprecated": null
             },
             {
+              "name": "also",
+              "type": "readonly string[]",
+              "required": false,
+              "default": null,
+              "description": "Other regions the same reply updates, by id, such as a cart count in the\nsite's header that changes when this form adds to the cart. With\nJavaScript on, the server renders them from the same rendering of the\npage as the target; with it off, the whole page loads anyway. Needs target.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "submitLabel",
               "type": "string",
               "required": false,
@@ -2957,6 +2966,15 @@
               "required": false,
               "default": null,
               "description": "The id of the element around the form that its result replaces with\nJavaScript on (px-target). Field ids then start with it, unless idPrefix\nis given.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "also",
+              "type": "readonly string[]",
+              "required": false,
+              "default": null,
+              "description": "The ids of other regions the same reply updates with JavaScript on\n(px-also), such as a count in the site's header. Needs target.",
               "stability": "experimental",
               "deprecated": null
             },

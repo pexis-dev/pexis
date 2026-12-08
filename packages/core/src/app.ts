@@ -371,6 +371,35 @@ function fragmentTarget(ctx: Context, action: Action): string | null {
 }
 
 /**
+ * The other regions an in-place request asks to update with its own
+ * (Px-Also): valid ids, never the target, each once, at most 8. Invalid ones
+ * are dropped, as an invalid Px-Target is.
+ */
+function alsoIds(ctx: Context, target: string): string[] {
+  const ids = new Set((ctx.request.headers.get('px-also') ?? '').split(' ').filter((id) => TARGET_ID.test(id) && id !== target));
+  return [...ids].slice(0, 8);
+}
+
+/** A region rendered again for an in-place reply, and the other regions the request asked for that the page has. */
+interface RenderedRegion {
+  content: string;
+  others: [id: string, content: string][];
+}
+
+/**
+ * The reply that replaces a region (Px-Swap: region): its content, then one
+ * <template px-region> per other region, named in Px-Also in the same order,
+ * so the script can tell them from the region's own content.
+ */
+function regionFragment(ctx: Context, target: string, status: number, content: SafeHtml, others: RenderedRegion['others']): Response {
+  const templates = others.map(([id, body]) => html`<template px-region="${id}">${raw(body)}</template>`);
+  const response = fragment(ctx, target, status, html`${content}${templates}`);
+  response.headers.set('px-swap', 'region');
+  if (others.length) response.headers.set('px-also', others.map(([id]) => id).join(' '));
+  return response;
+}
+
+/**
  * An HTML fragment for an in-place region. It echoes Px-Target, which is how
  * the script knows the reply is meant for that region and not some other
  * page. Its own policy keeps it inert if it is ever opened as a document.
@@ -456,9 +485,9 @@ function partialStream() {
             console.warn(`[pexis] Action "${action}" set a cookie after it began showing text, so the browser did not get it. Start a session before an action that streams.`);
           }
           const html = final.headers.get('px-target') === target && (final.headers.get('content-type') ?? '').startsWith('text/html') ? await final.text() : null;
-          event('done', { status: final.status, swap: final.headers.get('px-swap'), url: final.headers.get('px-url'), html });
+          event('done', { status: final.status, swap: final.headers.get('px-swap'), url: final.headers.get('px-url'), also: final.headers.get('px-also'), html });
         })
-        .catch(() => event('done', { status: 500, swap: null, url: null, html: null }))
+        .catch(() => event('done', { status: 500, swap: null, url: null, also: null, html: null }))
         .finally(close);
       return new Response(body, {
         status: 200,
@@ -1080,11 +1109,12 @@ export function createApp(options: AppOptions): App {
 
   /**
    * Renders the page at path again, as the same person, and returns the
-   * content of its <Region id={region}>, or null when there is no such page or
-   * region, or the page or the app's middleware sends the person elsewhere.
-   * Only the page's body is rendered: the layout cannot hold regions. form
-   * carries the state of the form that was just sent, so it comes back with
-   * its values and errors.
+   * content of its <Region id={region}> and of each region in also that it
+   * has, or null when there is no such page or region, or the page or the
+   * app's middleware sends the person elsewhere. The layout is rendered too
+   * only when the page's own render lacks one of them: a count in the site's
+   * header lives there. form carries the state of the form that was just
+   * sent, so it comes back with its values and errors.
    *
    * After an action, the app's own middleware runs again for the page's
    * address (withMiddleware), so a page it protects is protected here too, as
@@ -1092,18 +1122,18 @@ export function createApp(options: AppOptions): App {
    * request and set up what it provides (the session, the database); running
    * it again would read a session the action has not saved yet.
    */
-  async function renderRegion(path: string, ctx: Context, region: string, form?: InPlaceRender['form'], withMiddleware = false): Promise<string | null> {
+  async function renderRegion(path: string, ctx: Context, region: string, form?: InPlaceRender['form'], withMiddleware = false, also: string[] = []): Promise<RenderedRegion | null> {
     // Only a path on this site: "//host" or "https://host" would resolve elsewhere.
     const url = path.startsWith('/') && path.length <= 2048 ? onSite(path, ctx.url) : null;
     if (!url) return null;
     const rewritten = applyRewrites(url);
     const found = matchPage(rewritten.pathname);
     if (!found) return null;
-    const rendering: InPlaceRender = { region, ...(form ? { form } : {}) };
+    const rendering: InPlaceRender = { region, ...(form ? { form } : {}), ...(also.length ? { also } : {}) };
     // Its own response: what the page's load() sets (caching, a status, a
     // cookie) belongs to a page load, never to this reply, which must not be cached.
     const pageCtx = { ...ctx, ...rewritten.context, url, params: found.params, route: { kind: 'page', page: found.page, params: found.params }, response: { headers: new Headers() }, [IN_PLACE]: rendering } as Context;
-    let captured: string | null = null;
+    let captured: RenderedRegion | null = null;
     const render = async (): Promise<Response> => {
       const page = found.page;
       let data: unknown;
@@ -1111,8 +1141,18 @@ export function createApp(options: AppOptions): App {
         data = await page.load(pageCtx);
         if (isSignal(data)) return new Response(null, { status: 204 });
       }
-      await page.render({ data, ctx: pageCtx, params: pageCtx.params });
-      if (rendering.captured !== undefined) captured = (await rendering.captured).value;
+      const body = await page.render({ data, ctx: pageCtx, params: pageCtx.params });
+      const layout = page.layout === undefined ? appLayout : page.layout;
+      const missing = rendering.captured === undefined || also.some((id) => !rendering.others?.has(id));
+      // Only to find its regions: what the layout renders around them is dropped.
+      if (missing && layout) await renderToString(layout.render({ children: body ?? raw(''), ctx: pageCtx }));
+      if (rendering.captured === undefined) return new Response(null, { status: 204 });
+      const others: RenderedRegion['others'] = [];
+      for (const id of also) {
+        const other = rendering.others?.get(id);
+        if (other !== undefined) others.push([id, (await other).value]);
+      }
+      captured = { content: (await rendering.captured).value, others };
       return new Response(null, { status: 204 });
     };
     const appChain = withMiddleware ? (options.middleware ?? []) : [];
@@ -1306,13 +1346,11 @@ export function createApp(options: AppOptions): App {
     const supplied = hidden.length ? Object.fromEntries(hidden.map(([name]) => [name, typeof input[name] === 'string' ? input[name] : ''])) : undefined;
     const form: NonNullable<InPlaceRender['form']> = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, ...(supplied ? { supplied } : {}), state, overrides: outcome.kind !== 'done', message };
     const page = ctx.request.headers.get('px-page');
-    const region = page === null ? null : await renderRegion(page, ctx, target, form, true);
+    const region = page === null ? null : await renderRegion(page, ctx, target, form, true, alsoIds(ctx, target));
     if (region === null) return fragment(ctx, target, status, message);
     // Px-Swap: the reply replaces the whole region, even when it holds no form
     // (a list whose last row was just removed).
-    const response = fragment(ctx, target, status, form.placed ? raw(region) : html`${message}${raw(region)}`);
-    response.headers.set('px-swap', 'region');
-    return response;
+    return regionFragment(ctx, target, status, form.placed ? raw(region.content) : html`${message}${raw(region.content)}`, region.others);
   }
 
   async function tooManyRequests(ctx: Context, action: Action, retryAfter: number, target: string | null = null): Promise<Response> {
@@ -1556,11 +1594,10 @@ export function createApp(options: AppOptions): App {
         const id = ctx.request.headers.get('px-target');
         if (id !== null && TARGET_ID.test(id) && ctx.request.method === 'GET' && !wantsJson(ctx)) {
           const path = ctx.url.pathname + ctx.url.search;
-          const region = await renderRegion(path, ctx, id);
+          const region = await renderRegion(path, ctx, id, undefined, false, alsoIds(ctx, id));
           if (region !== null) {
-            const response = fragment(ctx, id, 200, raw(region));
+            const response = regionFragment(ctx, id, 200, raw(region.content), region.others);
             response.headers.set('px-url', path);
-            response.headers.set('px-swap', 'region');
             return response;
           }
         }
