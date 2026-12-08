@@ -87,12 +87,59 @@ const cardsPage = definePage({
     })}`,
 });
 
+// Cards whose Shortlist button becomes "Move back to new" once used: the form
+// that was sent is gone from the new markup while the next card still has
+// one. Each test run names its own board (?board=), so runs never share state.
+const shortlisted = new Set();
+const board = field.text({ label: 'Board', max: 40, hidden: true });
+const shortlistDeal = defineAction({
+  name: 'shortlist_deal',
+  title: 'Shortlist',
+  description: 'Adds a deal to the shortlist.',
+  risk: 'write',
+  public: true,
+  input: { board, listing: field.integer({ label: 'Listing', min: 1, max: 3, hidden: true }) },
+  run: ({ board, listing }) => {
+    shortlisted.add(`${board}:${listing}`);
+    return { message: `Shortlisted deal ${listing}.` };
+  },
+});
+const moveBack = defineAction({
+  name: 'move_back',
+  title: 'Move back to new',
+  description: 'Takes a deal off the shortlist.',
+  risk: 'write',
+  public: true,
+  input: { board, listing: field.integer({ label: 'Listing', min: 1, max: 3, hidden: true }) },
+  run: ({ board, listing }) => {
+    shortlisted.delete(`${board}:${listing}`);
+    return { message: `Moved deal ${listing} back.` };
+  },
+});
+const dealsPage = definePage({
+  path: '/deals',
+  head: { title: 'Deals', description: 'Deals to shortlist.' },
+  render: ({ ctx }) => {
+    const id = ctx.url.searchParams.get('board') ?? 'none';
+    return html`<h1>Deals</h1>${Region({
+      id: 'deals',
+      children: [1, 2, 3].map((n) => {
+        const values = { board: id, listing: n };
+        const form = shortlisted.has(`${id}:${n}`)
+          ? ActionForm({ action: moveBack, target: 'deals', idPrefix: `back-${n}`, values, submitLabel: `Move deal ${n} back` })
+          : ActionForm({ action: shortlistDeal, target: 'deals', idPrefix: `deal-${n}`, values, submitLabel: `Shortlist deal ${n}` });
+        return html`<article aria-labelledby="deal-${n}-name"><h2 id="deal-${n}-name">Deal ${n}</h2>${form}</article>`;
+      }),
+    })}`;
+  },
+});
+
 const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage],
-  actions: [touch, postIt, saveListing],
+  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage],
+  actions: [touch, postIt, saveListing, shortlistDeal, moveBack],
   plugins: [live([counter]), inPlace(), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 

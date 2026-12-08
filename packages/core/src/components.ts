@@ -58,6 +58,13 @@ export interface InPlaceRender {
   form?: {
     action: string;
     index: number;
+    /**
+     * The values of the action's page-supplied fields (`hidden: true`) that
+     * were sent, as text: when the action has any, the copy is the one the
+     * page gives the same values, whatever its place, since the copies before
+     * it may have changed since the page loaded.
+     */
+    supplied?: Record<string, string>;
     state: FormState;
     overrides: boolean;
     /**
@@ -188,10 +195,11 @@ function actionForm(props: ActionFormProps): SafeHtml {
     if (rendering && sent && sent.action === props.action.name && rendering.region === props.target) {
       const index = rendering.seen ?? 0;
       rendering.seen = index + 1;
-      if (index === sent.index) {
+      const isSent = sent.supplied ? Object.entries(sent.supplied).every(([name, value]) => String(props.values?.[name] ?? '') === value) : index === sent.index;
+      if (isSent && !sent.placed) {
         if (sent.overrides || !props.values) state = sent.state;
         options.target = props.target;
-        if (sent.message && !sent.placed) {
+        if (sent.message) {
           sent.placed = true;
           return html`${sent.message}${renderForm(props.action, state, options)}`;
         }

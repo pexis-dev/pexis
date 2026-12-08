@@ -268,6 +268,58 @@ describe('several forms in one region', () => {
   });
 });
 
+// A grid of deals, one card each. A card's Shortlist form becomes Move back
+// once its deal is shortlisted, so the copy that was sent is gone from the
+// new markup, while the cards after it still have theirs.
+describe('cards whose form changes after the action', () => {
+  const shortlisted = new Set<number>();
+  const shortlist = defineAction({
+    name: 'shortlist_deal',
+    title: 'Shortlist',
+    description: 'Adds a deal to the shortlist.',
+    risk: 'write',
+    public: true,
+    input: { listing: field.integer({ label: 'Listing', min: 1, hidden: true }), note: field.text({ label: 'Note', max: 5, optional: true }) },
+    run: ({ listing }) => {
+      shortlisted.add(listing);
+      return { message: `Shortlisted deal ${listing}.` };
+    },
+  });
+  const moveBack = defineAction({ name: 'move_back', title: 'Move back to new', description: 'Takes a deal off the shortlist.', risk: 'write', public: true, input: { listing: field.integer({ label: 'Listing', min: 1, hidden: true }) }, run: ({ listing }) => ({ message: `Moved deal ${listing} back.` }) });
+  const deals = definePage({
+    path: '/deals',
+    head: { title: 'Deals', description: 'Deals.' },
+    render: () => (
+      <Region id="deals">
+        {[1, 2, 3].map((n) => (
+          <article id={`deal-${n}`}>
+            {shortlisted.has(n) ? <ActionForm action={moveBack} values={{ listing: n }} idPrefix={`back-${n}`} target="deals" /> : <ActionForm action={shortlist} values={{ listing: n }} idPrefix={`deal-${n}-f`} target="deals" />}
+          </article>
+        ))}
+      </Region>
+    ),
+  });
+  const grid = createApp({ origin, pages: [deals], actions: [shortlist, moveBack] });
+  const send = (values: Record<string, string>, index: string) =>
+    grid.fetch(new Request(`${origin}/actions/shortlist_deal`, { method: 'POST', body: form(values), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'deals', 'px-page': '/deals', 'px-form': index } }));
+
+  it('shows a refusal on the copy for the same record, never on the next card', async () => {
+    // Card 2 sent, counted as the first copy by a page whose card 1 changed since it loaded.
+    const body = await (await send({ listing: '2', note: 'too long' }, '0')).text();
+    expect(body).toMatch(/<article id="deal-1"><form[^>]*>[\s\S]*?<\/form>\n?<\/article><article id="deal-2"><p class="px-result" data-kind="error"/);
+    expect(body).toMatch(/id="deal-2-f-note"[^>]*aria-invalid="true"[^>]*value="too long"/);
+    expect(body).not.toMatch(/id="deal-1-f-note"[^>]*value="too long"/);
+  });
+
+  it('puts the message at the top of the region when the copy that was sent is gone', async () => {
+    const body = await (await send({ listing: '1' }, '0')).text();
+    expect(body.startsWith('<p class="px-result" data-kind="ok" tabindex="-1">Shortlisted deal 1.</p>')).toBe(true);
+    expect(body.match(/px-result/g)).toHaveLength(1);
+    // Card 2's form keeps its own record.
+    expect(body).toMatch(/id="deal-2-f-listing"[^>]*value="2"/);
+  });
+});
+
 describe('a page sent in place', () => {
   it('answers a GET form that goes to a page with its region, and the address it shows', async () => {
     const res = await app.fetch(new Request(`${origin}/?q=soup`, { headers: { 'px-target': 'filter', accept: 'text/html' } }));

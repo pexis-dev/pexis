@@ -1177,7 +1177,13 @@ export function createApp(options: AppOptions): App {
     // The message goes just before that copy, where the person is: on a long
     // grid of cards, in the card they used, so focusing it does not scroll
     // them back to the top. If that copy is gone, at the top of the region.
-    const form: NonNullable<InPlaceRender['form']> = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, state, overrides: outcome.kind !== 'done', message };
+    // A copy is known by the record the page gave it (its page-supplied
+    // fields), when the action has any: the place in page order moves when a
+    // card before it changes, and would land the message, or the values, on
+    // another card.
+    const hidden = Object.entries(action.input).filter(([, f]) => f.kind !== 'list' && f.hidden);
+    const supplied = hidden.length ? Object.fromEntries(hidden.map(([name]) => [name, typeof input[name] === 'string' ? input[name] : ''])) : undefined;
+    const form: NonNullable<InPlaceRender['form']> = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, ...(supplied ? { supplied } : {}), state, overrides: outcome.kind !== 'done', message };
     const page = ctx.request.headers.get('px-page');
     const region = page === null ? null : await renderRegion(page, ctx, target, form, true);
     if (region === null) return fragment(target, status, message);
