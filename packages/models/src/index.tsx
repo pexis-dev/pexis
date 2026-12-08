@@ -131,6 +131,22 @@ export interface Question<T> {
    * @experimental
    */
   cache?: boolean;
+  /**
+   * Called with the model's reply so far, the whole text each time, while it
+   * writes it, so a page can show the answer as it arrives: in an action
+   * updating a region in place, pass `ctx.partial`. Everything else is as
+   * without it: the rule, cached and kept replies, the budget, usage records,
+   * `parse`, the fallback and `ctx.signal`. When the next model is tried, it
+   * is called with "" first. A model that cannot stream gives it the whole
+   * reply once, at the end. Not called for an answer from the rule, a cached
+   * or kept reply, or the fallback.
+   *
+   * The text is the model's raw reply, before `parse`: show it only as
+   * escaped text, and replace it with the answer when it comes.
+   *
+   * @experimental
+   */
+  onText?: (text: string) => void;
 }
 
 /**
@@ -703,6 +719,22 @@ export function models(options: ModelsOptions = {}): Plugin {
         console.error('[pexis] Could not read a kept answer:', (error as Error).message);
       }
     }
+    // The display is the app's: a callback that fails costs the display, never the answer.
+    let shown = false;
+    let streamed = false;
+    let warned = false;
+    const show = question.onText
+      ? (text: string) => {
+          streamed = true;
+          shown = text !== '';
+          try {
+            question.onText!(text);
+          } catch (error) {
+            if (!warned) console.error(`[pexis] onText for "${question.task}" failed:`, (error as Error).message);
+            warned = true;
+          }
+        }
+      : undefined;
     if (ask) {
       for (const model of await laddered(ctx, question as Question<unknown>)) {
         const key = question.cache === false ? null : await sha256(JSON.stringify([label(model), ask.system, ask.prompt, ask.untrusted ?? [], ask.maxTokens ?? 400, ...searchKey]));
@@ -725,8 +757,13 @@ export function models(options: ModelsOptions = {}): Plugin {
         let callUsage = noUsage;
         let value: T | undefined;
         try {
+          // The next model starts its text from nothing.
+          if (show && shown) show('');
+          streamed = false;
           // A fresh boundary for each call, so no reply can learn the tag another call used.
-          const reply = await model.generate({ ...buildRequest(ask), ...(signal ? { signal } : {}) });
+          const reply = await model.generate({ ...buildRequest(ask), ...(signal ? { signal } : {}), ...(show ? { onText: show } : {}) });
+          // A model that cannot stream shows its reply once, whole.
+          if (show && !streamed) show(reply.text);
           callUsage = reply.usage;
           if (reply.incomplete) outcome = reason = reply.stopped === 'refusal' ? 'refused' : 'incomplete';
           else {

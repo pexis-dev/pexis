@@ -52,7 +52,8 @@ function usageOf(u: Anthropic.Usage): Usage {
  * incomplete, with `stopped` saying why: cut off, declined or paused.
  * The request's signal is passed on, so aborting it cancels a call still running.
  * Missing or refused credentials, rate limits, outages and cancellations are
- * thrown as a ModelError that names them. A request's `webSearch` turns on
+ * thrown as a ModelError that names them. With `onText`, the reply is
+ * streamed, and the text so far is passed on as it arrives. A request's `webSearch` turns on
  * Anthropic's web search tool (`web_search_20250305`, which every Claude
  * model has); a turn the API pauses during searches is resumed up to four
  * times, and the reply is the text after the last search.
@@ -74,12 +75,23 @@ export const provider = defineProvider({
         const messages: Anthropic.MessageParam[] = [{ role: 'user', content: request.prompt }];
         let usage: Usage | undefined;
         let response: Anthropic.Message;
+        const onText = request.onText;
+        // The text shown so far: only what follows the last search, as in the final text.
+        let shown = '';
+        const send = (params: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> => {
+          const options = request.signal ? { signal: request.signal } : undefined;
+          if (!onText) return client.messages.create(params, options);
+          const stream = client.messages.stream(params, options);
+          stream.on('streamEvent', (event) => {
+            if (event.type === 'content_block_start' && event.content_block.type !== 'text' && shown) onText((shown = ''));
+            else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') onText((shown += event.delta.text));
+          });
+          return stream.finalMessage();
+        };
         for (let resumes = 0; ; resumes++) {
-          response = await client.messages
-            .create({ model, max_tokens: request.maxTokens, system: request.system, messages, ...(tools ? { tools } : {}) }, request.signal ? { signal: request.signal } : undefined)
-            .catch((error: unknown) => {
-              throw failure(error);
-            });
+          response = await send({ model, max_tokens: request.maxTokens, system: request.system, messages, ...(tools ? { tools } : {}) }).catch((error: unknown) => {
+            throw failure(error);
+          });
           usage = usage ? addUsage(usage, usageOf(response.usage)) : usageOf(response.usage);
           if (response.stop_reason !== 'pause_turn' || resumes === MAX_RESUMES) break;
           // Sending the paused turn back resumes it where it stopped; the API joins consecutive assistant messages.

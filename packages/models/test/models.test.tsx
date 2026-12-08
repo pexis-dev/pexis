@@ -531,3 +531,54 @@ describe('the person’s request', () => {
     expect(large.requests.map((r) => /<request-[0-9a-f]+>\n(.*)\n/.exec(r.prompt)![1])).toEqual(['Best yield?', 'Lowest price?', 'Best yield?', 'Lowest price?']);
   });
 });
+
+// Showing an answer as it is written, through the same answer() and its checks.
+describe('onText', () => {
+  const streaming = (pieces: string[], provider = 'streams'): Model => ({
+    provider,
+    model: 'm',
+    generate: async (request) => {
+      let text = '';
+      for (const piece of pieces) request.onText?.((text += piece));
+      return { text, usage: { inputTokens: 5, outputTokens: 5 }, incomplete: false };
+    },
+  });
+
+  it('passes the reply so far, and still answers with the parsed reply', async () => {
+    const shown: string[] = [];
+    const { get, answers } = setup({ large: streaming(['Guests ', 'love it.']) }, () => summary({ onText: (t) => shown.push(t) }));
+    await get();
+    expect(shown).toEqual(['Guests ', 'Guests love it.']);
+    expect(answers[0]).toMatchObject({ source: 'model', value: 'Guests love it.' });
+  });
+
+  it('gets the whole reply once from a model that cannot stream', async () => {
+    const shown: string[] = [];
+    const { get } = setup({ large: scriptedModel(['All at once.']) }, () => summary({ onText: (t) => shown.push(t) }));
+    await get();
+    expect(shown).toEqual(['All at once.']);
+  });
+
+  it('starts again from nothing when the next model is tried, and is not called for rules or fallbacks', async () => {
+    const shown: string[] = [];
+    const tooLong = streaming(['x'.repeat(200)], 'small');
+    const { get, answers } = setup({ small: tooLong, large: streaming(['Short.']) }, () => summary({ onText: (t) => shown.push(t) }));
+    await get();
+    expect(shown).toEqual(['x'.repeat(200), '', 'Short.']);
+    expect(answers[0]).toMatchObject({ source: 'model', value: 'Short.' });
+    const none: string[] = [];
+    const ruled = setup({ large: streaming(['No.']) }, () => summary({ rule: () => 'Rule.', onText: (t) => none.push(t) }));
+    await ruled.get();
+    const fallen = setup({}, () => summary({ onText: (t) => none.push(t) }));
+    await fallen.get();
+    expect(none).toEqual([]);
+  });
+
+  it('keeps answering when the callback throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { get, answers } = setup({ large: streaming(['Fine.']) }, () => summary({ onText: () => { throw new Error('display gone'); } }));
+    await get();
+    expect(answers[0]).toMatchObject({ source: 'model', value: 'Fine.' });
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+});

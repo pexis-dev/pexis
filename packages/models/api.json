@@ -853,6 +853,15 @@
               "description": "Answers the same question asked again within 10 minutes with the same\nmodel reply, with no new call: the same task, instructions, prompt,\nrequest and untrusted content on the same model. Set false when the answer must be\nfresh each time, such as a web search for new listings. Does not change\n`keep`.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "onText",
+              "type": "(text: string) => void",
+              "required": false,
+              "default": null,
+              "description": "Called with the model's reply so far, the whole text each time, while it\nwrites it, so a page can show the answer as it arrives: in an action\nupdating a region in place, pass `ctx.partial`. Everything else is as\nwithout it: the rule, cached and kept replies, the budget, usage records,\n`parse`, the fallback and `ctx.signal`. When the next model is tried, it\nis called with \"\" first. A model that cannot stream gives it the whole\nreply once, at the end. Not called for an answer from the rule, a cached\nor kept reply, or the fallback.\n\nThe text is the model's raw reply, before `parse`: show it only as\nescaped text, and replace it with the answer when it comes.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],

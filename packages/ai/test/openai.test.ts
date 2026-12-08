@@ -19,7 +19,18 @@ beforeAll(async () => {
     let raw = '';
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
-      seen.push({ path: req.url ?? '', auth: req.headers.authorization, body: JSON.parse(raw) });
+      const body = JSON.parse(raw);
+      seen.push({ path: req.url ?? '', auth: req.headers.authorization, body });
+      if (status === 200 && body.stream === true) {
+        // The reply as chunks: the content in two pieces, then usage alone, as include_usage sends it.
+        const { choices, usage, ...rest } = reply as { choices: { finish_reason: string; message: { content: string } }[]; usage?: unknown };
+        const content = choices[0]!.message.content;
+        const half = Math.ceil(content.length / 2);
+        const chunk = (delta: object, finish_reason: string | null) => ({ ...rest, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }] });
+        const chunks = [chunk({ role: 'assistant', content: content.slice(0, half) }, null), chunk({ content: content.slice(half) }, null), chunk({}, choices[0]!.finish_reason), ...(usage ? [{ ...rest, object: 'chat.completion.chunk', choices: [], usage }] : [])];
+        res.writeHead(200, { 'content-type': 'text/event-stream' }).end(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n');
+        return;
+      }
       res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' }).end(JSON.stringify(status === 200 ? reply : { error: { message: 'no', type: 'x' } }));
     });
   });
@@ -139,5 +150,23 @@ describe('openai embeddings', () => {
     expect(result).toEqual({ vectors: [[1, 0], [0, 1]], usage: { inputTokens: 7, outputTokens: 0 } });
     expect(seen.at(-1)).toMatchObject({ path: '/v1/embeddings', body: { model: 'nomic-embed', input: ['first', 'second'] } });
     expect(await embedder.embed([])).toEqual({ vectors: [], usage: { inputTokens: 0, outputTokens: 0 } });
+  });
+});
+
+describe('openai provider, streaming', () => {
+  it('passes the text so far as it arrives, asks for usage, and returns the same result', async () => {
+    reply = completion('Oak Avenue is cheaper.', 'stop', { prompt_tokens: 50, completion_tokens: 8, prompt_tokens_details: { cached_tokens: 10 } });
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    const shown: string[] = [];
+    const result = await model.generate({ system: 'S.', prompt: 'P.', maxTokens: 100, onText: (text) => shown.push(text) });
+    expect(seen.at(-1)!.body).toMatchObject({ stream: true, stream_options: { include_usage: true } });
+    expect(shown).toEqual(['Oak Avenue ', 'Oak Avenue is cheaper.']);
+    expect(result).toEqual({ text: 'Oak Avenue is cheaper.', usage: { inputTokens: 40, outputTokens: 8, cacheReadTokens: 10 }, incomplete: false });
+  });
+
+  it('marks a streamed reply cut off at the limit as incomplete', async () => {
+    reply = completion('Cut o', 'length');
+    const model = createModel({ provider: 'openai', model: 'llama3', options: { baseUrl } }, [provider])!;
+    expect(await model.generate({ system: 'S.', prompt: 'P.', maxTokens: 2, onText: () => {} })).toEqual({ text: 'Cut o', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true, stopped: 'max-tokens' });
   });
 });

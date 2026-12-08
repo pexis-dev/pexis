@@ -25,7 +25,12 @@ beforeAll(async () => {
     let raw = '';
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
-      seen.push({ path: req.url ?? '', auth: req.headers.authorization, body: JSON.parse(raw) });
+      const body = JSON.parse(raw);
+      seen.push({ path: req.url ?? '', auth: req.headers.authorization, body });
+      if (status === 200 && body.stream === true) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' }).end(events(queue.shift() ?? reply));
+        return;
+      }
       res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' }).end(JSON.stringify(status === 200 ? (queue.shift() ?? reply) : { type: 'error', error: { type: 'x', message: 'no' } }));
     });
   });
@@ -36,6 +41,22 @@ afterAll(() => {
   vi.unstubAllEnvs();
   server.close();
 });
+
+// A message as the streaming API sends it: each text block in two pieces.
+function events(message: Record<string, unknown>): string {
+  const { content, stop_reason, usage, ...rest } = message as { content: { type: string; text?: string }[]; stop_reason: string; usage: Record<string, unknown> };
+  const out: [string, unknown][] = [['message_start', { type: 'message_start', message: { ...rest, content: [], stop_reason: null, usage: { ...usage, output_tokens: 0 } } }]];
+  content.forEach((block, index) => {
+    if (block.type === 'text') {
+      out.push(['content_block_start', { type: 'content_block_start', index, content_block: { type: 'text', text: '' } }]);
+      const half = Math.ceil(block.text!.length / 2);
+      for (const piece of [block.text!.slice(0, half), block.text!.slice(half)]) out.push(['content_block_delta', { type: 'content_block_delta', index, delta: { type: 'text_delta', text: piece } }]);
+    } else out.push(['content_block_start', { type: 'content_block_start', index, content_block: block }]);
+    out.push(['content_block_stop', { type: 'content_block_stop', index }]);
+  });
+  out.push(['message_delta', { type: 'message_delta', delta: { stop_reason, stop_sequence: null }, usage }], ['message_stop', { type: 'message_stop' }]);
+  return out.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+}
 
 const message = (text: string, stop_reason: string) => ({
   id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason, stop_sequence: null,
@@ -219,3 +240,35 @@ describe('anthropic provider', () => {
     expect([model?.provider, model?.model]).toEqual(['anthropic', 'claude-opus-5-5']);
   });
 });
+
+describe('anthropic provider, streaming', () => {
+  it('passes the text so far as it arrives, and returns the same result', async () => {
+    reply = message('Maple Street yields most.', 'end_turn');
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    const shown: string[] = [];
+    const result = await model.generate({ system: 'S.', prompt: 'P.', maxTokens: 100, onText: (text) => shown.push(text) });
+    expect(seen.at(-1)!.body.stream).toBe(true);
+    expect(shown).toEqual(['Maple Street ', 'Maple Street yields most.']);
+    expect(result).toEqual({ text: 'Maple Street yields most.', usage: { inputTokens: 120, outputTokens: 30 }, incomplete: false });
+  });
+
+  it('starts again after a search, as the final text does', async () => {
+    reply = {
+      ...message('', 'end_turn'),
+      content: [{ type: 'text', text: 'I will search.' }, { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [] }, { type: 'text', text: 'One flat.' }],
+    };
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    const shown: string[] = [];
+    const result = await model.generate({ system: 'S.', prompt: 'P.', maxTokens: 100, onText: (text) => shown.push(text) });
+    expect(shown).toEqual(['I will ', 'I will search.', '', 'One f', 'One flat.']);
+    expect(result.text).toBe('One flat.');
+  });
+
+  it('does not stream without onText', async () => {
+    reply = message('Plain.', 'end_turn');
+    const model = createModel({ provider: 'anthropic', model: 'claude-opus-5-5', options: { baseUrl } }, [provider])!;
+    await model.generate({ system: 'S.', prompt: 'P.', maxTokens: 100 });
+    expect(seen.at(-1)!.body.stream).toBeUndefined();
+  });
+});
+

@@ -39,6 +39,17 @@ export interface ModelRequest {
    * @experimental
    */
   webSearch?: WebSearch;
+  /**
+   * Called with the reply so far, the whole text each time, while the model
+   * writes it, for showing an answer as it arrives. A provider that can
+   * stream calls it; one that cannot never does, and the caller has the
+   * whole text in the result. The text may start again from "" (after a web
+   * search, the text before it is not the answer). It is the model's raw
+   * reply, unchecked: show it only as escaped text. Unset: no streaming.
+   *
+   * @experimental
+   */
+  onText?: (text: string) => void;
 }
 
 /**
