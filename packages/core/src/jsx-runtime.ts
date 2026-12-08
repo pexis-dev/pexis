@@ -448,6 +448,64 @@ interface IframeAttributes extends GlobalAttributes {
 
 type Plain = GlobalAttributes;
 
+type Length = number | string;
+
+// SVG drawn inline, such as charts rendered on the server. One set of
+// attributes for every shape keeps this short; the browser ignores the ones
+// an element does not use. Event handlers stay type errors, as in HTML.
+interface SvgAttributes extends GlobalAttributes {
+  xmlns?: string;
+  viewBox?: string;
+  preserveAspectRatio?: string;
+  width?: Length;
+  height?: Length;
+  x?: Length;
+  y?: Length;
+  x1?: Length;
+  y1?: Length;
+  x2?: Length;
+  y2?: Length;
+  cx?: Length;
+  cy?: Length;
+  r?: Length;
+  rx?: Length;
+  ry?: Length;
+  dx?: Length;
+  dy?: Length;
+  d?: string;
+  points?: string;
+  pathLength?: number;
+  href?: string;
+  transform?: string;
+  fill?: string;
+  'fill-opacity'?: number | string;
+  'fill-rule'?: 'nonzero' | 'evenodd';
+  stroke?: string;
+  'stroke-width'?: Length;
+  'stroke-opacity'?: number | string;
+  'stroke-linecap'?: 'butt' | 'round' | 'square';
+  'stroke-linejoin'?: 'miter' | 'round' | 'bevel' | 'arcs' | 'miter-clip';
+  'stroke-dasharray'?: string;
+  'stroke-dashoffset'?: Length;
+  'vector-effect'?: string;
+  opacity?: number | string;
+  color?: string;
+  'font-family'?: string;
+  'font-size'?: Length;
+  'font-weight'?: number | string;
+  'font-style'?: string;
+  'text-anchor'?: 'start' | 'middle' | 'end';
+  'dominant-baseline'?: string;
+  'alignment-baseline'?: string;
+  'letter-spacing'?: Length;
+  textLength?: Length;
+  lengthAdjust?: 'spacing' | 'spacingAndGlyphs';
+  'clip-path'?: string;
+  mask?: string;
+  'shape-rendering'?: string;
+  focusable?: boolean | 'true' | 'false';
+}
+
 interface Elements {
   a: AnchorAttributes;
   abbr: Plain;
@@ -540,6 +598,7 @@ interface Elements {
   sub: Plain;
   summary: Plain;
   sup: Plain;
+  svg: SvgAttributes;
   table: Plain;
   tbody: Plain;
   td: CellAttributes;
@@ -556,6 +615,23 @@ interface Elements {
   var: Plain;
   video: MediaAttributes & { poster?: string; playsinline?: boolean; width?: number | string; height?: number | string };
   wbr: Plain;
+  // SVG elements other than <svg> itself. <title> and <desc> name a drawing
+  // for assistive technology: <svg role="img"><title>…</title>…</svg>.
+  circle: SvgAttributes;
+  defs: SvgAttributes;
+  desc: SvgAttributes;
+  ellipse: SvgAttributes;
+  g: SvgAttributes;
+  line: SvgAttributes;
+  path: SvgAttributes;
+  polygon: SvgAttributes;
+  polyline: SvgAttributes;
+  rect: SvgAttributes;
+  symbol: SvgAttributes;
+  text: SvgAttributes;
+  title: SvgAttributes;
+  tspan: SvgAttributes;
+  use: SvgAttributes;
 }
 
 /**
@@ -577,11 +653,24 @@ export declare namespace JSX {
   interface IntrinsicAttributes {
     key?: string | number;
   }
-  /** Every HTML element and its attributes, plus custom elements with a hyphen in their name. */
-  type IntrinsicElements = Elements & {
+  /**
+   * Every HTML element and its attributes, the common SVG elements, and
+   * custom elements with a hyphen in their name. An interface, so an app can
+   * add an element it needs:
+   *
+   * ```ts
+   * declare module '@pexis/core/jsx-runtime' {
+   *   namespace JSX {
+   *     interface IntrinsicElements {
+   *       marker: { id: string; viewBox?: string; children?: unknown };
+   *     }
+   *   }
+   * }
+   * ```
+   */
+  interface IntrinsicElements extends Elements {
     // Custom elements (names with a hyphen) accept global attributes plus
-    // anything else. Listed HTML elements stay strict, so attribute typos are
-    // errors; inline SVG is not typed yet and can be passed as raw(...).
+    // anything else. Listed elements stay strict, so attribute typos are errors.
     [tag: `${string}-${string}`]: GlobalAttributes & Record<string, unknown>;
-  };
+  }
 }

@@ -18,6 +18,11 @@ Gaps an app builder found while building a feature that searches the web with a 
 Gaps a marketing site found on 0.1.12, with people-only contact and booking forms written by hand.
 
 - **The guide shows how to style the notice after a people-only action.** Unstyled, `.px-notice` is a line of plain text above the page, easy to miss over a dark hero. The core still sends no styles of its own: a default would guess a look every site then undoes (STANDARDS.md, "Deliberately not used", says why). The guide gives the few lines of `globalCss` for `.px-notice` and `.px-notice[data-kind="error"]`, tested as written.
+- **A form post refused by the rate limit goes back to its page.** Before, a person who sent a form too often got a bare "Too many requests" page with no way back. Now a plain form post from a page of the site is sent back there with an error notice that says how many seconds to wait, for every action. JSON and in-place requests still get 429 with `Retry-After`, the admin's log still records 429, and the fallback page has a Back link. What was typed is not kept: the limit is checked before the body is read, so a flood costs little, and the server never carries input values.
+
+Gaps an app builder found on 0.1.12 while building a private rental-investment finder: many actions, a background job, a live region, a model provider of its own and charts drawn on the server.
+
+- **Inline SVG is typed in JSX.** `svg`, `g`, `line`, `rect`, `circle`, `ellipse`, `path`, `polyline`, `polygon`, `text`, `tspan`, `title`, `desc`, `defs`, `use` and `symbol` take SVG's attributes, checked like HTML ones. The renderer already wrote them correctly. `JSX.IntrinsicElements` is now an interface, so an app adds an element it needs with `declare module '@pexis/core/jsx-runtime'`.
 
 ## 0.1.12 (2026-12-07)
 

@@ -157,3 +157,44 @@ describe('iframe srcdoc', () => {
     expect(() => <iframe title="Preview" srcdoc={'<img src=x onerror=alert(1)>' as never} />).toThrow(/srcdoc is parsed as HTML, so pass raw/);
   });
 });
+
+// An app adds an element the runtime does not list, as the guide shows.
+declare module '@pexis/core/jsx-runtime' {
+  namespace JSX {
+    interface IntrinsicElements {
+      marker: { id: string; viewBox?: string; children?: unknown };
+    }
+  }
+}
+
+describe('inline SVG', () => {
+  it('types and renders a chart drawn on the server', async () => {
+    const points = [3, 7, 4];
+    const chart = (
+      <svg role="img" viewBox="0 0 100 40" width="100%" aria-labelledby="t">
+        <title id="t">Rent by month</title>
+        <desc>Rent rose in February.</desc>
+        <g fill="none" stroke="currentColor" stroke-width={2}>
+          <line x1={0} y1={39} x2={100} y2={39} />
+          <rect x={0} y={0} width={10} height={10} rx={2} />
+          <circle cx={5} cy={5} r={3} />
+          <path d="M0 0L10 10" stroke-linecap="round" />
+          <polyline points={points.map((p, i) => `${i * 10},${p}`).join(' ')} />
+        </g>
+        <text x={50} y={20} text-anchor="middle">
+          Feb <tspan font-weight="bold">$1,900</tspan>
+        </text>
+      </svg>
+    );
+    expect(await text(chart)).toBe(
+      '<svg role="img" viewBox="0 0 100 40" width="100%" aria-labelledby="t"><title id="t">Rent by month</title><desc>Rent rose in February.</desc><g fill="none" stroke="currentColor" stroke-width="2"><line x1="0" y1="39" x2="100" y2="39"></line><rect x="0" y="0" width="10" height="10" rx="2"></rect><circle cx="5" cy="5" r="3"></circle><path d="M0 0L10 10" stroke-linecap="round"></path><polyline points="0,3 10,7 20,4"></polyline></g><text x="50" y="20" text-anchor="middle">Feb <tspan font-weight="bold">$1,900</tspan></text></svg>',
+    );
+    // @ts-expect-error SVG attributes are checked like HTML ones: a typo is an error.
+    void (<circle cxx={1} />);
+    expect(await text(<marker id="m" viewBox="0 0 4 4" />)).toBe('<marker id="m" viewBox="0 0 4 4"></marker>');
+  });
+
+  it('still blocks javascript: URLs in SVG links', async () => {
+    expect(await text(<use href="javascript:alert(1)" />)).toBe('<use href="about:blank#blocked"></use>');
+  });
+});
