@@ -31,6 +31,36 @@ const good = `<!doctype html><html lang="en"><head>
 </main></body></html>`;
 
 describe('page rules', () => {
+  it('warn when two fields in one form share a label, naming the action and both fields', async () => {
+    const { defineAction, field, renderForm } = await import('@pexis/core');
+    const search = defineAction({
+      name: 'find_deals',
+      title: 'Find deals',
+      description: 'Finds deals.',
+      risk: 'read',
+      public: true,
+      input: { query: field.text({ label: 'Where to search' }), scope: field.choice({ label: 'Where to search', options: [{ value: 'web', label: 'The web' }, { value: 'listings', label: 'Listings' }] }) },
+      run: () => ({ message: 'Found.' }),
+    });
+    const found = run(good.replace('<h2>Book</h2>', `${renderForm(search)}<h2>Book</h2>`)).filter((f) => f.rule === 'accessibility/duplicate-label');
+    expect(found).toHaveLength(1);
+    expect(found[0]!.severity).toBe('warning');
+    expect(found[0]!.message).toContain('action "find_deals"');
+    expect(found[0]!.message).toContain('"query", "scope"');
+  });
+
+  it('accept a repeated label told apart by fieldset legends, radio options, or one field\'s checkboxes', () => {
+    const forms = `
+      <form method="post" action="/a"><fieldset><legend>Billing</legend><label>Street <input name="billing_street"></label></fieldset>
+        <fieldset><legend>Shipping</legend><label>Street <input name="shipping_street"></label></fieldset><button>Save</button></form>
+      <form method="post" action="/b"><fieldset><legend>Size</legend><label><input type="radio" name="size" value="s"> Other</label></fieldset>
+        <fieldset><legend>Color</legend><label><input type="radio" name="color" value="x"> Other</label></fieldset><button>Save</button></form>
+      <form method="post" action="/c"><label><input type="checkbox" name="tag" value="a"> Tag</label><label><input type="checkbox" name="tag" value="b"> Tag</label><button>Save</button></form>
+      <form method="post" action="/d"><label>Note <input name="a_note"></label></form>
+      <form method="post" action="/e"><label>Note <input name="e_note"></label></form>`;
+    expect(run(good.replace('<h2>Book</h2>', `${forms}<h2>Book</h2>`)).filter((f) => f.rule === 'accessibility/duplicate-label')).toEqual([]);
+  });
+
   // The guide's card grid: one copy of the same action per record, each with
   // its own idPrefix and the record's id as a value the page supplies.
   it('accept copies of one action that differ only in their values and ids', async () => {

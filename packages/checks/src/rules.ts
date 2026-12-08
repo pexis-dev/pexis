@@ -366,6 +366,44 @@ const duplicateId = page({
   },
 });
 
+const duplicateLabel = page({
+  id: 'accessibility/duplicate-label',
+  category: 'accessibility',
+  evidence: 'standard',
+  severity: 'warning',
+  summary: 'No two fields in one form share a label.',
+  check: ({ document }) => {
+    const issues: Issue[] = [];
+    for (const form of all(document, 'form')) {
+      // Fields named alike in fieldsets with different legends ("Billing" and
+      // "Shipping") are told apart by the legend, which screen readers announce.
+      // Radio buttons are named by their group, so their own labels repeat by design.
+      const byLabel = new Map<string, Element[]>();
+      for (const el of Array.from(form.querySelectorAll(LABELLED_CONTROLS))) {
+        if ((el.getAttribute('type') ?? '').toLowerCase() === 'radio') continue;
+        const label = accessibleName(el).toLowerCase();
+        if (!label) continue;
+        const legend = clean(el.closest('fieldset')?.querySelector(':scope > legend')?.textContent).toLowerCase();
+        const key = `${legend}\u0000${label}`;
+        byLabel.set(key, [...(byLabel.get(key) ?? []), el]);
+      }
+      for (const fields of byLabel.values()) {
+        // Controls sharing a name are one field, such as checkboxes for a list of values.
+        const names = [...new Set(fields.map((el) => el.getAttribute('name') ?? el.id ?? ''))];
+        if (names.length < 2) continue;
+        const action = form.getAttribute('px-action') ?? form.getAttribute('data-px-action');
+        const where = action ? `the form for action "${action}"` : 'this form';
+        const keys = names.map((n) => (n ? `"${n}"` : 'one without a name')).join(', ');
+        issues.push({
+          message: `${names.length} fields in ${where} are labeled "${accessibleName(fields[0]!)}": ${keys}. Someone hearing or reading the form cannot tell them apart. Give each its own label, or put them in fieldsets with different legends.`,
+          element: describeElement(fields[1]!),
+        });
+      }
+    }
+    return issues;
+  },
+});
+
 // --- Agents ------------------------------------------------------------------
 
 const actionValid = page({
@@ -880,6 +918,7 @@ export const rules: readonly Rule[] = [
   controlLabel,
   buttonName,
   duplicateId,
+  duplicateLabel,
   actionValid,
   untrustedAction,
   actionMatchesServer,
