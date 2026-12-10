@@ -164,7 +164,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Checks a whole site against the ruleset: each page, then the site's robots.txt and sitemap.",
-          "description": "Pages are fetched through the handler and read with scripts turned off, as\na crawler that does not run JavaScript sees them. Same-origin scripts and\nstylesheets are fetched to measure their size, and a page's linked Markdown\nversion is fetched to compare with it. A page that does not answer with\nstatus 200 and HTML is reported as a `site/page-status` error. A page in\n`skipped` with `linked` is checked through the first link to it found on\nthe pages read. When no page could be read at all, a `site/pages-read`\nerror says so, whatever the overrides say, so an empty run never passes.",
+          "description": "When no public page was checked (every page is\nprivate), the search rules about robots.txt and the sitemap are skipped.\n\nPages are fetched through the handler and read with scripts turned off, as\na crawler that does not run JavaScript sees them. Same-origin scripts and\nstylesheets are fetched to measure their size, and a page's linked Markdown\nversion is fetched to compare with it. A page that does not answer with\nstatus 200 and HTML is reported as a `site/page-status` error. A page in\n`skipped` with `linked` is checked through the first link to it found on\nthe pages read. When no page could be read at all, a `site/pages-read`\nerror says so, whatever the overrides say, so an empty run never passes.",
           "signatures": [
             {
               "text": "checkSite(options: SiteCheckOptions): Promise<Report>",

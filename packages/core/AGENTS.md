@@ -141,12 +141,13 @@ export default definePage({
     </>
   ),
   // Pages with parameters list their public URLs, for the sitemap and the checks.
+  // A page with index: false lists example addresses, for the checks only.
   entries: () => dishes.map((d) => ({ dish: d.slug })),
 });
 ```
 
 - Every page needs a title and a description. The checks fail without them.
-- `index: false` keeps a page out of search results and the sitemap (account pages, drafts). The checks still read it, with every rule but the search ones; one that needs a signed-in person, or has parameters and no `entries()`, is listed as not checked.
+- `index: false` keeps a page out of search results and the sitemap (account pages, drafts). The checks still read it, with every rule but the search ones; one that needs a signed-in person is listed as not checked. A page with parameters is read at the addresses `entries()` lists, else through the first link to one on the pages read, so a private page can list example parameters for the checks. The checks are not signed in: to check a console, run `pexis check` against a stand-in that signs in a test person, configured through environment variables. When no page is public, the checks do not ask for robots.txt or a sitemap.
 - Values in JSX are escaped. Never build HTML from strings; `raw()` is for markup you wrote yourself, never for user input.
 - Charts and icons can be inline SVG in JSX, drawn on the server: `svg`, `g`, `line`, `rect`, `circle`, `ellipse`, `path`, `polyline`, `polygon`, `text`, `tspan`, `title`, `desc`, `defs`, `use` and `symbol` are typed, with attributes spelled as in SVG (`viewBox`, `stroke-width`, `text-anchor`). Give a chart `role="img"` and a `<title>` first inside it, so it has a name. For an element that is not listed, add it to `JSX.IntrinsicElements` in a `declare module '@pexis/core/jsx-runtime'` block.
 - `redirect('/somewhere')` only goes to this site; another site needs `redirect(url, 303, { external: true })`, and never with a URL a visitor supplied.
@@ -275,6 +276,8 @@ When no single field is at fault, refuse with one message: `return invalid('That
 `permission` gets the checked values too, so a check about the record itself lives on the action: `permission: async (ctx, input) => !input || (await cars.ownerOf(input.car)) === ctx.user?.id`. `input` is undefined when the values fail the field checks; decide from `ctx` alone then. Someone refused learns nothing about which values would pass.
 
 A result can carry one link with its message, such as the page for what was just made: `return { message: 'Launched.', link: { href: `/launches/${id}`, text: 'See the launch report' } }`. People see it with the message, in place too; agents get it as an absolute URL. Only a path or a URL on the site's own origin is kept; anything else is dropped and logged. Add `redirect: true` to send a person straight to the link instead, with the message shown there once: `return { message: 'Your browser is ready.', link: { href: `/browser?id=${id}`, text: 'Open your browser' }, redirect: true }`. Agents still get the link. A form sent in place (`target`) stays on the page whatever the result says, with the link in the message, so the same action can serve a card that updates in place and a form that moves on; the action never needs to know which one sent it.
+
+A link to another site, such as the address a payment or sign-in provider returned for this person, needs `external: true` (experimental), as `redirect()` does: `return { message: 'Finish on GitHub.', link: { href: install.url, text: 'Install on GitHub', external: true }, redirect: true }`. A plain form post then answers 303 to that address, with no message left waiting on this site; a form sent in place stays on the page with the link in the message; agents get the URL in `link.href`. Only write and irreversible actions may return one, since they are POSTs that the cross-site check lets only the site's own pages and agents send, whereas a read is a GET anyone can link to. The href must be a full `https:` or `http:` URL with no user name or password. Take it only from your server or a provider, never from the action's input: an action that copies a value it was sent into `href` is an open redirect, and Pexis cannot tell where the string came from. A people-only action (`agents: false`) that sends the person back to its page shows only links on this site, so it needs `redirect: true` for an external one.
 
 By default a submitted form loads a new page: a simple page with the action's `message` and a link back to the page the form was on. That is deliberate, so every form works without JavaScript. For the result to appear in place, without leaving the page, wrap the form in a `<Region>`, give the form a `target` naming it, and add `inPlace()` (see [Updating part of the page](#updating-part-of-the-page)). The `agents/target-region` and `agents/in-place-script` checks warn when a target has no region around it, or the page has no script to use it.
 
@@ -1181,6 +1184,7 @@ A site can move to Pexis a section at a time: CloudFront sends Pexis's paths to 
 - Both halves are the same origin, so a static page can link to Pexis pages, and a plain `<form method="post" action="/actions/contact">` on an S3 page works: the cross-site check sees the same site. Its fields must match the action's input, and the response is Pexis's.
 - Every Pexis path not listed is a 403 or 404 from S3, not an error in Pexis: when something is missing, check the behaviors first.
 - `SITE_ORIGIN` is the public domain. Canonical links and Pexis's sitemap describe only Pexis's own pages; the static pages keep their own.
+- `pexis check` reads only Pexis's paths. When every Pexis page is `index: false`, such as a signed-in console, it does not ask for robots.txt or a sitemap. When some are public and the bucket keeps those files, turn the rules off in `createApp({ checks: { overrides: { 'site/robots-txt': 'off', 'site/sitemap': 'off', 'site/sitemap-coverage': 'off', 'geo/ai-preferences': 'off' } } })` rather than serving the files only for the checks.
 
 ### Adding Pexis to an existing site
 

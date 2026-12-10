@@ -211,7 +211,8 @@ function trimSlashes(text: string): string {
 
 /**
  * Checks a whole site against the ruleset: each page, then the site's
- * robots.txt and sitemap.
+ * robots.txt and sitemap. When no public page was checked (every page is
+ * private), the search rules about robots.txt and the sitemap are skipped.
  *
  * Pages are fetched through the handler and read with scripts turned off, as
  * a crawler that does not run JavaScript sees them. Same-origin scripts and
@@ -363,7 +364,11 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
     const sitemap = await fetchText(options.handler, `${origin}${sitemapPath}`, 'application/xml');
     const sitemapXml = sitemap.status === 200 && sitemap.text.includes('<urlset') ? sitemap.text : null;
 
-    findings.push(...checkSiteFiles({ origin, pages, robotsTxt, sitemapXml }, { overrides, rules: allRules }));
+    // With no public page there is nothing for a sitemap to list or for
+    // robots.txt to open up, so the search rules about them do not apply. It
+    // is also how an app serving only private paths of a larger site, whose
+    // other server keeps those files, passes without turning rules off.
+    findings.push(...checkSiteFiles({ origin, pages, robotsTxt, sitemapXml }, { overrides, rules: pages.length ? allRules : privateRules }));
   } finally {
     await window.happyDOM.close();
   }

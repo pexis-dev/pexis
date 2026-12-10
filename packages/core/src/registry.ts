@@ -20,26 +20,39 @@ export interface ActionResult {
   data?: unknown;
   /**
    * One link to show with the message, such as the page for what was just
-   * made: a path on this site, or a URL on its own origin. Anything else is
-   * dropped and logged, never rendered. People see it with the message;
-   * agents get it as an absolute URL.
+   * made: a path on this site, or a URL on its own origin. A link to another
+   * site needs `external: true`. Anything else is dropped and logged, never
+   * rendered. People see it with the message; agents get it as an absolute URL.
    */
   link?: ResultLink;
   /**
    * Sends a person who submitted the form to the link, where the message is
    * shown once, instead of showing the message with the link. A form sent
    * in place stays on the page and shows the link in the message. Agents and
-   * scripts get the link as usual.
+   * scripts get the link as usual. A link to another site (`external`) is
+   * followed without the message, which that site cannot show.
    */
   redirect?: boolean;
 }
 
 /** A link in an action's result. */
 export interface ResultLink {
-  /** A path on this site, or a URL on its own origin. */
+  /** A path on this site, or a URL on its own origin; with `external`, a full http or https URL on another site. */
   href: string;
   /** The link's text. */
   text: string;
+  /**
+   * Allows a link to another site, such as the address a payment or sign-in
+   * provider returned for this person. Only write and irreversible actions
+   * may return one: they are POSTs, which the cross-site check lets only the
+   * site's own pages and agents send, whereas a read is a GET anyone can link
+   * to. Never build it from a value the caller sent, or the action sends
+   * people wherever a crafted form says. A URL with a user name or password in
+   * it is refused.
+   *
+   * @experimental
+   */
+  external?: boolean;
 }
 
 /** A request run() refused, from invalid(). */

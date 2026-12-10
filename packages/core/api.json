@@ -494,7 +494,7 @@
               "type": "ResultLink",
               "required": false,
               "default": null,
-              "description": "One link to show with the message, such as the page for what was just\nmade: a path on this site, or a URL on its own origin. Anything else is\ndropped and logged, never rendered. People see it with the message;\nagents get it as an absolute URL.",
+              "description": "One link to show with the message, such as the page for what was just\nmade: a path on this site, or a URL on its own origin. A link to another\nsite needs `external: true`. Anything else is dropped and logged, never\nrendered. People see it with the message; agents get it as an absolute URL.",
               "stability": "stable",
               "deprecated": null
             },
@@ -503,7 +503,7 @@
               "type": "boolean",
               "required": false,
               "default": null,
-              "description": "Sends a person who submitted the form to the link, where the message is\nshown once, instead of showing the message with the link. A form sent\nin place stays on the page and shows the link in the message. Agents and\nscripts get the link as usual.",
+              "description": "Sends a person who submitted the form to the link, where the message is\nshown once, instead of showing the message with the link. A form sent\nin place stays on the page and shows the link in the message. Agents and\nscripts get the link as usual. A link to another site (`external`) is\nfollowed without the message, which that site cannot show.",
               "stability": "stable",
               "deprecated": null
             }
@@ -5496,7 +5496,7 @@
               "type": "string",
               "required": true,
               "default": null,
-              "description": "A path on this site, or a URL on its own origin.",
+              "description": "A path on this site, or a URL on its own origin; with `external`, a full http or https URL on another site.",
               "stability": "stable",
               "deprecated": null
             },
@@ -5507,6 +5507,15 @@
               "default": null,
               "description": "The link's text.",
               "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "external",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Allows a link to another site, such as the address a payment or sign-in\nprovider returned for this person. Only write and irreversible actions\nmay return one: they are POSTs, which the cross-site check lets only the\nsite's own pages and agents send, whereas a read is a GET anyone can link\nto. Never build it from a value the caller sent, or the action sends\npeople wherever a crafted form says. A URL with a user name or password in\nit is refused.",
+              "stability": "experimental",
               "deprecated": null
             }
           ],
