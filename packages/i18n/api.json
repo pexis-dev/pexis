@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/i18n",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "entries": [
     {
       "import": "@pexis/i18n",
