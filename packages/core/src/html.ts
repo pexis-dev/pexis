@@ -113,8 +113,27 @@ type State =
   | 'raw-text';
 
 const RAW_TEXT_TAGS = new Set(['script', 'style']);
-const SPACE = /[\t\n\f\r ]/;
-const LETTER = /[a-zA-Z]/;
+// Character tests by code rather than by regular expression: the reader runs
+// them on every character of a tag, on every page.
+function isSpace(c: string): boolean {
+  return c === ' ' || c === '\n' || c === '\t' || c === '\r' || c === '\f';
+}
+
+function isLetter(c: string): boolean {
+  const code = c.charCodeAt(0) | 0x20;
+  return code >= 0x61 && code <= 0x7a;
+}
+
+/** Where a tag or attribute name that starts at `from` ends: at a space, "/", ">", or `alsoEnds`. */
+function nameEnd(text: string, from: number, alsoEnds: string): number {
+  let i = from;
+  while (i < text.length) {
+    const c = text[i]!;
+    if (isSpace(c) || c === '/' || c === '>' || c === alsoEnds) return i;
+    i++;
+  }
+  return i;
+}
 
 // The character references that could spell a scheme or hide one, decoded
 // before the javascript: check as the browser decodes attribute values.
@@ -231,7 +250,7 @@ class Template {
           break;
         }
         case 'tag-open':
-          if (LETTER.test(c)) {
+          if (isLetter(c)) {
             this.state = 'tag-name';
             this.tag = c.toLowerCase();
           } else if (c === '/') this.state = 'end-tag-open';
@@ -244,7 +263,7 @@ class Template {
           }
           break;
         case 'end-tag-open':
-          if (LETTER.test(c)) this.state = 'end-tag';
+          if (isLetter(c)) this.state = 'end-tag';
           else if (c === '>') this.state = 'text';
           else this.state = 'declaration';
           break;
@@ -272,12 +291,18 @@ class Template {
           if (c === '>') this.state = 'text';
           break;
         case 'tag-name':
-          if (SPACE.test(c) || c === '/') this.state = 'before-name';
+          if (isSpace(c) || c === '/') this.state = 'before-name';
           else if (c === '>') this.endStartTag();
-          else this.tag += c.toLowerCase();
+          else {
+            // Take the rest of the name in one step.
+            const end = nameEnd(this.out, i, '');
+            this.tag += this.out.slice(i, end).toLowerCase();
+            i = end;
+            continue;
+          }
           break;
         case 'before-name':
-          if (SPACE.test(c) || c === '/') break;
+          if (isSpace(c) || c === '/') break;
           if (c === '>') this.endStartTag();
           else {
             this.state = 'name';
@@ -285,14 +310,19 @@ class Template {
           }
           break;
         case 'name':
-          if (SPACE.test(c)) this.state = 'after-name';
+          if (isSpace(c)) this.state = 'after-name';
           else if (c === '/') this.state = 'before-name';
           else if (c === '=') this.state = 'before-value';
           else if (c === '>') this.endStartTag();
-          else this.attribute += c.toLowerCase();
+          else {
+            const end = nameEnd(this.out, i, '=');
+            this.attribute += this.out.slice(i, end).toLowerCase();
+            i = end;
+            continue;
+          }
           break;
         case 'after-name':
-          if (SPACE.test(c)) break;
+          if (isSpace(c)) break;
           if (c === '/') this.state = 'before-name';
           else if (c === '=') this.state = 'before-value';
           else if (c === '>') this.endStartTag();
@@ -302,7 +332,7 @@ class Template {
           }
           break;
         case 'before-value':
-          if (SPACE.test(c)) break;
+          if (isSpace(c)) break;
           if (c === '"' || c === "'") {
             this.state = 'quoted';
             this.quote = c;
@@ -327,7 +357,7 @@ class Template {
           break;
         }
         case 'unquoted':
-          if (SPACE.test(c)) this.state = 'before-name';
+          if (isSpace(c)) this.state = 'before-name';
           else if (c === '>') this.endStartTag();
           break;
         case 'raw-text': {
