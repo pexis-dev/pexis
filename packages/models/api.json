@@ -885,7 +885,7 @@
           "kind": "function",
           "stability": "experimental",
           "deprecated": null,
-          "summary": "A parse function for a plain-text reply: trimmed, at most `max` characters, no control or reordering characters.",
+          "summary": "A parse function for a plain-text reply: trimmed, at most `max` characters, no control, reordering or invisible characters.",
           "description": "",
           "signatures": [
             {
