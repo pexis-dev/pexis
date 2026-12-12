@@ -39,17 +39,18 @@ describe.skipIf(!url)('postgresRelay() with Postgres', () => {
     await Promise.all(relays.map((r) => r.close()));
   });
 
-  /** Waits until the relay's own connection is listening, as a page's stream would. */
-  async function listening(channel: string) {
+  /** How many connections listen on the channel, once it is `expected` (or after 2.5 seconds). */
+  async function listening(channel: string, expected = 1) {
     const admin = new pg.Client({ connectionString: url });
     await admin.connect();
     try {
       for (let i = 0; i < 50; i++) {
         const { rows } = await admin.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE query = $1 AND state = 'idle'", [`LISTEN ${channel}`]);
-        if (rows[0].n > 0) return rows[0].n as number;
+        if (rows[0].n === expected) return rows[0].n as number;
         await settle(50);
       }
-      return 0;
+      const { rows } = await admin.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE query = $1 AND state = 'idle'", [`LISTEN ${channel}`]);
+      return rows[0].n as number;
     } finally {
       await admin.end();
     }
@@ -62,7 +63,7 @@ describe.skipIf(!url)('postgresRelay() with Postgres', () => {
     const toB: string[] = [];
     a.subscribe((c) => toA.push(c));
     b.subscribe((c) => toB.push(c));
-    expect(await listening('pexis_relay_test')).toBe(2);
+    expect(await listening('pexis_relay_test', 2)).toBe(2);
     await a.publish('stock?dish=soup');
     await settle();
     expect(toA).toEqual(['stock?dish=soup']);
@@ -84,7 +85,7 @@ describe.skipIf(!url)('postgresRelay() with Postgres', () => {
     stop();
     await settle();
     // Its listening connection is closed, not just ignored.
-    expect(await listening('pexis_relay_other')).toBe(0);
+    expect(await listening('pexis_relay_other', 0)).toBe(0);
     await sender.publish('menu');
     await settle();
     expect(heard).toEqual(['menu']);
