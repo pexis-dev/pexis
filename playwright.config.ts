@@ -33,7 +33,7 @@ export default defineConfig({
       command: 'node browser-tests/oauth-app.mjs',
       url: 'http://localhost:3932/.well-known/oauth-authorization-server',
       reuseExistingServer: false,
-      env: { PORT: '3932', NODE_ENV: 'development' },
+      env: { PORT: '3932', NODE_ENV: 'development', PEXIS_TRUSTED_PROXIES: '1' },
     },
   ],
 });
