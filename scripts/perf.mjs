@@ -10,6 +10,12 @@
 // time limit is loose (twice the baseline) because shared CI machines are
 // noisy; it catches a page that became much slower, not a few percent.
 // Run `npm run build` first.
+//
+// The ratio is not quite the same everywhere: CI's machines measure pages at
+// about 1.5 times a fast laptop's ratio. CI is where the check is enforced, so
+// the baseline's ratios are CI's, the median of its recent runs ("Rendering
+// performance against the baseline" in the Install test job). After --update
+// on another machine, replace the ratios with CI's before committing.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
