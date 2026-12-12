@@ -251,7 +251,9 @@ const app = createApp({
   plugins: [live([counter, news, menus]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
-const server = serve(app, { port });
+// Trust the one hop each test's address comes through (fixtures.ts), as the
+// demo server does, so rate limits count per test rather than for all of them.
+const server = serve(app, { port, trustedProxies: Number(process.env.PEXIS_TRUSTED_PROXIES ?? 0) });
 server.on('listening', () => console.log(`OAuth test site at ${origin}`));
 
 // The app on the person's computer, which the consent page sends people back to.
