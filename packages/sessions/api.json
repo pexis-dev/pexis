@@ -733,6 +733,48 @@
           "examples": [],
           "see": [],
           "references": []
+        },
+        {
+          "name": "whenSessionsEnd",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Runs `listener` when endSessions() ends a user's sessions during this request, so a plugin can end what else acts for them: `@pexis/auth/server` revokes the apps the person connected, so a password change or reset also cuts off an app someone else connected while they held the session.",
+          "description": "Call\nit from middleware of a plugin listed after sessions(); it does nothing\nwithout sessions().",
+          "signatures": [
+            {
+              "text": "whenSessionsEnd(ctx: Context, listener: (userId: string, at: number) => void | Promise<void>): void",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request's context.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "listener",
+                  "type": "(userId: string, at: number) => void | Promise<void>",
+                  "required": true,
+                  "default": null,
+                  "description": "Gets the user's id and the time their sessions ended (ms since the epoch).",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "void",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context"
+          ]
         }
       ]
     }

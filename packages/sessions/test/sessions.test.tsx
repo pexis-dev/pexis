@@ -1,6 +1,6 @@
-import { createApp, defineAction, definePage, field } from '@pexis/core';
+import { createApp, defineAction, definePage, definePlugin, field } from '@pexis/core';
 import { describe, expect, it } from 'vitest';
-import { endSessions, memoryStore, sessions, sha256, signedIn, signedInWithin, type SessionStore } from '../src/index.js';
+import { endSessions, memoryStore, sessions, sha256, signedIn, signedInWithin, whenSessionsEnd, type SessionStore } from '../src/index.js';
 
 const origin = 'https://example.com';
 
@@ -277,5 +277,35 @@ describe('agent requests', () => {
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(seen).toEqual({ user: { id: 'u7' }, signedInAt: null, write: 'An agent request cannot write to the session.' });
+  });
+});
+
+describe('whenSessionsEnd', () => {
+  it('runs what a plugin asked for when endSessions() ends a user’s sessions in the request', async () => {
+    const ended: [string, number][] = [];
+    const listening = definePlugin({
+      name: 'listening',
+      setup(api) {
+        api.use((ctx, next) => {
+          whenSessionsEnd(ctx, (userId, at) => {
+            ended.push([userId, at]);
+          });
+          return next();
+        });
+        api.route('POST', '/end', async (ctx) => {
+          await endSessions(ctx, 'u7');
+          return new Response('ok');
+        });
+        api.route('POST', '/nothing', () => new Response('ok'));
+      },
+    });
+    const app = createApp({ origin, plugins: [sessions(), listening] });
+    await app.fetch(new Request(`${origin}/nothing`, { method: 'POST', headers: { origin } }));
+    expect(ended).toEqual([]);
+    const before = Date.now();
+    await app.fetch(new Request(`${origin}/end`, { method: 'POST', headers: { origin } }));
+    expect(ended).toHaveLength(1);
+    expect(ended[0]![0]).toBe('u7');
+    expect(ended[0]![1]).toBeGreaterThanOrEqual(before);
   });
 });

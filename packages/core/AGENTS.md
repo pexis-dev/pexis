@@ -569,7 +569,7 @@ import { endSessions } from '@pexis/sessions';
 // await endSessions(ctx, input.user);
 ```
 
-It signs them out everywhere from their next request (experimental). `{ keepCurrent: true }` keeps the session making the request, with a new id, when it is theirs. `@pexis/auth` already does this after a password reset or change and when two-factor sign-in changes.
+It signs them out everywhere from their next request (experimental), and with `oauthServer()` it also removes the apps they connected. `{ keepCurrent: true }` keeps the session making the request, with a new id, when it is theirs. `@pexis/auth` already does this after a password reset or change and when two-factor sign-in changes. A plugin that holds other access for a person ends it too with `whenSessionsEnd(ctx, (userId, at) => ...)` from its middleware.
 
 ### Sign-in with an email and a password
 
@@ -1007,7 +1007,7 @@ import { oauthStore } from '@pexis/data';
 - The app sends the person to your site. They sign in as usual and see which app is asking (by its address), what it may do (look things up, or also make changes), and Allow or Deny.
 - The app gets a token that works only at `/pexis/mcp`, as that person. Actions see `ctx.user` as usual, and `ctx.agent` tells them an app is acting: `permission: (ctx) => !ctx.agent && isStaff(ctx.user)` keeps an action for people.
 - The token never reaches actions that need approval (they go through `approvals()`, and only the person can approve them), people-only actions, or `requireRecentSignIn`.
-- People see and remove their apps at `/account/connected-apps`.
+- People see and remove their apps at `/account/connected-apps`. Ending a person's sessions (`endSessions()`, which `@pexis/auth` runs after a password reset or change and when two-factor sign-in changes) also removes every app they connected before, so an app connected by someone who briefly held their session loses access with it.
 - `clients` lists the apps you allow, by `client_id` URL or host. To allow any app, use `clients: 'any'` with `fetchMetadata: publicFetch` from `@pexis/node/public-fetch`, which refuses addresses inside your network.
 - `mcp({ signIn: 'required' })` refuses every tool call without a token.
 

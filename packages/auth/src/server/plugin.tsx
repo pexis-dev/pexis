@@ -25,7 +25,7 @@ import {
   type Plugin,
   type PluginApi,
 } from '@pexis/core';
-import { signedInWithin, type User } from '@pexis/sessions';
+import { signedInWithin, whenSessionsEnd, type User } from '@pexis/sessions';
 import { requireRecentSignIn, requireUser } from '../index.js';
 import { ClientError, clientIdUrl, clientLoader, isLoopback, redirectAllowed, webMetadataFetch, type ClientMetadata, type MetadataFetch } from './client.js';
 import { hashSecret, memoryOAuthStore, newSecret, type OAuthGrant, type OAuthStore, type StoredSecret } from './store.js';
@@ -233,6 +233,18 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         await store.touch(grant.id, now);
         return { user, clientId: grant.clientId, scopes: [...grant.scopes], grantId: grant.id };
       }
+
+      // A password change or reset, or turning two-factor on or off, ends the
+      // person's sessions; the apps they connected before end with them, so an
+      // app connected by someone who briefly held the session loses access too.
+      api.use((ctx, next) => {
+        whenSessionsEnd(ctx, async (userId, at) => {
+          for (const grant of await store.grantsOf(userId, at)) {
+            if (grant.createdAt <= at) await store.revoke(grant.id, at);
+          }
+        });
+        return next();
+      });
 
       api.use(async (ctx, next) => {
         if (ctx.url.pathname !== resourcePath) return next();

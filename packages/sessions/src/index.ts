@@ -157,6 +157,8 @@ interface Handle {
   absolute: number;
   /** The request's own cookie session; null for an agent's request. */
   state: SessionState | null;
+  /** What whenSessionsEnd() asked to run when endSessions() ends a user's sessions in this request. */
+  listeners: ((userId: string, at: number) => void | Promise<void>)[];
 }
 const handles = new WeakMap<object, Handle>();
 
@@ -374,7 +376,7 @@ export function sessions(options: SessionOptions = {}): Plugin {
             signOut: refuse('sign out; revoke the grant instead'),
           };
           ctx.session = Object.freeze(readOnly);
-          handles.set(ctx, { store, absolute, state: null });
+          handles.set(ctx, { store, absolute, state: null, listeners: [] });
           Object.defineProperty(ctx, 'user', { configurable: true, enumerable: true, value: user });
           const response = await next();
           const headers = new Headers(response.headers);
@@ -406,7 +408,7 @@ export function sessions(options: SessionOptions = {}): Plugin {
 
         const state = new SessionState(stored);
         ctx.session = state;
-        handles.set(ctx, { store, absolute, state });
+        handles.set(ctx, { store, absolute, state, listeners: [] });
         Object.defineProperty(ctx, 'user', {
           configurable: true,
           enumerable: true,
@@ -506,6 +508,8 @@ export async function endSessions(
   const now = Date.now();
   // Every session older than the absolute lifetime has ended anyway, so the mark need not outlast it.
   await handle.store.set(await markKey(userId), { user: null, values: {}, createdAt: now, touchedAt: now }, now + handle.absolute);
+  // What else acts for the user ends with their sessions, such as an app's sign-in grant.
+  for (const listener of handle.listeners) await listener(userId, now);
   const state = handle.state;
   if (!state) return;
   if (state.user?.id === userId) {
@@ -517,6 +521,22 @@ export async function endSessions(
     }
   }
   state.marks.set(userId, Math.max(now, state.marks.get(userId) ?? 0));
+}
+
+/**
+ * Runs `listener` when endSessions() ends a user's sessions during this
+ * request, so a plugin can end what else acts for them: `@pexis/auth/server`
+ * revokes the apps the person connected, so a password change or reset also
+ * cuts off an app someone else connected while they held the session. Call
+ * it from middleware of a plugin listed after sessions(); it does nothing
+ * without sessions().
+ *
+ * @experimental
+ * @param ctx The request's context.
+ * @param listener Gets the user's id and the time their sessions ended (ms since the epoch).
+ */
+export function whenSessionsEnd(ctx: Context, listener: (userId: string, at: number) => void | Promise<void>): void {
+  handles.get(ctx)?.listeners.push(listener);
 }
 
 /**

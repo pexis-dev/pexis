@@ -1,5 +1,5 @@
 import { createApp, definePlugin, type BearerCheck } from '@pexis/core';
-import { sessions, type User } from '@pexis/sessions';
+import { endSessions, sessions, type User } from '@pexis/sessions';
 import { describe, expect, it, vi } from 'vitest';
 import { memoryOAuthStore, oauthServer, type MetadataFetch } from '../src/server/index.js';
 
@@ -28,6 +28,11 @@ function setup(users: Record<string, User | null> = { u1: { id: 'u1', email: 'ad
     setup(api) {
       api.route('POST', '/test/sign-in', (ctx) => {
         ctx.session.signIn({ id: 'u1', email: 'ada@example.com' });
+        return new Response('ok');
+      });
+      // What a password change or reset does.
+      api.route('POST', '/test/end-sessions', async (ctx) => {
+        await endSessions(ctx, 'u1', { keepCurrent: true });
         return new Response('ok');
       });
       api.route('POST', '/pexis/mcp', (ctx) => {
@@ -264,6 +269,20 @@ describe('tokens', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('ends the apps a person connected when their sessions end, as a password change does', async () => {
+    const t = setup();
+    const tokens = await (await exchange(t, (await consent(t)).searchParams.get('code')!)).json();
+    expect((await t.callMcp(tokens.access_token))?.ok).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await t.fetch('/test/end-sessions', { method: 'POST', headers: { origin: ORIGIN } });
+    expect(await t.callMcp(tokens.access_token)).toEqual({ ok: false, error: 'invalid_token' });
+    expect((await (await t.tokenPost({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: CLIENT })).json()).error).toBe('invalid_grant');
+    // An app connected afterwards works.
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const fresh = await (await exchange(t, (await consent(t)).searchParams.get('code')!)).json();
+    expect((await t.callMcp(fresh.access_token))?.ok).toBe(true);
   });
 
   it('revokes through the revocation endpoint, for the client that holds the grant', async () => {
