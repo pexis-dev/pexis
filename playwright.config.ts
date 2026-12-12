@@ -18,7 +18,16 @@ export default defineConfig({
   use: { baseURL: origin },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // Firefox remembers what earlier tests typed into a field and opens a
+        // list of it under the field, outside the page. A click meant for the
+        // control under the list only closed it, now and then.
+        launchOptions: { firefoxUserPrefs: { 'browser.formfill.enable': false } },
+      },
+    },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: [
