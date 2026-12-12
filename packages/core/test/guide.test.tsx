@@ -594,3 +594,61 @@ describe('the guide on showing an answer as it is written', () => {
     expect(replies).toEqual(['Maple Street has the best yield.']);
   });
 });
+
+describe('the guide on calling other services', () => {
+  // pages/checkout.tsx, as in the guide.
+  const FLAT_RATES = [{ name: 'Standard', price: '5.00' }];
+  const checkout = definePage({
+    path: '/checkout',
+    head: { title: 'Checkout', description: 'Choose how your order is sent.' },
+    async load(ctx) {
+      try {
+        const res = await fetch('https://rates.example.com/v1/rates', { signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(3000)]) });
+        if (!res.ok) throw new Error(`Rates answered ${res.status}`);
+        return { rates: (await res.json()) as typeof FLAT_RATES, live: true };
+      } catch {
+        return { rates: FLAT_RATES, live: false };
+      }
+    },
+    render: ({ data }) => (
+      <section>
+        <h1>Checkout</h1>
+        {data.live ? null : <p>Live rates are unavailable right now, so these are our standard rates.</p>}
+        <ul>
+          {data.rates.map((r) => (
+            <li>
+              {r.name}: {r.price}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ),
+  });
+  const app = createApp({ origin: 'https://shop.example', pages: [checkout] });
+  const page = async () => (await app.fetch(new Request('https://shop.example/checkout'))).text();
+  const realFetch = globalThis.fetch;
+  afterAll(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it('shows the live rates when the service answers, with the time limit passed on', async () => {
+    let signal: AbortSignal | undefined;
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return Response.json([{ name: 'Next day', price: '12.00' }]);
+    }) as typeof fetch;
+    const html = await page();
+    expect(html).toContain('<li>Next day: 12.00</li>');
+    expect(html).not.toContain('unavailable');
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('shows the standard rates, and says so, when the service fails', async () => {
+    for (const failing of [async () => new Response('down', { status: 503 }), async () => Promise.reject(new TypeError('fetch failed'))]) {
+      globalThis.fetch = failing as unknown as typeof fetch;
+      const html = await page();
+      expect(html).toContain('<li>Standard: 5.00</li>');
+      expect(html).toContain('Live rates are unavailable right now');
+    }
+  });
+});

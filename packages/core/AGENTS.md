@@ -657,6 +657,42 @@ await ctx.enqueue(sendReceipt, { booking: reference }, { key: reference });
 - **Where it runs:** on a Node or Bun server, a job enqueued without `delaySeconds` starts as soon as the response is sent, in the same process; the rest run every 30 seconds in each server. On Workers, add a Cron Trigger (`[triggers] crons = ["* * * * *"]`). On AWS Lambda behind Lambda Web Adapter, an EventBridge schedule invokes the function every minute, and the adapter passes it to `/events`, where the app runs due jobs. `pexis infra` adds both the schedule and the Cron Trigger when the app depends on `@pexis/jobs`, and sets the Lambda timeout to 90 seconds; keep it above the longest job's. An app mounted inside another server with `toNodeHandler` calls `app.tick()` on its own timer, and `app.stop()` when it stops.
 - **Several servers:** `jobStore(db)` from `@pexis/data` shares the jobs, and each is claimed by one server at a time. Without it, jobs are kept in one server's memory and lost on restart.
 
+### Calling other services
+
+When a page needs something from another service (shipping rates, stock levels, the weather), that service can be slow or down. Give the call a short time limit of its own and something to show instead, so the page still loads quickly when it fails:
+
+```tsx
+// pages/checkout.tsx
+const FLAT_RATES = [{ name: 'Standard', price: '5.00' }];
+
+export default definePage({
+  head: { title: 'Checkout', description: 'Choose how your order is sent.' },
+  async load(ctx) {
+    try {
+      // At most 3 seconds, and less if the whole request runs out of time first.
+      const res = await fetch('https://rates.example.com/v1/rates', { signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(3000)]) });
+      if (!res.ok) throw new Error(`Rates answered ${res.status}`);
+      return { rates: (await res.json()) as typeof FLAT_RATES, live: true };
+    } catch {
+      return { rates: FLAT_RATES, live: false };
+    }
+  },
+  render: ({ data }) => (
+    <section>
+      <h1>Checkout</h1>
+      {data.live ? null : <p>Live rates are unavailable right now, so these are our standard rates.</p>}
+      <ul>{data.rates.map((r) => <li>{r.name}: {r.price}</li>)}</ul>
+    </section>
+  ),
+});
+```
+
+- **Choose by when the result is needed.** A page that needs the answer now gets a time limit and a fallback, as above. Work that can happen later (sending an email, copying an order to another system) goes in a background job, which retries it for minutes or hours.
+- **Do not retry inside a page.** Each retry makes the visitor wait longer and adds load to a service that is already struggling. Show the fallback, and let a job retry what must eventually happen.
+- **Keep the time limit short.** Without one, a service that hangs holds the page until the request's own limit (`security.timeoutSeconds`, 30 by default).
+- **Say what happened.** Tell people when they see a fallback, in plain words, never the other service's error. Log the error's name, not its message, which can quote what was sent.
+- `ctx.ai.answer()` already does this for models: a model that keeps failing is skipped for a minute, and pages answer from the next model or the fallback at once.
+
 ### Webhooks
 
 Experimental. Signed calls from services such as Stripe and GitHub, reporting events:
@@ -764,7 +800,7 @@ Spending has two limits: `tokensPerDay` for the whole site (1,000,000 unless you
 
 The same question asked again within 10 minutes gets the same model reply without a new call, even without `keep`; add `cache: false` when the answer must be fresh every time, such as a web search. `keep: true` stores the answer and reuses it until the question changes, so a page costs no tokens per view. Pass `models({ answers: answerStore(db) })` from `@pexis/data` to share kept answers between servers.
 
-A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback. When `summary.source` is `'fallback'`, `summary.reason` says why: `'no-model'`, `'budget'`, `'rejected'`, `'incomplete'`, `'refused'`, `'credentials'`, `'rate-limit'`, `'unavailable'`, `'canceled'` or `'error'`. Show people a plain message for it, never the provider's error.
+A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback. A model whose calls fail five times in a row (down, rate-limited, refusing the key, or too slow to answer in time) is skipped for a minute: pages answer from the next model or the fallback at once, with `reason: 'unavailable'`, instead of each waiting for the call to fail. Then one call is let through to see whether it is back. This is kept per server process. When `summary.source` is `'fallback'`, `summary.reason` says why: `'no-model'`, `'budget'`, `'rejected'`, `'incomplete'`, `'refused'`, `'credentials'`, `'rate-limit'`, `'unavailable'`, `'canceled'` or `'error'`. Show people a plain message for it, never the provider's error.
 
 #### An assistant: the person's own request
 
