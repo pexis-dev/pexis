@@ -207,6 +207,31 @@ describe('ctx.ai.answer', () => {
     expect(small.requests).toHaveLength(1);
   });
 
+  it('limits how many model calls one visitor makes, so one cannot spend the budget for everyone', async () => {
+    const small = scriptedModel(['One.', 'Two.', 'Three.']);
+    let n = 0;
+    const { app, answers } = setup({ small, callsPerVisitor: { limit: 2, windowSeconds: 60 } }, () => summary({ ask: { ...summary().ask!, prompt: `Summarize these reviews ${n++}.` } }));
+    const visit = (clientAddress?: string) => app.fetch(new Request(`${ORIGIN}/`), clientAddress ? { clientAddress } : {});
+    for (let i = 0; i < 3; i++) await visit('203.0.113.7');
+    expect(answers.map((a) => a.source)).toEqual(['model', 'model', 'fallback']);
+    expect(answers[2]).toMatchObject({ reason: 'budget' });
+    // Another visitor still gets answers; visitors with no address share one count.
+    await visit('198.51.100.1');
+    expect(answers.at(-1)?.source).toBe('model');
+    expect(small.requests).toHaveLength(3);
+  });
+
+  it('has a daily budget and a per-visitor limit by default', async () => {
+    const small = scriptedModel(Array.from({ length: 61 }, () => 'Fine.'));
+    let n = 0;
+    const { app, answers } = setup({ small }, () => summary({ ask: { ...summary().ask!, prompt: `Summarize these reviews ${n++}.` } }));
+    for (let i = 0; i < 61; i++) await app.fetch(new Request(`${ORIGIN}/`), { clientAddress: '203.0.113.7' });
+    expect(answers.filter((a) => a.source === 'model')).toHaveLength(60);
+    expect(answers.at(-1)).toMatchObject({ source: 'fallback', reason: 'budget' });
+    const unlimited = setup({ small: scriptedModel(['Fine.', 'Fine.']), callsPerVisitor: false, tokensPerDay: 1_000_000 });
+    expect((await unlimited.get()).status).toBe(200);
+  });
+
   it('counts prompt-cache tokens against the budget, and reports server tools', async () => {
     const store = memoryUsageStore();
     const searching: Model = {

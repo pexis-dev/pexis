@@ -466,7 +466,7 @@
           "kind": "type",
           "stability": "experimental",
           "deprecated": null,
-          "summary": "Why an answer came from the fallback: \"no-model\" when no model was asked (none is configured, or the question has no `ask`), \"budget\" when the day's token budget is spent, \"rejected\" when `parse` refused the reply, \"incomplete\" when the reply was cut off or paused, \"refused\" when the model declined, or why the call failed: \"credentials\", \"rate-limit\", \"unavailable\", \"canceled\" or \"error\".",
+          "summary": "Why an answer came from the fallback: \"no-model\" when no model was asked (none is configured, or the question has no `ask`), \"budget\" when the day's token budget, or this visitor's share of model calls, is spent, \"rejected\" when `parse` refused the reply, \"incomplete\" when the reply was cut off or paused, \"refused\" when the model declined, or why the call failed: \"credentials\", \"rate-limit\", \"unavailable\", \"canceled\" or \"error\".",
           "description": "",
           "type": "'no-model' | 'budget' | 'rejected' | 'incomplete' | 'refused' | ModelFailure",
           "examples": [],
@@ -758,8 +758,17 @@
               "name": "tokensPerDay",
               "type": "number",
               "required": false,
-              "default": null,
-              "description": "Most tokens all model calls may use per UTC day: input, output and\nprompt-cache tokens, each counted one for one, read from cache or not\n(Usage.cacheReadTokens says why), on whichever model answered. Past it,\nanswers come from rules and fallbacks. No limit when unset. Server tools,\nsuch as web searches, are billed per use and do not count; the spend\nreport shows them.",
+              "default": "1_000_000",
+              "description": "Most tokens all model calls may use per UTC day: input, output and\nprompt-cache tokens, each counted one for one, read from cache or not\n(Usage.cacheReadTokens says why), on whichever model answered. Past it,\nanswers come from rules and fallbacks. Server tools, such as web\nsearches, are billed per use and do not count; the spend report shows\nthem. Set it to what the site may spend: the default only keeps an\nunconfigured site from spending without bound.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "callsPerVisitor",
+              "type": "RateLimitRule | false",
+              "required": false,
+              "default": "{ limit: 60, windowSeconds: 3600 }",
+              "description": "How many model calls one visitor's requests may make, counted by client\naddress (so one visitor cannot spend the day's budget for everyone),\nper server process. Past it, that visitor's answers come from rules and\nfallbacks, with reason \"budget\". Background jobs are not counted. false\nremoves the limit.",
               "stability": "stable",
               "deprecated": null
             },
@@ -789,6 +798,7 @@
             "Context",
             "Model",
             "Question",
+            "RateLimitRule",
             "UsageStore"
           ]
         },

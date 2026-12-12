@@ -22,7 +22,7 @@
 // its own in a Server-Timing header, which the dev toolbar shows.
 
 import { addUsage, noUsage, type Model, type ModelFailure, type ModelRequest, type Usage, type WebSearch } from '@pexis/ai';
-import { definePlugin, type Context, type Plugin, type PluginApi } from '@pexis/core';
+import { definePlugin, rateLimiter, type Context, type Plugin, type PluginApi, type RateLimitRule } from '@pexis/core';
 
 /**
  * Where an answer came from: the question's rule, a cached or kept model
@@ -35,7 +35,7 @@ export type AnswerSource = 'rule' | 'cache' | 'model' | 'fallback';
 /**
  * Why an answer came from the fallback: "no-model" when no model was asked
  * (none is configured, or the question has no `ask`), "budget" when the day's
- * token budget is spent, "rejected" when `parse` refused the reply,
+ * token budget, or this visitor's share of model calls, is spent, "rejected" when `parse` refused the reply,
  * "incomplete" when the reply was cut off or paused, "refused" when the model
  * declined, or why the call failed: "credentials", "rate-limit",
  * "unavailable", "canceled" or "error".
@@ -594,11 +594,24 @@ export interface ModelsOptions {
    * Most tokens all model calls may use per UTC day: input, output and
    * prompt-cache tokens, each counted one for one, read from cache or not
    * (Usage.cacheReadTokens says why), on whichever model answered. Past it,
-   * answers come from rules and fallbacks. No limit when unset. Server tools,
-   * such as web searches, are billed per use and do not count; the spend
-   * report shows them.
+   * answers come from rules and fallbacks. Server tools, such as web
+   * searches, are billed per use and do not count; the spend report shows
+   * them. Set it to what the site may spend: the default only keeps an
+   * unconfigured site from spending without bound.
+   *
+   * @default 1_000_000
    */
   tokensPerDay?: number;
+  /**
+   * How many model calls one visitor's requests may make, counted by client
+   * address (so one visitor cannot spend the day's budget for everyone),
+   * per server process. Past it, that visitor's answers come from rules and
+   * fallbacks, with reason "budget". Background jobs are not counted. false
+   * removes the limit.
+   *
+   * @default { limit: 60, windowSeconds: 3600 }
+   */
+  callsPerVisitor?: RateLimitRule | false;
   /**
    * Where token use is recorded. Use usageStore(db) from @pexis/data so
    * several servers share one budget.
@@ -615,6 +628,8 @@ export interface ModelsOptions {
   answers?: AnswerStore;
 }
 
+const DEFAULT_TOKENS_PER_DAY = 1_000_000;
+const DEFAULT_CALLS_PER_VISITOR: RateLimitRule = { limit: 60, windowSeconds: 3600 };
 const CACHE_MS = 10 * 60_000;
 const CACHE_ENTRIES = 500;
 const TIMING = 'pexis-ai';
@@ -662,8 +677,9 @@ export function models(options: ModelsOptions = {}): Plugin {
     const picked = pick ? await pick(ctx, question) : undefined;
     return picked === undefined ? ladder : distinct(picked);
   }
-  const budget = options.tokensPerDay;
-  if (budget !== undefined && (!Number.isInteger(budget) || budget < 0)) throw new Error('models({ tokensPerDay }) must be a whole number of tokens, 0 or more.');
+  const budget = options.tokensPerDay ?? DEFAULT_TOKENS_PER_DAY;
+  if (!Number.isInteger(budget) || budget < 0) throw new Error('models({ tokensPerDay }) must be a whole number of tokens, 0 or more.');
+  const visitorCalls = options.callsPerVisitor === false ? null : rateLimiter(options.callsPerVisitor ?? DEFAULT_CALLS_PER_VISITOR);
   // Identical questions within 10 minutes get the same reply without another call, unless asked with cache: false.
   const cache = new Map<string, { text: string; at: number }>();
 
@@ -675,7 +691,6 @@ export function models(options: ModelsOptions = {}): Plugin {
     });
 
   async function overBudget(): Promise<boolean> {
-    if (budget === undefined) return false;
     return (await store.tokensOn(dayOf(Date.now()))) >= budget;
   }
 
@@ -748,7 +763,7 @@ export function models(options: ModelsOptions = {}): Plugin {
           reason = 'canceled';
           break;
         }
-        if (await overBudget()) {
+        if ((await overBudget()) || (visitorCalls && !(await visitorCalls.hit(ctx.clientAddress, 'models')).allowed)) {
           reason = 'budget';
           break;
         }
@@ -811,7 +826,7 @@ export function models(options: ModelsOptions = {}): Plugin {
   async function status(ctx: Context, question: Question<unknown> | undefined): Promise<AiStatus> {
     const tried = await laddered(ctx, question);
     if (tried.length === 0) return { ready: false, reason: 'no-model' };
-    if (await overBudget()) return { ready: false, reason: 'budget' };
+    if ((await overBudget()) || (visitorCalls && !(await visitorCalls.check(ctx.clientAddress, 'models')).allowed)) return { ready: false, reason: 'budget' };
     let reason: ModelFailure = 'error';
     for (const model of tried) {
       try {

@@ -760,6 +760,8 @@ const summary = await ctx.ai.answer({
 // <Untrusted as="p">{summary.value}</Untrusted>
 ```
 
+Spending has two limits: `tokensPerDay` for the whole site (1,000,000 unless you set it; set it to what you mean to spend), and `callsPerVisitor` for each client address (60 model calls an hour unless you set it, `false` for none), so one visitor cannot spend the day's budget for everyone. Past either, answers come from rules and fallbacks, with `reason: 'budget'`.
+
 The same question asked again within 10 minutes gets the same model reply without a new call, even without `keep`; add `cache: false` when the answer must be fresh every time, such as a web search. `keep: true` stores the answer and reuses it until the question changes, so a page costs no tokens per view. Pass `models({ answers: answerStore(db) })` from `@pexis/data` to share kept answers between servers.
 
 A model call still running when the request runs out of time is canceled through `ctx.signal`, and the answer comes from the fallback. When `summary.source` is `'fallback'`, `summary.reason` says why: `'no-model'`, `'budget'`, `'rejected'`, `'incomplete'`, `'refused'`, `'credentials'`, `'rate-limit'`, `'unavailable'`, `'canceled'` or `'error'`. Show people a plain message for it, never the provider's error.
