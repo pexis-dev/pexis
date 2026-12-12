@@ -320,6 +320,13 @@ describe('reply checks and requests', () => {
     expect(parse('evil ‮desrever')).toBeUndefined();
     expect(parse('bell\u0007')).toBeUndefined();
     expect(parse('two\nlines')).toBe('two\nlines');
+    // Characters that hide text from the reader, or move it.
+    for (const hidden of ['\u{E0041}\u{E0042}', '\u200B', '\u2060', '\uFEFF', '\u061C', '\u2028', '\u2029', '\u2066', '\u202A', '\u{E0101}', '\u3164']) {
+      expect(parse(`ok${hidden}ok`), JSON.stringify(hidden)).toBeUndefined();
+    }
+    // Joiners that emoji and scripts need are fine.
+    expect(parse('👩‍💻 می‌خواهم')).toBe('👩‍💻 می‌خواهم');
+    expect(parse('Café ❤️')).toBe('Café ❤️');
   });
 
   it('choice() accepts one of the given words', () => {

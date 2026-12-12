@@ -449,12 +449,18 @@ export function memoryUsageStore(
 
 // --- Checking replies --------------------------------------------------------------
 
-// C0 and C1 controls other than tab and newline, and the characters that
-// reorder text on screen, which can make a reply read differently than it is.
-const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F‎‏‪-‮⁦-⁩]/;
+// C0 and C1 controls other than tab and newline; the characters that reorder
+// text on screen (bidi marks, embeddings, overrides and isolates, U+061C);
+// line and paragraph separators, which break lines where nothing shows one;
+// and invisible characters that can carry text a reader never sees: zero-width
+// space, word joiner and invisible operators, the byte-order mark, the
+// Mongolian vowel separator, Hangul fillers, tag characters and the
+// supplementary variation selectors. Zero-width joiners stay: emoji and many
+// scripts need them.
+const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
 
 /**
- * A parse function for a plain-text reply: trimmed, at most `max` characters, no control or reordering characters.
+ * A parse function for a plain-text reply: trimmed, at most `max` characters, no control, reordering or invisible characters.
  *
  * @param options The shortest and longest reply accepted.
  * @returns A function that returns the trimmed reply, or undefined to reject it.
