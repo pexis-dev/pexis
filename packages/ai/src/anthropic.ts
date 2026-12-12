@@ -21,7 +21,10 @@ const STOPPED: Partial<Record<Anthropic.StopReason, ModelResult['stopped']>> = {
 
 /** The SDK's error as a ModelError when its reason has a name, or the error itself. */
 function failure(error: unknown): unknown {
-  const named = (reason: ConstructorParameters<typeof ModelError>[0]) => new ModelError(reason, (error as Error).message, { cause: error });
+  // The SDK's own message can quote what was sent, so the message says only why
+  // and the HTTP status; the SDK's error stays the cause, for a debugger.
+  const status = (error as { status?: unknown }).status;
+  const named = (reason: ConstructorParameters<typeof ModelError>[0]) => new ModelError(reason, `The Anthropic call failed: ${reason}${typeof status === 'number' ? ` (HTTP ${status})` : ''}.`, { cause: error });
   if (error instanceof Anthropic.APIUserAbortError) return named('canceled');
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return named('credentials');
   if (error instanceof Anthropic.RateLimitError) return named('rate-limit');

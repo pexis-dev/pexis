@@ -259,6 +259,17 @@ describe('ctx.ai.answer', () => {
     expect(await store.tokensOn(new Date().toISOString().slice(0, 10))).toBeGreaterThan(0);
   });
 
+  it('logs why a model call failed by name, never the provider\'s message', async () => {
+    const failing: Model = { provider: 'p', model: 'm', generate: async () => { throw Object.assign(new Error('Bad request: Summarize these reviews. Lovely soup.'), { status: 400 }); } };
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { get, answers } = setup({ large: failing });
+    await get();
+    expect(answers[0]).toMatchObject({ source: 'fallback', reason: 'error' });
+    const lines = JSON.stringify(logged.mock.calls);
+    expect(lines).toContain('Error (HTTP 400)');
+    expect(lines).not.toContain('soup');
+  });
+
   it('needs a task name it can report', async () => {
     const { get } = setup({}, () => summary({ task: 'Review Summary' }));
     vi.spyOn(console, 'error').mockImplementation(() => {});

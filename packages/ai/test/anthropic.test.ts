@@ -31,7 +31,7 @@ beforeAll(async () => {
         res.writeHead(200, { 'content-type': 'text/event-stream' }).end(events(queue.shift() ?? reply));
         return;
       }
-      res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' }).end(JSON.stringify(status === 200 ? (queue.shift() ?? reply) : { type: 'error', error: { type: 'x', message: 'no' } }));
+      res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' }).end(JSON.stringify(status === 200 ? (queue.shift() ?? reply) : { type: 'error', error: { type: 'x', message: 'no: you sent the secret recipe' } }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -165,6 +165,12 @@ describe('anthropic provider', () => {
       }
     };
     expect(await failureFor(401)).toBe('credentials');
+    // The provider's message can quote what was sent, so it is left out of the error's.
+    status = 429;
+    const error = await model.generate({ system: '', prompt: 'x', maxTokens: 5 }).catch((e: unknown) => e);
+    status = 200;
+    expect((error as Error).message).not.toContain('secret recipe');
+    expect((error as Error).message).toMatch(/failed: rate-limit \(HTTP 429\)\.$/);
     expect(await failureFor(403)).toBe('credentials');
     expect(await failureFor(429)).toBe('rate-limit');
     expect(await failureFor(500)).toBe('unavailable');

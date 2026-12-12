@@ -628,6 +628,17 @@ export interface ModelsOptions {
   answers?: AnswerStore;
 }
 
+/**
+ * What a log line may say about an error: its name and, for an HTTP error, its
+ * status. Never its message, which a provider or a store can fill with the
+ * prompt, the reply or values it was given.
+ */
+function nameOf(error: unknown): string {
+  if (!(error instanceof Error)) return 'error';
+  const status = (error as { status?: unknown }).status;
+  return typeof status === 'number' ? `${error.name} (HTTP ${status})` : error.name;
+}
+
 const DEFAULT_TOKENS_PER_DAY = 1_000_000;
 const DEFAULT_CALLS_PER_VISITOR: RateLimitRule = { limit: 60, windowSeconds: 3600 };
 const CACHE_MS = 10 * 60_000;
@@ -687,7 +698,7 @@ export function models(options: ModelsOptions = {}): Plugin {
   const record = (entry: UsageRecord) =>
     store.record(entry).catch((error) => {
       // Losing a usage record must not lose the answer.
-      console.error('[pexis] Could not record model usage:', error);
+      console.error('[pexis] Could not record model usage:', nameOf(error));
     });
 
   async function overBudget(): Promise<boolean> {
@@ -731,7 +742,7 @@ export function models(options: ModelsOptions = {}): Plugin {
         const value = stored ? ask.parse(stored.text) : undefined;
         if (stored && value !== undefined) return done({ value, source: 'cache', model: stored.model, usage });
       } catch (error) {
-        console.error('[pexis] Could not read a kept answer:', (error as Error).message);
+        console.error('[pexis] Could not read a kept answer:', nameOf(error));
       }
     }
     // The display is the app's: a callback that fails costs the display, never the answer.
@@ -745,7 +756,7 @@ export function models(options: ModelsOptions = {}): Plugin {
           try {
             question.onText!(text);
           } catch (error) {
-            if (!warned) console.error(`[pexis] onText for "${question.task}" failed:`, (error as Error).message);
+            if (!warned) console.error(`[pexis] onText for "${question.task}" failed:`, nameOf(error));
             warned = true;
           }
         }
@@ -791,7 +802,7 @@ export function models(options: ModelsOptions = {}): Plugin {
               }
               if (keepKey && reply.text.length <= MAX_KEPT_CHARS) {
                 // Losing a kept answer costs a model call later, never this answer.
-                await kept.set(keepKey, { text: reply.text, model: label(model), at: Date.now() }).catch((error: Error) => console.error('[pexis] Could not keep an answer:', error.message));
+                await kept.set(keepKey, { text: reply.text, model: label(model), at: Date.now() }).catch((error: unknown) => console.error('[pexis] Could not keep an answer:', nameOf(error)));
               }
             }
           }
@@ -799,7 +810,7 @@ export function models(options: ModelsOptions = {}): Plugin {
           // A provider being down is a reason to fall back, not to fail the page.
           reason = signal?.aborted ? 'canceled' : failureOf(error);
           // A canceled call is not a provider failing, so it is not logged as one.
-          if (reason !== 'canceled') console.error(`[pexis] Model call for "${question.task}" on ${label(model)} failed (${reason}):`, (error as Error).message);
+          if (reason !== 'canceled') console.error(`[pexis] Model call for "${question.task}" on ${label(model)} failed (${reason}):`, nameOf(error));
         }
         usage = addUsage(usage, callUsage);
         await record({

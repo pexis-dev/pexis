@@ -588,7 +588,8 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
           status = response.status;
           reply = (await response.json().catch(() => null)) as ActionReply | null;
         } catch (error) {
-          console.error(`[pexis] Approved action "${action.name}" failed:`, error);
+          // The name only: the message can quote the values sent.
+          console.error(`[pexis] Approved action "${action.name}" failed:`, error instanceof Error ? error.name : 'error');
         }
         const message = typeof reply?.message === 'string' ? reply.message : null;
         if (status === 200 && reply?.ok === true) {
