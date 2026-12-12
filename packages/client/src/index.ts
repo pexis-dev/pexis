@@ -119,7 +119,8 @@ function labelFor(el: Element): string {
   if (id) {
     // The root, not the document: a list's template row is a fragment of its own.
     const root = el.getRootNode() as unknown as ParentNode;
-    const label = Array.from(root.querySelectorAll('label')).find((l) => l.getAttribute('for') === id);
+    // A label planted in untrusted content cannot name a control outside it.
+    const label = Array.from(root.querySelectorAll('label')).find((l) => l.getAttribute('for') === id && (!isInUntrusted(l) || isInUntrusted(el)));
     if (label) return labelOwnText(label);
   }
   const wrapping = el.closest('label');
@@ -422,9 +423,17 @@ function actionForms(root: ParentNode): HTMLFormElement[] {
   return Array.from(root.querySelectorAll<HTMLFormElement>('form[px-action], form[data-px-action]')).filter((form) => {
     // Content the site marked for people only is never offered to agents.
     if (form.closest(EXCLUDED)) return false;
-    if (!isInUntrusted(form)) return true;
-    console.warn(`[pexis] Ignored the action form "${pxAttr(form, 'action')}" because it is inside untrusted content.`);
-    return false;
+    if (isInUntrusted(form)) {
+      console.warn(`[pexis] Ignored the action form "${pxAttr(form, 'action')}" because it is inside untrusted content.`);
+      return false;
+    }
+    // A control in untrusted content joined to the form with form="..." would
+    // be sent with it, so the form is not offered at all.
+    if (Array.from(form.elements).some(isInUntrusted)) {
+      console.warn(`[pexis] Ignored the action form "${pxAttr(form, 'action')}" because a control inside untrusted content belongs to it.`);
+      return false;
+    }
+    return true;
   });
 }
 
