@@ -492,6 +492,107 @@ describe('choosing the model for each answer', () => {
 });
 
 // Whether the chosen model can answer now: a CLI installed but not signed in, a key missing.
+describe('a model that keeps failing', () => {
+  /** A model whose calls fail while down is true, and count themselves. */
+  function flaky(provider = 'p') {
+    const state = { down: true, calls: 0 };
+    const model: Model = {
+      provider,
+      model: 'm',
+      generate: async () => {
+        state.calls++;
+        if (state.down) throw new ModelError('unavailable', 'The provider is down.');
+        return { text: 'Back up.', usage: { inputTokens: 1, outputTokens: 1 }, incomplete: false };
+      },
+    };
+    return { model, state };
+  }
+  const fresh = () => {
+    let n = 0;
+    return () => summary({ ask: { ...summary().ask!, prompt: `Summarize these reviews ${n++}.` } });
+  };
+
+  it('is skipped after five failures in a row, so pages answer from the fallback at once', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { model, state } = flaky();
+    const { get, answers } = setup({ large: model }, fresh());
+    for (let i = 0; i < 5; i++) await get();
+    expect(state.calls).toBe(5);
+    await get();
+    await get();
+    expect(state.calls).toBe(5);
+    expect(answers.at(-1)).toMatchObject({ source: 'fallback', reason: 'unavailable' });
+    expect(JSON.stringify(logged.mock.calls)).toContain('Skipping p/m for 60 seconds');
+  });
+
+  it('lets one call through after a minute, and is used again once it answers', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { model, state } = flaky();
+    const { get, answers } = setup({ large: model }, fresh());
+    for (let i = 0; i < 5; i++) await get();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(Date.now() + 61_000);
+      // Still down: the one trial call fails, and the model is skipped for another minute.
+      await get();
+      expect(state.calls).toBe(6);
+      await get();
+      expect(state.calls).toBe(6);
+      vi.setSystemTime(Date.now() + 61_000);
+      state.down = false;
+      await get();
+      await get();
+      expect(state.calls).toBe(8);
+      expect(answers.at(-1)).toMatchObject({ source: 'model', value: 'Back up.' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the next model to answer while it is skipped', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { model: small, state } = flaky('small');
+    const large = scriptedModel(Array.from({ length: 8 }, () => 'From the large one.'));
+    const { get, answers } = setup({ small, large }, fresh());
+    for (let i = 0; i < 8; i++) await get();
+    expect(state.calls).toBe(5);
+    expect(large.requests).toHaveLength(8);
+    expect(answers.every((a) => a.source === 'model')).toBe(true);
+  });
+
+  it('is skipped when it is too slow to answer before the request runs out of time', async () => {
+    let calls = 0;
+    // Never answers: it waits until the request gives up on it.
+    const hanging: Model = {
+      provider: 'p',
+      model: 'slow',
+      generate: (request) =>
+        new Promise((_resolve, reject) => {
+          calls++;
+          request.signal?.addEventListener('abort', () => reject(new ModelError('canceled', 'Canceled.')));
+        }),
+    };
+    const ask = fresh();
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home page.' }, load: async (ctx: Context) => ctx.ai.answer(ask()), render: ({ data }) => <p>{data.value}</p> });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [models({ large: hanging })], security: { timeoutSeconds: 0.05 } });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (let i = 0; i < 5; i++) await app.fetch(new Request(`${ORIGIN}/`));
+    expect(calls).toBe(5);
+    const res = await app.fetch(new Request(`${ORIGIN}/`));
+    expect(calls).toBe(5);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<p>2 reviews.</p>');
+  });
+
+  it('is not skipped for replies that parse rejects: the provider is answering', async () => {
+    const replies = scriptedModel(Array.from({ length: 7 }, () => 'x'.repeat(500)));
+    const { get, answers } = setup({ large: replies }, fresh());
+    for (let i = 0; i < 7; i++) await get();
+    expect(replies.requests).toHaveLength(7);
+    expect(answers.at(-1)).toMatchObject({ source: 'fallback', reason: 'rejected' });
+  });
+});
+
 describe('ctx.ai.status', () => {
   function statusOf(options: ModelsOptions, headers: Record<string, string> = {}) {
     const page = definePage({ path: '/', head: { title: 'Home', description: 'Home page.' }, load: (ctx: Context) => ctx.ai.status(), render: ({ data }) => <p>{JSON.stringify(data)}</p> });

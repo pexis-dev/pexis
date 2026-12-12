@@ -645,6 +645,49 @@ function nameOf(error: unknown): string {
   return typeof status === 'number' ? `${error.name} (HTTP ${status})` : error.name;
 }
 
+/** Failures in a row, of the kinds that say the provider is down, before a model is skipped. */
+const BREAKER_FAILURES = 5;
+/** How long a model is skipped before one call is let through to see whether it is back. */
+const BREAKER_OPEN_MS = 60_000;
+
+/**
+ * Skips a model that keeps failing, so pages answer from the next model or
+ * the fallback at once instead of each waiting for the call to fail. Every
+ * call that throws counts, a call canceled because the request ran out of
+ * time included: that is a provider too slow to answer, the case where
+ * skipping it saves each visitor the longest wait. A reply of any kind, even
+ * one parse rejects, shows the provider is up. Kept in memory, per server
+ * process.
+ */
+function circuitBreaker() {
+  const states = new Map<string, { failures: number; openUntil: number; trial: boolean }>();
+  const stateOf = (key: string) => states.get(key) ?? { failures: 0, openUntil: 0, trial: false };
+  return {
+    /** Whether calls to this model are being skipped right now. */
+    blocked(key: string, now: number): boolean {
+      const state = stateOf(key);
+      if (state.failures < BREAKER_FAILURES) return false;
+      return now < state.openUntil || state.trial;
+    },
+    /** A call is about to start; once the model has been skipped long enough, it is the one trial call. */
+    start(key: string, now: number): void {
+      const state = stateOf(key);
+      if (state.failures >= BREAKER_FAILURES && now >= state.openUntil) states.set(key, { ...state, trial: true });
+    },
+    /** The provider answered: whatever the reply, it is up. */
+    answered(key: string): void {
+      states.delete(key);
+    },
+    /** The call threw. Returns true when this failure starts (or, after a failed trial, restarts) skipping the model. */
+    failed(key: string, now: number): boolean {
+      const state = stateOf(key);
+      const failures = state.failures + 1;
+      states.set(key, { failures, openUntil: failures >= BREAKER_FAILURES ? now + BREAKER_OPEN_MS : 0, trial: false });
+      return failures === BREAKER_FAILURES || state.trial;
+    },
+  };
+}
+
 const DEFAULT_TOKENS_PER_DAY = 1_000_000;
 const DEFAULT_CALLS_PER_VISITOR: RateLimitRule = { limit: 60, windowSeconds: 3600 };
 const CACHE_MS = 10 * 60_000;
@@ -697,6 +740,7 @@ export function models(options: ModelsOptions = {}): Plugin {
   const budget = options.tokensPerDay ?? DEFAULT_TOKENS_PER_DAY;
   if (!Number.isInteger(budget) || budget < 0) throw new Error('models({ tokensPerDay }) must be a whole number of tokens, 0 or more.');
   const visitorCalls = options.callsPerVisitor === false ? null : rateLimiter(options.callsPerVisitor ?? DEFAULT_CALLS_PER_VISITOR);
+  const breaker = circuitBreaker();
   // Identical questions within 10 minutes get the same reply without another call, unless asked with cache: false.
   const cache = new Map<string, { text: string; at: number }>();
 
@@ -780,6 +824,11 @@ export function models(options: ModelsOptions = {}): Plugin {
           reason = 'canceled';
           break;
         }
+        // A model that keeps failing is skipped for a while; the next one, or the fallback, answers now.
+        if (breaker.blocked(label(model), Date.now())) {
+          reason = 'unavailable';
+          continue;
+        }
         if ((await overBudget()) || (visitorCalls && !(await visitorCalls.hit(ctx.clientAddress, 'models')).allowed)) {
           reason = 'budget';
           break;
@@ -788,12 +837,14 @@ export function models(options: ModelsOptions = {}): Plugin {
         let outcome: CallRecord['outcome'] = 'failed';
         let callUsage = noUsage;
         let value: T | undefined;
+        breaker.start(label(model), Date.now());
         try {
           // The next model starts its text from nothing.
           if (show && shown) show('');
           streamed = false;
           // A fresh boundary for each call, so no reply can learn the tag another call used.
           const reply = await model.generate({ ...buildRequest(ask), ...(signal ? { signal } : {}), ...(show ? { onText: show } : {}) });
+          breaker.answered(label(model));
           // A model that cannot stream shows its reply once, whole.
           if (show && !streamed) show(reply.text);
           callUsage = reply.usage;
@@ -817,6 +868,7 @@ export function models(options: ModelsOptions = {}): Plugin {
           reason = signal?.aborted ? 'canceled' : failureOf(error);
           // A canceled call is not a provider failing, so it is not logged as one.
           if (reason !== 'canceled') console.error(`[pexis] Model call for "${question.task}" on ${label(model)} failed (${reason}):`, nameOf(error));
+          if (breaker.failed(label(model), Date.now())) console.error(`[pexis] Skipping ${label(model)} for ${BREAKER_OPEN_MS / 1000} seconds after ${BREAKER_FAILURES} failed calls in a row; answers come from the next model or the fallback.`);
         }
         usage = addUsage(usage, callUsage);
         await record({
@@ -846,6 +898,10 @@ export function models(options: ModelsOptions = {}): Plugin {
     if ((await overBudget()) || (visitorCalls && !(await visitorCalls.check(ctx.clientAddress, 'models')).allowed)) return { ready: false, reason: 'budget' };
     let reason: ModelFailure = 'error';
     for (const model of tried) {
+      if (breaker.blocked(label(model), Date.now())) {
+        reason = 'unavailable';
+        continue;
+      }
       try {
         await model.ready?.(ctx.signal ? { signal: ctx.signal } : {});
         return { ready: true, model: label(model) };
