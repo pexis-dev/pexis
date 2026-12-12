@@ -409,7 +409,8 @@ export function mcp(options: McpOptions = {}): Plugin {
       const agentOf = (ctx: Context) => (ctx.bearer?.ok ? ctx.bearer.agent : undefined);
       const connectionOf = (ctx: Context) => {
         const agent = agentOf(ctx);
-        return { ...(ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {}), ...(agent ? { agent } : {}) };
+        // Made for the client calling, so rate-limited as its requests are, address or not.
+        return { ...(ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {}), ...(agent ? { agent } : {}), external: true };
       };
 
       function forwardedHeaders(ctx: Context): Headers {

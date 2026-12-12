@@ -880,7 +880,7 @@ export function createApp(options: AppOptions): App {
       trusted.add(new URL(origin).origin);
     },
     entries: () => entries(),
-    fetch: (request, connection) => serve(request, connection ?? {}, true),
+    fetch: (request, connection) => serve(request, connection ?? {}, connection?.external !== true),
     tick: (work) => {
       ticks.push(work);
     },

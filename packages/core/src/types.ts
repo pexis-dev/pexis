@@ -238,6 +238,16 @@ export interface Connection {
    * @experimental
    */
   waitUntil?: (work: Promise<unknown>) => void;
+  /**
+   * Set only by plugin code through api.fetch: the request is made for an
+   * outside caller, such as an MCP client or a visitor asking for a page as
+   * Markdown, not by the app itself. It is rate-limited like the caller's own
+   * requests even without clientAddress, sharing the count of requests that
+   * have none. Leave it out for the app's own work, such as a job.
+   *
+   * @experimental
+   */
+  external?: boolean;
 }
 
 /**
@@ -561,10 +571,11 @@ export interface PluginApi {
   entries(): Promise<string[]>;
   /**
    * The whole app as a request handler, for plugins that call the site itself.
-   * Pass on the current request's connection (`{ clientAddress: ctx.clientAddress }`)
-   * so the inner request is rate-limited as the same client. Without an
-   * address, the inner request is the app's own (a job, a tick) and is not
-   * rate-limited.
+   * For a request made for the current caller, pass on their connection with
+   * `external: true` (`{ clientAddress: ctx.clientAddress, external: true }`)
+   * so the inner request is rate-limited as theirs, address or not. Without
+   * an address or `external`, the inner request is the app's own (a job, a
+   * tick) and is not rate-limited.
    */
   fetch(request: Request, connection?: Connection): Promise<Response>;
   /**

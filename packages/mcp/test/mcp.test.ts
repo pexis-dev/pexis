@@ -280,6 +280,15 @@ describe('mcp plugin, transport and safety', () => {
     expect((await (await call('198.51.100.1')).json()).result.isError).toBeUndefined();
   });
 
+  it('counts tool calls from a client with no address, as other requests without one are', async () => {
+    const app = createApp({ origin: ORIGIN, actions: [note], plugins: [mcp()], security: { rateLimit: { actions: { limit: 2, windowSeconds: 60 } } } });
+    const call = () => app.fetch(current('tools/call', { name: 'leave_note', arguments: { text: 'hi' } }));
+    for (let i = 0; i < 2; i++) expect((await (await call()).json()).result.isError).toBeUndefined();
+    const limited = (await (await call()).json()).result;
+    expect(limited.isError).toBe(true);
+    expect(limited.content[0].text).toMatch(/^Too many requests/);
+  });
+
   it('records calls as action events, with field names only', async () => {
     const events: ActionEvent[] = [];
     const app = createApp({

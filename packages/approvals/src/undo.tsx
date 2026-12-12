@@ -397,7 +397,7 @@ export function installUndo(api: PluginApi, store: UndoStore, path: string, undo
     }
     let status = 500;
     try {
-      const response = await api.fetch(new Request(new URL(`/actions/${action.name}`, ctx.url), { method: 'POST', headers, body: JSON.stringify(write.undoInput) }), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
+      const response = await api.fetch(new Request(new URL(`/actions/${action.name}`, ctx.url), { method: 'POST', headers, body: JSON.stringify(write.undoInput) }), { ...(ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {}), external: true });
       status = response.status;
     } catch {
       status = 500;

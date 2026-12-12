@@ -576,7 +576,7 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
         let status = 500;
         let reply: ActionReply | null = null;
         try {
-          const response = await api.fetch(new Request(target, init), ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {});
+          const response = await api.fetch(new Request(target, init), { ...(ctx.clientAddress ? { clientAddress: ctx.clientAddress } : {}), external: true });
           status = response.status;
           reply = (await response.json().catch(() => null)) as ActionReply | null;
         } catch (error) {

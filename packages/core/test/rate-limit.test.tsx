@@ -166,6 +166,23 @@ describe('action rate limiting', () => {
     expect((await inner!('198.51.100.9')).status).toBe(429);
   });
 
+  it('counts a request a plugin makes for an outside caller (external) even without an address', async () => {
+    const tight = { rateLimit: { actions: { limit: 2, windowSeconds: 60 } } };
+    let forCaller: (() => Promise<Response>) | undefined;
+    const caller = definePlugin({
+      name: 'caller',
+      setup: (api) => {
+        forCaller = () => api.fetch(new Request(`${origin}/actions/ping`, { method: 'POST', body: new URLSearchParams({ note: 'x' }), headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' } }), { external: true });
+      },
+    });
+    const app = createApp({ origin, pages: [home], actions: [ping], plugins: [caller], security: tight });
+    expect((await forCaller!()).status).toBe(200);
+    expect((await forCaller!()).status).toBe(200);
+    expect((await forCaller!()).status).toBe(429);
+    // It shares the count of outside requests with no address.
+    expect((await call(app)).status).toBe(429);
+  });
+
   it('applies to plugin rate limiters too: no address shares one count, the app\'s own requests are not counted', async () => {
     const limiter = rateLimiter({ limit: 1, windowSeconds: 60 });
     let internal: (() => Promise<Response>) | undefined;

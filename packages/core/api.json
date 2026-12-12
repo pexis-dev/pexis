@@ -1559,6 +1559,15 @@
               "description": "Keeps work going after the response, as ctx.waitUntil: set by an\nadapter whose host goes on running after a response (Node and Bun\nservers), and left out where it may stop (Lambda, Workers).",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "external",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Set only by plugin code through api.fetch: the request is made for an\noutside caller, such as an MCP client or a visitor asking for a page as\nMarkdown, not by the app itself. It is rate-limited like the caller's own\nrequests even without clientAddress, sharing the count of requests that\nhave none. Leave it out for the app's own work, such as a job.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
@@ -4792,7 +4801,7 @@
               "type": "(request: Request, connection?: Connection): Promise<Response>",
               "required": true,
               "default": null,
-              "description": "The whole app as a request handler, for plugins that call the site itself.\nPass on the current request's connection (`{ clientAddress: ctx.clientAddress }`)\nso the inner request is rate-limited as the same client. Without an\naddress, the inner request is the app's own (a job, a tick) and is not\nrate-limited.",
+              "description": "The whole app as a request handler, for plugins that call the site itself.\nFor a request made for the current caller, pass on their connection with\n`external: true` (`{ clientAddress: ctx.clientAddress, external: true }`)\nso the inner request is rate-limited as theirs, address or not. Without\nan address or `external`, the inner request is the app's own (a job, a\ntick) and is not rate-limited.",
               "stability": "stable",
               "deprecated": null
             },
