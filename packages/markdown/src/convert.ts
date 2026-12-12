@@ -522,8 +522,12 @@ export function htmlToMarkdown(html: string, options: MarkdownOptions): string {
   if (title) front.push(`title: ${yamlString(title)}`);
   if (description) front.push(`description: ${yamlString(description)}`);
   front.push(`url: ${yamlString(canonical)}`, '---');
-  return `${front.join('\n')}\n\n${body}\n`;
+  // Tag characters show nothing to a person but read as text to a model, so
+  // planted instructions could hide in them. Agents see what people see.
+  return `${front.join('\n')}\n\n${body}\n`.replace(TAG_CHARACTERS, '');
 }
+
+const TAG_CHARACTERS = /[\u{E0000}-\u{E007F}]/gu;
 
 /**
  * The path of a page's Markdown copy: "/" -> "/index.md", "/menu" -> "/menu.md", "/docs/" -> "/docs/index.md".
