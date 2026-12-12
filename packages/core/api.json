@@ -665,7 +665,7 @@
           "kind": "interface",
           "stability": "experimental",
           "deprecated": null,
-          "summary": "A write an agent made for a person, with how to reverse it.",
+          "summary": "A write an agent made for a person, with how to reverse it when it can be.",
           "description": "Given only to\nthe one recorder an app installs (api.recordAgentWrites).",
           "members": [
             {
@@ -688,19 +688,19 @@
             },
             {
               "name": "undoAction",
-              "type": "string",
+              "type": "string | null",
               "required": true,
               "default": null,
-              "description": "The action that reverses it.",
+              "description": "The action that reverses it; null when the action declares no undo.",
               "stability": "stable",
               "deprecated": null
             },
             {
               "name": "undoTitle",
-              "type": "string",
+              "type": "string | null",
               "required": true,
               "default": null,
-              "description": "The undo action's title, for people.",
+              "description": "The undo action's title, for people; null when the action declares no undo.",
               "stability": "stable",
               "deprecated": null
             },
@@ -709,7 +709,7 @@
               "type": "Record<string, unknown> | null",
               "required": true,
               "default": null,
-              "description": "The undo action's input, already validated; null when it could not be built, so this one cannot be undone.",
+              "description": "The undo action's input, already validated; null when there is no undo or it could not be built, so this one cannot be undone.",
               "stability": "stable",
               "deprecated": null
             },
@@ -4684,7 +4684,7 @@
               "type": "(recorder: AgentWriteRecorder): void",
               "required": true,
               "default": null,
-              "description": "Installs the one recorder of agent writes that declare an undo. Only one\nper app, since records carry values.",
+              "description": "Installs the one recorder of agent writes: every write or irreversible\naction an agent ran, with how to undo it when the action declares an\nundo. Only one per app, since records carry values.",
               "stability": "experimental",
               "deprecated": null
             },

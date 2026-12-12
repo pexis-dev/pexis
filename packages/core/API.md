@@ -99,7 +99,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `BearerCheck` | `ctx.bearer`: the result of checking an `Authorization: Bearer` token, `{ ok: true, agent }` or `{ ok: false, error: 'invalid_token' }`, set by an authorization plugin only on the routes it protects. Experimental. |
 | `agentRefusal(agent, action)` | Why an agent may not run an action (needs approval, people only, or outside its scopes), or null. The core applies it to every agent request; for plugins that list or stage actions. Experimental. |
 | `UndoDefinition` | An action's `undo`: the registered `action` that reverses it, an `input(input, result)` function returning its input (or null when nothing changed), and `hours` (default 24, at most 168). Experimental. |
-| `AgentWrite`, `AgentWriteRecorder` | An agent's undoable write, and the one recorder an app installs with `api.recordAgentWrites()` (`@pexis/approvals` does). Experimental. |
+| `AgentWrite`, `AgentWriteRecorder` | A write an agent made for a person, with its undo when the action declares one, and the one recorder an app installs with `api.recordAgentWrites()` (`@pexis/approvals` does). Experimental. |
 | `CallResult` | What `ctx.call(action, input)` returns: `{ ok: true, message, data, link? }`, or `{ ok: false, outcome, message }` with `errors` when the outcome is `invalid`. Experimental. |
 | `peekContext()` | The current request's context, or undefined outside a request; never throws. For plugins such as telemetry that run code which may or may not be in a request. |
 | `getContext()` | The current request's context, from anywhere in the request. |

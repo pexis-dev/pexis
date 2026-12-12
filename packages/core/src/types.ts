@@ -166,7 +166,7 @@ export interface Context {
 export type BearerCheck = { readonly ok: true; readonly agent: AgentIdentity } | { readonly ok: false; readonly error: 'invalid_token' };
 
 /**
- * A write an agent made for a person, with how to reverse it. Given only to
+ * A write an agent made for a person, with how to reverse it when it can be. Given only to
  * the one recorder an app installs (api.recordAgentWrites).
  *
  * @experimental
@@ -176,11 +176,11 @@ export interface AgentWrite {
   action: string;
   /** That action's title, for people. */
   actionTitle: string;
-  /** The action that reverses it. */
-  undoAction: string;
-  /** The undo action's title, for people. */
-  undoTitle: string;
-  /** The undo action's input, already validated; null when it could not be built, so this one cannot be undone. */
+  /** The action that reverses it; null when the action declares no undo. */
+  undoAction: string | null;
+  /** The undo action's title, for people; null when the action declares no undo. */
+  undoTitle: string | null;
+  /** The undo action's input, already validated; null when there is no undo or it could not be built, so this one cannot be undone. */
   undoInput: Record<string, unknown> | null;
   /** The person the agent acted for. */
   userId: string;
@@ -531,8 +531,9 @@ export interface PluginApi {
   /** Listen to action calls. Events carry field names, never values. */
   onAction(listener: (event: ActionEvent) => void): void;
   /**
-   * Installs the one recorder of agent writes that declare an undo. Only one
-   * per app, since records carry values.
+   * Installs the one recorder of agent writes: every write or irreversible
+   * action an agent ran, with how to undo it when the action declares an
+   * undo. Only one per app, since records carry values.
    *
    * @experimental
    */

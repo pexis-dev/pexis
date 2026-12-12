@@ -1030,7 +1030,7 @@ export default defineAction({
 });
 ```
 
-- With `approvals()` installed, the person sees each change at `/pexis/approvals/activity`, grouped by app, with the exact values the undo will send. They reverse it with one button, as themselves.
+- With `approvals()` installed, the person sees each change at `/pexis/approvals/activity`, grouped by app, with the exact values the undo will send. They reverse it with one button, as themselves. Writes without an `undo` are listed too, for a day, marked as not reversible, so nothing an app changes goes unseen.
 - Build the undo input from `result.data` naming what this write created. Return `null` when the write changed nothing, so there is nothing to undo.
 - Undo actions must be idempotent, and should check the thing is still as the write left it. If the app or the person runs the undo action another way, the change is marked reversed, so nothing runs twice.
 - A write with outside effects (an email sent, a card charged) cannot be taken back: make it `irreversible`, or make its undo compensate (a cancellation email, a refund).

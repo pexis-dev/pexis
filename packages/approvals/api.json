@@ -527,7 +527,7 @@
               "type": "string",
               "required": true,
               "default": null,
-              "description": "The name of the action that reverses it.",
+              "description": "The name of the action that reverses it; '' when it has none.",
               "stability": "stable",
               "deprecated": null
             },
@@ -536,7 +536,7 @@
               "type": "string",
               "required": true,
               "default": null,
-              "description": "That action's title, used as the undo button's label.",
+              "description": "That action's title, used as the undo button's label; '' when it has none.",
               "stability": "stable",
               "deprecated": null
             },

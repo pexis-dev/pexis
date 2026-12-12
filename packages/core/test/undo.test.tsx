@@ -120,6 +120,43 @@ describe('recording agent writes', () => {
     vi.restoreAllMocks();
   });
 
+  it('records an agent write that declares no undo, as not undoable, but not reads', async () => {
+    const note = defineAction({ name: 'leave_note', title: 'Leave a note', description: 'Leaves a note.', risk: 'write', public: true, input: { text: field.text({ label: 'Text', max: 40 }) }, run: () => ({ message: 'Noted.' }) });
+    const look = defineAction({ name: 'look', title: 'Look', description: 'Looks.', risk: 'read', public: true, input: {}, run: () => ({ message: 'Seen.' }) });
+    const writes: AgentWrite[] = [];
+    const plugin = definePlugin({ name: 'recorder', setup: (api) => api.recordAgentWrites({ record: (w) => void writes.push(w), undone: () => {} }) });
+    const app = createApp({ origin, actions: [note, look], plugins: [plugin] });
+    const post = (name: string, body: unknown) => app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', headers: { accept: 'application/json', origin, 'content-type': 'application/json' }, body: JSON.stringify(body) }), { agent });
+    expect((await post('leave_note', { text: 'hi' })).status).toBe(200);
+    expect((await app.fetch(new Request(`${origin}/actions/look`, { headers: { accept: 'application/json' } }), { agent })).status).toBe(200);
+    expect(writes).toEqual([{ action: 'leave_note', actionTitle: 'Leave a note', undoAction: null, undoTitle: null, undoInput: null, userId: 'u1', clientId: agent.clientId, grantId: 'g1', at: expect.any(Number), expiresAt: expect.any(Number), message: 'Noted.' }]);
+    expect(writes[0]!.expiresAt - writes[0]!.at).toBe(24 * 3_600_000);
+  });
+
+  it('keeps the undo of an undoable write called by a write that has none', async () => {
+    const writes: AgentWrite[] = [];
+    const inner = book();
+    const outer = defineAction({
+      name: 'book_plain',
+      title: 'Book plainly',
+      description: 'Books, with no undo of its own.',
+      risk: 'write',
+      public: true,
+      input: {},
+      async run(_, ctx) {
+        await ctx.call(inner, { name: 'Ada' });
+        return { message: 'Done.' };
+      },
+    });
+    const plugin = definePlugin({ name: 'recorder', setup: (api) => api.recordAgentWrites({ record: (w) => void writes.push(w), undone: () => {} }) });
+    const app = createApp({ origin, actions: [cancel, inner, outer], plugins: [plugin] });
+    await app.fetch(new Request(`${origin}/actions/book_plain`, { method: 'POST', headers: { accept: 'application/json', origin, 'content-type': 'application/json' }, body: '{}' }), { agent });
+    expect(writes.map((w) => [w.action, w.undoAction])).toEqual([
+      ['book', 'cancel_booking'],
+      ['book_plain', null],
+    ]);
+  });
+
   it('lets the outermost undoable write own the record when it calls another', async () => {
     const writes: AgentWrite[] = [];
     const inner = book();

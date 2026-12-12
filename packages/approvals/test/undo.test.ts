@@ -89,6 +89,16 @@ describe('what your apps did', () => {
     expect((await t.app.fetch(new Request(`${ORIGIN}${ACTIVITY_PATH}`), { agent })).status).toBe(403);
   });
 
+  it('lists a change that cannot be reversed too, so no write by an app goes unseen', async () => {
+    const note = defineAction({ name: 'leave_note', title: 'Leave a note', description: 'Leaves a note.', risk: 'write', permission: (ctx) => Boolean((ctx as Context & { user: unknown }).user), input: { text: field.text({ label: 'Text', max: 40 }) }, run: () => ({ message: 'Noted.' }) });
+    const app = createApp({ origin: ORIGIN, actions: [note], plugins: [fakeSessions, approvals({ undoStore: memoryUndoStore() })] });
+    await app.fetch(new Request(`${ORIGIN}/actions/leave_note`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: '{"text":"hi"}' }), { agent });
+    const html = await (await app.fetch(new Request(`${ORIGIN}${ACTIVITY_PATH}`, { headers: { cookie: 'user=ada' } }))).text();
+    expect(html).toContain('<strong>Leave a note</strong>');
+    expect(html).toContain('This change cannot be reversed here.');
+    expect(html).not.toContain('<button type="submit">');
+  });
+
   it('does not list what the person did themselves', async () => {
     const t = setup();
     await t.app.fetch(new Request(`${ORIGIN}/actions/book`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json', origin: ORIGIN, cookie: 'user=ada' }, body: '{"name":"Ada"}' }));

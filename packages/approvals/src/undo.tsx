@@ -39,9 +39,9 @@ export interface StoredWrite {
   action: string;
   /** That action's title, shown to the person. */
   actionTitle: string;
-  /** The name of the action that reverses it. */
+  /** The name of the action that reverses it; '' when it has none. */
   undoAction: string;
-  /** That action's title, used as the undo button's label. */
+  /** That action's title, used as the undo button's label; '' when it has none. */
   undoTitle: string;
   /** The undo action's input. Deleted once undone or failed. Null when not undoable. */
   undoInput: Record<string, unknown> | null;
@@ -257,8 +257,9 @@ export function installUndo(api: PluginApi, store: UndoStore, path: string, undo
         clientId: write.clientId,
         action: write.action,
         actionTitle: write.actionTitle,
-        undoAction: write.undoAction,
-        undoTitle: write.undoTitle,
+        // Stored as '' when there is no undo; such a write is never offered for undoing.
+        undoAction: write.undoAction ?? '',
+        undoTitle: write.undoTitle ?? '',
         undoInput: write.undoInput,
         inputHash: write.undoInput ? await inputHashOf(write.undoInput) : null,
         at: write.at,
@@ -303,7 +304,7 @@ export function installUndo(api: PluginApi, store: UndoStore, path: string, undo
         <section>
           <h1>What your apps did</h1>
           {data.notice ? <p role="status">{data.notice}</p> : null}
-          <p>Changes apps you connected made for you. Each can be reversed for a while; check the values first, since reversing runs as you.</p>
+          <p>Changes apps you connected made for you in the last day or so. Some can be reversed for a while; check the values first, since reversing runs as you.</p>
           {data.writes.length === 0 ? <p>No recent changes by apps.</p> : null}
           {[...byApp.entries()].map(([clientId, writes]) => (
             <section aria-labelledby={`app-${hostOf(clientId).replaceAll('.', '-')}`}>

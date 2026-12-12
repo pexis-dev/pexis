@@ -793,9 +793,9 @@ export function createApp(options: AppOptions): App {
   const bodyEnds: HeadContribution[] = [];
   const listeners: ((event: ActionEvent) => void)[] = [];
   let recorder: AgentWriteRecorder | undefined;
-  // Requests in which an outer agent write that declares an undo is running:
-  // it owns the record, so undoable writes it calls are not recorded twice.
-  const undoOwners = new WeakSet<Context>();
+  // Requests in which an outer agent write is running, and whether it declares
+  // an undo: it owns the record, so writes it calls are not recorded twice.
+  const writeOwners = new WeakMap<Context, boolean>();
   const RULE_ID = /^[a-z][a-z0-9-]*\/[a-z0-9-]+$/;
   const RESERVED_RULE_PREFIXES = ['seo/', 'aeo/', 'geo/', 'accessibility/', 'agents/', 'performance/', 'site/'];
   const checkRules: CheckRuleLike[] = [];
@@ -1287,13 +1287,20 @@ export function createApp(options: AppOptions): App {
         for (const key of unknown) errors[key] = 'Not a field of this action.';
         return { kind: 'invalid', message: SOME_VALUES, errors, values: input };
       }
-      const owns = Boolean(ctx.agent && action.undo && recorder && !undoOwners.has(ctx));
-      if (owns) undoOwners.add(ctx);
+      // Every write an agent makes is recorded, undoable or not, so the person
+      // can see it. The outermost one stands for what it calls, except that a
+      // write without an undo leaves the undoable writes inside it their own.
+      const enclosing = writeOwners.get(ctx);
+      const owns = Boolean(ctx.agent && action.risk !== 'read' && recorder && (enclosing === undefined || (enclosing === false && action.undo)));
+      if (owns) writeOwners.set(ctx, Boolean(action.undo));
       let result: Awaited<ReturnType<Action['run']>>;
       try {
         result = await action.run(checked.value, ctx);
       } finally {
-        if (owns) undoOwners.delete(ctx);
+        if (owns) {
+          if (enclosing === undefined) writeOwners.delete(ctx);
+          else writeOwners.set(ctx, enclosing);
+        }
       }
       if (!isInvalid(result)) {
         if (owns) await recordAgentWrite(action, ctx, checked.value as Record<string, unknown>, result);
@@ -1312,36 +1319,38 @@ export function createApp(options: AppOptions): App {
     }
   }
 
-  /** Hands an agent's undoable write to the recorder. Never fails the write. */
+  /** Hands an agent's write to the recorder, with its undo if it has one. Never fails the write. */
   async function recordAgentWrite(action: Action, ctx: Context, input: Record<string, unknown>, result: ActionResult): Promise<void> {
-    const undo = action.undo!;
+    const undo = action.undo;
     const agent = ctx.agent!;
     let undoInput: Record<string, unknown> | null = null;
-    try {
-      const raw = undo.input(input as never, result);
-      // The write changed nothing: nothing to undo.
-      if (raw === null) return;
-      const checked = validate(undo.action.input, raw);
-      const unknown = Object.keys(raw).filter((key) => !Object.hasOwn(undo.action.input, key));
-      if (checked.ok && unknown.length === 0 && JSON.stringify(checked.value).length <= 1024) undoInput = checked.value as Record<string, unknown>;
-    } catch {
-      undoInput = null;
+    if (undo) {
+      try {
+        const raw = undo.input(input as never, result);
+        // The write changed nothing: nothing to undo.
+        if (raw === null) return;
+        const checked = validate(undo.action.input, raw);
+        const unknown = Object.keys(raw).filter((key) => !Object.hasOwn(undo.action.input, key));
+        if (checked.ok && unknown.length === 0 && JSON.stringify(checked.value).length <= 1024) undoInput = checked.value as Record<string, unknown>;
+      } catch {
+        undoInput = null;
+      }
     }
     // Recorded either way: an unusable undo shows as "cannot be undone", so an
     // agent cannot hide a write by making its undo input invalid.
-    if (undoInput === null) console.error(`[pexis] Action "${action.name}" could not build its undo input; recorded as not undoable.`);
+    if (undo && undoInput === null) console.error(`[pexis] Action "${action.name}" could not build its undo input; recorded as not undoable.`);
     const at = Date.now();
     const write: AgentWrite = {
       action: action.name,
       actionTitle: action.title,
-      undoAction: undo.action.name,
-      undoTitle: undo.action.title,
+      undoAction: undo?.action.name ?? null,
+      undoTitle: undo?.action.title ?? null,
       undoInput,
       userId: agent.user.id,
       clientId: agent.clientId,
       grantId: agent.grantId,
       at,
-      expiresAt: at + (undo.hours ?? 24) * 3_600_000,
+      expiresAt: at + (undo?.hours ?? 24) * 3_600_000,
       message: result.message,
     };
     try {
