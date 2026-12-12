@@ -461,7 +461,11 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
         return (
           <section>
             <h1>Approve: {title}</h1>
-            <p>An assistant asked to do this for you. Check every detail. Nothing happens unless you approve, and only approve if you asked for it.</p>
+            {approval.userId === null ? (
+              <p>Someone asked for this without signing in: an assistant you use, or whoever sent you this link. If you approve, it is done as a visitor who is not signed in, never as your account. Check every detail, and only approve if you asked for it.</p>
+            ) : (
+              <p>An app or assistant signed in as you asked to do this. Check every detail. Nothing happens unless you approve, and only approve if you asked for it.</p>
+            )}
             {approval.message ? <p role="alert">{approval.message}</p> : null}
             {action && values?.ok ? (
               <Untrusted as="section" aria-label="What will be sent">
@@ -559,10 +563,14 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
         const action = find(approval.action);
         if (!action || !(await store.update(approval.key, 'pending', { status: 'running', decidedAt: now, message: null }))) return back;
 
-        // Through the action endpoint, as the person who approved.
+        // Through the action endpoint, as the person who asked, now signed in
+        // to approve. A request made without signing in runs as a visitor, never
+        // with the approver's session: whoever staged it could send the link to
+        // someone signed in, to have it run as them.
         const target = new URL(`/actions/${action.name}`, ctx.url);
         const forwarded = new Headers({ accept: 'application/json' });
         for (const name of FORWARDED) {
+          if (name === 'cookie' && approval.userId === null) continue;
           const value = headers.get(name);
           if (value !== null) forwarded.set(name, value);
         }

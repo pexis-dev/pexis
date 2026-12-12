@@ -297,6 +297,23 @@ describe('deciding', () => {
     expect(await statusOf(app, url)).toMatchObject({ status: 'failed', message: 'Something went wrong. Nothing was changed.' });
   });
 
+  it('runs a request made without signing in as a visitor, never as whoever approves it', async () => {
+    const seen: (string | null)[] = [];
+    const whoami = defineAction({ name: 'whoami', title: 'Who am I', description: 'Notes who runs it.', risk: 'write', confirm: true, public: true, input: {}, run: (_i, ctx) => { seen.push((ctx as Context & { user: { id: string } | null }).user?.id ?? null); return { message: 'ok' }; } });
+    const app = createApp({ origin: ORIGIN, actions: [whoami], plugins: [fakeSessions, approvals()] });
+    const url = await staged(app, 'whoami', {});
+    const page = await (await app.fetch(new Request(url, { headers: { cookie: 'user=bob' } }))).text();
+    expect(page).toContain('never as your account');
+    await app.fetch(decide(url, 'approve', { cookie: 'user=bob' }));
+    expect(await statusOf(app, url)).toMatchObject({ status: 'done' });
+    expect(seen).toEqual([null]);
+    // Asked while signed in, it runs as that person.
+    const mine = await staged(app, 'whoami', {}, { cookie: 'user=ada' });
+    expect(await (await app.fetch(new Request(mine, { headers: { cookie: 'user=ada' } }))).text()).toContain('signed in as you');
+    await app.fetch(decide(mine, 'approve', { cookie: 'user=ada' }));
+    expect(seen).toEqual([null, 'ada']);
+  });
+
   it('lets only the signed-in user who asked decide', async () => {
     const { app, booked } = setup({ signedIn: true });
     const url = await staged(app, 'book', { name: 'Ada', guests: 2, seating: 'inside' }, { cookie: 'user=ada' });
