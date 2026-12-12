@@ -242,13 +242,44 @@ const assistantPage = definePage({
   },
 });
 
+// Pushed live regions (PEX-94): a post to a board tells open pages over the
+// stream. The first polls once an hour, so a post that shows within seconds
+// came over the stream; the second polls every 5 seconds while it has no
+// stream, for the fallback. Each test uses its own board.
+const posts = new Map();
+const showPosts = (_ctx, params) => html`<p>Posts: ${posts.get(params.board) ?? 0}</p>`;
+const postsLive = defineLive({ name: 'posts', every: 3600, push: true, render: showPosts });
+const postsFallback = defineLive({ name: 'posts-fallback', every: 5, push: true, render: showPosts });
+const postToBoard = defineAction({
+  name: 'post_to_board',
+  title: 'Post',
+  description: 'Adds a post to a board.',
+  risk: 'write',
+  public: true,
+  input: { board },
+  run: async ({ board }) => {
+    posts.set(board, (posts.get(board) ?? 0) + 1);
+    await Promise.all([postsLive.changed({ board }), postsFallback.changed({ board })]);
+    return { message: 'Posted.' };
+  },
+});
+const boardPage = definePage({
+  path: '/board',
+  head: { title: 'Board', description: 'Posts on a board.' },
+  render: async ({ ctx }) => {
+    const name = ctx.url.searchParams.get('board') ?? 'none';
+    const region = ctx.url.searchParams.has('fallback') ? postsFallback : postsLive;
+    return html`<h1>Board</h1>${await region.Region({ label: 'Posts', params: { board: name } })}${ActionForm({ action: postToBoard, values: { board: name } })}`;
+  },
+});
+
 const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage],
-  actions: [touch, postIt, saveListing, shortlistDeal, moveBack, addRow, askAssistant],
-  plugins: [live([counter, news, menus]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage, boardPage],
+  actions: [touch, postIt, saveListing, shortlistDeal, moveBack, addRow, askAssistant, postToBoard],
+  plugins: [live([counter, news, menus, postsLive, postsFallback]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
 // Trust the one hop each test's address comes through (fixtures.ts), as the

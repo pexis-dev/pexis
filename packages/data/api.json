@@ -1435,6 +1435,115 @@
           "examples": [],
           "see": [],
           "references": []
+        },
+        {
+          "name": "postgresRelay",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Carries live regions' changes between server processes through Postgres's LISTEN and NOTIFY, so `changed()` in one process reaches pages connected to every other.",
+          "description": "Nothing is stored: a change is a region's name and params, sent\nto whoever is listening at that moment. A process listens on one connection\nof its own, only while pages are connected to it, and reconnects if it drops;\npages catch up on what they missed when their stream next reconnects.",
+          "signatures": [
+            {
+              "text": "postgresRelay(options: PostgresRelayOptions): PostgresRelay",
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": "PostgresRelayOptions",
+                  "required": true,
+                  "default": null,
+                  "description": "The connection string, and the channel to use.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "PostgresRelay",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { postgresRelay } from '@pexis/data/postgres';\nlive([orders], { relay: postgresRelay({ url: process.env.DATABASE_URL! }) });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "PostgresRelay",
+            "PostgresRelayOptions"
+          ]
+        },
+        {
+          "name": "PostgresRelay",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The relay postgresRelay() returns: the shape `live()` from `@pexis/client/live` takes as `relay`.",
+          "description": "",
+          "members": [
+            {
+              "name": "publish",
+              "type": "(change: string): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Sends a change to every process listening, this one included.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "subscribe",
+              "type": "(deliver: (change: string) => void): () => void",
+              "required": true,
+              "default": null,
+              "description": "Calls deliver for each change any process publishes. Returns a function that stops it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "close",
+              "type": "(): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Closes its connections.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "PostgresRelayOptions",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "What postgresRelay() takes.",
+          "description": "",
+          "members": [
+            {
+              "name": "url",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "A connection string: postgres://user:password@host:5432/name. It must\nreach Postgres directly, or through a pooler in session mode: LISTEN\nneeds a connection of its own, which poolers in transaction mode\n(PgBouncer's default, Supabase's port 6543, Neon's pooled host,\nHyperdrive) do not keep.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "channel",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The Postgres channel changes travel on. Default `pexis_live`.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         }
       ]
     },

@@ -630,7 +630,7 @@
           "stability": "experimental",
           "deprecated": null,
           "summary": "Declares a live region.",
-          "description": "The page renders the region's current content, so it is complete with\nJavaScript off. On pages that have one, a small script fetches it again\nevery `every` seconds and swaps it in, pausing while the tab is hidden. The\nregion has role=\"status\", so screen readers hear updates politely. Throws\non a bad name, or `every` outside 5 to 3600.",
+          "description": "The page renders the region's current content, so it is complete with\nJavaScript off. On pages that have one, a small script fetches it again\nevery `every` seconds and swaps it in, pausing while the tab is hidden; with\n`push`, it fetches it when `changed()` says to instead. The\nregion has role=\"status\", so screen readers hear updates politely. Throws\non a bad name, or `every` outside 5 to 3600.",
           "signatures": [
             {
               "text": "defineLive(def: LiveDefinition): Live",
@@ -653,7 +653,7 @@
           ],
           "examples": [
             {
-              "code": "const tables = defineLive({ name: 'free-tables', every: 60, render: () => <p>{freeTables()} tables free</p> });\n// On a page:\n<tables.Region label=\"Free tables\" />\n// In createApp:\nplugins: [live([tables])]"
+              "code": "const tables = defineLive({ name: 'free-tables', every: 60, render: () => <p>{freeTables()} tables free</p> });\n// On a page:\n<tables.Region label=\"Free tables\" />\n// In createApp:\nplugins: [live([tables])]\n// Or, so open pages update as soon as it changes:\nconst orders = defineLive({ name: 'orders', push: true, render: () => <p>{openOrders()} open orders</p> });\n// and in the action that changes it:\nawait orders.changed();"
             }
           ],
           "see": [],
@@ -667,11 +667,11 @@
           "kind": "function",
           "stability": "experimental",
           "deprecated": null,
-          "summary": "Serves live regions' fresh content and their script.",
+          "summary": "Serves live regions' fresh content and their script, and for regions with `push`, the stream that tells open pages when one changed.",
           "description": "The script is added only to pages that rendered a live region; others stay\nscript-free. Throws when two regions share a name.",
           "signatures": [
             {
-              "text": "live(regions: readonly Live[]): Plugin",
+              "text": "live(regions: readonly Live[], options?: LiveOptions): Plugin",
               "parameters": [
                 {
                   "name": "regions",
@@ -679,6 +679,15 @@
                   "required": true,
                   "default": null,
                   "description": "Every live region the app uses, from defineLive().",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "options",
+                  "type": "LiveOptions",
+                  "required": false,
+                  "default": null,
+                  "description": "`relay`: how pushed regions' changes reach pages connected to other server processes.",
                   "stability": "stable",
                   "deprecated": null
                 }
@@ -691,12 +700,13 @@
           ],
           "examples": [
             {
-              "code": "createApp({ plugins: [live([tables])] });"
+              "code": "createApp({ plugins: [live([tables, orders])] });"
             }
           ],
           "see": [],
           "references": [
             "Live",
+            "LiveOptions",
             "Plugin"
           ]
         },
@@ -725,10 +735,19 @@
               "description": "The region on a page: its current content, kept up to date. label names it for screen readers.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "changed",
+              "type": "(params?: Record<string, string>): Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Tells open pages that the region changed, so they fetch it now. Only for\na region with `push`; for others it does nothing, and pages keep polling.\nWith params, only copies of the region with exactly those params; without,\nevery copy. Nothing about the change is sent but the region's name and\nparams: each page fetches its own copy, rendered for the person viewing it.",
+              "stability": "stable",
+              "deprecated": null
             }
           ],
           "extends": [
-            "Readonly<Required<Pick<LiveDefinition, 'name' | 'every'>>>"
+            "Readonly<Required<Pick<LiveDefinition, 'name' | 'every' | 'push'>>>"
           ],
           "examples": [],
           "see": [],
@@ -736,6 +755,18 @@
             "LiveDefinition",
             "Markup"
           ]
+        },
+        {
+          "name": "LIVE_EVENTS_PATH",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where live() streams \"this region changed\" to open pages, when push is on.",
+          "description": "A path of its own, so it never collides with a region's name.",
+          "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
         },
         {
           "name": "LIVE_PATH",
@@ -783,7 +814,16 @@
               "type": "number",
               "required": false,
               "default": null,
-              "description": "Seconds between updates. Default 30, at least 5.",
+              "description": "Seconds between updates. Default 30, at least 5. With push, how often a page polls while it has no stream.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "push",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Update open pages when `changed()` says the region changed, instead of\nevery `every` seconds. A page polls only while it has no stream: on hosts\nthat cannot hold one open, or while it reconnects. Leave it off for a\nregion that changes with time rather than with events, such as a clock.\nDefault false.",
               "stability": "stable",
               "deprecated": null
             },
@@ -804,6 +844,61 @@
             "Markup",
             "SafeHtml"
           ]
+        },
+        {
+          "name": "LiveOptions",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What live() takes besides its regions.",
+          "description": "",
+          "members": [
+            {
+              "name": "relay",
+              "type": "LiveRelay",
+              "required": false,
+              "default": null,
+              "description": "How a pushed region's `changed()` reaches pages connected to other server\nprocesses. Without one, it reaches only pages connected to the process\nthat called it, which is every page when the app runs as one process.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "LiveRelay"
+          ]
+        },
+        {
+          "name": "LiveRelay",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Carries \"this region changed\" between server processes, for push with more than one: every process publishes to it, and each delivers what it hears to the pages connected to it.",
+          "description": "Without one, live() carries changes within its\nown process.",
+          "members": [
+            {
+              "name": "publish",
+              "type": "(change: string): void | Promise<void>",
+              "required": true,
+              "default": null,
+              "description": "Sends a change to every process, this one included. A change is a region's name, then its params as a query: `stock?dish=soup`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "subscribe",
+              "type": "(deliver: (change: string) => void): () => void",
+              "required": true,
+              "default": null,
+              "description": "Calls deliver for each change any process publishes. Returns a function that stops it.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         }
       ]
     }

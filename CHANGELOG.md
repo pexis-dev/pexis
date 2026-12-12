@@ -4,6 +4,7 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **Live regions can update as soon as something changes.** A live region polled the server every few seconds, so a change showed late and every open page asked again and again even when nothing had changed. A region with `push: true` (experimental) now updates when the server calls its `changed()`, within about a second, and pages ask for nothing in between. One Server-Sent Events stream per tab carries only the region's name and params, never its content, and each page fetches its own copy as before. A page polls only while it has no stream, a hidden tab closes its stream, and `changed({ dish })` reaches only copies with those params. With several server processes, `live([...], { relay })` carries changes between them, and `postgresRelay({ url })` from `@pexis/data/postgres` (experimental) does it with Postgres's LISTEN and NOTIFY; without a relay, a production app warns at startup. Regions without `push` work as before (PEX-94).
 ## 0.1.18 (2026-12-11)
 
 Links can load a page into the layout and keep the rest of the page, an in-browser agent's WebMCP tools follow the page as it changes, and an action can send a person to another site. Also faster rendering, and `pexis check` no longer asks for site files when no page is public. New API is experimental.

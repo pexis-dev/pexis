@@ -111,3 +111,123 @@ export function postgres(options: PostgresOptions): Database {
     close: () => pool.end(),
   });
 }
+
+/** What postgresRelay() takes. */
+export interface PostgresRelayOptions {
+  /**
+   * A connection string: postgres://user:password@host:5432/name. It must
+   * reach Postgres directly, or through a pooler in session mode: LISTEN
+   * needs a connection of its own, which poolers in transaction mode
+   * (PgBouncer's default, Supabase's port 6543, Neon's pooled host,
+   * Hyperdrive) do not keep.
+   */
+  url: string;
+  /** The Postgres channel changes travel on. Default `pexis_live`. */
+  channel?: string;
+}
+
+/** The relay postgresRelay() returns: the shape `live()` from `@pexis/client/live` takes as `relay`. */
+export interface PostgresRelay {
+  /** Sends a change to every process listening, this one included. */
+  publish(change: string): Promise<void>;
+  /** Calls deliver for each change any process publishes. Returns a function that stops it. */
+  subscribe(deliver: (change: string) => void): () => void;
+  /** Closes its connections. */
+  close(): Promise<void>;
+}
+
+const CHANNEL = /^[a-z_][a-z0-9_]{0,62}$/;
+// Postgres refuses a notification's payload from 8000 bytes.
+const MAX_PAYLOAD = 7999;
+
+/**
+ * Carries live regions' changes between server processes through Postgres's
+ * LISTEN and NOTIFY, so `changed()` in one process reaches pages connected to
+ * every other. Nothing is stored: a change is a region's name and params, sent
+ * to whoever is listening at that moment. A process listens on one connection
+ * of its own, only while pages are connected to it, and reconnects if it drops;
+ * pages catch up on what they missed when their stream next reconnects.
+ *
+ * @experimental
+ * @param options The connection string, and the channel to use.
+ * @example
+ * ```ts
+ * import { postgresRelay } from '@pexis/data/postgres';
+ * live([orders], { relay: postgresRelay({ url: process.env.DATABASE_URL! }) });
+ * ```
+ */
+export function postgresRelay(options: PostgresRelayOptions): PostgresRelay {
+  const FORM = 'postgres://user:password@host:5432/name';
+  const channel = options.channel ?? 'pexis_live';
+  if (!CHANNEL.test(channel)) throw new Error(`postgresRelay(): channel "${channel}" must be lowercase letters, digits and underscores, starting with a letter or underscore.`);
+  withoutUrl('postgres', FORM, () => new pg.Client({ connectionString: options.url }));
+  const pool = withoutUrl('postgres', FORM, () => new pg.Pool({ connectionString: options.url, max: 2 }));
+  pool.on('error', (error) => console.error('[pexis] Postgres connection error:', error.message));
+
+  const listeners = new Set<(change: string) => void>();
+  let listener: pg.Client | null = null;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let retryIn = 1000;
+  let closed = false;
+
+  const stopListening = () => {
+    clearTimeout(retry);
+    retry = undefined;
+    const client = listener;
+    listener = null;
+    client?.end().catch(() => {});
+  };
+
+  const listen = () => {
+    if (closed || listener || retry || listeners.size === 0) return;
+    const client = withoutUrl('postgres', FORM, () => new pg.Client({ connectionString: options.url }));
+    listener = client;
+    const lost = (error?: Error) => {
+      if (listener !== client) return;
+      if (error) console.error('[pexis] Postgres relay connection error:', error.message);
+      listener = null;
+      client.end().catch(() => {});
+      // Try again later and later, while anyone still listens.
+      retry = setTimeout(() => {
+        retry = undefined;
+        listen();
+      }, retryIn);
+      retryIn = Math.min(retryIn * 2, 60_000);
+    };
+    client.on('error', lost);
+    client.on('end', () => lost());
+    client.on('notification', (message) => {
+      if (message.channel !== channel || message.payload === undefined) return;
+      for (const deliver of listeners) deliver(message.payload);
+    });
+    client
+      .connect()
+      .then(() => client.query(`LISTEN ${channel}`))
+      .then(() => {
+        retryIn = 1000;
+        if (listeners.size === 0) stopListening();
+      })
+      .catch(lost);
+  };
+
+  return {
+    async publish(change) {
+      if (Buffer.byteLength(change) > MAX_PAYLOAD) throw new Error(`postgresRelay(): a change must be under 8000 bytes; this one is ${Buffer.byteLength(change)}.`);
+      await pool.query('SELECT pg_notify($1, $2)', [channel, change]);
+    },
+    subscribe(deliver) {
+      listeners.add(deliver);
+      listen();
+      return () => {
+        listeners.delete(deliver);
+        if (listeners.size === 0) stopListening();
+      };
+    },
+    async close() {
+      closed = true;
+      listeners.clear();
+      stopListening();
+      await pool.end();
+    },
+  };
+}

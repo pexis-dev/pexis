@@ -31,6 +31,8 @@ No ORM and no query builder beyond `sql`; your own queries can use any library i
 
 DynamoDB, experimental: `dynamoStores({ table })` from `@pexis/data/dynamodb` keeps sessions, rate limits, approvals, undo records, jobs, webhook events, model usage and kept answers in one Amazon DynamoDB table, so an app on AWS Lambda needs no SQL database for them. Install `@aws-sdk/client-dynamodb`; [the guide](https://github.com/pexis-dev/pexis/blob/main/packages/core/AGENTS.md#shared-state-in-dynamodb) has the table's Terraform and the role's permissions. Accounts, sign-in grants and the audit log stay in SQL.
 
+Live regions across servers, experimental: `postgresRelay({ url })` from `@pexis/data/postgres` carries pushed live regions' changes between server processes through Postgres's LISTEN and NOTIFY (`live([orders], { relay: postgresRelay({ url }) })`), so a change made on one server reaches pages connected to every other. Nothing is stored. Its URL must reach Postgres directly or through a pooler in session mode.
+
 Search, experimental: `searchIndex(db, { name, embedder? })` finds by words on every database (BM25), and by meaning too when given an embedder from `@pexis/ai`, fusing the two and falling back to words when the model is unavailable. Vectors are compared in the server, which suits indexes up to tens of thousands of documents.
 
 ## More

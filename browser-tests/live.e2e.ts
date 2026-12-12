@@ -68,3 +68,36 @@ test('a live region keeps menus the person opened, and focus', async ({ page }) 
   await expect(region.locator('details').nth(1)).toHaveAttribute('open', '');
   await expect(region.getByRole('button', { name: 'Apply' })).toBeFocused();
 });
+
+// Push (PEX-94): a change reaches an open page over the stream within a
+// second or two. The region polls once an hour, so only the stream can explain it.
+test('a pushed live region updates as soon as the server says it changed', async ({ page, context }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(m.text());
+  });
+  const board = `push-${test.info().project.name}-${Date.now()}`;
+  const streamOpen = page.waitForResponse((r) => r.url().includes('/pexis/live-events') && r.status() === 200);
+  await page.goto(`http://localhost:3932/board?board=${board}`);
+  const region = page.getByRole('status', { name: 'Posts' });
+  await expect(region).toHaveText('Posts: 0');
+  await streamOpen;
+  const other = await context.newPage();
+  await other.goto(`http://localhost:3932/board?board=${board}`);
+  await other.getByRole('button', { name: 'Post' }).click();
+  await expect(region).toHaveText('Posts: 1', { timeout: 2_000 });
+  expect(problems).toEqual([]);
+});
+
+// Where the stream cannot be had, the page polls instead.
+test('a pushed live region falls back to polling when the stream fails', async ({ page, context }) => {
+  const board = `fallback-${test.info().project.name}-${Date.now()}`;
+  await page.route('**/pexis/live-events**', (route) => route.abort());
+  await page.goto(`http://localhost:3932/board?board=${board}&fallback`);
+  const region = page.getByRole('status', { name: 'Posts' });
+  await expect(region).toHaveText('Posts: 0');
+  const other = await context.newPage();
+  await other.goto(`http://localhost:3932/board?board=${board}&fallback`);
+  await other.getByRole('button', { name: 'Post' }).click();
+  await expect(region).toHaveText('Posts: 1', { timeout: 12_000 });
+});
