@@ -55,18 +55,22 @@ test.describe('forms that update in place', () => {
     await page.goto('/');
     await page.waitForFunction(() => (document as Document & { pexisInPlace?: boolean }).pexisInPlace === true);
     const count = page.locator('header #booked');
-    const before = Number((await count.textContent())!.trim().split(' ')[0]);
-    const replies: string[] = [];
-    page.on('response', (r) => {
-      if (r.url().endsWith('/actions/book_table')) replies.push(r.headers()['px-also'] ?? '');
+    // Compare with the count this reply carries, not with the count before:
+    // other tests book and cancel on the same server, so the total can be
+    // back where it started by the time the reply is rendered.
+    // A marker in the header shows it was replaced, even when the total is unchanged.
+    await count.evaluate((element) => {
+      element.textContent = 'not updated';
     });
+    const reply = page.waitForResponse((r) => r.url().endsWith('/actions/book_table'));
     const form = await fillBooking(page);
     await form.getByRole('button', { name: 'Book a table' }).click();
+    const response = await reply;
+    expect(response.headers()['px-also']).toBe('booked');
+    const sent = /<template px-region="booked">([^<]*)<\/template>/.exec(await response.text())?.[1]?.trim();
+    expect(sent).toMatch(/^\d+ tables? booked$/);
     await expect(page.locator('#booking .px-result')).toBeFocused();
-    // Other tests book tables on the same server too, so at least one more.
-    await expect.poll(async () => Number((await count.textContent())!.trim().split(' ')[0])).toBeGreaterThan(before);
-    await expect(count).toHaveText(/^\d+ tables? booked$/);
-    expect(replies).toEqual(['booked']);
+    await expect(count).toHaveText(sent!);
     expect(await page.locator('template').count()).toBe(0);
     expect(problems).toEqual([]);
   });
