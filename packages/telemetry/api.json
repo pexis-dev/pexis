@@ -282,7 +282,7 @@
               "type": "number",
               "required": false,
               "default": null,
-              "description": "Milliseconds between sends. Default 5000.",
+              "description": "Milliseconds a finished span waits for others to be sent with. Default 5000, and 1000 on Workers. Not used on AWS Lambda.",
               "stability": "stable",
               "deprecated": null
             }

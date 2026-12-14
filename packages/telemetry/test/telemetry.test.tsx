@@ -1,5 +1,5 @@
 import { scriptedModel, type Model } from '@pexis/ai';
-import { createApp, defineAction, definePage, field, type Context } from '@pexis/core';
+import { createApp, defineAction, definePage, definePlugin, field, type Context, type Plugin } from '@pexis/core';
 // From source, like the other packages' tests, so one Context type is in play.
 import { connect } from '../../data/src/connect.js';
 import { data, sql } from '../../data/src/index.js';
@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { otlpJson, parseTraceparent, sampler, telemetry, tracedDatabase, tracedUsage, type SpanData } from '../src/index.js';
 
 const ORIGIN = 'https://shop.example';
@@ -154,5 +154,77 @@ describe('the plugin', () => {
     for (let i = 0; i < 3; i++) expect((await app.fetch(new Request(`${ORIGIN}/`))).status).toBe(200);
     await vi.waitFor(() => expect(errors).toHaveBeenCalledTimes(1));
     errors.mockRestore();
+  });
+});
+
+describe('when traces are sent', () => {
+  const home = () => definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <p>Hi</p> });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('starts no timer until there is a span to send, then sends spans together', async () => {
+    const started = vi.spyOn(globalThis, 'setTimeout');
+    const interval = vi.spyOn(globalThis, 'setInterval');
+    const batches: SpanData[][] = [];
+    const app = createApp({ origin: ORIGIN, security: { timeoutSeconds: false }, pages: [home()], plugins: [telemetry({ env, export: async (b) => void batches.push(b), intervalMs: 20 })] });
+    expect(started).not.toHaveBeenCalled();
+    expect(interval).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) await app.fetch(new Request(`${ORIGIN}/`));
+    expect(batches).toHaveLength(0);
+    await vi.waitFor(() => expect(batches.map((b) => b.length)).toEqual([3]));
+  });
+
+  it('on Lambda, sends each request’s spans beside the next request, and the last when it stops', async () => {
+    const sent: number[] = [];
+    let answer = () => {};
+    const collector = new Promise<void>((resolve) => (answer = resolve));
+    const app = createApp({
+      origin: ORIGIN,
+      security: { timeoutSeconds: false },
+      pages: [home()],
+      plugins: [telemetry({ env: { ...env, AWS_LAMBDA_FUNCTION_NAME: 'site' }, export: async (b) => { await collector; sent.push(b.length); } })],
+    });
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    // The collector has not answered, and the pages do not wait for it.
+    for (let i = 0; i < 3; i++) expect((await app.fetch(new Request(`${ORIGIN}/`))).status).toBe(200);
+    expect(sent).toEqual([]);
+    expect(timers).not.toHaveBeenCalled();
+    const stopped = app.stop();
+    answer();
+    await stopped;
+    expect(sent).toEqual([1, 1, 1]);
+  });
+
+  it('tries spans that failed to send once more, then drops them', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tries: number[] = [];
+    const app = createApp({ origin: ORIGIN, pages: [home()], plugins: [telemetry({ env: { ...env, AWS_LAMBDA_FUNCTION_NAME: 'site' }, export: async (b) => { tries.push(b.length); throw new Error('cut off'); } })] });
+    for (let i = 0; i < 5; i++) {
+      await app.fetch(new Request(`${ORIGIN}/`));
+      await new Promise((r) => setTimeout(r));
+    }
+    // The span just made, and the one that failed before it: never a growing pile.
+    expect(tries).toEqual([1, 2, 2, 2]);
+  });
+
+  it('on Workers, sends through waitUntil(), and says when the cloudflare() plugin is missing', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sent: SpanData[] = [];
+    const work: Promise<unknown>[] = [];
+    const bindings = definePlugin({ name: 'cloudflare', setup: (api) => api.use((ctx, next) => { (ctx as unknown as { cloudflare: unknown }).cloudflare = { env: {}, waitUntil: (p: Promise<unknown>) => void work.push(p) }; return next(); }) });
+    const make = (plugins: Plugin[]) => createApp({ origin: ORIGIN, pages: [home()], plugins: [...plugins, telemetry({ env, export: async (b) => void sent.push(...b), intervalMs: 5 })] });
+    const app = make([bindings]);
+    await app.fetch(new Request(`${ORIGIN}/`));
+    expect(sent).toHaveLength(0);
+    await Promise.all(work);
+    expect(sent).toHaveLength(1);
+    expect(errors).not.toHaveBeenCalled();
+    const without = make([]);
+    for (let i = 0; i < 2; i++) expect((await without.fetch(new Request(`${ORIGIN}/`))).status).toBe(200);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(String(errors.mock.calls[0]![0])).toContain('cloudflare()');
   });
 });

@@ -28,7 +28,9 @@ createApp({
 
 Configured by the standard variables: `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, and `OTEL_TRACES_SAMPLER` with `OTEL_TRACES_SAMPLER_ARG`. Without an endpoint it sends nothing. Spans go over OTLP/HTTP as JSON, with no SDK to install, and incoming `traceparent` headers link each request to its callers.
 
-Each request is a span with its route pattern, status and action outcome. Each query is a child span with its operation, and each model call is a child span with its token counts (OpenTelemetry's `gen_ai` attributes), so spend reaches the collector. Never recorded: paths (only the route pattern, such as `/menu/:dish`), query strings, form or JSON values, cookies, SQL text or values, prompts, replies, user ids. A collector that is down never affects the site.
+Each request is a span with its route pattern, status and action outcome. Each query is a child span with its operation, and each model call is a child span with its token counts (OpenTelemetry's `gen_ai` attributes), so spend reaches the collector. Never recorded: paths (only the route pattern, such as `/menu/:dish`), query strings, form or JSON values, cookies, SQL text or values, prompts, replies, user ids. A collector that is down never affects the site: spans that fail to send are tried once more, then dropped.
+
+Sending never holds up a response. A Node or Bun server sends every few seconds and once more when it stops. On AWS Lambda, which freezes the server once it has answered, each request's spans go out beside the next request and the last ones when Lambda stops the server, so they can arrive late. On Cloudflare Workers they go out just after the response, through the `cloudflare()` plugin from `@pexis/cloudflare`: add it to `plugins`.
 
 ## More
 

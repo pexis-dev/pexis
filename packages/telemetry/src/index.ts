@@ -60,7 +60,7 @@ export interface TelemetryOptions {
   export?: (spans: SpanData[]) => Promise<void>;
   /** Spans held before sending. Default 512. */
   batchSize?: number;
-  /** Milliseconds between sends. Default 5000. */
+  /** Milliseconds a finished span waits for others to be sent with. Default 5000, and 1000 on Workers. Not used on AWS Lambda. */
   intervalMs?: number;
 }
 
@@ -216,27 +216,69 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
       : null);
 
   const queue: SpanData[] = [];
+  // Spans that failed to send once: kept for one more try, then dropped, so a
+  // collector that is down never fills the server's memory.
+  const failed = new WeakSet<SpanData>();
+  const sending = new Set<Promise<void>>();
   let warned = false;
-  async function flush(): Promise<void> {
-    if (!exporter || queue.length === 0) return;
-    const batch = queue.splice(0, queue.length);
+  function flush(): Promise<void> {
+    if (!exporter || queue.length === 0) return Promise.resolve();
+    const work = send(exporter, queue.splice(0, queue.length)).finally(() => sending.delete(work));
+    sending.add(work);
+    return work;
+  }
+  async function send(exporter: (spans: SpanData[]) => Promise<void>, batch: SpanData[]): Promise<void> {
     try {
       await exporter(batch);
     } catch (error) {
-      // Telemetry never breaks the site: the batch is dropped and that is said once.
+      // Telemetry never breaks the site. On Lambda a send can also be cut off
+      // by the freeze after a response, and succeeds the second time.
+      const again = batch.filter((span) => !failed.has(span));
+      for (const span of again) failed.add(span);
+      queue.unshift(...again);
       if (!warned) console.error('[pexis] Could not send traces:', (error as Error).message);
       warned = true;
     }
   }
+
+  // When spans are sent. Never while a response waits for it, and no timer is
+  // started before there is a span to send: Workers refuse one at startup.
+  const onWorkers = (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent === 'Cloudflare-Workers';
+  const onLambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
+  const wait = options.intervalMs ?? (onWorkers ? 1000 : 5000);
+  let waiting = false;
+  let toldWorkers = false;
+  /** Sends what is queued a little later, so spans that finish together go together. */
+  const later = () => {
+    if (waiting) return;
+    waiting = true;
+    const timer = setTimeout(() => {
+      waiting = false;
+      void flush();
+    }, wait);
+    (timer as { unref?: () => void }).unref?.();
+  };
+  /**
+   * On Workers, where only waitUntil() keeps work going after a response, each
+   * request sends for itself: a timer belongs to the request that started it.
+   */
+  const afterResponse = (ctx: Context) => {
+    const waitUntil = (ctx as { cloudflare?: { waitUntil(work: Promise<unknown>): void } }).cloudflare?.waitUntil;
+    if (waitUntil) return waitUntil(new Promise((resolve) => setTimeout(resolve, wait)).then(flush));
+    queue.length = 0;
+    if (!toldWorkers) console.error('[pexis] telemetry() cannot send traces on Workers without the cloudflare() plugin: add cloudflare() from @pexis/cloudflare to plugins.');
+    toldWorkers = true;
+  };
   const push = (span: SpanData) => {
     if (!exporter) return;
     queue.push(span);
+    // Lambda freezes the process once it has answered, so a timer would fire
+    // at random there: each request sends what the one before it left, while
+    // it is being answered, and stopping sends the rest.
+    if (onWorkers || onLambda) return;
     if (queue.length >= batchSize) void flush();
+    else later();
   };
-  if (exporter) {
-    const timer = setInterval(() => void flush(), options.intervalMs ?? 5000);
-    (timer as { unref?: () => void }).unref?.();
-  }
 
   const spans = new WeakMap<Context, ActiveSpan>();
   holder[KEY] = {
@@ -254,8 +296,15 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
   return definePlugin({
     name: 'telemetry',
     setup(api: PluginApi) {
+      // What is being sent, then what is left or failed: a deploy, or Lambda
+      // discarding an instance, loses nothing sent within the adapters' two seconds.
+      api.onStop(async () => {
+        await Promise.all(sending);
+        await flush();
+      });
       api.use(async (ctx, next) => {
         if (!exporter) return next();
+        if (onLambda) void flush();
         const parent = parseTraceparent(ctx.request.headers.get('traceparent'));
         const traceId = parent?.traceId ?? hex(16);
         const span: ActiveSpan = { traceId, spanId: hex(8), sampled: sample(traceId, parent ? parent.sampled : null), attributes: {} };
@@ -289,6 +338,7 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
               error: status >= 500,
             });
           }
+          if (onWorkers && queue.length) afterResponse(ctx);
         }
       });
 
