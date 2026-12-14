@@ -4,6 +4,10 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.21 (2026-12-14)
+
+A security fix for apps that use the admin and share their rate limits through a database: guesses of the admin password sent at the same moment are now limited. It has an **Upgrading** note.
+
 - **Guesses of the admin password sent at the same moment are limited.** A wrong password counted against an address's limit of 10 in 15 minutes only after it was refused, so on an app whose servers share their counts through a database, guesses sent at once were answered while the first was still being counted. Now every try counts before it is answered, until the address has signed in; from then on only its wrong ones count, since a browser sends the password with every page. **Upgrading:** an address's first right password counts as one of its 10 tries. Code that calls `createAdmin()` with `signInLimiter` (experimental, new in 0.1.20) passes `rateLimiter` instead, such as `(rule) => api.rateLimiter(rule)`; apps that use `admin()` change nothing.
 
 ## 0.1.20 (2026-12-14)
