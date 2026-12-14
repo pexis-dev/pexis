@@ -43,6 +43,12 @@
       "default": "./dist/browser.js"
     }
   },
+  "imports": {
+    "#parser": {
+      "workerd": "./dist/parser.workerd.js",
+      "default": "./dist/parser.js"
+    }
+  },
   "files": [
     "dist",
     "api.json",

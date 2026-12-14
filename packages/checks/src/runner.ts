@@ -2,7 +2,7 @@
 // network. Pages are parsed with happy-dom with scripts disabled, which is how
 // a crawler that does not run JavaScript sees them.
 
-import { Window } from 'happy-dom';
+import { openParser } from '#parser';
 import { checkPage, checkSiteFiles } from './engine.js';
 import { rules as builtInRules } from './rules.js';
 import { RULESET_VERSION, type Finding, type Overrides, type Resource, type Rule } from './types.js';
@@ -224,7 +224,7 @@ function trimSlashes(text: string): string {
  * error says so, whatever the overrides say, so an empty run never passes.
  *
  * @param options The site, the pages to check and any overrides.
- * @returns The findings, with counts of errors and warnings.
+ * @returns The findings, with counts of errors and warnings. Throws on Cloudflare Workers, which lack what the page parser needs.
  * @example
  * ```ts
  * import { appHandler, checkSite, formatReport, pagesOf } from '@pexis/checks';
@@ -250,15 +250,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
   const privatePages: string[] = [];
   const skipped: SkippedPage[] = [...(options.skipped ?? [])];
 
-  const window = new Window({
-    url: origin,
-    settings: {
-      disableJavaScriptEvaluation: true,
-      disableJavaScriptFileLoading: true,
-      disableCSSFileLoading: true,
-      disableIframePageLoading: true,
-    },
-  });
+  const parser = openParser(origin);
 
   try {
     // The site's declared tools, to compare with the forms on each page.
@@ -300,8 +292,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
         }
         return;
       }
-      const parser = new window.DOMParser();
-      const document = parser.parseFromString(page.text, 'text/html') as unknown as Document;
+      const document = parser.parse(page.text);
       for (const a of Array.from(document.querySelectorAll('a[href]'))) {
         const href = a.getAttribute('href')!;
         if (!URL.canParse(href, url)) continue;
@@ -370,7 +361,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
     // other server keeps those files, passes without turning rules off.
     findings.push(...checkSiteFiles({ origin, pages, robotsTxt, sitemapXml }, { overrides, rules: pages.length ? allRules : privateRules }));
   } finally {
-    await window.happyDOM.close();
+    await parser.close();
   }
 
   return {

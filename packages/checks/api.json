@@ -181,7 +181,7 @@
               ],
               "returns": {
                 "type": "Promise<Report>",
-                "description": "The findings, with counts of errors and warnings."
+                "description": "The findings, with counts of errors and warnings. Throws on Cloudflare Workers, which lack what the page parser needs."
               }
             }
           ],
