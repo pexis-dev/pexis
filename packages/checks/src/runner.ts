@@ -250,7 +250,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
   const privatePages: string[] = [];
   const skipped: SkippedPage[] = [...(options.skipped ?? [])];
 
-  const parser = openParser(origin);
+  const parser = await openParser(origin);
 
   try {
     // The site's declared tools, to compare with the forms on each page.
