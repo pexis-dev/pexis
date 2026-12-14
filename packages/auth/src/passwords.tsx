@@ -220,15 +220,11 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
     const email = normalizeEmail(form.email ?? '');
     const password = form.password ?? '';
     if (!(await limits.signInPerClient.hit(ctx.clientAddress, 'password')).allowed) return tooMany(back);
-    // Per account, only wrong passwords count: someone else's tries must not
-    // lock out a person who knows their password. Checked before the password,
-    // so a locked account learns nothing from more guesses.
-    const perAccount = await accountKey(email);
-    if (!(await limits.signInPerAccount.check(perAccount, 'password')).allowed) return tooMany(back);
-    const wrong = async () => {
-      await limits.signInPerAccount.hit(perAccount, 'password');
-      return see(`${back}&error=invalid`);
-    };
+    // Every try counts, and before the password is looked at: checking one is
+    // slow on purpose, so if only wrong ones counted, afterward, guesses sent
+    // at the same moment would all be checked before the first was counted.
+    if (!(await limits.signInPerAccount.hit(await accountKey(email), 'password')).allowed) return tooMany(back);
+    const wrong = () => see(`${back}&error=invalid`);
     if (!isEmail(email) || !password || [...password].length > MAX_PASSWORD_LENGTH) return wrong();
     const account = await store.byEmail(email);
     if (!account) {

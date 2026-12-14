@@ -177,14 +177,28 @@ describe('signing up and in with a password', () => {
     expect(locations[8]).toMatch(/error=limited$/);
   });
 
-  it('counts only wrong passwords against the account, so signing in often never locks it', async () => {
+  it('checks no more guesses than the limit when they are all sent at once', async () => {
+    const t = setup();
+    await t.post('/auth/password/sign-up', { email: 'burst@example.com', password: 'a long enough password' });
+    await t.signOut();
+    const locations = await Promise.all(
+      Array.from({ length: 20 }, async (_, i) => at(await t.browser().post('/auth/password/sign-in', { email: 'burst@example.com', password: `guess number ${i}` }, `198.51.100.${i}`))),
+    );
+    expect(locations.filter((l) => l?.endsWith('error=invalid'))).toHaveLength(8);
+    expect(locations.filter((l) => l?.endsWith('error=limited'))).toHaveLength(12);
+  });
+
+  it('counts right passwords too, and refuses even the right one past the limit', async () => {
     const t = setup();
     await t.post('/auth/password/sign-up', { email: 'often@example.com', password: 'a long enough password' });
     await t.signOut();
-    for (let i = 0; i < 12; i++) {
-      expect(at(await t.post('/auth/password/sign-in', { email: 'often@example.com', password: 'a long enough password', returnTo: '/whoami' }, `198.51.100.${i}`))).toBe('/whoami');
+    const signIn = (i: number) => t.post('/auth/password/sign-in', { email: 'often@example.com', password: 'a long enough password', returnTo: '/whoami' }, `198.51.100.${i}`);
+    for (let i = 0; i < 8; i++) {
+      expect(at(await signIn(i))).toBe('/whoami');
       await t.signOut();
     }
+    expect(at(await signIn(8))).toMatch(/error=limited$/);
+    expect(await t.who()).toBe('nobody');
   });
 
   it('signs in accounts moved from another app, and stores a stronger hash', async () => {
