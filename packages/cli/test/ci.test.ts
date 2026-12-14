@@ -1,7 +1,9 @@
 // `pexis ci`: each platform's workflow runs the same checks, an app inside a
 // larger repository is handled, and running it again replaces only Pexis's
 // steps; a file someone else wrote is replaced only when the person agrees.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -155,6 +157,14 @@ describe("this repository's own workflows", () => {
   // The jobs of a workflow, by name: each runs from its own two-space-indented key to the next.
   const jobs = (text: string) => Object.fromEntries(text.split(/\n(?=  [\w-]+:\n)/).slice(1).map((job) => [job.slice(2, job.indexOf(':')), job]));
 
+  // What both the dry run and the publish job run: the block under PUBLISH_TARBALLS.
+  const script = () => {
+    const lines = workflow('release.yml').split('\n');
+    const start = lines.findIndex((l) => l === '  PUBLISH_TARBALLS: |') + 1;
+    const end = lines.findIndex((l, i) => i > start && l !== '' && !l.startsWith('    '));
+    return lines.slice(start, end).map((l) => l.slice(4)).join('\n');
+  };
+
   it('pins the same checkout and setup-node commits that apps are given', () => {
     const own = workflow('ci.yml') + workflow('release.yml');
     expect(own).toContain(`uses: ${ACTIONS.checkout}`);
@@ -167,8 +177,10 @@ describe("this repository's own workflows", () => {
     expect(trusted.map(([name]) => name)).toEqual(['publish']);
     const publish = trusted[0]![1];
     // No checkout, install, build or package scripts: only npm publishing the packed tarballs.
-    expect(publish).not.toMatch(/actions\/checkout|npm ci|npm install|npm run|node scripts/);
-    expect(publish).toMatch(/npm publish "\.\/tarballs\/\$file" --ignore-scripts --provenance/);
+    // The script it runs is in the workflow file, so it is held to the same.
+    for (const text of [publish, script()]) expect(text).not.toMatch(/actions\/checkout|npm ci|npm install|npm run|npx|node scripts/);
+    expect([...publish.matchAll(/\n +(?:- )?run: (.*)/g)].map(([, command]) => command)).toEqual(['bash -c "$PUBLISH_TARBALLS" publish --provenance']);
+    expect(script()).toMatch(/npm publish "\.\/tarballs\/\$file" --ignore-scripts --access public "\$@"/);
     expect(release.pack).toContain('npm ci');
     expect(release.pack).not.toContain('id-token');
     for (const [, action] of workflow('release.yml').matchAll(/uses: (\S+)/g)) expect(action).toMatch(/@[0-9a-f]{40}$/);
@@ -180,9 +192,50 @@ describe("this repository's own workflows", () => {
     const text = workflow('release.yml');
     const release = jobs(text.slice(text.indexOf('\njobs:\n') + 6));
     const commands = [...text.matchAll(/npm publish (\S+)/g)].map(([, target]) => target);
-    expect(commands.length).toBeGreaterThan(1);
-    for (const target of commands) expect(target).toMatch(/^"\.\//);
+    expect(commands).toEqual(['"./tarballs/$file"']);
     expect(release.pack).not.toMatch(/\n    if:/);
-    expect(release.pack).toMatch(/npm publish "\.\/tarballs\/\$file" --dry-run/);
+    expect(release.pack).toContain('run: bash -c "$PUBLISH_TARBALLS" publish --dry-run\n');
+  });
+
+  // 0.1.21's publish stopped at package 25 of 27 when the provenance log
+  // answered with an error, and starting again would have failed on the first.
+  it.skipIf(process.platform === 'win32')('finishes a publish that failed part way, and never takes other contents for the same version', () => {
+    const run = (options: { onNpm?: string[]; changed?: string; failures?: number }) => {
+      const dir = folder({
+        'bin/sleep': '#!/bin/bash\n',
+        // Answers from a file per package, as the registry would.
+        'bin/curl': '#!/bin/bash\nname="${@: -1}"; name="${name#*%2f}"; cat "$NPM/${name%%/*}" 2>/dev/null || echo \'"version not found"\'\n',
+        'bin/npm': '#!/bin/bash\necho "$*" >> "$NPM/calls"\n[ "$(wc -l < "$NPM/calls")" -gt "$FAILURES" ]\n',
+        'npm/calls': '',
+        'tarballs/order.txt': 'a.tgz\nb.tgz\nc.tgz\n',
+      });
+      for (const command of ['sleep', 'curl', 'npm']) chmodSync(join(dir, 'bin', command), 0o755);
+      for (const name of ['a', 'b', 'c']) {
+        mkdirSync(join(dir, name, 'package'), { recursive: true });
+        writeFileSync(join(dir, name, 'package/package.json'), JSON.stringify({ name: `@pexis/${name}`, version: '1.0.0' }));
+        execFileSync('tar', ['-czf', join(dir, 'tarballs', `${name}.tgz`), '-C', join(dir, name), 'package']);
+        const integrity = `sha512-${createHash('sha512').update(readFileSync(join(dir, 'tarballs', `${name}.tgz`))).digest('base64')}`;
+        if (options.onNpm?.includes(name)) writeFileSync(join(dir, 'npm', name), JSON.stringify({ dist: { integrity: options.changed === name ? 'sha512-other' : integrity } }));
+      }
+      const result = spawnSync('bash', ['-c', script(), 'publish', '--provenance'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, NPM: join(dir, 'npm'), FAILURES: String(options.failures ?? 0) },
+      });
+      const calls = readFileSync(join(dir, 'npm/calls'), 'utf8').trim().split('\n').filter(Boolean);
+      return { status: result.status, output: result.stdout, published: calls.map((c) => c.match(/tarballs\/(\w)/)![1]).join(''), calls };
+    };
+    const whole = run({});
+    expect([whole.status, whole.published]).toEqual([0, 'abc']);
+    expect(whole.calls[0]).toBe('publish ./tarballs/a.tgz --ignore-scripts --access public --provenance');
+    // What npm has is left out, and a failure that passes is tried again.
+    const rest = run({ onNpm: ['a', 'b'], failures: 1 });
+    expect([rest.status, rest.published]).toEqual([0, 'cc']);
+    const down = run({ failures: 9 });
+    expect([down.status, down.published]).toEqual([1, 'aaa']);
+    expect(down.output).toContain('@pexis/a@1.0.0 was not published');
+    const other = run({ onNpm: ['a'], changed: 'a' });
+    expect([other.status, other.published]).toEqual([1, '']);
+    expect(other.output).toContain('on npm with other contents');
   });
 });
