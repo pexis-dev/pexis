@@ -1,6 +1,6 @@
 {
   "name": "@pexis/cloudflare",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "Pexis adapter for Cloudflare Workers.",
   "keywords": [
     "pexis",
@@ -38,6 +38,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@pexis/core": "0.1.19"
+    "@pexis/core": "0.1.20"
   }
 }
