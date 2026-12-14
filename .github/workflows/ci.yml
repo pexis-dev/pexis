@@ -142,9 +142,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # A named version: macos-latest queued until it was canceled for lack
-          # of runners. Guidepup supports macOS 15 (Sequoia).
-          - os: macos-15
+          # An Intel Mac: GitHub cancels a job that waits 15 minutes for a
+          # machine, and its arm64 Macs (macos-latest, macos-15, macos-26)
+          # often run out. Of nine tries each on 14 December 2026, macos-15
+          # never started three times and macos-26 twice; this one always
+          # started, within about two minutes.
+          - os: macos-26-intel
             reader: VoiceOver
           - os: windows-latest
             reader: NVDA
