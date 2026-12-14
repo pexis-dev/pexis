@@ -170,11 +170,11 @@
               "deprecated": null
             },
             {
-              "name": "signInLimiter",
-              "type": "RateLimiter",
+              "name": "rateLimiter",
+              "type": "(rule: RateLimitRule) => RateLimiter",
               "required": false,
               "default": null,
-              "description": "Counts failed sign-ins, such as one from `api.rateLimiter()` that every\nserver of the app shares. Default: 10 per address in 15 minutes, counted\nin this server's memory.",
+              "description": "Makes the limiters that count sign-in tries, such as a plugin's\n`api.rateLimiter`, whose counts every server of the app shares. Default:\ncounted in this server's memory.",
               "stability": "experimental",
               "deprecated": null
             },
@@ -214,6 +214,7 @@
             "CheckRuleLike",
             "FetchHandler",
             "Overrides",
+            "RateLimitRule",
             "RateLimiter",
             "Registry"
           ]
@@ -417,7 +418,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "Builds the admin without the plugin, for hosts that wire it up themselves.",
-          "description": "Apps use admin() instead.\n\nThe admin's pages are read-only and run no scripts. Every request needs\nthe password through HTTP Basic sign-in (any user name); ten wrong\npasswords from one address lock it out for fifteen minutes.",
+          "description": "Apps use admin() instead.\n\nThe admin's pages are read-only and run no scripts. Every request needs\nthe password through HTTP Basic sign-in (any user name); ten tries from\none address lock it out for fifteen minutes. Once an address has signed\nin, only its wrong passwords count.",
           "signatures": [
             {
               "text": "createAdmin(options: AdminOptions): Admin",

@@ -13,7 +13,9 @@ import {
   htmlResponse,
   raw,
   rateLimiter,
+  type RateLimitDecision,
   type RateLimiter,
+  type RateLimitRule,
   type Action,
   type ActionEvent,
   type AdminPanel,
@@ -30,8 +32,10 @@ export type Extension = (request: Request, ctx?: Context) => Response | undefine
 import { hasPassword, MIN_PASSWORD_LENGTH } from './auth.js';
 import { installStaff, isStaffAction, parseStaff, RECENT_SIGN_IN_SECONDS, type AuditEntry, type AuditStore } from './staff.js';
 
-// Ten wrong passwords from one address lock it out for fifteen minutes.
+// Ten tries from one address lock it out for fifteen minutes.
 const SIGN_IN_LIMIT = { limit: 10, windowSeconds: 15 * 60 };
+// Remembers that an address has signed in: a count of one is the memory.
+const SIGNED_IN = { limit: 1, windowSeconds: 15 * 60 };
 
 /**
  * A function that answers a request, such as an app's fetch handler. The
@@ -68,13 +72,13 @@ export interface AdminOptions {
   /** Extra admin pages from plugins. */
   panels?: () => readonly AdminPanel[];
   /**
-   * Counts failed sign-ins, such as one from `api.rateLimiter()` that every
-   * server of the app shares. Default: 10 per address in 15 minutes, counted
-   * in this server's memory.
+   * Makes the limiters that count sign-in tries, such as a plugin's
+   * `api.rateLimiter`, whose counts every server of the app shares. Default:
+   * counted in this server's memory.
    *
    * @experimental
    */
-  signInLimiter?: RateLimiter;
+  rateLimiter?: (rule: RateLimitRule) => RateLimiter;
   /**
    * Where the admin lives.
    *
@@ -407,8 +411,9 @@ function trimSlashes(text: string): string {
  * Apps use admin() instead.
  *
  * The admin's pages are read-only and run no scripts. Every request needs
- * the password through HTTP Basic sign-in (any user name); ten wrong
- * passwords from one address lock it out for fifteen minutes.
+ * the password through HTTP Basic sign-in (any user name); ten tries from
+ * one address lock it out for fifteen minutes. Once an address has signed
+ * in, only its wrong passwords count.
  *
  * @param options The registry, password and the site to check.
  * @returns The admin's request handler and recorder. Throws when the password is shorter than MIN_PASSWORD_LENGTH.
@@ -421,7 +426,9 @@ export function createAdmin(options: AdminOptions): Admin {
   const base = trimSlashes(options.basePath ?? '/pexis/admin');
   const size = options.historySize ?? 200;
   const history: ActionEvent[] = [];
-  const signInLimiter = options.signInLimiter ?? rateLimiter(SIGN_IN_LIMIT);
+  const limiter = options.rateLimiter ?? ((rule: RateLimitRule) => rateLimiter(rule));
+  const tries = limiter(SIGN_IN_LIMIT);
+  const signedIn = limiter(SIGNED_IN);
 
   const record = (event: ActionEvent): void => {
     history.push(event);
@@ -432,23 +439,37 @@ export function createAdmin(options: AdminOptions): Admin {
     const { pathname } = new URL(request.url);
     if (pathname !== base && !pathname.startsWith(`${base}/`)) return undefined;
 
-    // A locked-out address is refused before the password is looked at, so
-    // the reply never shows whether a guess was right.
-    const lockout = await signInLimiter.check(ctx?.clientAddress, 'admin-sign-in');
-    if (!lockout.allowed) {
-      return new Response(`Too many failed sign-ins. Try again in ${Math.ceil(lockout.retryAfter / 60)} minutes.`, {
+    // A browser sends the password with every page, so right ones cannot all
+    // count, and counting only wrong ones once they are known to be wrong lets
+    // guesses sent at the same moment through together. So each try counts
+    // before it is answered, until the address has signed in; from then on,
+    // only its wrong ones do. Every try makes the same lookups and a locked-out
+    // address gets the same answer, so neither shows whether a guess was right.
+    // Counting cannot tell apart people who share an address with the owner.
+    const address = ctx?.clientAddress;
+    const right = hasPassword(request, options.password);
+    let known = false;
+    let decision: RateLimitDecision;
+    if (!request.headers.has('authorization')) {
+      // The browser's first request has no password, and is not a try.
+      decision = await tries.check(address, 'admin-sign-in');
+    } else {
+      known = !(await signedIn.check(address, 'admin-signed-in')).allowed;
+      decision = known && right ? await tries.check(address, 'admin-sign-in') : await tries.hit(address, 'admin-sign-in');
+    }
+    if (!decision.allowed) {
+      return new Response(`Too many sign-in tries. Try again in ${Math.ceil(decision.retryAfter / 60)} minutes.`, {
         status: 429,
-        headers: { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8', 'retry-after': String(lockout.retryAfter) },
+        headers: { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8', 'retry-after': String(decision.retryAfter) },
       });
     }
-    if (!hasPassword(request, options.password)) {
-      // Only attempts that send a password count; the browser's first request has none.
-      if (request.headers.has('authorization')) await signInLimiter.hit(ctx?.clientAddress, 'admin-sign-in');
+    if (!right) {
       return new Response('Sign in to the Pexis admin.', {
         status: 401,
         headers: { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8', 'www-authenticate': 'Basic realm="Pexis admin", charset="UTF-8"' },
       });
     }
+    if (!known) await signedIn.hit(address, 'admin-signed-in');
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed', { status: 405, headers: { ...SECURITY_HEADERS, allow: 'GET, HEAD' } });
     }
@@ -566,7 +587,7 @@ export function admin(options: AdminPluginOptions): Plugin {
       const instance = createAdmin({
         registry,
         password: options.password,
-        signInLimiter: api.rateLimiter(SIGN_IN_LIMIT),
+        rateLimiter: (rule) => api.rateLimiter(rule),
         site: {
           handler: () => (request) => api.fetch(request),
           origin: api.config.origin,
