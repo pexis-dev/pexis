@@ -13,6 +13,7 @@ import {
   htmlResponse,
   raw,
   rateLimiter,
+  type RateLimiter,
   type Action,
   type ActionEvent,
   type AdminPanel,
@@ -66,6 +67,14 @@ export interface AdminOptions {
   };
   /** Extra admin pages from plugins. */
   panels?: () => readonly AdminPanel[];
+  /**
+   * Counts failed sign-ins, such as one from `api.rateLimiter()` that every
+   * server of the app shares. Default: 10 per address in 15 minutes, counted
+   * in this server's memory.
+   *
+   * @experimental
+   */
+  signInLimiter?: RateLimiter;
   /**
    * Where the admin lives.
    *
@@ -210,17 +219,27 @@ function findingsTable(caption: string, findings: Finding[]): SafeHtml {
 </table>`;
 }
 
+async function runChecks(site: NonNullable<AdminOptions['site']>): Promise<Report> {
+  return checkSite({
+    handler: site.handler(),
+    origin: site.origin,
+    paths: typeof site.paths === 'function' ? await site.paths() : site.paths,
+    ...(site.overrides ? { overrides: site.overrides } : {}),
+    ...(site.rules ? { rules: site.rules() as unknown as Rule[] } : {}),
+  });
+}
+
 async function checks(options: AdminOptions): Promise<SafeHtml> {
   if (!options.site) {
     return html`<p>No site is configured for checks. Pass <code>site</code> to <code>createAdmin()</code>.</p>`;
   }
-  const report: Report = await checkSite({
-    handler: options.site.handler(),
-    origin: options.site.origin,
-    paths: typeof options.site.paths === 'function' ? await options.site.paths() : options.site.paths,
-    ...(options.site.overrides ? { overrides: options.site.overrides } : {}),
-    ...(options.site.rules ? { rules: options.site.rules() as unknown as Rule[] } : {}),
-  });
+  let report: Report;
+  try {
+    report = await runChecks(options.site);
+  } catch (error) {
+    if ((error as Error)?.name !== 'ChecksUnavailable') throw error;
+    return html`<p>The checks read pages with a parser that does not run on Cloudflare Workers. Run <code>npx pexis check</code> where the app is built, such as in CI.</p>`;
+  }
   const byPath = new Map<string, Finding[]>();
   for (const f of report.findings) byPath.set(f.path ?? 'Site-wide', [...(byPath.get(f.path ?? 'Site-wide') ?? []), f]);
   const summaryClass = report.errors > 0 ? 'error' : report.warnings > 0 ? 'warning' : 'ok';
@@ -402,7 +421,7 @@ export function createAdmin(options: AdminOptions): Admin {
   const base = trimSlashes(options.basePath ?? '/pexis/admin');
   const size = options.historySize ?? 200;
   const history: ActionEvent[] = [];
-  const signInLimiter = rateLimiter(SIGN_IN_LIMIT);
+  const signInLimiter = options.signInLimiter ?? rateLimiter(SIGN_IN_LIMIT);
 
   const record = (event: ActionEvent): void => {
     history.push(event);
@@ -547,6 +566,7 @@ export function admin(options: AdminPluginOptions): Plugin {
       const instance = createAdmin({
         registry,
         password: options.password,
+        signInLimiter: api.rateLimiter(SIGN_IN_LIMIT),
         site: {
           handler: () => (request) => api.fetch(request),
           origin: api.config.origin,

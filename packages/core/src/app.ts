@@ -6,7 +6,7 @@ import { IN_PLACE, type InPlaceRender } from './components.js';
 import { escapeHtml, html, isSafeHtml, raw, renderToString, type Markup, type SafeHtml } from './html.js';
 import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
-import { INTERNAL_REQUEST, isInternalRequest, rateLimiter, type RateLimiter } from './rate-limit.js';
+import { INTERNAL_REQUEST, isInternalRequest, memoryRateStore, rateLimiter, type RateLimiter, type RateLimitStore } from './rate-limit.js';
 import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
 import { checkFileContents, hasRequestOptions, isFieldKey, listBounds, loadOptions, unknownKeys, validate } from './schema.js';
 import { updateRows } from './rows.js';
@@ -777,9 +777,13 @@ export function createApp(options: AppOptions): App {
   const timeout = options.security?.timeoutSeconds ?? 30;
   if (timeout !== false && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error('security.timeoutSeconds must be a number of seconds above 0, or false.');
   const limits = options.security?.rateLimit;
-  const actionLimiter: RateLimiter | null = limits === false ? null : rateLimiter(limits?.actions ?? DEFAULT_ACTION_RATE_LIMIT, limits?.store);
+  // One store for the app's limits and its plugins', so each holds across servers.
+  const sharedCounts = limits === false ? undefined : limits?.store;
+  const rateStore: RateLimitStore = sharedCounts ?? memoryRateStore();
+  const actionLimiter: RateLimiter | null = limits === false ? null : rateLimiter(limits?.actions ?? DEFAULT_ACTION_RATE_LIMIT, rateStore);
   const inMemory: string[] = [];
-  if (limits !== false && !limits?.store) inMemory.push('action rate limits: security: { rateLimit: { store: rateLimitStore(db) } }');
+  const limitPlugins = new Set<string>();
+  let settingUp: string | null = null;
   if (cspExtra !== false) contentSecurityPolicy('check', cspExtra ?? {}); // validate sources at startup
 
   const pages: Page[] = [...(options.pages ?? [])];
@@ -860,6 +864,13 @@ export function createApp(options: AppOptions): App {
     pages: () => pages,
     actions: () => actions,
     hasPlugin: (name) => seen.has(name),
+    rateLimiter: (rule) => {
+      if (settingUp === null) throw new Error('api.rateLimiter(): call it in the plugin\'s setup().');
+      limitPlugins.add(settingUp);
+      // The plugin's name keeps its counts apart from an action's, or another plugin's, with the same scope.
+      const prefix = `${settingUp}:`;
+      return rateLimiter(rule, { hit: (key, windowMs) => rateStore.hit(prefix + key, windowMs), get: (key) => rateStore.get(prefix + key) });
+    },
     memoryState: (what, fix) => {
       inMemory.push(`${what}: ${fix}`);
     },
@@ -895,9 +906,13 @@ export function createApp(options: AppOptions): App {
     for (const required of plugin.requires ?? []) {
       if (!seen.has(required)) throw new Error(`The plugin "${plugin.name}" needs "${required}" listed before it.`);
     }
+    settingUp = plugin.name;
     plugin.setup(api);
     seen.add(plugin.name);
   }
+  settingUp = null;
+  const counting = [...(limits === false ? [] : ['actions']), ...limitPlugins];
+  if (!sharedCounts && counting.length) inMemory.unshift(`rate limits (${counting.join(', ')}): security: { rateLimit: { store: rateLimitStore(db) } }`);
   const memoryWarning = memoryStateWarning(inMemory, {
     production: fromEnv(() => process.env.NODE_ENV) === 'production',
     singleInstance: fromEnv(() => process.env.PEXIS_SINGLE_INSTANCE) === '1',

@@ -1,4 +1,5 @@
 import type { Markup } from './html.js';
+import type { RateLimiter, RateLimitRule } from './rate-limit.js';
 import type { Action } from './registry.js';
 import type { Fields, Infer } from './schema.js';
 
@@ -511,6 +512,17 @@ export interface PluginApi {
   use(middleware: Middleware, options?: { answers?: (url: URL, method: string) => boolean }): void;
   /** The app's request body limit, in bytes, for plugin routes that read a body. */
   readonly maxBodyBytes: number;
+  /**
+   * A rate limiter that counts in the app's store (`security.rateLimit.store`),
+   * so a limit holds across every server of the app; in this server's memory
+   * when the app gave none. Use it instead of `rateLimiter()`, which counts in
+   * one server's memory unless it is handed a store. Call it in setup(). Counts
+   * are kept apart from other plugins' and from the app's action limits; give
+   * hit() and check() a scope to tell this plugin's own limits apart.
+   *
+   * @experimental
+   */
+  rateLimiter(rule: RateLimitRule): RateLimiter;
   /** Keeps browsers from prefetching paths under this prefix (with navigation.prefetch on), such as "/auth/", where a visit has an effect. */
   noPrefetch(prefix: string): void;
   /**

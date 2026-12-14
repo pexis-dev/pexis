@@ -22,7 +22,7 @@
 // its own in a Server-Timing header, which the dev toolbar shows.
 
 import { addUsage, noUsage, type Model, type ModelFailure, type ModelRequest, type Usage, type WebSearch } from '@pexis/ai';
-import { definePlugin, rateLimiter, type Context, type Plugin, type PluginApi, type RateLimitRule } from '@pexis/core';
+import { definePlugin, type Context, type Plugin, type PluginApi, type RateLimitDecision, type RateLimiter, type RateLimitRule } from '@pexis/core';
 
 /**
  * Where an answer came from: the question's rule, a cached or kept model
@@ -739,7 +739,8 @@ export function models(options: ModelsOptions = {}): Plugin {
   }
   const budget = options.tokensPerDay ?? DEFAULT_TOKENS_PER_DAY;
   if (!Number.isInteger(budget) || budget < 0) throw new Error('models({ tokensPerDay }) must be a whole number of tokens, 0 or more.');
-  const visitorCalls = options.callsPerVisitor === false ? null : rateLimiter(options.callsPerVisitor ?? DEFAULT_CALLS_PER_VISITOR);
+  // Set in setup(), where the app's shared store for counts is known.
+  let visitorCalls: RateLimiter | null = null;
   const breaker = circuitBreaker();
   // Identical questions within 10 minutes get the same reply without another call, unless asked with cache: false.
   const cache = new Map<string, { text: string; at: number }>();
@@ -753,6 +754,21 @@ export function models(options: ModelsOptions = {}): Plugin {
 
   async function overBudget(): Promise<boolean> {
     return (await store.tokensOn(dayOf(Date.now()))) >= budget;
+  }
+
+  /**
+   * Why no call may be made now, or null. The two counts are read at the same
+   * time, so a shared store costs a page one round trip. When they cannot be
+   * read no call is made: the fallback answers, and spending stays limited.
+   */
+  async function refused(visitor: Promise<RateLimitDecision> | undefined): Promise<'budget' | 'error' | null> {
+    try {
+      const [over, calls] = await Promise.all([overBudget(), visitor]);
+      return over || calls?.allowed === false ? 'budget' : null;
+    } catch (error) {
+      console.error('[pexis] Could not read the model limits:', nameOf(error));
+      return 'error';
+    }
   }
 
   async function answer<T>(question: Question<T>, tally: RequestTally | null, ctx: Context): Promise<Answer<T>> {
@@ -829,8 +845,9 @@ export function models(options: ModelsOptions = {}): Plugin {
           reason = 'unavailable';
           continue;
         }
-        if ((await overBudget()) || (visitorCalls && !(await visitorCalls.hit(ctx.clientAddress, 'models')).allowed)) {
-          reason = 'budget';
+        const limit = await refused(visitorCalls?.hit(ctx.clientAddress, 'calls'));
+        if (limit) {
+          reason = limit;
           break;
         }
         const callStarted = performance.now();
@@ -895,7 +912,8 @@ export function models(options: ModelsOptions = {}): Plugin {
   async function status(ctx: Context, question: Question<unknown> | undefined): Promise<AiStatus> {
     const tried = await laddered(ctx, question);
     if (tried.length === 0) return { ready: false, reason: 'no-model' };
-    if ((await overBudget()) || (visitorCalls && !(await visitorCalls.check(ctx.clientAddress, 'models')).allowed)) return { ready: false, reason: 'budget' };
+    const limit = await refused(visitorCalls?.check(ctx.clientAddress, 'calls'));
+    if (limit) return { ready: false, reason: limit };
     let reason: ModelFailure = 'error';
     for (const model of tried) {
       if (breaker.blocked(label(model), Date.now())) {
@@ -916,6 +934,7 @@ export function models(options: ModelsOptions = {}): Plugin {
   return definePlugin({
     name: 'models',
     setup(api: PluginApi) {
+      if (options.callsPerVisitor !== false) visitorCalls = api.rateLimiter(options.callsPerVisitor ?? DEFAULT_CALLS_PER_VISITOR);
       if (!options.store) api.memoryState('model token use and daily budgets', 'models({ store: usageStore(db) })');
       if (!options.answers) api.memoryState('kept model answers', 'models({ answers: answerStore(db) })');
       const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;

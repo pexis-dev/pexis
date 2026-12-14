@@ -170,6 +170,15 @@
               "deprecated": null
             },
             {
+              "name": "signInLimiter",
+              "type": "RateLimiter",
+              "required": false,
+              "default": null,
+              "description": "Counts failed sign-ins, such as one from `api.rateLimiter()` that every\nserver of the app shares. Default: 10 per address in 15 minutes, counted\nin this server's memory.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "basePath",
               "type": "string",
               "required": false,
@@ -205,6 +214,7 @@
             "CheckRuleLike",
             "FetchHandler",
             "Overrides",
+            "RateLimiter",
             "Registry"
           ]
         },

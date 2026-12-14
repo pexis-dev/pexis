@@ -1,5 +1,5 @@
 import { ModelError, scriptedModel, type Model } from '@pexis/ai';
-import { createApp, definePage, type Context } from '@pexis/core';
+import { createApp, definePage, memoryRateStore, type Context } from '@pexis/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { admin } from '../../admin/src/admin.js';
 import { buildRequest, choice, memoryAnswerStore, memoryUsageStore, models, text, type Answer, type AnswerStore, type ModelsOptions, type Question } from '../src/index.js';
@@ -427,7 +427,7 @@ describe('state kept in memory', () => {
       expect(String(warn.mock.calls[0]?.[0])).toContain('- model token use and daily budgets: models({ store: usageStore(db) })');
       expect(String(warn.mock.calls[0]?.[0])).toContain('- kept model answers: models({ answers: answerStore(db) })');
       warn.mockClear();
-      createApp({ origin: 'https://app.example', security: { rateLimit: false }, plugins: [models({ store: memoryUsageStore(), answers: memoryAnswerStore() })] });
+      createApp({ origin: 'https://app.example', security: { rateLimit: { store: memoryRateStore() } }, plugins: [models({ store: memoryUsageStore(), answers: memoryAnswerStore() })] });
       expect(warn).not.toHaveBeenCalled();
     } finally {
       process.env.NODE_ENV = was;

@@ -1,4 +1,4 @@
-import { createApp, definePlugin, type BearerCheck } from '@pexis/core';
+import { createApp, definePlugin, memoryRateStore, type BearerCheck } from '@pexis/core';
 import { endSessions, sessions, type User } from '@pexis/sessions';
 import { describe, expect, it, vi } from 'vitest';
 import { memoryOAuthStore, oauthServer, type MetadataFetch } from '../src/server/index.js';
@@ -329,7 +329,7 @@ describe('state kept in memory', () => {
       expect(String(warn.mock.calls[0]?.[0])).toContain('- sessions (who is signed in): sessions({ store: sessionStore(db) })');
       expect(String(warn.mock.calls[0]?.[0])).toContain('- MCP and OAuth sign-in grants: oauthServer({ store: oauthStore(db) })');
       warn.mockClear();
-      createApp({ origin: 'https://app.example', security: { rateLimit: false }, plugins: [sessions({ store: {} as never }), oauthServer({ loadUser: () => null, clients: [CLIENT], store: memoryOAuthStore() })] });
+      createApp({ origin: 'https://app.example', security: { rateLimit: { store: memoryRateStore() } }, plugins: [sessions({ store: {} as never }), oauthServer({ loadUser: () => null, clients: [CLIENT], store: memoryOAuthStore() })] });
       expect(warn).not.toHaveBeenCalled();
     } finally {
       process.env.NODE_ENV = was;

@@ -15,7 +15,6 @@ import {
   type Child,
   definePlugin,
   getContext,
-  rateLimiter,
   redirect,
   type Context,
   type Markup,
@@ -286,7 +285,6 @@ export function auth(options: AuthOptions): AuthPlugin {
   const basePath = (options.basePath ?? '/auth').replace(/\/$/, '');
   if (!/^\/[a-z0-9/_-]*$/.test(basePath)) throw new Error('auth(): basePath must be a simple path such as /auth.');
   const doFetch = options.fetch ?? fetch;
-  const startLimiter = rateLimiter(START_LIMIT);
   const discovered = new Map<string, Promise<Discovered>>();
 
   async function endpoints(p: Provider): Promise<Discovered> {
@@ -327,6 +325,7 @@ export function auth(options: AuthOptions): AuthPlugin {
     name: 'auth',
     requires: ['sessions'],
     setup(api) {
+      const startLimiter = api.rateLimiter(START_LIMIT);
       base = basePath;
       // Starting a sign-in has an effect, so browsers must not prefetch it.
       api.noPrefetch(`${basePath}/`);

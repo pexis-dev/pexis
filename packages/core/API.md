@@ -111,7 +111,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | Export | What it is |
 |---|---|
 | `definePlugin(plugin)` | A plugin: a `name`, optional `requires`, and `setup(api)`. |
-| `Plugin`, `PluginApi` | The types of a plugin and the API its `setup` receives: routes, pages, actions, middleware, head and body contributions, rules, admin panels, `fetch`, `maxBodyBytes`, `noPrefetch`, `tick(work)` for work outside requests, and `onStop(work)` (experimental) for work when the server stops. |
+| `Plugin`, `PluginApi` | The types of a plugin and the API its `setup` receives: routes, pages, actions, middleware, head and body contributions, rules, admin panels, `fetch`, `maxBodyBytes`, `noPrefetch`, `rateLimiter(rule)` (experimental) for a limit counted in the app's shared store, `tick(work)` for work outside requests, and `onStop(work)` (experimental) for work when the server stops. |
 | `Middleware`, `RouteHandler`, `HeadContribution`, `Rewrite` | The functions a plugin registers. |
 | `RouteOptions` | Options for `api.route()`: `timeoutSeconds`, the route's own time limit. |
 | `ActionEvent` | What `api.onAction` listeners receive: field names, never values. |
@@ -130,7 +130,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `contentSecurityPolicy(nonce, extra?)`, `CspDirective` | The Content Security Policy header. For plugins and adapters. |
 | `createCors(options)`, `CorsOptions` | CORS for the API surface, off by default. For plugins and adapters. |
 | `hostFromHeader(host)` | The host name from a Host header. For plugins and adapters. |
-| `rateLimiter(rule, store?)`, `memoryRateStore(options?)` | Rate limiting by client address. For plugins and adapters. |
+| `rateLimiter(rule, store?)`, `memoryRateStore(options?)` | Rate limiting by client address. For adapters and code outside a plugin; a plugin uses `api.rateLimiter(rule)`, so its limits hold across servers. |
 | `RateLimiter`, `RateLimitRule`, `RateLimitStore`, `RateLimitDecision` | Their types; a `RateLimitStore` shares counts across servers. |
 | `clientKey(address)`, `forwardedClient(socket, forwardedFor, trustedProxies)` | How a client address is counted (IPv6 by /64) and read behind proxies. For plugins and adapters. |
 
@@ -139,4 +139,4 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 These may change or go without a deprecation period while they are designed:
 
 - In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/webhooks`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
-- In core: `app.tick()` and `api.tick(work)`, `app.stop()` and `api.onStop(work)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `ctx.waitUntil`, `Connection.waitUntil` and `Connection.external`, `app.entries({ private: true })`, `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` and `also` with `FormOptions.target` and `FormOptions.also`, and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.
+- In core: `app.tick()` and `api.tick(work)`, `app.stop()` and `api.onStop(work)`, `api.rateLimiter(rule)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `ctx.waitUntil`, `Connection.waitUntil` and `Connection.external`, `app.entries({ private: true })`, `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` and `also` with `FormOptions.target` and `FormOptions.also`, and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

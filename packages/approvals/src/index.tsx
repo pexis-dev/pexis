@@ -28,7 +28,6 @@ import {
   definePlugin,
   HumanOnly,
   notFound,
-  rateLimiter,
   readBodyText,
   Untrusted,
   validate,
@@ -328,12 +327,11 @@ export function approvals(options: ApprovalsOptions = {}): Plugin {
   if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 7 * 24 * 60) {
     throw new Error('approvals({ expiresInMinutes }) must be more than 0 and at most 7 days (10080).');
   }
-  // Staging writes to the store, so it has its own, tighter limit than actions.
-  const limiter = rateLimiter({ limit: 10, windowSeconds: 60 });
-
   return definePlugin({
     name: 'approvals',
     setup(api: PluginApi) {
+      // Staging writes to the store, so it has its own, tighter limit than actions.
+      const limiter = api.rateLimiter({ limit: 10, windowSeconds: 60 });
       if (!options.store) api.memoryState('approvals', 'approvals({ store: approvalStore(db) })');
       if (!options.undoStore) api.memoryState('undo records for agent writes', 'approvals({ undoStore: undoStore(db) })');
       const find = (name: string): Action | undefined => api.actions().find((a) => a.name === name);

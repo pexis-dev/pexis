@@ -4617,6 +4617,15 @@
               "deprecated": null
             },
             {
+              "name": "rateLimiter",
+              "type": "(rule: RateLimitRule): RateLimiter",
+              "required": true,
+              "default": null,
+              "description": "A rate limiter that counts in the app's store (`security.rateLimit.store`),\nso a limit holds across every server of the app; in this server's memory\nwhen the app gave none. Use it instead of `rateLimiter()`, which counts in\none server's memory unless it is handed a store. Call it in setup(). Counts\nare kept apart from other plugins' and from the app's action limits; give\nhit() and check() a scope to tell this plugin's own limits apart.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "noPrefetch",
               "type": "(prefix: string): void",
               "required": true,
@@ -4837,6 +4846,8 @@
             "HeadContribution",
             "Middleware",
             "Page",
+            "RateLimitRule",
+            "RateLimiter",
             "Rewrite",
             "RouteHandler",
             "RouteOptions"

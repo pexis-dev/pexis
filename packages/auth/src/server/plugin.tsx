@@ -17,7 +17,6 @@ import {
   definePage,
   definePlugin,
   field,
-  rateLimiter,
   readBodyText,
   redirect,
   type AgentIdentity,
@@ -166,8 +165,6 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
     }
     return options.clients.some((entry) => entry === clientId || (!entry.includes('/') && entry.toLowerCase() === host));
   };
-  const tokenLimiter = rateLimiter({ limit: 30, windowSeconds: 60 });
-  const authorizeLimiter = rateLimiter({ limit: 30, windowSeconds: 60 });
   const users = new Map<string, { at: number; user: User | null }>();
 
   async function currentUser(id: string): Promise<User | null> {
@@ -183,6 +180,8 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
     name: 'oauth-server',
     requires: ['sessions'],
     setup(api: PluginApi) {
+      const tokenLimiter = api.rateLimiter({ limit: 30, windowSeconds: 60 });
+      const authorizeLimiter = api.rateLimiter({ limit: 30, windowSeconds: 60 });
       if (!options.store) api.memoryState('MCP and OAuth sign-in grants', 'oauthServer({ store: oauthStore(db) })');
       const origin = new URL(api.config.origin).origin;
       const issuer = origin;

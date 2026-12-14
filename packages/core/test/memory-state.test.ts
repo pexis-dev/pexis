@@ -30,7 +30,7 @@ describe('state kept in memory', () => {
     process.env.NODE_ENV = 'production';
     const warnings = warningsFor({ origin: 'https://app.example', plugins: [keepsSessions] });
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('- action rate limits: security: { rateLimit: { store: rateLimitStore(db) } }');
+    expect(warnings[0]).toContain('- rate limits (actions): security: { rateLimit: { store: rateLimitStore(db) } }');
     expect(warnings[0]).toContain('- sessions: sessions({ store: sessionStore(db) })');
     expect(warnings[0]).toContain('PEXIS_SINGLE_INSTANCE=1');
   });

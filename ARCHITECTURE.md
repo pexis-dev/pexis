@@ -458,6 +458,7 @@ The plugin API:
 | Method | Purpose | Example user |
 |---|---|---|
 | `api.route(method, path, handler)` | Add a route outside the page model. Paths are checked like page paths, and a route that clashes with another or hides a page is an error | site-files (`/robots.txt`), admin |
+| `api.rateLimiter(rule)` | A limit counted in the app's store (`security.rateLimit.store`), so it holds across servers; the plugin's name keeps its counts apart | auth, admin, approvals, models |
 | `api.maxBodyBytes`, `api.noPrefetch(prefix)` | The app's body limit for routes that read a body; paths browsers must not prefetch | mcp, auth |
 | `api.page(page)` | Add a page | A docs plugin |
 | `api.action(action)` | Add an action | A newsletter plugin |

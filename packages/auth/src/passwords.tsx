@@ -7,7 +7,7 @@
 // with AES-256-GCM under the app's key, SHA-256 hashes of recovery codes and
 // reset tokens. What is never stored or logged: passwords, codes, tokens.
 
-import { BodyError, definePage, notFound, rateLimiter, readBodyText, redirect, type Context, type PluginApi } from '@pexis/core';
+import { BodyError, definePage, notFound, readBodyText, redirect, type Context, type PluginApi, type RateLimiter } from '@pexis/core';
 import { endSessions, randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
 import { isEmail, normalizeEmail, type Account, type AccountStore, type TwoFactorState } from './accounts.js';
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, passwordProblem, verifyDecoy, verifyPassword } from './password.js';
@@ -191,7 +191,7 @@ export function passwordRoutes(api: PluginApi, options: PasswordOptions, basePat
   const key = options.twoFactor ? secretKey(options.twoFactor.key) : null;
   // A bad key should fail at startup, not on someone's first sign-in.
   key?.catch((error) => console.error('[pexis]', (error as Error).message));
-  const limits = Object.fromEntries(Object.entries(LIMITS).map(([name, rule]) => [name, rateLimiter(rule)])) as Record<keyof typeof LIMITS, ReturnType<typeof rateLimiter>>;
+  const limits = Object.fromEntries(Object.entries(LIMITS).map(([name, rule]) => [name, api.rateLimiter(rule)])) as Record<keyof typeof LIMITS, RateLimiter>;
   // Per-account limits are keyed by a hash of the email, never the email itself.
   const accountKey = async (email: string) => `account-${(await sha256(email)).slice(0, 32)}`;
   const tooMany = (location: string) => see(`${location}${location.includes('?') ? '&' : '?'}error=limited`);
