@@ -20,6 +20,30 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Publishes every tarball in order. Run again after a publish that failed part
+# way (npm, or the log that records provenance, was down for a moment), it
+# leaves out what npm already has and publishes the rest. A version npm has
+# with other contents stops it: the code changed without a new version. Here,
+# not in a script file, because the publish job runs nothing from the repository.
+env:
+  PUBLISH_TARBALLS: |
+    set -euo pipefail
+    on_npm() { curl -s --retry 3 "https://registry.npmjs.org/${1/\//%2f}/$2" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); process.stdout.write(d.dist?.integrity ?? "")'; }
+    while read -r file; do
+      read -r name version < <(tar -xOzf "tarballs/$file" package/package.json | node -e 'const p = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(p.name, p.version)')
+      ours="sha512-$(openssl dgst -sha512 -binary "tarballs/$file" | base64 | tr -d '\n')"
+      for attempt in 1 2 3; do
+        theirs="$(on_npm "$name" "$version")"
+        if [ "$theirs" = "$ours" ]; then echo "$name@$version is on npm."; continue 2; fi
+        if [ -n "$theirs" ]; then echo "::error::$name@$version is on npm with other contents. Set a new version."; exit 1; fi
+        if npm publish "./tarballs/$file" --ignore-scripts --access public "$@" < /dev/null; then continue 2; fi
+        echo "Publishing $name failed (attempt $attempt of 3)."
+        if [ "$attempt" -lt 3 ]; then sleep 30; fi
+      done
+      echo "::error::$name@$version was not published. Run this workflow again to publish what is left."
+      exit 1
+    done < tarballs/order.txt
+
 jobs:
   check:
     name: Check the release
@@ -81,10 +105,7 @@ jobs:
       # "tarballs/name.tgz" as a GitHub repository ("user/repo") and tries to
       # clone it.
       - name: Try publishing every tarball, without publishing
-        run: |
-          while read -r file; do
-            npm publish "./tarballs/$file" --dry-run --ignore-scripts --access public
-          done < tarballs/order.txt
+        run: bash -c "$PUBLISH_TARBALLS" publish --dry-run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -119,7 +140,4 @@ jobs:
       # Trusted publishing: npm accepts this workflow's own identity (the
       # id-token above), so no token is stored anywhere.
       - name: Publish, dependencies first
-        run: |
-          while read -r file; do
-            npm publish "./tarballs/$file" --ignore-scripts --provenance --access public
-          done < tarballs/order.txt
+        run: bash -c "$PUBLISH_TARBALLS" publish --provenance

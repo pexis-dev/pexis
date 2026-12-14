@@ -32,7 +32,7 @@ The roadmap's 0.1 to 0.5 are planning scopes, not npm versions. Everything built
 
 4. **Tag it.** Create the GitHub release `v0.1.0` from that commit, with the changelog section as its notes.
 
-If a publish fails part way, fix the cause and publish the remaining packages with the next patch version; npm does not allow publishing the same version twice.
+If a publish fails part way, run the workflow again with "publish" ticked: it leaves out the packages npm already has and publishes the rest. Until it finishes, installing the new version may fail, because the packages name each other's exact version. If the cause was in the code, set the next patch version instead; npm does not allow publishing a version twice, and the workflow stops if a package on npm has other contents.
 
 ## What a release may change
 
