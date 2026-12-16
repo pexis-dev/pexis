@@ -206,6 +206,8 @@ export interface App {
 
 /** Where agents read the site's tools: `/pexis/actions.json`. Every page names it in a `Link` header. */
 export const TOOLS_PATH = '/pexis/actions.json';
+/** Marks a request a plugin made through api.fetch, such as an approved action being run. */
+const VIA_PLUGIN = Symbol('pexis.via-plugin');
 const ACTION_PATH = /^\/actions\/([a-z][a-z0-9_]{0,63})$/;
 /** The script that adds and removes a list field's rows in the page, added to pages that show one. */
 const ROWS_PATH = '/pexis/rows.js';
@@ -774,6 +776,8 @@ export function createApp(options: AppOptions): App {
   const globalStyles = options.styles ?? [];
   const cspExtra = options.security?.csp;
   const maxBodyBytes = options.security?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const peopleWrites = options.security?.writes === 'people';
+  if (options.security?.writes !== undefined && !peopleWrites) throw new Error("security.writes must be 'people', or left out.");
   const timeout = options.security?.timeoutSeconds ?? 30;
   if (timeout !== false && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error('security.timeoutSeconds must be a number of seconds above 0, or false.');
   const limits = options.security?.rateLimit;
@@ -891,7 +895,7 @@ export function createApp(options: AppOptions): App {
       trusted.add(new URL(origin).origin);
     },
     entries: () => entries(),
-    fetch: (request, connection) => serve(request, connection ?? {}, connection?.external !== true),
+    fetch: (request, connection) => serve(request, connection ?? {}, connection?.external !== true, true),
     tick: (work) => {
       ticks.push(work);
     },
@@ -1576,6 +1580,13 @@ export function createApp(options: AppOptions): App {
     if (action.agents === false && fromScript(ctx)) {
       return refused(action, ctx, json({ ok: false, message: 'This action is for people only. Use the form on the page.' }, 403));
     }
+    // A script in a signed-in person's browser sends their cookie, so it
+    // could make a change with no click (PEX-160). With writes: 'people', only
+    // the person's form makes one; an approved action runs through the
+    // approvals plugin's api.fetch, so a plugin's request is let through.
+    if (peopleWrites && action.risk !== 'read' && !ctx.agent && fromScript(ctx) && !(ctx as unknown as Record<symbol, unknown>)[VIA_PLUGIN]) {
+      return refused(action, ctx, json({ ok: false, message: 'Changes here are made by people on the site’s pages. Use the form on the page.' }, 403));
+    }
     let input: Record<string, unknown>;
     try {
       input = await readActionInput(ctx.request, ctx.url, maxBodyBytes, action.input, fileBytes(action));
@@ -1882,7 +1893,7 @@ export function createApp(options: AppOptions): App {
    * address, those are not rate-limited, while other requests without one
    * share a single count.
    */
-  async function serve(request: Request, connection: Connection, internal: boolean): Promise<Response> {
+  async function serve(request: Request, connection: Connection, internal: boolean, viaPlugin = false): Promise<Response> {
     const url = new URL(request.url);
     // A path with an empty segment ("//evil.example/x") is read as a host by
     // anything that resolves it against the site (links, redirects, canonical
@@ -1923,6 +1934,7 @@ export function createApp(options: AppOptions): App {
       ...(connection.agent ? { agent: Object.freeze({ ...connection.agent, scopes: Object.freeze([...connection.agent.scopes]) }) } : {}),
       // Enumerable, so copies of the context (a rewritten page's) keep it.
       ...(internal ? { [INTERNAL_REQUEST]: true } : {}),
+      ...(viaPlugin ? { [VIA_PLUGIN]: true } : {}),
     };
 
     // Text shown while an action runs goes only to the in-place script that asked for it.

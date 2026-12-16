@@ -17,7 +17,7 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 | `AppOptions` | The options `createApp` takes. |
 | `AppConfig` | The settings plugins and checks read: `origin`, `lang`, `checks`. |
 | `NavigationOptions` | View Transitions and Speculation Rules (`prefetch`), both off by default. |
-| `SecurityOptions` | The Content Security Policy, body limit, CORS, rate limits and time limit. |
+| `SecurityOptions` | The Content Security Policy, body limit, CORS, rate limits, time limit, and `writes` (experimental: `'people'` refuses JSON writes made with a person's cookie). |
 | `ErrorPage` | Your own 404 or 500 page: `{ head, render }`, for `createApp({ errorPages })`. |
 | `Connection` | What an adapter knows about the connection: `clientAddress`, and `waitUntil` (experimental) where the host goes on running after a response. Plugin code calling `api.fetch` may also set `agent`, and `external` (experimental) for a request made for an outside caller, which is rate-limited even without an address. |
 
@@ -139,4 +139,4 @@ Every export of `@pexis/core`. For how to use them together, read the guide, `pa
 These may change or go without a deprecation period while they are designed:
 
 - In other packages: `@pexis/models` (`ctx.ai.answer`), `@pexis/approvals`, `@pexis/jobs`, `@pexis/webhooks`, `@pexis/mcp`, `@pexis/mail`, `@pexis/decorators`, `pexis.config.ts` sources (`@pexis/cli/config`), the WebMCP registration in `@pexis/client`, whose browser API is itself a draft, and `inPlace()` in `@pexis/client/plugin`.
-- In core: `app.tick()` and `api.tick(work)`, `app.stop()` and `api.onStop(work)`, `api.rateLimiter(rule)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `ctx.waitUntil`, `Connection.waitUntil` and `Connection.external`, `app.entries({ private: true })`, `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` and `also` with `FormOptions.target` and `FormOptions.also`, and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.
+- In core: `security.writes`, `app.tick()` and `api.tick(work)`, `app.stop()` and `api.onStop(work)`, `api.rateLimiter(rule)`, hidden fields (`FieldBase.hidden`), sections (`FieldBase.section`), field defaults (`default`), `ctx.waitUntil`, `Connection.waitUntil` and `Connection.external`, `app.entries({ private: true })`, `submitLabel` on `ActionForm` and `FormOptions`, in-place updates, `Region`, `ActionForm`'s `target` and `also` with `FormOptions.target` and `FormOptions.also`, and `hasInPlaceForms(ctx)`, and the fragment the action endpoint sends for a `Px-Target` request.

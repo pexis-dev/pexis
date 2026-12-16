@@ -194,6 +194,22 @@ export interface SecurityOptions {
    * is aborted at the same moment, so calls given it stop too.
    */
   timeoutSeconds?: number | false;
+  /**
+   * `'people'`: changes are made by people on the site's pages. A JSON call
+   * to a write or irreversible action made with a person's cookie, such as
+   * a script or an assistant running in their browser (the browser
+   * library's tools included), is refused with 403, so it cannot change
+   * anything without the person sending the form. The page's forms, in
+   * place or not, still run them, and so do actions approved through
+   * `@pexis/approvals`. Agents with a token are governed by the scopes the
+   * person granted and by `confirm`. Code running in the page can still send
+   * the form itself: this stops callers that use the JSON endpoint, not a
+   * script injected into the page, which the Content Security Policy guards
+   * against.
+   *
+   * @experimental
+   */
+  writes?: 'people';
 }
 
 /** The default action rate limit: 60 calls a minute per client, reads and changes counted separately. */

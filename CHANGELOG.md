@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **`security: { writes: 'people' }`** (experimental, PEX-160). A JSON call to a write or irreversible action made with a person's cookie, such as a script or an assistant in their browser, is refused with 403; the page's forms, in place or not, and actions approved through `@pexis/approvals` still run. For apps where every change must be a person's; it replaces a hand-written middleware that refused JSON writes.
+
 ## 0.1.23 (2026-12-16)
 
 Seven fixes reported by apps built on Pexis: forms keep what people typed, in-place answers stay in sight, personal pages are not cached, and the actions list and the OpenAPI description show each caller only what they may run. Two need a look when upgrading: people-only actions with hand-written forms that relied on a message-only refusal going back should set `errorsGoBack: true`, and a `permission` that returns false whenever `input` is undefined now hides its action from the list.
