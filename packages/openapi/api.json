@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/openapi",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "entries": [
     {
       "import": "@pexis/openapi",

@@ -4,6 +4,10 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+## 0.1.23 (2026-12-16)
+
+Seven fixes reported by apps built on Pexis: forms keep what people typed, in-place answers stay in sight, personal pages are not cached, and the actions list and the OpenAPI description show each caller only what they may run. Two need a look when upgrading: people-only actions with hand-written forms that relied on a message-only refusal going back should set `errorsGoBack: true`, and a `permission` that returns false whenever `input` is undefined now hides its action from the list.
+
 - **`<ActionForm>` loads per-request options inside a list's rows** (PEX-155). A `field.choice` with `options: (ctx) => …` inside `field.list` made the page answer 500, since only top-level fields were looked at.
 - **A people-only form refused with only a message keeps what was typed** (PEX-156). `invalid('message')` with no field errors sent the person back to the page and lost their input; now it shows the action's form again with the message and the values, as field errors already did. **Upgrading:** a people-only action whose form is written by hand on your own page (not `<ActionForm>`) should set `errorsGoBack: true` to keep going back, as it already should for field errors.
 - **A once-only request id for forms: `hidden: 'once'`** (experimental, PEX-153). A text field marked so is filled with a new random id each time the form is rendered, keeps the id it sent when refused, and is not used to tell copies of a form in a region apart; a caller that sends none gets one. Before, a random id in a `hidden: true` field made a form refused in place lose its errors and what was typed.
