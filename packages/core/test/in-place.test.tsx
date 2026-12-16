@@ -340,7 +340,7 @@ describe('cards whose form changes after the action', () => {
     // A caller that sends none, such as a script, gets one.
     await notes.fetch(new Request(`${origin}/actions/add_deal_note`, { method: 'POST', body: JSON.stringify({ listing: 1, note: 'ok' }), headers: { origin, 'content-type': 'application/json', accept: 'application/json', 'sec-fetch-site': 'same-origin' } }));
     expect(seen.at(-1)).toMatch(/^[0-9a-f-]{36}$/);
-    expect(() => defineAction({ ...note, name: 'bad_once', input: { n: field.integer({ label: 'N', hidden: 'once' }) } })).toThrow(/only text fields/);
+    expect(() => defineAction({ name: 'bad_once', title: 'Bad', description: 'Bad.', risk: 'write', public: true, input: { n: field.integer({ label: 'N', hidden: 'once' }) }, run: () => ({ message: 'x' }) })).toThrow(/only text fields/);
   });
 
   it('puts the message at the top of the region when the copy that was sent is gone', async () => {
