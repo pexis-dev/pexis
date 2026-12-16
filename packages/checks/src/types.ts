@@ -99,6 +99,10 @@ export interface SiteContext {
   robotsTxt: string | null;
   /** The sitemap named in robots.txt, or else /sitemap.xml; null when it is missing or has no `<urlset>`. */
   sitemapXml: string | null;
+  /** Whether the app's pages load data (a page has `load()`) and at least one page was read. */
+  loadsData?: boolean;
+  /** Whether any page read marks content as untrusted (`<Untrusted>`, `px-trust="untrusted"`). */
+  marksUntrusted?: boolean;
 }
 
 /**

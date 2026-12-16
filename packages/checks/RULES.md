@@ -98,6 +98,7 @@ Reflow is checked when a second, phone-sized page is given (`pexis check --brows
 | `site/sitemap` | seo | standard | error | A sitemap exists, at `/sitemap.xml` or named in robots.txt |
 | `site/sitemap-coverage` | seo | standard | warning | Every checked page is listed in the sitemap |
 | `geo/ai-preferences` | geo | emerging | warning | robots.txt states a preference for AI use, through a `Content-Signal` line or rules for named AI crawlers |
+| `agents/untrusted-content` | agents | pexis | warning | When the app's pages load data (a page has `load()`), at least one page read marks content as untrusted (`<Untrusted>`). Text written by customers, staff, other sites or models is read by agents and the Markdown copies as the site's own words unless it is marked; `agents/unmarked-instructions` only notices such text when it addresses an agent. Reported once for the site; an app whose pages show only its own text turns it off |
 
 When no public page was checked (every page is `index: false`), there is nothing for a sitemap to list, so `site/robots-txt`, `site/sitemap`, `site/sitemap-coverage` and `geo/ai-preferences` are skipped and the report says so. An app with public pages that serves only part of a site, whose other server keeps robots.txt and the sitemap, turns them off in its own configuration: `createApp({ checks: { overrides: { 'site/robots-txt': 'off', 'site/sitemap': 'off', 'site/sitemap-coverage': 'off', 'geo/ai-preferences': 'off' } } })`.
 

@@ -54,7 +54,7 @@ describe('pages kept out of search', () => {
     const app = createApp({ origin: 'https://example.com', pages: [home, account, settings, deal], plugins: [siteFiles()] });
 
     const pages = await pagesOf(app);
-    expect(pages).toEqual({ paths: ['/'], privatePaths: ['/account', '/settings'], skipped: [{ path: '/deals/:id', reason: 'has parameters and no entries() to list its addresses', linked: { private: true } }] });
+    expect(pages).toEqual({ loadsData: true, paths: ['/'], privatePaths: ['/account', '/settings'], skipped: [{ path: '/deals/:id', reason: 'has parameters and no entries() to list its addresses', linked: { private: true } }] });
     const report = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...pages });
     expect(report.privatePages).toEqual(['https://example.com/account']);
     expect(report.findings.filter((f) => f.path === '/account').map((f) => f.rule)).toEqual(['accessibility/img-alt']);
@@ -81,7 +81,7 @@ describe('pages kept out of search', () => {
     });
     const app = createApp({ origin: 'https://example.com', pages: [product] });
     const pages = await pagesOf(app);
-    expect(pages).toEqual({ paths: [], privatePaths: ['/org/github/products/petros'], skipped: [] });
+    expect(pages).toEqual({ loadsData: false, paths: [], privatePaths: ['/org/github/products/petros'], skipped: [] });
     const report = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...pages });
     // The page's own accessibility is still checked; nothing asks for files the app does not own.
     expect(report.findings.map((f) => f.rule)).toEqual(['accessibility/img-alt']);
@@ -150,5 +150,36 @@ describe('an app read on this machine', () => {
     expect(report.findings.filter((f) => f.path === '/deals/7/report').map((f) => f.rule)).toContain('accessibility/img-alt');
     expect(report.skipped).toEqual([{ path: '/drafts/:id', reason: 'has parameters and no entries() to list its addresses, and no page checked links to one', linked: { private: true } }]);
     expect(report.findings.some((f) => f.rule === 'site/pages-read')).toBe(false);
+  });
+});
+
+// PEX-151: an app showed people's and models' text on every page, marked none of it, and passed.
+describe('agents/untrusted-content', () => {
+  const run = async (marked: boolean, withLoad: boolean) => {
+    const { createApp, definePage, Untrusted } = await import('@pexis/core');
+    const { pagesOf } = await import('../src/runner.js');
+    const { jsx } = await import('@pexis/core/jsx-runtime');
+    const thread = definePage({
+      path: '/thread',
+      index: false,
+      head: { title: 'Support thread', description: 'A support thread.' },
+      ...(withLoad ? { load: () => ({ text: 'My order is late.' }) } : {}),
+      render: () => jsx('main', { children: [jsx('h1', { children: 'Thread' }), marked ? jsx(Untrusted, { as: 'p', children: 'My order is late.' }) : jsx('p', { children: 'My order is late.' })] }),
+    });
+    const app = createApp({ origin: 'https://example.com', pages: [thread] });
+    const report = await checkSite({ handler: (r) => app.fetch(r), origin: app.config.origin, ...(await pagesOf(app)) });
+    return report.findings.filter((f) => f.rule === 'agents/untrusted-content');
+  };
+
+  it('warns once when pages load data and none marks anything untrusted', async () => {
+    const found = await run(false, true);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ severity: 'warning', path: null });
+    expect(found[0]!.message).toContain('<Untrusted>');
+  });
+
+  it('is quiet when a page marks content untrusted, or no page loads data', async () => {
+    expect(await run(true, true)).toEqual([]);
+    expect(await run(false, false)).toEqual([]);
   });
 });

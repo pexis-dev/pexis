@@ -939,6 +939,22 @@ const aiPreferences = site({
   },
 });
 
+// PEX-151: an app showed customers', staff's and models' text on 44 pages and
+// marked none of it, and passed: unmarked-instructions only sees text that
+// addresses an agent, which ordinary test data never does.
+const untrustedContent = site({
+  id: 'agents/untrusted-content',
+  category: 'agents',
+  evidence: 'pexis',
+  severity: 'warning',
+  privatePages: true,
+  summary: 'An app whose pages load data marks the text people and models wrote as untrusted somewhere.',
+  check: ({ loadsData, marksUntrusted }) =>
+    loadsData && !marksUntrusted
+      ? [{ message: 'Pages load data, but no page checked marks any content as untrusted. Render text written by customers, staff, other sites or models inside <Untrusted>, so agents and the Markdown copies do not read it as the site’s own words. If every page shows only the site’s own text, turn this rule off in checks.overrides.' }]
+      : [],
+});
+
 /**
  * The built-in rules, page and site, as listed in RULES.md.
  *
@@ -986,4 +1002,5 @@ export const rules: readonly Rule[] = [
   sitemap,
   sitemapCoverage,
   aiPreferences,
+  untrustedContent,
 ];

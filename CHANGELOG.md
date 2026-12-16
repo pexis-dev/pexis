@@ -5,6 +5,7 @@ What was built, in order, with the decisions made at the time. The first publish
 ## Unreleased
 
 - **`security: { writes: 'people' }`** (experimental, PEX-160). A JSON call to a write or irreversible action made with a person's cookie, such as a script or an assistant in their browser, is refused with 403; the page's forms, in place or not, and actions approved through `@pexis/approvals` still run. For apps where every change must be a person's; it replaces a hand-written middleware that refused JSON writes.
+- **`pexis check` warns when an app never marks content untrusted** (PEX-151). The new site rule `agents/untrusted-content` (warning) fires once when the app's pages load data and no page read has `<Untrusted>` content, so text written by customers, staff or models is not read as the site's own words by accident. `pagesOf()` now also returns `loadsData`, and `checkSite()` takes it.
 
 ## 0.1.23 (2026-12-16)
 

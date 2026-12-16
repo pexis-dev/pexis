@@ -69,7 +69,7 @@
             },
             {
               "name": "pages",
-              "type": "readonly {\n        path: string;\n        hasParams: boolean;\n        index?: boolean;\n        entries?: unknown;\n    }[]",
+              "type": "readonly {\n        path: string;\n        hasParams: boolean;\n        index?: boolean;\n        entries?: unknown;\n        load?: unknown;\n    }[]",
               "required": false,
               "default": null,
               "description": "The app's pages, to find those it cannot list.",
@@ -576,7 +576,7 @@
           "description": "",
           "signatures": [
             {
-              "text": "pagesOf(app: AppPages): Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped'>>>",
+              "text": "pagesOf(app: AppPages): Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped' | 'loadsData'>>>",
               "parameters": [
                 {
                   "name": "app",
@@ -589,7 +589,7 @@
                 }
               ],
               "returns": {
-                "type": "Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped'>>>",
+                "type": "Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped' | 'loadsData'>>>",
                 "description": null
               }
             }
@@ -845,6 +845,15 @@
               "deprecated": null
             },
             {
+              "name": "loadsData",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Whether any of the app's pages loads data (has `load()`), for\n`agents/untrusted-content`. `pagesOf` sets it.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
               "name": "overrides",
               "type": "Overrides",
               "required": false,
@@ -913,6 +922,24 @@
               "required": true,
               "default": null,
               "description": "The sitemap named in robots.txt, or else /sitemap.xml; null when it is missing or has no `<urlset>`.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "loadsData",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Whether the app's pages load data (a page has `load()`) and at least one page was read.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "marksUntrusted",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "Whether any page read marks content as untrusted (`<Untrusted>`, `px-trust=\"untrusted\"`).",
               "stability": "stable",
               "deprecated": null
             }

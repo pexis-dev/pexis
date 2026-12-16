@@ -38,6 +38,11 @@ export interface SiteCheckOptions {
    * @experimental
    */
   skipped?: SkippedPage[];
+  /**
+   * Whether any of the app's pages loads data (has `load()`), for
+   * `agents/untrusted-content`. `pagesOf` sets it.
+   */
+  loadsData?: boolean;
   /** Severities by rule id, to raise, lower or turn off ("off") a rule for this project. */
   overrides?: Overrides;
   /** Extra rules from plugins and the app, run alongside the built-in ones. */
@@ -106,7 +111,7 @@ export interface AppPages {
   /** The app's public page paths, or with `{ private: true }` those kept out of search. */
   entries(options?: { private?: boolean }): Promise<string[]>;
   /** The app's pages, to find those it cannot list. */
-  pages?: readonly { path: string; hasParams: boolean; index?: boolean; entries?: unknown }[];
+  pages?: readonly { path: string; hasParams: boolean; index?: boolean; entries?: unknown; load?: unknown }[];
 }
 
 /**
@@ -118,8 +123,9 @@ export interface AppPages {
  * @experimental
  * @param app The app from createApp().
  */
-export async function pagesOf(app: AppPages): Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped'>>> {
+export async function pagesOf(app: AppPages): Promise<Pick<SiteCheckOptions, 'paths'> & Required<Pick<SiteCheckOptions, 'privatePaths' | 'skipped' | 'loadsData'>>> {
   return {
+    loadsData: (app.pages ?? []).some((page) => typeof page.load === 'function'),
     paths: await app.entries(),
     privatePaths: await app.entries({ private: true }),
     skipped: (app.pages ?? [])
@@ -251,6 +257,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
   const skipped: SkippedPage[] = [...(options.skipped ?? [])];
 
   const parser = await openParser(origin);
+  let marksUntrusted = false;
 
   try {
     // The site's declared tools, to compare with the forms on each page.
@@ -293,6 +300,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
         return;
       }
       const document = parser.parse(page.text);
+      if (document.querySelector('[px-trust="untrusted"], [data-px-trust="untrusted"]')) marksUntrusted = true;
       for (const a of Array.from(document.querySelectorAll('a[href]'))) {
         const href = a.getAttribute('href')!;
         if (!URL.canParse(href, url)) continue;
@@ -359,7 +367,7 @@ export async function checkSite(options: SiteCheckOptions): Promise<Report> {
     // robots.txt to open up, so the search rules about them do not apply. It
     // is also how an app serving only private paths of a larger site, whose
     // other server keeps those files, passes without turning rules off.
-    findings.push(...checkSiteFiles({ origin, pages, robotsTxt, sitemapXml }, { overrides, rules: pages.length ? allRules : privateRules }));
+    findings.push(...checkSiteFiles({ origin, pages, robotsTxt, sitemapXml, loadsData: options.loadsData === true && pages.length + privatePages.length > 0, marksUntrusted }, { overrides, rules: pages.length ? allRules : privateRules }));
   } finally {
     await parser.close();
   }
