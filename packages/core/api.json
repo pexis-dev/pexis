@@ -150,7 +150,7 @@
               "type": "boolean",
               "required": false,
               "default": "false",
-              "description": "For people-only actions (`agents: false`) whose form is written by hand\non one of the site's pages: invalid values also send the person back to\nthat page, with each problem named in the notice at the top, instead of\nto a page with the action's own form. That form shows each error under its\nfield and keeps what was typed, so leave this off when the page uses\n`<Form>`. Refusals with one message, a refused permission and failures\nalways go back.",
+              "description": "For people-only actions (`agents: false`) whose form is written by hand\non one of the site's pages: a refusal (`invalid()`, with field errors or\nonly a message) also sends the person back to that page, with each\nproblem named in the notice at the top, instead of to a page with the\naction's own form. That form shows the message, each error under its\nfield and what was typed, so leave this off when the page uses\n`<ActionForm>`. A refused permission and failures always go back.",
               "stability": "stable",
               "deprecated": null
             },
@@ -2751,10 +2751,10 @@
             },
             {
               "name": "hidden",
-              "type": "boolean",
+              "type": "boolean | 'once'",
               "required": false,
               "default": null,
-              "description": "Supplied by the page, not typed by people, such as the id of the record\na form acts on: the form carries the control, with its label, inside an\nelement with the `hidden` attribute, so people never see it, and sends\nthe value the page gives in `values`. Agents still see it in the tool\ndescription and send it, so check in `permission` that the person may\nact on the record it names. Not for files or lists.",
+              "description": "Supplied by the page, not typed by people, such as the id of the record\na form acts on: the form carries the control, with its label, inside an\nelement with the `hidden` attribute, so people never see it, and sends\nthe value the page gives in `values`. Agents still see it in the tool\ndescription and send it, so check in `permission` that the person may\nact on the record it names. Not for files or lists.\n\n`'once'`, on a text field, is for a once-only value such as a request id\npassed on as an `Idempotency-Key`: the form fills it with a new random\nid, a refused form keeps the id it sent, so sending it again is the same\nrequest, and the value is not used to tell copies of a form in a region\napart. A caller that sends none (a script, an agent) gets one, so the\naction always has a value.",
               "stability": "experimental",
               "deprecated": null
             },
