@@ -67,6 +67,19 @@ export interface TextField extends FieldBase {
   /** Passed to the HTML autocomplete attribute. Not part of the schema. */
   autocomplete?: string;
   /**
+   * A secret the person types, such as a client secret, an API token or a
+   * password for another system: a password input whose value is never sent
+   * back. A refused form comes back with it empty, and it is never put in a
+   * notice, a log or an address. Only people-only write actions
+   * (`agents: false`, risk `write` or `irreversible`) may take one, so agents,
+   * `/pexis/actions.json`, OpenAPI and MCP never see it. Not with
+   * `multiline`, `default`, `hidden` or `format`, and not in a list's rows.
+   * Sign people in to this site with @pexis/auth, not with a secret field.
+   *
+   * @experimental
+   */
+  secret?: boolean;
+  /**
    * An example value shown in the empty field, such as `name@example.com`.
    * It disappears as soon as someone types, so it never replaces the label or
    * the description. Not part of the schema.

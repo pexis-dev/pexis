@@ -297,7 +297,7 @@ A field can have a `default` (experimental): `results: field.integer({ label: 'R
 
 Options loaded per request are loaded again before the values are checked, so a value counts only if it is offered to that person then. `/pexis/actions.json` lists each person's own options and is never cached for others; MCP and OpenAPI describe the field without them.
 
-Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json` (which every page names in a `Link` header, so agents find it without reading a page), the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. The list at `/pexis/actions.json` and the OpenAPI description show each caller only the public actions and those whose `permission` allows them, asked with `input` undefined, so signed out, a staff-only app lists none of its staff actions; a check that throws leaves its action out. MCP is different: its list names every tool, and a call the check refuses asks the client to sign in, so agents learn that signing in would help; `mcp({ signIn: 'required' })` lists nothing until they do. Make `permission` answer from `ctx` when `input` is undefined (`!input || …` for a check about the record). An action with `input: {}` is a single button. The button says the action's title; `<ActionForm action={search} submitLabel="Search again" />` (experimental) changes it for one form, such as on a results page, while the form's name and the tool agents see keep the title. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file`, `list`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords in an action, and take files only in people-only actions (`agents: false`): agents are never handed them.
+Show it on a page with `import bookTable from '../actions/book_table.js'` and `<ActionForm action={bookTable} />`. The same definition is the HTML form, the agent tool at `/pexis/actions.json` (which every page names in a `Link` header, so agents find it without reading a page), the JSON endpoint `POST /actions/book_table`, and an OpenAPI operation. The list at `/pexis/actions.json` and the OpenAPI description show each caller only the public actions and those whose `permission` allows them, asked with `input` undefined, so signed out, a staff-only app lists none of its staff actions; a check that throws leaves its action out. MCP is different: its list names every tool, and a call the check refuses asks the client to sign in, so agents learn that signing in would help; `mcp({ signIn: 'required' })` lists nothing until they do. Make `permission` answer from `ctx` when `input` is undefined (`!input || …` for a check about the record). An action with `input: {}` is a single button. The button says the action's title; `<ActionForm action={search} submitLabel="Search again" />` (experimental) changes it for one form, such as on a results page, while the form's name and the tool agents see keep the title. Field kinds: `field.text`, `integer`, `number`, `date`, `choice`, `choices`, `boolean`, `file`, `list`; more (time, radio, amount, color, range) in `@pexis/components` as `inputs.*`. Never ask for passwords in an action, and take files only in people-only actions (`agents: false`): agents are never handed them. When a form must take a secret for another system, such as an identity provider's client secret or an API token, use `field.text({ label: 'Client secret', secret: true })` (experimental) in a people-only write action, never a plugin route: it is a password input that is never filled back in, so a refused form comes back with the other values and this one empty, and the value reaches only `run`, never a notice, a log or an address. The action keeps its permission, rate limit and errors, and is left out of `/pexis/actions.json`, OpenAPI and MCP like any people-only action. Sign people in to your own site with `@pexis/auth`, not with a secret field.
 
 A search or lookup is `risk: 'read'`: it becomes a GET form, and agents may call it without asking.
 
@@ -574,6 +574,14 @@ import { endSessions } from '@pexis/sessions';
 
 It signs them out everywhere from their next request (experimental), and with `oauthServer()` it also removes the apps they connected. `{ keepCurrent: true }` keeps the session making the request, with a new id, when it is theirs. `@pexis/auth` already does this after a password reset or change and when two-factor sign-in changes. A plugin that holds other access for a person ends it too with `whenSessionsEnd(ctx, (userId, at) => ...)` from its middleware.
 
+Sessions end after `idleSeconds` without a visit. Someone reading or filling in a long form sends no requests, so with a short limit warn them first (WCAG 2.2.1, experimental):
+
+```ts
+sessions({ store, idleSeconds: (user) => (user ? companyLimit(user) : 7 * 86_400), idleWarning: { secondsBefore: 120 } })
+```
+
+On pages for a signed-in person, a dialog appears two minutes before the end with "Stay signed in"; typing or clicking also keeps the session going, and every tab of theirs knows when another one did. When the time runs out the page goes to `/auth/sign-in?returnTo=` itself (`signInUrl` changes it), so they come back to the same page. The server keeps the limit either way, so nothing changes with JavaScript off. `idleSeconds` as a function (experimental) gives each person their own limit, such as their company's.
+
 ### Sign-in with an email and a password
 
 For accounts of your own, with or without providers beside them:
@@ -601,6 +609,45 @@ import { configFromEnv, mail, mailer } from '@pexis/mail';
 - **Your own users table:** `store` is a small interface (`byEmail`, `get`, `create`, `update`, `updateIfUnchanged`, and three methods for reset tokens), so it can read and write the table you already have instead of `accountStore(db)`. `updateIfUnchanged(id, read, patch)` changes the account only if it is still the one read, in one step (a conditional `UPDATE`), and says whether it did; `sameAccount(stored, read)` from `@pexis/auth` (experimental) is the comparison Pexis's own stores make. `create` returns the account as stored, so a table that numbers its own rows returns its id, and the person is signed in with that. `passwordProblem(password, email)` gives the same rules for passwords you set on your own pages.
 
 These are sign-in pages, never actions: actions are offered to agents, and agents are never given passwords.
+
+### When another system owns accounts
+
+When an existing API checks passwords, two-factor codes and single sign-on itself and sets its own session cookie, it never hands out password hashes, so `auth({ passwords })` does not fit. Ask it who is signed in instead (experimental):
+
+```ts
+import { sessions } from '@pexis/sessions';
+// plugins: [sessions({ store, userFrom: (ctx) => whoIsSignedIn(ctx) })]
+async function whoIsSignedIn(ctx: Context) {
+  const res = await fetch(`${process.env.ACCOUNTS_API}/me`, {
+    headers: { cookie: ctx.request.headers.get('cookie') ?? '', 'x-client-address': ctx.clientAddress ?? '', 'user-agent': ctx.request.headers.get('user-agent') ?? '' },
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!res.ok) return null;
+  const me = await res.json();
+  return { user: { id: me.id, name: me.name, email: me.email }, signedInAt: Date.parse(me.authenticatedAt) };
+}
+```
+
+- **What it gives you:** its answer is `ctx.user`, asked once per request, so `requireUser`, permissions, staff actions, approvals and the MCP sign-in work. `signedInAt` (ms since the epoch, or leave it out) is what `requireRecentSignIn` and `signedInWithin` read. A lookup that throws counts as signed out and is logged.
+- **What stays with that system:** signing in and out. `ctx.session.signIn()` and `signOut()` throw; Pexis's own session keeps only values such as a half-finished wizard, never the user.
+- **Its sign-in pages on your site:** a people-only write action per step, with the password as `field.text({ label: 'Password', secret: true, autocomplete: 'current-password' })`, so the form gets the action limiter, errors and kept values. In `run`, call the API with the email and password, then pass its cookie on with `ctx.response.headers.append('set-cookie', cookie)` for each one in `res.headers.getSetCookie()`; a second step needed returns a link to the code page, a refusal returns `invalid({ password: 'That email and password do not match.' })`. Never log the body you send.
+- **Passing the visitor on:** send `ctx.clientAddress` (set by the adapter from `trustedProxies`), never a forwarded header the visitor wrote, and the user agent, so the API's rate limits and session list see the person and not your server. Give every call a timeout, so a slow API makes a page fail fast rather than hang.
+
+### Links with a token in the fragment
+
+Put a one-time token (verify, reset, invite) in the query (`?token=`) when the page that opens it checks it on the server: it works with JavaScript off, and Pexis sends `Referrer-Policy: strict-origin-when-cross-origin`, so other sites never see it. Put it in the fragment (`#token=`) when it must never reach a server log or a proxy either; the page then needs a script (experimental):
+
+```tsx
+import { FragmentToken, fragmentTokens } from '@pexis/client/plugin';
+// plugins: [fragmentTokens()]
+const verifyEmail = defineAction({ name: 'verify_email', title: 'Verify email', description: 'Checks the emailed token.', risk: 'write', public: true, agents: false,
+  input: { token: field.text({ label: 'Token', hidden: true, max: 200 }) },
+  run: async ({ token }) => ((await checkToken(token)) ? { message: 'Your email is verified.', link: { href: '/account', text: 'Your account' }, redirect: true } : invalid('That link has expired. Ask for a new one.')) });
+// The page the link opens, /verify#token=...:
+<FragmentToken action={verifyEmail} field="token"><p>This link finishes in your browser. Turn on JavaScript and open it again.</p></FragmentToken>
+```
+
+The script takes the token out of the address bar and history, then posts it to the action, which sends the person on. The action must be people-only (`agents: false`) and take the token in a hidden text field. The children show with JavaScript off, or when the address has no token.
 
 ### Email
 

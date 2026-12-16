@@ -127,3 +127,4 @@ export function inPlace(): Plugin {
     },
   });
 }
+export { FragmentToken, fragmentTokens } from './fragment-token.js';

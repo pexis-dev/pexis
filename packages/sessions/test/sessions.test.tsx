@@ -1,5 +1,5 @@
 import { createApp, defineAction, definePage, definePlugin, field } from '@pexis/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { endSessions, memoryStore, sessions, sha256, signedIn, signedInWithin, whenSessionsEnd, type SessionStore } from '../src/index.js';
 
 const origin = 'https://example.com';
@@ -307,5 +307,155 @@ describe('whenSessionsEnd', () => {
     expect(ended).toHaveLength(1);
     expect(ended[0]![0]).toBe('u7');
     expect(ended[0]![1]).toBeGreaterThanOrEqual(before);
+  });
+});
+
+// PEX-147: an existing backend that owns accounts and sessions could not set ctx.user.
+describe('sessions({ userFrom })', () => {
+  const page = definePage({
+    path: '/me',
+    head: { title: 'Me', description: 'Who is signed in.' },
+    render: ({ ctx }) => <p>{ctx.user ? `Hello, ${ctx.user.name} (${ctx.session.signedInAt ?? 'not recent'})` : 'Signed out'}</p>,
+  });
+  const staffOnly = defineAction({
+    name: 'staff_note',
+    title: 'Leave a note',
+    description: 'Staff only.',
+    risk: 'write',
+    permission: (ctx) => ctx.user?.id === 'u1',
+    input: {},
+    run: (_input, ctx) => {
+      ctx.session.set('noted', true);
+      return { message: 'Noted.' };
+    },
+  });
+  const trySignIn = defineAction({
+    name: 'try_sign_in',
+    title: 'Sign in here',
+    description: 'Not allowed with userFrom.',
+    risk: 'write',
+    public: true,
+    input: {},
+    run: (_input, ctx) => {
+      ctx.session.signIn({ id: 'x' });
+      return { message: 'in' };
+    },
+  });
+  const calls: string[] = [];
+  const app = createApp({
+    origin,
+    pages: [page],
+    actions: [staffOnly, trySignIn],
+    plugins: [
+      sessions({
+        userFrom: async (ctx) => {
+          const cookie = ctx.request.headers.get('cookie') ?? '';
+          calls.push(cookie);
+          if (cookie.includes('backend=down')) throw new Error('API unreachable');
+          return cookie.includes('backend=ada') ? { user: { id: 'u1', name: 'Ada' }, signedInAt: 1234 } : null;
+        },
+      }),
+    ],
+  });
+  const post = (name: string, cookie: string) =>
+    app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', body: '{}', headers: { origin, cookie, 'content-type': 'application/json', accept: 'application/json' } }));
+
+  it('takes ctx.user and signedInAt from the app’s own lookup, once per request', async () => {
+    calls.length = 0;
+    const html = await (await app.fetch(new Request(`${origin}/me`, { headers: { cookie: 'backend=ada' } }))).text();
+    expect(html).toContain('Hello, Ada (1234)');
+    expect(calls).toEqual(['backend=ada']);
+    expect(await (await app.fetch(new Request(`${origin}/me`))).text()).toContain('Signed out');
+  });
+
+  it('lets permissions use it, keeps values in Pexis’s session but never the user', async () => {
+    expect((await post('staff_note', 'backend=bob')).status).toBe(403);
+    const res = await post('staff_note', 'backend=ada');
+    expect(res.status).toBe(200);
+    // The Pexis session cookie holds only the value; without the backend's cookie it is signed out.
+    const pexis = res.headers.get('set-cookie')!.split(';')[0]!;
+    expect(await (await app.fetch(new Request(`${origin}/me`, { headers: { cookie: pexis } }))).text()).toContain('Signed out');
+  });
+
+  it('treats a failed lookup as signed out, and refuses signIn()', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await (await app.fetch(new Request(`${origin}/me`, { headers: { cookie: 'backend=down' } }))).text()).toContain('Signed out');
+    expect(error.mock.calls.join(' ')).toContain('API unreachable');
+    expect((await post('try_sign_in', '')).status).toBe(500);
+    error.mockRestore();
+  });
+});
+
+// PEX-149: an idle session ended with no warning, and a short limit ended active sessions.
+describe('idle limits and the warning', () => {
+  const page = definePage({ path: '/form', head: { title: 'Form', description: 'A long form.' }, render: ({ ctx }) => <p>{ctx.user ? `user ${ctx.user.id}` : 'anonymous'}</p> });
+  const login = defineAction({
+    name: 'login',
+    title: 'Log in',
+    description: 'Signs in a test user.',
+    risk: 'write',
+    public: true,
+    input: { id: field.text({ label: 'Id' }) },
+    run: ({ id }, ctx) => {
+      ctx.session.signIn({ id, name: id });
+      return { message: 'in' };
+    },
+  });
+  const make = (opts: Parameters<typeof sessions>[0]) => createApp({ origin, pages: [page], actions: [login], plugins: [sessions(opts)] });
+  const signIn = async (app: ReturnType<typeof make>, id: string) =>
+    cookieOf(await app.fetch(new Request(`${origin}/actions/login`, { method: 'POST', body: JSON.stringify({ id }), headers: { origin, 'content-type': 'application/json', accept: 'application/json' } }))).split(';')[0]!;
+  const visit = (app: ReturnType<typeof make>, cookie: string) => app.fetch(new Request(`${origin}/form`, { headers: { cookie } }));
+
+  it('keeps a session in use when the limit is under an hour', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const app = make({ idleSeconds: 600 });
+      const cookie = await signIn(app, 'ada');
+      for (let i = 0; i < 4; i++) {
+        vi.advanceTimersByTime(400_000);
+        expect(await (await visit(app, cookie)).text()).toContain('user ada');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives each person their own limit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const app = make({ idleSeconds: (user) => (user?.id === 'strict' ? 60 : 3600) });
+      const strict = await signIn(app, 'strict');
+      const relaxed = await signIn(app, 'relaxed');
+      vi.advanceTimersByTime(120_000);
+      expect(await (await visit(app, strict)).text()).toContain('anonymous');
+      expect(await (await visit(app, relaxed)).text()).toContain('user relaxed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the warning on pages for signed-in people, and staying resets the time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const app = make({ idleSeconds: 900, idleWarning: { secondsBefore: 60, signInUrl: '/sign-in' } });
+      expect(await (await app.fetch(new Request(`${origin}/form`))).text()).not.toContain('px-idle');
+      const cookie = await signIn(app, 'ada');
+      vi.advanceTimersByTime(30_000);
+      const html = await (await visit(app, cookie)).text();
+      expect(html).toMatch(/<dialog id="px-idle" aria-labelledby="px-idle-title" data-idle="900" data-warn="60" data-remaining="870" data-stay="\/pexis\/session\/stay" data-sign-in="\/sign-in">/);
+      expect(html).toContain('<button type="button" data-stay autofocus>Stay signed in</button>');
+      expect(html).toMatch(/<script type="module" src="\/pexis\/session\/idle.js" nonce="[^"]+"><\/script>/);
+      const script = await app.fetch(new Request(`${origin}/pexis/session/idle.js`));
+      expect(script.headers.get('content-type')).toContain('text/javascript');
+      vi.advanceTimersByTime(800_000);
+      const stay = await app.fetch(new Request(`${origin}/pexis/session/stay`, { method: 'POST', headers: { origin, cookie, 'sec-fetch-site': 'same-origin', accept: 'application/json' } }));
+      expect(await stay.json()).toEqual({ remaining: 900 });
+      vi.advanceTimersByTime(800_000);
+      expect(await (await visit(app, cookie)).text()).toContain('user ada');
+      const signedOut = await app.fetch(new Request(`${origin}/pexis/session/stay`, { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin' } }));
+      expect(signedOut.status).toBe(401);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

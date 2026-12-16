@@ -45,6 +45,8 @@ import { ActionForm, createApp } from '@pexis/core';
 // <ActionForm action={bookTable} target="booking" />
 ```
 
+Emailed links with the token in the fragment (`#token=…`), experimental: `<FragmentToken action={verifyEmail} field="token">` with `fragmentTokens()` takes the token out of the address bar and history and posts it to a people-only action; its children show with JavaScript off. See the guide's "Links with a token in the fragment".
+
 ## More
 
 - The API reference, every export with its options, defaults and examples: https://pexis.dev/docs/packages/client

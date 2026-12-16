@@ -6066,6 +6066,15 @@
               "deprecated": null
             },
             {
+              "name": "secret",
+              "type": "boolean",
+              "required": false,
+              "default": null,
+              "description": "A secret the person types, such as a client secret, an API token or a\npassword for another system: a password input whose value is never sent\nback. A refused form comes back with it empty, and it is never put in a\nnotice, a log or an address. Only people-only write actions\n(`agents: false`, risk `write` or `irreversible`) may take one, so agents,\n`/pexis/actions.json`, OpenAPI and MCP never see it. Not with\n`multiline`, `default`, `hidden` or `format`, and not in a list's rows.\nSign people in to this site with @pexis/auth, not with a secret field.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "placeholder",
               "type": "string",
               "required": false,

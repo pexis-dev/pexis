@@ -581,6 +581,101 @@
           "references": []
         },
         {
+          "name": "FragmentToken",
+          "kind": "component",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Sends a token from the page address's fragment (`#token=…`) to a people-only action, then takes it out of the address bar and history.",
+          "description": "`field` names a hidden text field of the action (`hidden: true`); the\naction checks the token and sends the person on with `redirect`. The\nchildren are shown when the token cannot be sent: with JavaScript off, or\nwhen the address has none. Needs `fragmentTokens()` in the app's plugins.",
+          "signatures": [
+            {
+              "text": "FragmentToken(props: {\n    action: Action;\n    field: string;\n    children?: Child;\n}): Markup",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "{\n    action: Action;\n    field: string;\n    children?: Child;\n}",
+                  "required": true,
+                  "default": null,
+                  "description": "The action, the field that takes the token, and the message.",
+                  "stability": "stable",
+                  "deprecated": null,
+                  "members": [
+                    {
+                      "name": "action",
+                      "type": "Action",
+                      "required": true,
+                      "default": null,
+                      "description": "The people-only action that checks the token.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "field",
+                      "type": "string",
+                      "required": true,
+                      "default": null,
+                      "description": "The action's hidden text field that takes the token, and the name in the fragment.",
+                      "stability": "stable",
+                      "deprecated": null
+                    },
+                    {
+                      "name": "children",
+                      "type": "Child",
+                      "required": false,
+                      "default": null,
+                      "description": "Shown when the token cannot be sent.",
+                      "stability": "stable",
+                      "deprecated": null
+                    }
+                  ]
+                }
+              ],
+              "returns": {
+                "type": "Markup",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<FragmentToken action={verifyEmail} field=\"token\">\n  <p>This link finishes in your browser, so its code never reaches our logs. Turn on JavaScript and open it again.</p>\n</FragmentToken>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Action",
+            "Child",
+            "Markup"
+          ]
+        },
+        {
+          "name": "fragmentTokens",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Serves the small script `<FragmentToken>` needs, only on pages that use it.",
+          "description": "",
+          "signatures": [
+            {
+              "text": "fragmentTokens(): Plugin",
+              "parameters": [],
+              "returns": {
+                "type": "Plugin",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "import { fragmentTokens } from '@pexis/client/plugin';\ncreateApp({ plugins: [fragmentTokens()] });"
+            }
+          ],
+          "see": [],
+          "references": [
+            "Plugin"
+          ]
+        },
+        {
           "name": "IN_PLACE_PATH",
           "kind": "constant",
           "stability": "experimental",

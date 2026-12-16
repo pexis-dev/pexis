@@ -12,7 +12,7 @@
 // - endSessions() ends every session of one user at once: a mark per user,
 //   kept in the same store, says which sign-ins no longer count.
 
-import { definePlugin, type Context, type Plugin } from '@pexis/core';
+import { definePlugin, raw, type Context, type Plugin } from '@pexis/core';
 
 /** A signed-in user. Apps can add fields by declaration merging. */
 export interface User {
@@ -159,6 +159,10 @@ interface Handle {
   state: SessionState | null;
   /** What whenSessionsEnd() asked to run when endSessions() ends a user's sessions in this request. */
   listeners: ((userId: string, at: number) => void | Promise<void>)[];
+  /** Seconds until this session ends for want of a visit, as the idle warning shows it. */
+  remaining?: number;
+  /** This session's idle limit in seconds. */
+  idleLimit?: number;
 }
 const handles = new WeakMap<object, Handle>();
 
@@ -173,14 +177,133 @@ const markKey = (userId: string) => sha256(`pexis-user:${userId}`);
 export interface SessionOptions {
   /** Where sessions are kept. Default: memoryStore(), in this process only. */
   store?: SessionStore;
-  /** End a session after this long without a visit. Default 7 days. */
-  idleSeconds?: number;
+  /**
+   * End a session after this long without a visit. Default 7 days. A
+   * function (experimental) gives each signed-in person their own limit,
+   * such as one their company chose; it gets null for visitors who are not
+   * signed in.
+   */
+  idleSeconds?: number | ((user: User | null) => number);
+  /**
+   * Warns people before an idle session ends, and lets them stay signed in
+   * (WCAG 2.2.1): on pages for a signed-in person, a dialog appears
+   * `secondsBefore` the end (default 120) with "Stay signed in". Typing or
+   * clicking on the page also keeps the session going, at most once per
+   * tenth of the limit, and all of a person's tabs share what they know. When
+   * the time runs out the page goes to `signInUrl` (default `/auth/sign-in`)
+   * with `returnTo` set to the page, so they come back to it. The server
+   * keeps the limit either way; with JavaScript off nothing changes.
+   *
+   * @experimental
+   */
+  idleWarning?: {
+    /** How long before the end the dialog appears, in seconds. Default 120. */
+    secondsBefore?: number;
+    /** Where people sign in again, a path on this site; `returnTo` is added. Default `/auth/sign-in`. */
+    signInUrl?: string;
+  };
   /** End a session this long after it started, however active. Default 30 days. */
   absoluteSeconds?: number;
+  /**
+   * Who is signed in, when another system owns accounts and sessions, such as
+   * an existing API that checks passwords and sets its own cookie. Called
+   * once per request before the page or action runs; its answer is
+   * `ctx.user` and `ctx.session.signedInAt` (null when it gives none), so
+   * permissions, `requireUser` and the plugins built on `ctx.user` work. Pexis
+   * then keeps only values in its own session: `signIn()` and `signOut()`
+   * throw, since signing in and out happen in that system. A throw is treated
+   * as signed out and logged. Pass on what that system needs with
+   * `ctx.request` (its cookies) and `ctx.clientAddress`.
+   *
+   * @experimental
+   * @example
+   * ```ts
+   * sessions({
+   *   userFrom: async (ctx) => {
+   *     const res = await fetch('https://api.example.com/me', { headers: { cookie: ctx.request.headers.get('cookie') ?? '' }, signal: AbortSignal.timeout(3000) });
+   *     if (!res.ok) return null;
+   *     const me = await res.json();
+   *     return { user: { id: me.id, name: me.name, email: me.email }, signedInAt: Date.parse(me.authenticatedAt) };
+   *   },
+   * })
+   * ```
+   */
+  userFrom?: (ctx: Context) => Promise<{ user: User; signedInAt?: number | null } | null> | { user: User; signedInAt?: number | null } | null;
 }
 
 const DAY = 86_400;
 const TOUCH_INTERVAL_MS = 60 * 60 * 1000;
+const IDLE_SCRIPT_PATH = '/pexis/session/idle.js';
+const STAY_PATH = '/pexis/session/stay';
+
+// The idle warning's browser side, served as a file so the CSP needs no
+// inline script. The server's answer is the clock: each tab keeps when the
+// session ends in localStorage, so a request in one tab moves every tab's
+// warning. Activity (keys, clicks) asks the server to keep the session.
+const IDLE_SCRIPT = `const d = document.getElementById('px-idle');
+if (d) {
+  const warn = Number(d.dataset.warn) * 1000;
+  const idle = Number(d.dataset.idle) * 1000;
+  const key = 'pexis-session-ends';
+  const left = d.querySelector('[data-left]');
+  let ends = 0;
+  let asked = Date.now();
+  let busy = false;
+  const keep = (ms) => {
+    ends = ms;
+    try { localStorage.setItem(key, String(ms)); } catch {}
+  };
+  keep(Date.now() + Number(d.dataset.remaining) * 1000);
+  addEventListener('storage', (e) => {
+    if (e.key === key && e.newValue) ends = Math.max(ends, Number(e.newValue));
+  });
+  const stay = async () => {
+    if (busy) return;
+    busy = true;
+    asked = Date.now();
+    try {
+      const res = await fetch(d.dataset.stay, { method: 'POST', headers: { accept: 'application/json' }, credentials: 'same-origin' });
+      const body = res.ok ? await res.json() : null;
+      if (body && body.remaining > 0) keep(Date.now() + body.remaining * 1000);
+    } catch {}
+    busy = false;
+  };
+  for (const type of ['keydown', 'pointerdown']) {
+    addEventListener(type, () => { if (!d.open && Date.now() - asked > idle / 10) stay(); }, { capture: true, passive: true });
+  }
+  d.querySelector('[data-stay]').addEventListener('click', async () => { await stay(); if (ends - Date.now() > warn) d.close(); });
+  d.addEventListener('cancel', () => { stay(); });
+  const tick = () => {
+    const ms = ends - Date.now();
+    if (ms <= 0) {
+      const to = d.dataset.signIn;
+      location.assign(to + (to.includes('?') ? '&' : '?') + 'returnTo=' + encodeURIComponent(location.pathname + location.search));
+      return;
+    }
+    if (ms > warn) {
+      if (d.open) d.close();
+      return;
+    }
+    const s = Math.ceil(ms / 1000);
+    left.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    if (!d.open) d.showModal();
+  };
+  setInterval(tick, 1000);
+}
+`;
+
+/**
+ * How often an active session is written again to push back its end: hourly,
+ * or more often for short limits, so a session in use never ends because it
+ * was last written too long ago.
+ */
+function touchInterval(idleMs: number): number {
+  return Math.min(TOUCH_INTERVAL_MS, idleMs / 10);
+}
+
+function escapeAttribute(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
 
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -286,6 +409,8 @@ class SessionState implements Session {
   read = false;
   /** Users whose sessions endSessions() ended during this request, with the mark's time. */
   marks = new Map<string, number>();
+  /** Set when sessions({ userFrom }) owns who is signed in: never stored here. */
+  external = false;
 
   constructor(stored: StoredSession | undefined) {
     const now = Date.now();
@@ -314,6 +439,7 @@ class SessionState implements Session {
     }
   }
   signIn(user: User, options: { fresh?: boolean } = {}): void {
+    if (this.external) throw new Error('session.signIn(): sessions({ userFrom }) is set, so people sign in through the system that owns accounts, not here.');
     if (!user || typeof user.id !== 'string' || !user.id) throw new Error('session.signIn(user): user.id must be a non-empty string.');
     this.user = { ...user };
     this.createdAt = Date.now();
@@ -323,6 +449,7 @@ class SessionState implements Session {
     this.ended = false;
   }
   signOut(): void {
+    if (this.external) throw new Error('session.signOut(): sessions({ userFrom }) is set, so people sign out through the system that owns accounts, not here.');
     this.user = null;
     this.signedInAt = null;
     this.values = {};
@@ -330,6 +457,7 @@ class SessionState implements Session {
     this.changed = true;
   }
   snapshot(): StoredSession {
+    if (this.external) return { user: null, values: this.values, createdAt: this.createdAt, touchedAt: Date.now() };
     return { user: this.user, values: this.values, createdAt: this.createdAt, touchedAt: Date.now(), ...(this.signedInAt !== null ? { signedInAt: this.signedInAt } : {}) };
   }
 }
@@ -347,15 +475,46 @@ class SessionState implements Session {
  */
 export function sessions(options: SessionOptions = {}): Plugin {
   const store = options.store ?? memoryStore();
-  const idle = (options.idleSeconds ?? 7 * DAY) * 1000;
   const absolute = (options.absoluteSeconds ?? 30 * DAY) * 1000;
-  if (idle <= 0 || absolute <= 0) throw new Error('sessions(): idleSeconds and absoluteSeconds must be positive.');
+  const idleOf = (user: User | null): number => {
+    const seconds = typeof options.idleSeconds === 'function' ? options.idleSeconds(user) : (options.idleSeconds ?? 7 * DAY);
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('sessions(): idleSeconds must be a positive number of seconds.');
+    return seconds * 1000;
+  };
+  if (typeof options.idleSeconds !== 'function') idleOf(null);
+  if (absolute <= 0) throw new Error('sessions(): idleSeconds and absoluteSeconds must be positive.');
+  const warning = options.idleWarning;
+  const warnBefore = (warning?.secondsBefore ?? 120) * 1000;
+  if (warning && !(warnBefore > 0)) throw new Error('sessions(): idleWarning.secondsBefore must be positive.');
+  const signInUrl = warning?.signInUrl ?? '/auth/sign-in';
+  if (warning && !signInUrl.startsWith('/')) throw new Error('sessions(): idleWarning.signInUrl must be a path on this site, starting with "/".');
 
   return definePlugin({
     name: 'sessions',
     setup(api) {
       if (!options.store) api.memoryState('sessions (who is signed in)', 'sessions({ store: sessionStore(db) })');
       const settings = cookieSettings(api.config.origin);
+      if (warning) {
+        api.route('GET', IDLE_SCRIPT_PATH, () => new Response(IDLE_SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' } }));
+        // Visiting this keeps the session: the middleware writes it again.
+        api.route('POST', STAY_PATH, (ctx: Context) => {
+          const handle = handles.get(ctx);
+          if (!handle?.state?.user) return new Response(JSON.stringify({ remaining: 0 }), { status: 401, headers: { 'content-type': 'application/json' } });
+          handle.state.changed = true;
+          return new Response(JSON.stringify({ remaining: Math.floor((handle.idleLimit ?? 0) / 1000) }), { headers: { 'content-type': 'application/json' } });
+        });
+        api.bodyEnd((ctx: Context) => {
+          const handle = handles.get(ctx);
+          if (ctx.route.kind !== 'page' || !handle?.state?.user || handle.remaining === undefined) return null;
+          const nonce = escapeAttribute(ctx.nonce);
+          return raw(`<dialog id="px-idle" aria-labelledby="px-idle-title" data-idle="${Math.floor((handle.idleLimit ?? 0) / 1000)}" data-warn="${warnBefore / 1000}" data-remaining="${handle.remaining}" data-stay="${STAY_PATH}" data-sign-in="${escapeAttribute(signInUrl)}">
+<h2 id="px-idle-title">Are you still there?</h2>
+<p>Nothing has happened here for a while, so you will be signed out in <span role="timer" data-left></span>. Anything you have typed and not sent will be lost.</p>
+<button type="button" data-stay autofocus>Stay signed in</button>
+</dialog>
+<script type="module" src="${IDLE_SCRIPT_PATH}" nonce="${nonce}"></script>`);
+        });
+      }
 
       api.use(async (ctx: Context, next) => {
         // An agent acting with a token: the person is the one who granted it.
@@ -391,7 +550,7 @@ export function sessions(options: SessionOptions = {}): Plugin {
           storedKey = await sha256(token);
           stored = await store.get(storedKey);
           const now = Date.now();
-          if (stored && (now - stored.touchedAt > idle || now - stored.createdAt > absolute)) {
+          if (stored && (now - stored.touchedAt > idleOf(stored.user) || now - stored.createdAt > absolute)) {
             await store.delete(storedKey);
             stored = undefined;
           }
@@ -406,9 +565,24 @@ export function sessions(options: SessionOptions = {}): Plugin {
           }
         }
 
-        const state = new SessionState(stored);
+        const state = new SessionState(options.userFrom ? (stored ? { ...stored, user: null } : undefined) : stored);
         ctx.session = state;
-        handles.set(ctx, { store, absolute, state, listeners: [] });
+        if (options.userFrom) {
+          state.external = true;
+          let found: { user: User; signedInAt?: number | null } | null = null;
+          try {
+            found = await options.userFrom(ctx);
+          } catch (error) {
+            // Signed out is the safe answer when the owner of accounts cannot be asked.
+            console.error('[pexis] sessions({ userFrom }) failed, so this request is treated as signed out:', error instanceof Error ? error.message : error);
+          }
+          if (found?.user && typeof found.user.id === 'string' && found.user.id) {
+            state.user = { ...found.user };
+            state.signedInAt = typeof found.signedInAt === 'number' && Number.isFinite(found.signedInAt) ? found.signedInAt : null;
+          }
+        }
+        const handle: Handle = { store, absolute, state, listeners: [] };
+        handles.set(ctx, handle);
         Object.defineProperty(ctx, 'user', {
           configurable: true,
           enumerable: true,
@@ -417,6 +591,14 @@ export function sessions(options: SessionOptions = {}): Plugin {
             return state.user;
           },
         });
+        if (state.user) {
+          const idle = idleOf(state.user);
+          const now = Date.now();
+          handle.idleLimit = Math.min(idle, state.createdAt + absolute - now);
+          // A visit that writes the session again starts the idle time over.
+          const touches = !stored || options.userFrom !== undefined || now - stored.touchedAt > touchInterval(idle);
+          handle.remaining = Math.max(0, Math.floor(Math.min(touches || !stored ? idle : stored.touchedAt + idle - now, state.createdAt + absolute - now) / 1000));
+        }
 
         const response = await next();
         const headers = new Headers(response.headers);
@@ -435,7 +617,8 @@ export function sessions(options: SessionOptions = {}): Plugin {
             state.changed = true;
             state.rotate = true;
           }
-          const stale = stored !== undefined && now - stored.touchedAt > TOUCH_INTERVAL_MS;
+          const idle = idleOf(state.user);
+          const stale = stored !== undefined && now - stored.touchedAt > touchInterval(idle);
           const hasContent = state.user !== null || Object.keys(state.values).length > 0;
           if (hasContent && (state.changed || stale || !stored)) {
             let id = token;

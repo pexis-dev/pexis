@@ -94,6 +94,8 @@ function control(name: string, f: Field, id: string, describedBy: string, value:
 
   switch (f.kind) {
     case 'text':
+      // A secret is never written back into the page, whatever was sent.
+      if (f.secret) return html`<input type="password"${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('autocomplete', f.autocomplete ?? 'off')} value="">`;
       if (f.multiline) {
         return html`<textarea${common}${attr('minlength', f.min)}${attr('maxlength', f.max)}${attr('autocomplete', f.autocomplete)}${attr('placeholder', f.placeholder)}>${text}</textarea>`;
       }

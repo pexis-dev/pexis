@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { oauthServer } from '@pexis/auth/server';
 import { defineLive, live } from '@pexis/client/live';
 import { ActionForm, createApp, css, defineAction, definePage, definePlugin, field, globalCss, html, Region } from '@pexis/core';
-import { inPlace } from '@pexis/client/plugin';
+import { FragmentToken, fragmentTokens, inPlace } from '@pexis/client/plugin';
 import { models, text } from '@pexis/models';
 import { serve } from '@pexis/node';
 import { sessions } from '@pexis/sessions';
@@ -34,7 +34,30 @@ const signIn = definePlugin({
       const back = ctx.url.searchParams.get('returnTo') ?? '/';
       return new Response(null, { status: 303, headers: { location: back.startsWith('/') && !back.startsWith('//') ? back : '/' } });
     });
+    // A person whose sessions end after 8 seconds idle, for the idle warning.
+    api.route('GET', '/test/sign-in-briefly', (ctx) => {
+      ctx.session.signIn({ id: 'brief', email: 'brief@example.com' });
+      return new Response(null, { status: 303, headers: { location: '/post' } });
+    });
   },
+});
+
+// An emailed link with its token in the fragment (PEX-150): the action sees
+// the token, and the person lands on a page with no token in its address.
+const verifyEmail = defineAction({
+  name: 'verify_email',
+  title: 'Verify email',
+  description: 'Checks the token from an emailed link.',
+  risk: 'write',
+  public: true,
+  agents: false,
+  input: { token: field.text({ label: 'Token', hidden: true, max: 100 }) },
+  run: ({ token }) => (token === 'good-token' ? { message: 'Your email is verified.', link: { href: '/post', text: 'Continue' }, redirect: true } : { message: 'That link has expired.', link: { href: '/post', text: 'Continue' }, redirect: true }),
+});
+const verifyPage = definePage({
+  path: '/verify',
+  head: { title: 'Verify your email', description: 'Finishes an emailed link.' },
+  render: async () => html`<h1>Verify your email</h1>${await FragmentToken({ action: verifyEmail, field: 'token', children: html`<p>Turn on JavaScript and open the link again.</p>` })}`,
 });
 
 // A live region for the browser tests: a counter that goes up on each update.
@@ -288,9 +311,9 @@ const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [livePage, liveInPlace, postPage, connectPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage, boardPage],
-  actions: [touch, postIt, connectElsewhere, saveListing, shortlistDeal, moveBack, addRow, askAssistant, postToBoard],
-  plugins: [live([counter, news, menus, postsLive, postsFallback]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
+  pages: [verifyPage, livePage, liveInPlace, postPage, connectPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage, boardPage],
+  actions: [verifyEmail, touch, postIt, connectElsewhere, saveListing, shortlistDeal, moveBack, addRow, askAssistant, postToBoard],
+  plugins: [fragmentTokens(), live([counter, news, menus, postsLive, postsFallback]), inPlace(), models({ large: writer }), sessions({ idleSeconds: (user) => (user?.id === 'brief' ? 8 : 7 * 86_400), idleWarning: { secondsBefore: 6 } }), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 
 // Trust the one hop each test's address comes through (fixtures.ts), as the

@@ -390,12 +390,41 @@
             },
             {
               "name": "idleSeconds",
-              "type": "number",
+              "type": "number | ((user: User | null) => number)",
               "required": false,
               "default": null,
-              "description": "End a session after this long without a visit. Default 7 days.",
+              "description": "End a session after this long without a visit. Default 7 days. A\nfunction (experimental) gives each signed-in person their own limit,\nsuch as one their company chose; it gets null for visitors who are not\nsigned in.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "idleWarning",
+              "type": "{\n        secondsBefore?: number;\n        signInUrl?: string;\n    }",
+              "required": false,
+              "default": null,
+              "description": "Warns people before an idle session ends, and lets them stay signed in\n(WCAG 2.2.1): on pages for a signed-in person, a dialog appears\n`secondsBefore` the end (default 120) with \"Stay signed in\". Typing or\nclicking on the page also keeps the session going, at most once per\ntenth of the limit, and all of a person's tabs share what they know. When\nthe time runs out the page goes to `signInUrl` (default `/auth/sign-in`)\nwith `returnTo` set to the page, so they come back to it. The server\nkeeps the limit either way; with JavaScript off nothing changes.",
+              "stability": "experimental",
+              "deprecated": null,
+              "members": [
+                {
+                  "name": "secondsBefore",
+                  "type": "number",
+                  "required": false,
+                  "default": null,
+                  "description": "How long before the end the dialog appears, in seconds. Default 120.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "signInUrl",
+                  "type": "string",
+                  "required": false,
+                  "default": null,
+                  "description": "Where people sign in again, a path on this site; `returnTo` is added. Default `/auth/sign-in`.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ]
             },
             {
               "name": "absoluteSeconds",
@@ -405,12 +434,23 @@
               "description": "End a session this long after it started, however active. Default 30 days.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "userFrom",
+              "type": "(ctx: Context) => Promise<{\n        user: User;\n        signedInAt?: number | null;\n    } | null> | {\n        user: User;\n        signedInAt?: number | null;\n    } | null",
+              "required": false,
+              "default": null,
+              "description": "Who is signed in, when another system owns accounts and sessions, such as\nan existing API that checks passwords and sets its own cookie. Called\nonce per request before the page or action runs; its answer is\n`ctx.user` and `ctx.session.signedInAt` (null when it gives none), so\npermissions, `requireUser` and the plugins built on `ctx.user` work. Pexis\nthen keeps only values in its own session: `signIn()` and `signOut()`\nthrow, since signing in and out happen in that system. A throw is treated\nas signed out and logged. Pass on what that system needs with\n`ctx.request` (its cookies) and `ctx.clientAddress`.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
           "see": [],
           "references": [
-            "SessionStore"
+            "Context",
+            "SessionStore",
+            "User"
           ]
         },
         {

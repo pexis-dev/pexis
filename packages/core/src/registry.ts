@@ -264,6 +264,8 @@ const PASSWORD_HINTS = new Set(['current-password', 'new-password', 'one-time-co
  * action. Custom field kinds are rendered once to see what control they make.
  */
 function forbiddenInput(f: Field, name: string): string | null {
+  // A secret field is a password input by design; where it may be used is checked in defineAction.
+  if (f.kind === 'text' && f.secret === true) return null;
   if (f.kind === 'text' && f.autocomplete && f.autocomplete.split(/\s+/).some((token) => PASSWORD_HINTS.has(token))) return 'a password';
   if (f.kind !== 'custom') return null;
   const control = f.fieldKind.control(f, { id: `check-${name}`, name, value: undefined, required: false, invalid: false, attributes: raw('') }).value;
@@ -333,6 +335,17 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
     if (!NAME.test(key)) throw new Error(`Field "${key}" in action "${def.name}" has an invalid name.`);
     if (f.kind === 'file' && (def.agents !== false || def.risk === 'read')) {
       throw new Error(`Field "${key}" in action "${def.name}" is a file, which only people-only write actions take (agents: false, risk write or irreversible): agents are never handed files, and reads are sent as GET.`);
+    }
+    if (f.kind === 'text' && f.secret) {
+      if (def.agents !== false || def.risk === 'read') {
+        throw new Error(`Field "${key}" in action "${def.name}" is a secret, which only people-only write actions take (agents: false, risk write or irreversible): agents must never be handed one, and reads are sent as GET, in the address.`);
+      }
+      if (f.multiline || f.default !== undefined || f.hidden || f.format) {
+        throw new Error(`Field "${key}" in action "${def.name}" is a secret, so it cannot be multiline, have a default, be hidden or have a format: it is a password input the person fills in.`);
+      }
+    }
+    if (f.kind === 'list' && Object.values(f.fields as Fields).some((sf) => sf.kind === 'text' && sf.secret)) {
+      throw new Error(`Field "${key}" in action "${def.name}" is a list with a secret in its rows, which rows cannot hold: ask for the secret in a field of its own.`);
     }
     if (f.hidden === 'once' && f.kind !== 'text') {
       throw new Error(`Field "${key}" in action "${def.name}" is hidden: 'once', which only text fields can be: the form fills it with a random id.`);
