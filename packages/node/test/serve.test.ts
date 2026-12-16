@@ -138,6 +138,27 @@ describe('serve: request URL', () => {
       await new Promise((r) => server.close(r));
     }
   });
+
+  it('answers methods no Request can carry (TRACE) with 501, without logging an error', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const server = serve(() => new Response('ok'), { port: 0, hostname: '127.0.0.1' });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      for (const method of ['TRACE', 'trace']) {
+        const reply = await rawRequest(port, `${method} / HTTP/1.1\r\nHost: localhost:${port}`);
+        // Node's parser refuses a lowercase method itself, with 400.
+        expect(reply, method).toMatch(/^HTTP\/1\.1 (501|400)/);
+        expect(reply, method).not.toMatch(/\n\s+at |TypeError/);
+      }
+      expect(await rawRequest(port, `TRACE / HTTP/1.1\r\nHost: localhost:${port}`)).toMatch(/^HTTP\/1\.1 501/);
+      expect(await rawRequest(port, `GET / HTTP/1.1\r\nHost: localhost:${port}`)).toMatch(/^HTTP\/1\.1 200/);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+      await new Promise((r) => server.close(r));
+    }
+  });
 });
 
 describe('serve: behind a proxy that sends its own host name', () => {

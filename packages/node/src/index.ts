@@ -119,6 +119,8 @@ const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 const ORIGIN_SECRET = 'x-pexis-origin-secret';
 const VIEWER_ADDRESS = 'cloudfront-viewer-address';
 const REQUEST_CONTEXT = 'x-amzn-request-context';
+/** Methods the Fetch standard forbids in a Request, which a client can still send. */
+const FORBIDDEN_METHODS = new Set(['CONNECT', 'TRACE', 'TRACK']);
 
 /**
  * The address from CloudFront-Viewer-Address, which is the address and the
@@ -300,6 +302,10 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
     // Only origin-form targets ("/path?query"). Proxy-style absolute URLs and
     // "*" are refused, so the URL is always built from a checked host.
     if (!req.url?.startsWith('/')) return { refuse: 400, message: 'Bad request target.' };
+    // The Fetch standard forbids these methods, so no Request can carry them:
+    // building one would throw, answer 500 and log a stack trace on every try.
+    // 501, since no page on this server can support them.
+    if (FORBIDDEN_METHODS.has((req.method ?? '').toUpperCase())) return { refuse: 501, message: 'This server does not support that method.' };
     const clientAddress = clientOf(req);
     // Refused rather than counted under one shared address, so a policy that
     // does not forward the header shows up on the first request.

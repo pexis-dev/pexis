@@ -99,6 +99,26 @@ describe('toNodeHandler: requests that must not end the process', () => {
     }
   });
 
+  it('passes on methods no Request can carry (TRACE), and refuses them with 501 alone', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = createApp({ origin: 'http://localhost', pages: [page] });
+    const { port, close } = await mount(toNodeHandler(app));
+    try {
+      expect(await rawRequest(port, 'TRACE /book HTTP/1.1\r\nHost: localhost')).toMatch(/The existing site$/);
+    } finally {
+      await close();
+    }
+    const alone = createServer(toNodeHandler(app));
+    await new Promise<void>((resolve) => alone.listen(0, '127.0.0.1', resolve));
+    try {
+      expect(await rawRequest((alone.address() as { port: number }).port, 'TRACE /book HTTP/1.1\r\nHost: localhost')).toMatch(/^HTTP\/1\.1 501/);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+      await new Promise<void>((resolve) => alone.close(() => resolve()));
+    }
+  });
+
   it('answers an error before the response with 500 and no stack trace', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const app = {
