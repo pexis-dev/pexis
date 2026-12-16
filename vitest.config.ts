@@ -6,6 +6,8 @@ export default defineConfig({
     jsx: { runtime: 'automatic', importSource: '@pexis/core' },
   },
   test: {
-    exclude: ['**/node_modules/**', '**/dist/**'],
+    // .claude/ holds other sessions' checkouts of this repository (often
+    // older), whose tests would otherwise run and fail here too.
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
   },
 });
