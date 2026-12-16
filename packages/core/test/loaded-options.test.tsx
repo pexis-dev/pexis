@@ -49,4 +49,24 @@ describe('options loaded per request', () => {
     expect(tool.inputSchema.properties.car.enum).toEqual(['car3']);
     expect(toJsonSchema(feature.input).properties.car).not.toHaveProperty('enum');
   });
+
+  // PEX-155: a loaded choice only inside a list's rows.
+  it('loads them inside the rows of a list too, so the form renders instead of throwing', async () => {
+    const order = defineAction({
+      name: 'order_parts',
+      title: 'Order parts',
+      description: 'Orders parts for your cars.',
+      risk: 'write',
+      public: true,
+      input: { lines: field.list({ label: 'Parts', itemLabel: 'Part', min: 1, max: 5, fields: { car: field.choice({ label: 'For car', options: (ctx) => cars[who(ctx)] ?? [] }) } }) },
+      run: () => ({ message: 'Ordered.' }),
+    });
+    const parts = definePage({ path: '/parts', head: { title: 'Parts', description: 'Parts for your cars.' }, render: () => <><h1>Parts</h1><ActionForm action={order} /></> });
+    const shop = createApp({ origin, pages: [parts], actions: [order] });
+    const res = await shop.fetch(new Request(`${origin}/parts`, { headers: { 'x-test-user': 'ada' } }));
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('2019 Civic');
+    expect(body).not.toContain('2020 Corolla');
+  });
 });

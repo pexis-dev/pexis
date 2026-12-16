@@ -4,6 +4,8 @@ What was built, in order, with the decisions made at the time. The first publish
 
 ## Unreleased
 
+- **`<ActionForm>` loads per-request options inside a list's rows** (PEX-155). A `field.choice` with `options: (ctx) => …` inside `field.list` made the page answer 500, since only top-level fields were looked at.
+
 ## 0.1.22 (2026-12-16)
 
 Two hardening fixes in the Node server, found by a security probe of the demo. Apps change nothing to upgrade.
