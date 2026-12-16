@@ -2,7 +2,7 @@
 
 What was built, in order, with the decisions made at the time. The first published version is 0.1.0; everything built before it ships in it (see the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap)). The reasons behind the design are in [ARCHITECTURE.md](ARCHITECTURE.md), and the commit history has the detail.
 
-## Unreleased
+## 0.1.25 (2026-12-16)
 
 - **`api.onRender` no longer reports JSX fragments.** A `<>…</>` around async content was timed as a component named `Fragment`, so traces from 0.1.24 had a `render Fragment` span beside each such section's own spans.
 
