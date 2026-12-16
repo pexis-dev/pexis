@@ -31,3 +31,21 @@ describe('finding the actions', () => {
     expect((await app.fetch(new Request(`${origin}/`))).headers.get('link')).toBeNull();
   });
 });
+
+// PEX-161: the list mapped every staff action and its fields for anyone.
+describe('the actions list for a caller', () => {
+  it('lists only the actions whose permission allows this caller', async () => {
+    const staffOnly = (ctx: { request: Request }) => (ctx.request.headers.get('cookie') ?? '').includes('staff=1');
+    const refund = defineAction({ name: 'refund', title: 'Refund', description: 'Refunds an order.', risk: 'write', permission: staffOnly, input: { order: field.text({ label: 'Order' }) }, run: () => ({ message: 'Refunded.' }) });
+    const broken = defineAction({ name: 'broken', title: 'Broken', description: 'Has a failing check.', risk: 'read', permission: () => { throw new Error('down'); }, input: {}, run: () => ({ message: 'x' }) });
+    const hours = defineAction({ name: 'hours', title: 'Hours', description: 'Opening hours.', risk: 'read', public: true, input: {}, run: () => ({ message: 'Nine to five.' }) });
+    const shop = createApp({ origin, actions: [refund, broken, hours] });
+    const names = async (cookie?: string) => {
+      const res = await shop.fetch(new Request(`${origin}/pexis/actions.json`, { headers: cookie ? { cookie } : {} }));
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      return (await res.json()).tools.map((t: { name: string }) => t.name);
+    };
+    expect(await names()).toEqual(['hours']);
+    expect(await names('staff=1')).toEqual(['refund', 'hours']);
+  });
+});

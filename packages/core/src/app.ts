@@ -1704,12 +1704,18 @@ export function createApp(options: AppOptions): App {
         }
       // Each tool says where to send it, so an agent can call it without the page.
       {
-        const offered = registry.list().filter((a) => a.agents !== false);
+        // Only what this caller may run (PEX-161): signed out, a staff-only
+        // app lists nothing, rather than mapping every staff action and its
+        // fields for anyone. The check is the action's own permission, asked
+        // about the caller alone, as it is for values that fail the checks.
+        const agentActions = registry.list().filter((a) => a.agents !== false);
+        const allowed = await Promise.all(agentActions.map(async (a) => !a.permission || (await Promise.resolve().then(() => a.permission!(ctx, undefined)).then(Boolean, () => false))));
+        const offered = agentActions.filter((_, i) => allowed[i]);
         // Options loaded per request are listed for whoever asks, so the
         // descriptions match the forms they see (and are never shared by caches).
         const tools = await Promise.all(offered.map(async (a) => ({ ...describeAction({ ...a, input: await loadOptions(a.input, ctx) }), url: `/actions/${a.name}`, method: a.method })));
         const response = json({ tools });
-        if (offered.some((a) => hasRequestOptions(a.input))) response.headers.set('cache-control', 'private, no-store');
+        if (agentActions.some((a) => a.permission || hasRequestOptions(a.input))) response.headers.set('cache-control', 'private, no-store');
         return response;
       }
       case 'action':
