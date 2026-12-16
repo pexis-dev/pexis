@@ -89,6 +89,18 @@ describe('callTool', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  // PEX-159: a script could not show an action's text while it ran.
+  it('gives onText the text as it arrives, then the result from the last event', async () => {
+    const events = ['event: append\ndata: "Map"\n\n', 'event: append\ndata: "le St"\n\n', 'event: replace\ndata: "Oak"\n\n', 'event: done\ndata: {"status":200,"result":{"ok":true,"message":"Booked.","data":{"id":7}}}\n\n'];
+    const fetch = vi.fn(async () => new Response(new ReadableStream({ start(c) { for (const e of events) c.enqueue(new TextEncoder().encode(e)); c.close(); } }), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } }));
+    const seen: string[] = [];
+    const result = await callTool('book', input, { fetch, confirm: () => true, onText: (text) => seen.push(text) });
+    expect(seen).toEqual(['Map', 'Maple St', 'Oak']);
+    expect(result).toEqual({ ok: true, status: 200, message: 'Booked.', data: { id: 7 } });
+    const sent = (fetch.mock.calls[0] as unknown as [URL, RequestInit])[1];
+    expect(sent.headers).toMatchObject({ accept: 'application/json', 'px-stream': '1' });
+  });
+
   it('stops when the user declines', async () => {
     const fetch = vi.fn();
     const result = await callTool('book', input, { fetch, confirm: () => false });

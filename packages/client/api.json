@@ -40,6 +40,15 @@
               "description": "The function that sends the request, for tests or a wrapped fetch.",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "onText",
+              "type": "(text: string) => void",
+              "required": false,
+              "default": null,
+              "description": "Gets the text an action shows while it runs (`ctx.partial` on the\nserver), the whole text so far each time, such as a model's answer as it\nis written. The result comes as always once the action finishes.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],

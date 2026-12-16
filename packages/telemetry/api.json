@@ -325,6 +325,59 @@
           "references": []
         },
         {
+          "name": "tracedFetch",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "fetch(), with the call traced as a child of the request: a client span named by you, such as \"GET /api/me\", with the method, the host and the status, never the path or the query, which can hold ids or tokens.",
+          "description": "It\nsends a `traceparent` header (unless the request has one), so the other\nservice's spans join the same trace. The span ends when the response's\nheaders arrive. Outside a traced request it is plain fetch().",
+          "signatures": [
+            {
+              "text": "tracedFetch(name: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response>",
+              "parameters": [
+                {
+                  "name": "name",
+                  "type": "string",
+                  "required": true,
+                  "default": null,
+                  "description": "What the call is, for the trace: the method and a route pattern, never values.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "input",
+                  "type": "RequestInfo | URL",
+                  "required": true,
+                  "default": null,
+                  "description": "What fetch() takes.",
+                  "stability": "stable",
+                  "deprecated": null
+                },
+                {
+                  "name": "init",
+                  "type": "RequestInit",
+                  "required": false,
+                  "default": null,
+                  "description": "What fetch() takes.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "Promise<Response>",
+                "description": "The response, as fetch() returns it."
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "const res = await tracedFetch('GET /me', `${process.env.ACCOUNTS_API}/me`, { headers: { cookie } });"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "tracedUsage",
           "kind": "function",
           "stability": "experimental",

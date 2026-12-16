@@ -81,6 +81,14 @@ export interface CallOptions {
    * @default globalThis.fetch
    */
   fetch?: typeof fetch;
+  /**
+   * Gets the text an action shows while it runs (`ctx.partial` on the
+   * server), the whole text so far each time, such as a model's answer as it
+   * is written. The result comes as always once the action finishes.
+   *
+   * @experimental
+   */
+  onText?: (text: string) => void;
 }
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
@@ -685,20 +693,52 @@ export async function callTool(
         return { ok: false, reason: 'declined', message: 'The user did not approve this action.' };
       }
     }
-    return submit(form, options.fetch ?? fetch);
+    return submit(form, options.fetch ?? fetch, options.onText);
   })();
 
   form.dispatchEvent(new CustomEvent('pexis:result', { detail: { tool: name, input, result } }));
   return result;
 }
 
-async function submit(form: HTMLFormElement, doFetch: typeof fetch): Promise<CallResult> {
+/**
+ * Reads an action's streamed reply: the text events, given to onText as the
+ * whole text so far, then the JSON result the last event carries.
+ */
+async function readStream(response: Response, onText: ((text: string) => void) | undefined): Promise<{ status: number; body: unknown }> {
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return { status: 502, body: null };
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const event = /^event: (.*)$/m.exec(block)?.[1];
+      const data = /^data: (.*)$/m.exec(block)?.[1];
+      if (!event || data === undefined) continue;
+      const parsed: unknown = JSON.parse(data);
+      if (event === 'append' && typeof parsed === 'string') text += parsed;
+      else if (event === 'replace' && typeof parsed === 'string') text = parsed;
+      else if (event === 'done') {
+        await reader.cancel().catch(() => {});
+        const done = parsed as { status?: number; result?: unknown };
+        return { status: done.status ?? 502, body: done.result ?? null };
+      } else continue;
+      onText?.(text);
+    }
+  }
+}
+
+async function submit(form: HTMLFormElement, doFetch: typeof fetch, onText?: (text: string) => void): Promise<CallResult> {
   const method = (form.getAttribute('method') ?? 'get').toUpperCase() === 'POST' ? 'POST' : 'GET';
   const url = new URL(form.getAttribute('action') ?? '', form.ownerDocument.baseURI);
   // URL-encoded, like a plain HTML form: Pexis servers refuse multipart bodies.
   const data = new URLSearchParams();
   for (const [k, v] of new FormData(form)) if (typeof v === 'string') data.append(k, v);
-  const init: RequestInit = { method, headers: { accept: 'application/json' }, credentials: 'same-origin' };
+  const init: RequestInit = { method, headers: { accept: 'application/json', ...(onText ? { 'px-stream': '1' } : {}) }, credentials: 'same-origin' };
   if (method === 'GET') {
     for (const [k, v] of data) url.searchParams.append(k, v);
   } else {
@@ -713,22 +753,27 @@ async function submit(form: HTMLFormElement, doFetch: typeof fetch): Promise<Cal
   }
 
   let body: { ok?: boolean; message?: string; data?: unknown; errors?: Record<string, string> } = {};
+  let status = response.status;
   try {
-    body = (await response.json()) as typeof body;
+    if ((response.headers.get('content-type') ?? '').startsWith('text/event-stream')) {
+      const streamed = await readStream(response, onText);
+      status = streamed.status;
+      body = (streamed.body ?? {}) as typeof body;
+    } else body = (await response.json()) as typeof body;
   } catch {
-    // Not JSON: fall through with an empty body.
+    // Not JSON, or the stream broke off: fall through with what there is.
   }
 
-  if (response.ok && body.ok === true) {
-    const ok: CallResult = { ok: true, status: response.status, message: body.message ?? 'Done.' };
+  if (status >= 200 && status < 300 && body.ok === true) {
+    const ok: CallResult = { ok: true, status, message: body.message ?? 'Done.' };
     if (body.data !== undefined) ok.data = body.data;
     return ok;
   }
   const failed: CallResult = {
     ok: false,
-    reason: response.status === 422 ? 'invalid' : 'rejected',
-    status: response.status,
-    message: body.message ?? `The server replied with status ${response.status}.`,
+    reason: status === 422 ? 'invalid' : 'rejected',
+    status,
+    message: body.message ?? `The server replied with status ${status}.`,
   };
   if (body.errors) failed.errors = body.errors;
   return failed;

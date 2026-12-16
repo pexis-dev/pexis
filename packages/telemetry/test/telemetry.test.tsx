@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { otlpJson, parseTraceparent, sampler, telemetry, tracedDatabase, tracedUsage, type SpanData } from '../src/index.js';
+import { otlpJson, parseTraceparent, sampler, telemetry, tracedDatabase, tracedFetch, tracedUsage, type SpanData } from '../src/index.js';
 
 const ORIGIN = 'https://shop.example';
 const dir = mkdtempSync(join(tmpdir(), 'pexis-otel-'));
@@ -226,5 +226,95 @@ describe('when traces are sent', () => {
     for (let i = 0; i < 2; i++) expect((await without.fetch(new Request(`${ORIGIN}/`))).status).toBe(200);
     expect(errors).toHaveBeenCalledTimes(1);
     expect(String(errors.mock.calls[0]![0])).toContain('cloudflare()');
+  });
+});
+
+// PEX-158: a page's calls to another API had no spans, so a trace could not say which call was slow.
+describe('calls to other services', () => {
+  let api: ReturnType<typeof createServer>;
+  let apiUrl = '';
+  const seen: (string | undefined)[] = [];
+  afterAll(() => api?.close());
+  const start = () =>
+    new Promise<void>((resolve) => {
+      api = createServer((req, res) => {
+        seen.push(req.headers.traceparent as string | undefined);
+        setTimeout(() => res.writeHead(req.url?.startsWith('/broken') ? 503 : 200, { 'content-type': 'application/json' }).end('{"id":"u1"}'), 20);
+      }).listen(0, '127.0.0.1', () => {
+        apiUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+        resolve();
+      });
+    });
+
+  it('traces each call as a client span with a name, method, host and status, never the path', async () => {
+    await start();
+    const exported: SpanData[] = [];
+    const page = definePage({
+      path: '/account',
+      head: { title: 'Account', description: 'Your account.' },
+      load: async () => {
+        await tracedFetch('GET /me', `${apiUrl}/me?token=secret-in-query`);
+        await tracedFetch('GET /orders', `${apiUrl}/broken/orders`);
+        return {};
+      },
+      render: () => <p>Account</p>,
+    });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env, export: async (spans) => void exported.push(...spans), intervalMs: 1 })] });
+    await (await app.fetch(new Request(`${ORIGIN}/account`))).text();
+    await vi.waitFor(() => expect(exported.filter((s) => s.kind === 3)).toHaveLength(2));
+    const request = exported.find((s) => s.kind === 2)!;
+    const [me, orders] = exported.filter((s) => s.kind === 3);
+    expect(me).toMatchObject({ name: 'GET /me', traceId: request.traceId, parentSpanId: request.spanId, error: false, attributes: { 'http.request.method': 'GET', 'server.address': '127.0.0.1', 'http.response.status_code': 200 } });
+    expect(orders).toMatchObject({ name: 'GET /orders', error: true, attributes: { 'http.response.status_code': 503 } });
+    const text = JSON.stringify(exported, (_key, value) => (typeof value === 'bigint' ? String(value) : value));
+    expect(text).not.toContain('secret-in-query');
+    expect(text).not.toContain('/broken');
+    // The other service's spans join the same trace, under this call's span.
+    expect(seen[0]).toBe(`00-${request.traceId}-${me!.spanId}-01`);
+  });
+
+  it('is plain fetch outside a traced request', async () => {
+    seen.length = 0;
+    expect((await tracedFetch('GET /me', `${apiUrl}/me`)).status).toBe(200);
+    expect(seen[0]).toBeUndefined();
+  });
+
+  it('ends a streamed page’s span at its first bytes, with the rest as a child span', async () => {
+    const exported: SpanData[] = [];
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    async function Slow() {
+      await gate;
+      return <p>Later</p>;
+    }
+    const page = definePage({ path: '/slow', stream: true, head: { title: 'Slow', description: 'Slow.' }, render: () => <><h1>Now</h1><Slow /></> });
+    const app = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env, export: async (spans) => void exported.push(...spans), intervalMs: 1 })] });
+    const res = await app.fetch(new Request(`${ORIGIN}/slow`));
+    await new Promise((r) => setTimeout(r, 30));
+    open();
+    await res.text();
+    await vi.waitFor(() => expect(exported.find((s) => s.name === 'stream body')).toBeDefined());
+    const request = exported.find((s) => s.kind === 2)!;
+    const body = exported.find((s) => s.name === 'stream body')!;
+    expect(body.parentSpanId).toBe(request.spanId);
+    expect(body.startNs).toBeGreaterThanOrEqual(request.endNs - 1_000_000n);
+    expect(body.endNs - body.startNs).toBeGreaterThan(20_000_000n);
+  });
+
+  it('shows the calls in a Server-Timing header in development, with no collector', async () => {
+    const page = definePage({
+      path: '/dev',
+      head: { title: 'Dev', description: 'Dev.' },
+      load: async () => {
+        await tracedFetch('GET "/me"', `${apiUrl}/me`);
+        return {};
+      },
+      render: () => <p>Dev</p>,
+    });
+    const dev = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env: { NODE_ENV: 'development' } })] });
+    const timing = (await dev.fetch(new Request(`${ORIGIN}/dev`))).headers.get('server-timing');
+    expect(timing).toMatch(/^s0;desc="GET  \/me ";dur=\d+\.\d$/);
+    const prod = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env: { NODE_ENV: 'production' } })] });
+    expect((await prod.fetch(new Request(`${ORIGIN}/dev`))).headers.get('server-timing')).toBeNull();
   });
 });

@@ -585,6 +585,24 @@ describe('text shown while an action runs', () => {
     expect(events).toHaveLength(4);
   });
 
+  // PEX-159: a script asking for JSON got no text, only the whole result at the end.
+  it('streams the text to a script that asks for JSON, then the action’s JSON result', async () => {
+    const json = (question: string, stream: string) =>
+      streamed.fetch(new Request(`${origin}/actions/ask_assistant`, { method: 'POST', body: JSON.stringify({ question }), headers: { origin, 'content-type': 'application/json', accept: 'application/json', 'px-stream': stream } }));
+    const res = await json('yield', '1');
+    expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
+    expect(res.headers.get('px-target')).toBeNull();
+    const events = eventsOf(await res.text());
+    expect(events.slice(0, 3)).toEqual([['append', 'Maple'], ['append', ' Street <b>'], ['replace', 'Oak']]);
+    const plain = await (await json('yield', '')).json();
+    expect(events[3]).toEqual(['done', { status: 200, result: plain }]);
+    expect(plain).toMatchObject({ ok: true, message: 'Answered yield.' });
+    // An action that finishes before any text answers with plain JSON.
+    const quick = await json('quick', '1');
+    expect(quick.headers.get('content-type')).toContain('application/json');
+    expect(await quick.json()).toMatchObject({ ok: true, message: 'Quick answer.' });
+  });
+
   it('names the other regions it added in the last event', async () => {
     const events = eventsOf(await (await ask('yield', { 'px-also': 'badge' })).text());
     const [kind, done] = events.at(-1)!;
@@ -600,10 +618,10 @@ describe('text shown while an action runs', () => {
     expect(await quick.text()).toContain('Quick answer.');
     const plain = await ask('yield', { 'px-stream': '' });
     expect(plain.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    // A form sent without JavaScript, a script asking for JSON, an agent: the whole result, no text on the way.
+    // A form sent without JavaScript, a script asking for JSON without Px-Stream, an agent: the whole result, no text on the way.
     const noScript = await streamed.fetch(new Request(`${origin}/actions/ask_assistant`, { method: 'POST', body: form({ question: 'yield' }), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'px-stream': '1' } }));
     expect(noScript.headers.get('content-type')).not.toContain('event-stream');
-    const json = await ask('yield', { accept: 'application/json' });
+    const json = await ask('yield', { accept: 'application/json', 'px-stream': '' });
     expect(await json.json()).toMatchObject({ ok: true, message: 'Answered yield.' });
   });
 

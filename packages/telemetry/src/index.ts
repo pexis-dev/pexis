@@ -157,6 +157,8 @@ interface ActiveSpan {
   spanId: string;
   sampled: boolean;
   attributes: Record<string, AttributeValue>;
+  /** In development: each child span as a Server-Timing entry. */
+  timings?: string[];
 }
 
 // Kept on globalThis under a registered symbol, so the database and model
@@ -165,8 +167,8 @@ const KEY = Symbol.for('pexis.telemetry');
 interface Tracer {
   /** The span of the current request, if any. */
   current(): ActiveSpan | undefined;
-  /** Records a finished child span of the current request. */
-  child(name: string, kind: 1 | 3, startNs: bigint, endNs: bigint, attributes: Record<string, AttributeValue>, error: boolean): void;
+  /** Records a finished child span of the current request, with the id it was given when it began. */
+  child(name: string, kind: 1 | 3, startNs: bigint, endNs: bigint, attributes: Record<string, AttributeValue>, error: boolean, spanId?: string): void;
 }
 const holder = globalThis as { [KEY]?: Tracer };
 
@@ -245,6 +247,7 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
   // started before there is a span to send: Workers refuse one at startup.
   const onWorkers = (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent === 'Cloudflare-Workers';
   const onLambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
+  const development = env.NODE_ENV === 'development';
   const wait = options.intervalMs ?? (onWorkers ? 1000 : 5000);
   let waiting = false;
   let toldWorkers = false;
@@ -286,10 +289,12 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
       const ctx = peekContext();
       return ctx ? spans.get(ctx) : undefined;
     },
-    child(name, kind, startNs, endNs, attributes, error) {
+    child(name, kind, startNs, endNs, attributes, error, spanId) {
       const parent = this.current();
-      if (!parent?.sampled) return;
-      push({ traceId: parent.traceId, spanId: hex(8), parentSpanId: parent.spanId, name, kind, startNs, endNs, attributes, error });
+      if (!parent) return;
+      if (parent.timings) parent.timings.push(serverTiming(parent.timings.length, name, endNs - startNs));
+      if (!parent.sampled) return;
+      push({ traceId: parent.traceId, spanId: spanId ?? hex(8), parentSpanId: parent.spanId, name, kind, startNs, endNs, attributes, error });
     },
   };
 
@@ -303,17 +308,37 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
         await flush();
       });
       api.use(async (ctx, next) => {
-        if (!exporter) return next();
+        if (!exporter && !development) return next();
         if (onLambda) void flush();
         const parent = parseTraceparent(ctx.request.headers.get('traceparent'));
         const traceId = parent?.traceId ?? hex(16);
-        const span: ActiveSpan = { traceId, spanId: hex(8), sampled: sample(traceId, parent ? parent.sampled : null), attributes: {} };
+        const span: ActiveSpan = { traceId, spanId: hex(8), sampled: exporter ? sample(traceId, parent ? parent.sampled : null) : false, attributes: {}, ...(development ? { timings: [] } : {}) };
         spans.set(ctx, span);
         const start = nowNs();
         let status = 500;
         try {
-          const response = await next();
+          let response = await next();
           status = response.status;
+          if (span.timings?.length) {
+            // Development only: the page's calls in devtools' timing view, no collector needed.
+            const headers = new Headers(response.headers);
+            headers.append('server-timing', span.timings.join(', '));
+            response = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+          }
+          // A streamed page's span ends as its first bytes go out, which is
+          // what the person waited for; the rest of it is a child span.
+          if (span.sampled && response.body && ctx.route.kind === 'page' && ctx.route.page.stream === true) {
+            const sent = nowNs();
+            const ids = { traceId, parentSpanId: span.spanId };
+            response = new Response(
+              response.body.pipeThrough(
+                new TransformStream({
+                  flush: () => push({ ...ids, spanId: hex(8), name: 'stream body', kind: 1, startNs: sent, endNs: nowNs(), attributes: {}, error: false }),
+                }),
+              ),
+              { status: response.status, statusText: response.statusText, headers: response.headers },
+            );
+          }
           return response;
         } finally {
           if (span.sampled) {
@@ -357,6 +382,48 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
       });
     },
   });
+}
+
+/** One Server-Timing entry: a token name, the span's name as its description, and milliseconds. */
+function serverTiming(index: number, name: string, durationNs: bigint): string {
+  const description = name.replace(/["\\\r\n]/g, ' ').slice(0, 100);
+  return `s${index};desc="${description}";dur=${(Number(durationNs) / 1e6).toFixed(1)}`;
+}
+
+/**
+ * fetch(), with the call traced as a child of the request: a client span
+ * named by you, such as "GET /api/me", with the method, the host and the
+ * status, never the path or the query, which can hold ids or tokens. It
+ * sends a `traceparent` header (unless the request has one), so the other
+ * service's spans join the same trace. The span ends when the response's
+ * headers arrive. Outside a traced request it is plain fetch().
+ *
+ * @experimental
+ * @param name What the call is, for the trace: the method and a route pattern, never values.
+ * @param input What fetch() takes.
+ * @param init What fetch() takes.
+ * @returns The response, as fetch() returns it.
+ * @example
+ * ```ts
+ * const res = await tracedFetch('GET /me', `${process.env.ACCOUNTS_API}/me`, { headers: { cookie } });
+ * ```
+ */
+export async function tracedFetch(name: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const tracer = holder[KEY];
+  const parent = tracer?.current();
+  if (!tracer || !parent) return fetch(input, init);
+  const request = new Request(input, init);
+  const spanId = hex(8);
+  if (!request.headers.has('traceparent')) request.headers.set('traceparent', `00-${parent.traceId}-${spanId}-${parent.sampled ? '01' : '00'}`);
+  const start = nowNs();
+  let status = 0;
+  try {
+    const response = await fetch(request);
+    status = response.status;
+    return response;
+  } finally {
+    tracer.child(name, 3, start, nowNs(), { 'http.request.method': request.method, 'server.address': new URL(request.url).hostname, ...(status ? { 'http.response.status_code': status } : {}) }, status === 0 || status >= 500, spanId);
+  }
 }
 
 // --- Wrappers for the database and the model layer ---------------------------------

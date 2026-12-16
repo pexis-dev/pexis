@@ -547,8 +547,12 @@ function partialStream() {
     discard(): void {
       closed = true;
     },
-    /** The reply, sent now; the request's own response follows as the last event. */
-    respond(work: Promise<Response>, target: string, action: string): Response {
+    /**
+     * The reply, sent now; the request's own response follows as the last
+     * event: the fragment for an in-place form (target), or the action's JSON
+     * result for a script (target null).
+     */
+    respond(work: Promise<Response>, target: string | null, action: string): Response {
       // A comment now and then, so a proxy does not close a quiet connection (a long web search).
       heartbeat = setInterval(() => write(': keep-alive\n\n'), 15_000);
       void work
@@ -556,10 +560,15 @@ function partialStream() {
           if (final.headers.has('set-cookie')) {
             console.warn(`[pexis] Action "${action}" set a cookie after it began showing text, so the browser did not get it. Start a session before an action that streams.`);
           }
+          if (target === null) {
+            const result: unknown = (final.headers.get('content-type') ?? '').startsWith('application/json') ? await final.json().catch(() => null) : null;
+            event('done', { status: final.status, result });
+            return;
+          }
           const html = final.headers.get('px-target') === target && (final.headers.get('content-type') ?? '').startsWith('text/html') ? await final.text() : null;
           event('done', { status: final.status, swap: final.headers.get('px-swap'), url: final.headers.get('px-url'), also: final.headers.get('px-also'), html });
         })
-        .catch(() => event('done', { status: 500, swap: null, url: null, also: null, html: null }))
+        .catch(() => event('done', target === null ? { status: 500, result: null } : { status: 500, swap: null, url: null, also: null, html: null }))
         .finally(close);
       return new Response(body, {
         status: 200,
@@ -570,7 +579,7 @@ function partialStream() {
           'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
           // Proxies that buffer replies (nginx) would hold the text back.
           'x-accel-buffering': 'no',
-          'px-target': target,
+          ...(target === null ? {} : { 'px-target': target }),
         },
       });
     },
@@ -1971,8 +1980,11 @@ export function createApp(options: AppOptions): App {
     };
 
     // Text shown while an action runs goes only to the in-place script that asked for it.
-    const streamTarget = route.kind === 'action' && request.headers.get('px-stream') === '1' ? fragmentTarget(ctx, route.action) : null;
-    const partial = streamTarget ? partialStream() : null;
+    const streams = route.kind === 'action' && request.headers.get('px-stream') === '1';
+    const streamTarget = streams ? fragmentTarget(ctx, route.action) : null;
+    // A script that asks for JSON gets the text too, then the JSON result (PEX-159).
+    const streamJson = streams && streamTarget === null && wantsJson(ctx);
+    const partial = streamTarget || streamJson ? partialStream() : null;
     if (partial) ctx.partial = partial.push;
 
     const work = runWithContext(ctx, async () => {
@@ -2005,7 +2017,7 @@ export function createApp(options: AppOptions): App {
       }
     });
     let response: Response;
-    if (partial && streamTarget && route.kind === 'action') {
+    if (partial && route.kind === 'action') {
       const first = await Promise.race([work, partial.started.then(() => null)]);
       if (first) partial.discard();
       response = first ?? partial.respond(work, streamTarget, route.action.name);
