@@ -19,7 +19,7 @@ describe('api.onRender', () => {
       await new Promise((r) => setTimeout(r, 15));
       return <p>Up</p>;
     }
-    const page = definePage({ path: '/shops/:id', head: { title: 'Shop', description: 'A shop.' }, load: async () => ({ name: 'Aster' }), render: () => <Status /> });
+    const page = definePage({ path: '/shops/:id', head: { title: 'Shop', description: 'A shop.' }, load: async () => ({ name: 'Aster' }), render: () => <><h1>Shop</h1><Status /></> });
     const res = await createApp({ origin, pages: [page], plugins: [plugin] }).fetch(new Request(`${origin}/shops/7`));
     expect(await res.text()).toContain('<p>Up</p>');
     expect(events.map((e) => [e.kind, e.name, e.failed])).toEqual([['load', '/shops/:id', false], ['component', 'Status', false]]);

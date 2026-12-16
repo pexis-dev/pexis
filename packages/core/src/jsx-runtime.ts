@@ -204,7 +204,8 @@ export function jsx(type: string | Component, props: Props, _key?: unknown): Mar
     if (result === null || result === undefined) return raw('');
     if (!(result instanceof Promise)) return result;
     // Timed only when a plugin listens (tracing); names only, never props.
-    const listening = type.name ? renderListeners(peekContext()) : undefined;
+    // A fragment only joins its children, which are timed themselves.
+    const listening = type.name && type !== Fragment ? renderListeners(peekContext()) : undefined;
     if (listening) timeRender(listening, 'component', type.name, start, result);
     return handled(result);
   }
