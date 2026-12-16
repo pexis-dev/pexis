@@ -20,7 +20,7 @@
 //
 // A site split into separately deployed areas by URL (each its own app) is
 // still one site to agents: the app that serves /pexis/mcp lists the other
-// areas' tools too, from their /pexis/actions.json, and passes a call to one
+// areas' tools too, from their own /pexis/mcp list, and passes a call to one
 // of them on to that area's own /pexis/mcp, so the area checks everything
 // itself. The client's token goes only to an area that is this same site: one
 // whose published protected-resource metadata names this site's own MCP
@@ -260,6 +260,8 @@ interface AreaTools {
   tools: Map<string, { area: string; tool: Record<string, unknown> }>;
   /** Areas that said they are this same site, so may receive the client's token. */
   sameSite: Set<string>;
+  /** Areas whose own /pexis/mcp needs sign-in even to list tools: a call they may have goes to them. */
+  signedIn: string[];
 }
 
 /** Parses error and scope from a WWW-Authenticate Bearer challenge. */
@@ -311,6 +313,7 @@ export function mcp(options: McpOptions = {}): Plugin {
         const taken = new Set(localTools().map((t) => t.name as string));
         const found = new Map<string, { area: string; tool: Record<string, unknown> }>();
         const sameSite = new Set<string>();
+        const signedIn: string[] = [];
         const resource = `${new URL(api.config.origin).origin}${MCP_PATH}`;
         let complete = true;
         for (const area of areas) {
@@ -324,19 +327,34 @@ export function mcp(options: McpOptions = {}): Plugin {
             console.error(`[pexis] mcp({ areas }): could not read the protected-resource metadata of ${area}:`, (error as Error).message);
           }
           try {
-            const response = await fetch(`${area}/pexis/actions.json`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(AREA_TIMEOUT_MS) });
+            // The area's own MCP list, which names every tool it offers agents,
+            // as this app's does (PEX-161: its /pexis/actions.json lists only what
+            // the caller may run, and this list is shared by every client).
+            const response = await fetch(`${area}${MCP_PATH}`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', accept: 'application/json', 'mcp-protocol-version': AREA_VERSION },
+              body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+              signal: AbortSignal.timeout(AREA_TIMEOUT_MS),
+              redirect: 'error',
+            });
+            if (response.status === 401 || response.status === 403) {
+              signedIn.push(area);
+              continue;
+            }
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const body = (await response.json()) as { tools?: unknown };
-            for (const descriptor of Array.isArray(body.tools) ? body.tools : []) {
+            const body = (await response.json()) as { result?: { tools?: unknown } };
+            const listed = isObject(body.result) && Array.isArray(body.result.tools) ? body.result.tools : [];
+            for (const descriptor of listed) {
               if (!isObject(descriptor) || typeof descriptor.name !== 'string' || !TOOL_NAME.test(descriptor.name)) continue;
               // Approval links belong to the area that staged them, so those tools stay there.
-              if (descriptor.confirm === true) continue;
+              if (descriptor.name === STATUS_TOOL || (typeof descriptor.description === 'string' && descriptor.description.endsWith(NEEDS_APPROVAL))) continue;
               if (taken.has(descriptor.name)) {
                 once(`mcp({ areas }): ${area} and another area both have a tool named "${descriptor.name}"; only the first is offered. Rename one.`);
                 continue;
               }
               taken.add(descriptor.name);
-              const read = descriptor.risk === 'read';
+              const hints = isObject(descriptor.annotations) ? descriptor.annotations : {};
+              const read = hints.readOnlyHint === true;
               found.set(descriptor.name, {
                 area,
                 tool: {
@@ -344,7 +362,7 @@ export function mcp(options: McpOptions = {}): Plugin {
                   title: descriptor.title,
                   description: descriptor.description,
                   inputSchema: descriptor.inputSchema,
-                  annotations: { title: descriptor.title, readOnlyHint: read, destructiveHint: descriptor.risk === 'irreversible', idempotentHint: read },
+                  annotations: { title: descriptor.title, readOnlyHint: read, destructiveHint: hints.destructiveHint === true, idempotentHint: read },
                 },
               });
             }
@@ -354,7 +372,7 @@ export function mcp(options: McpOptions = {}): Plugin {
           }
         }
         // A list with an area missing is tried again on the next request.
-        return { at: complete ? Date.now() : 0, tools: found, sameSite };
+        return { at: complete ? Date.now() : 0, tools: found, sameSite, signedIn };
       }
       async function areaTools(): Promise<AreaTools['tools']> {
         if (areas.length === 0) return new Map();
@@ -467,6 +485,13 @@ export function mcp(options: McpOptions = {}): Plugin {
         if (!action && areas.length) {
           const elsewhere = (await areaTools()).get(name);
           if (elsewhere) return callArea(elsewhere.area, params, ctx);
+          // An area that lists nothing until the client signs in may have it:
+          // it answers with its own sign-in challenge, or runs it.
+          for (const area of remote?.signedIn ?? []) {
+            const answer = await callArea(area, params, ctx);
+            const text = Array.isArray(answer.content) && isObject(answer.content[0]) ? answer.content[0].text : undefined;
+            if (!(answer.isError === true && typeof text === 'string' && text.startsWith('Unknown tool'))) return answer;
+          }
         }
         if (!action || !offered(action)) throw new RpcError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 64)}`, 400);
         const agent = agentOf(ctx);
