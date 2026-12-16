@@ -78,7 +78,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "Serves files from a folder, such as public/, as they are.",
-          "description": "Nothing is read\nuntil a request comes.\n\nOnly GET and HEAD requests for files inside the folder are answered. Paths\nwith \"..\", dotfiles and dotfolders (.env, .git), and HTML files are never\nserved; a page belongs in pages/. Files with a content hash in their name\n(app.3f9a2c1b.css) are cached for a year, others for an hour.\n\nserve() and toNodeHandler() call this for you when given publicDir.",
+          "description": "Nothing is read\nuntil a request comes.\n\nOnly GET and HEAD requests for files inside the folder are answered. Paths\nwith \"..\", dotfiles and dotfolders (.env, .git), and HTML files are never\nserved; a page belongs in pages/. Files with a content hash in their name\n(app.3f9a2c1b.css) are cached for a year, others for an hour. Text files\nof 1 KB or more (CSS, scripts, JSON, SVG and the like) are sent brotli or\ngzip compressed when the client accepts it, compressed once and kept in\nmemory (up to 32 MB).\n\nserve() and toNodeHandler() call this for you when given publicDir.",
           "signatures": [
             {
               "text": "publicFiles(dir: string): PublicFiles",
@@ -334,7 +334,7 @@
           "stability": "plugins",
           "deprecated": null,
           "summary": "Serves files from a folder, such as public/, as they are.",
-          "description": "Nothing is read\nuntil a request comes.\n\nOnly GET and HEAD requests for files inside the folder are answered. Paths\nwith \"..\", dotfiles and dotfolders (.env, .git), and HTML files are never\nserved; a page belongs in pages/. Files with a content hash in their name\n(app.3f9a2c1b.css) are cached for a year, others for an hour.\n\nserve() and toNodeHandler() call this for you when given publicDir.",
+          "description": "Nothing is read\nuntil a request comes.\n\nOnly GET and HEAD requests for files inside the folder are answered. Paths\nwith \"..\", dotfiles and dotfolders (.env, .git), and HTML files are never\nserved; a page belongs in pages/. Files with a content hash in their name\n(app.3f9a2c1b.css) are cached for a year, others for an hour. Text files\nof 1 KB or more (CSS, scripts, JSON, SVG and the like) are sent brotli or\ngzip compressed when the client accepts it, compressed once and kept in\nmemory (up to 32 MB).\n\nserve() and toNodeHandler() call this for you when given publicDir.",
           "signatures": [
             {
               "text": "publicFiles(dir: string): PublicFiles",
