@@ -361,8 +361,10 @@ export interface PageDefinition<P extends string, D> {
   /**
    * Sends the head and the start of the layout as soon as load() finishes,
    * while async components in the page are still working. Put slow data in
-   * async components to benefit. Once streaming has started the status is
-   * 200: an error after that is shown in the page and logged.
+   * async components to benefit. The content then goes out in document
+   * order, each part as soon as it and everything before it is ready, so a
+   * slow component holds up only what follows it. Once streaming has started
+   * the status is 200: an error after that is shown in the page and logged.
    *
    * @experimental
    */

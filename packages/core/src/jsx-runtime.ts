@@ -40,6 +40,20 @@ function handled<T>(promise: Promise<T>): Promise<T> {
   return promise;
 }
 
+/**
+ * The parts of async markup in document order: HTML text and the promises
+ * between it. A streamed page sends each part as soon as it and everything
+ * before it is ready, so one slow component holds up only what follows it
+ * (PEX-157).
+ */
+const PARTS = Symbol.for('pexis.markup-parts');
+type Part = string | Promise<unknown>;
+
+function withParts<T>(promise: Promise<T>, parts: readonly Part[]): Promise<T> {
+  Object.defineProperty(promise, PARTS, { value: parts });
+  return promise;
+}
+
 function collect(child: unknown, out: (string | Promise<string>)[]): void {
   if (child === null || child === undefined || child === false || child === true) return;
   if (Array.isArray(child)) {
@@ -52,7 +66,7 @@ function collect(child: unknown, out: (string | Promise<string>)[]): void {
   }
   if (child instanceof Promise) {
     handled(child);
-    out.push(handled(child.then((value) => join(value))));
+    out.push(withParts(handled(child.then((value) => join(value))), [child]));
     return;
   }
   if (typeof child === 'object' || typeof child === 'function') {
@@ -71,7 +85,7 @@ function renderChildren(children: unknown): Markup {
   const parts: (string | Promise<string>)[] = [];
   collect(children, parts);
   if (parts.every((p): p is string => typeof p === 'string')) return raw(parts.join(''));
-  return handled(Promise.all(parts).then((p) => raw(p.join(''))));
+  return withParts(handled(Promise.all(parts).then((p) => raw(p.join('')))), parts);
 }
 
 function attributes(tag: string, props: Props): string {
@@ -156,7 +170,7 @@ function element(tag: string, props: Props): Markup {
     return raw(`${open}${children ? (children as SafeHtml).value : ''}</${tag}>`);
   }
   const inner = renderChildren(props.children);
-  return isSafeHtml(inner) ? raw(`${open}${inner.value}</${tag}>`) : handled(inner.then((c) => raw(`${open}${c.value}</${tag}>`)));
+  return isSafeHtml(inner) ? raw(`${open}${inner.value}</${tag}>`) : withParts(handled(inner.then((c) => raw(`${open}${c.value}</${tag}>`))), [open, inner, `</${tag}>`]);
 }
 
 /**

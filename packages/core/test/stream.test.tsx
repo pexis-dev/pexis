@@ -54,8 +54,35 @@ describe('streaming pages', () => {
     const whole = await readAll(reader, first);
     // The content's own styles arrive before it, so nothing shows unstyled.
     expect(whole.indexOf('rebeccapurple')).toBeLessThan(whole.indexOf('Guests liked it.'));
-    expect(whole).toMatch(/<main><style nonce="[^"]+" px-sheets="px-[0-9a-z]+">[^<]*rebeccapurple[^<]*<\/style><h1>Menu<\/h1><p class="[^"]+">Guests liked it\.<\/p><\/main><footer>Open daily<\/footer>/);
+    expect(whole).toMatch(/<main><h1>Menu<\/h1><style nonce="[^"]+" px-sheets="px-[0-9a-z]+">[^<]*rebeccapurple[^<]*<\/style><p class="[^"]+">Guests liked it\.<\/p><\/main><footer>Open daily<\/footer>/);
     expect(whole.trimEnd().endsWith('</html>')).toBe(true);
+  });
+
+  // PEX-157: the content went out in one piece, so the cards waited for the status.
+  it('sends the content in document order, each part once it and what comes before are ready', async () => {
+    let openStatus!: () => void;
+    const statusGate = new Promise<void>((r) => (openStatus = r));
+    async function Cards() {
+      await Promise.resolve();
+      return <ul><li>Bookings</li><li>Billing</li></ul>;
+    }
+    async function Status() {
+      await statusGate;
+      return <p>All services are up.</p>;
+    }
+    const page = definePage({ path: '/', stream: true, head: { title: 'Aster', description: 'A restaurant.' }, render: () => <><h1>Home</h1><section><Cards /></section><section><Status /></section><p>Footer note</p></> });
+    const res = await createApp({ origin, layout, pages: [page] }).fetch(new Request(`${origin}/`));
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    // Read until the cards are in, with the status still held up.
+    while (!text.includes('Billing')) text += decoder.decode((await reader.read()).value);
+    expect(text).toContain('<h1>Home</h1><section><ul><li>Bookings</li><li>Billing</li></ul></section><section>');
+    expect(text).not.toContain('All services are up.');
+    expect(text).not.toContain('Footer note');
+    openStatus();
+    const whole = await readAll(reader, text);
+    expect(whole).toContain('<section><p>All services are up.</p></section><p>Footer note</p></main>');
   });
 
   it('gives the same content as the whole page', async () => {

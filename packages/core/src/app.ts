@@ -8,6 +8,7 @@ import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { INTERNAL_REQUEST, isInternalRequest, memoryRateStore, rateLimiter, type RateLimiter, type RateLimitStore } from './rate-limit.js';
 import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
+import { streamMarkup } from './stream-markup.js';
 import { checkFileContents, fillOnce, hasRequestOptions, isFieldKey, listBounds, loadOptions, unknownKeys, validate } from './schema.js';
 import { updateRows } from './rows.js';
 import {
@@ -1086,19 +1087,33 @@ export function createApp(options: AppOptions): App {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         controller.enqueue(encoder.encode(start));
-        let content: string;
+        // The content in document order, each part as soon as it and what
+        // comes before it is ready, so a slow section holds up only what
+        // follows it (PEX-157). Styles a part first uses go just before it.
+        let pending = '';
+        let list = showsList(shell);
+        const send = () => {
+          if (!pending) return;
+          const late = usedStyles(ctx, hasContextStorage()).filter((s) => !sentStyles.has(s));
+          for (const sheet of late) sentStyles.add(sheet);
+          const lateCss = late.length ? `<style nonce="${ctx.nonce}" px-sheets="${sheetNames(late)}">${late.map((s) => s.text).join('')}</style>` : '';
+          controller.enqueue(encoder.encode(lateCss + pending));
+          pending = '';
+        };
         try {
-          content = await renderToString(doc.body);
+          await streamMarkup(doc.body, (part) => {
+            if (!list && showsList(part)) list = true;
+            pending += part;
+          }, send);
         } catch (error) {
           // The status has already gone out: say so in the page instead.
           console.error(`[pexis] Streaming ${routeLabel(ctx.route)} failed after it started:`, error);
-          content = '<p role="alert">Part of this page could not be shown. Please try again in a moment.</p>';
+          pending += '<p role="alert">Part of this page could not be shown. Please try again in a moment.</p>';
         }
-        const late = usedStyles(ctx, hasContextStorage()).filter((s) => !sentStyles.has(s));
-        const lateCss = late.length ? `<style nonce="${ctx.nonce}" px-sheets="${sheetNames(late)}">${late.map((s) => s.text).join('')}</style>` : '';
+        send();
         const ends = (await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))))).filter(Boolean);
-        if (showsList(content) || showsList(shell)) ends.unshift(rowsScriptTag(ctx));
-        controller.enqueue(encoder.encode(`${lateCss}${content}${shell.slice(at + MARKER.length)}\n${ends.join('\n')}${ends.length ? '\n' : ''}</body>\n</html>\n`));
+        if (list) ends.unshift(rowsScriptTag(ctx));
+        controller.enqueue(encoder.encode(`${shell.slice(at + MARKER.length)}\n${ends.join('\n')}${ends.length ? '\n' : ''}</body>\n</html>\n`));
         controller.close();
       },
     });
