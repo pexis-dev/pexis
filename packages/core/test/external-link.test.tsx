@@ -39,11 +39,19 @@ const post = (name: string, headers: Record<string, string> = {}, body: Record<s
   app.fetch(new Request(`${origin}/actions/${name}`, { method: 'POST', body: new URLSearchParams(body), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers } }));
 
 describe('a link to another site from an action', () => {
-  it('sends a plain form post there with 303, and leaves no notice behind', async () => {
+  // PEX-148: a 303 to another site falls under form-action, which stays 'self'.
+  it('sends a plain form post on from a page of this site, and leaves no notice behind', async () => {
     const res = await post('connect_github');
-    expect(res.status).toBe(303);
-    expect(res.headers.get('location')).toBe(INSTALL);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
     expect(res.headers.get('set-cookie')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
+    const page = await res.text();
+    const escaped = INSTALL.replaceAll('&', '&amp;');
+    expect(page).toContain(`<meta http-equiv="refresh" content="0; url=${escaped}">`);
+    expect(page).toContain(`<a href="${escaped}" rel="noreferrer">continue to ${new URL(INSTALL).host}</a>`);
+    expect(page).toContain('<h1>Install on GitHub</h1>');
   });
 
   it('gives agents and scripts the URL, and keeps a form sent in place on its page with the link', async () => {

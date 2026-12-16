@@ -1121,6 +1121,15 @@ export function createApp(options: AppOptions): App {
     return new Response(page, { status: doc.status, headers: documentHeaders(ctx, doc) });
   }
 
+  /** The page a form's result goes on to another site from (PEX-148). */
+  function continuePage(ctx: Context, link: { href: string; text: string }): Promise<Response> {
+    const host = new URL(link.href).host;
+    const body = html`<h1>${link.text}</h1>
+<p>Taking you to ${host}. If nothing happens, <a href="${link.href}" rel="noreferrer">continue to ${host}</a>.</p>`;
+    return documentResponse(ctx, { head: { title: link.text, description: `Continues to ${host}.`, extra: html`<meta http-equiv="refresh" content="0; url=${link.href}">
+<meta name="referrer" content="no-referrer">` }, body, layout: appLayout, lang: config.lang, index: false, status: 200 });
+  }
+
   function simplePage(ctx: Context, status: number, title: string, description: string, body: SafeHtml): Promise<Response> {
     return documentResponse(ctx, { head: { title, description }, body, layout: appLayout, lang: config.lang, index: false, status });
   }
@@ -1640,7 +1649,16 @@ export function createApp(options: AppOptions): App {
       : back
         ? encodeNotice({ ...noticeFor(action, outcome), ...(near ? { near } : {}) })
         : '';
-    const response = back && notice.length <= NOTICE_MAX * 2
+    // Browsers apply form-action to a form's redirects, so a 303 to another
+    // site is blocked unless every host on the way is listed, and a person's
+    // own sign-in or ticketing host cannot be known in advance (PEX-148). The
+    // form's navigation ends on this short page of the site instead, which
+    // goes on by itself (a refresh, which replaces it in history, so Back
+    // skips it) and holds a plain link for when it does not.
+    const awayTo = forward && outcome.kind === 'done' && outcome.result.link?.external ? outcome.result.link : null;
+    const response = awayTo
+      ? await continuePage(ctx, awayTo)
+      : back && notice.length <= NOTICE_MAX * 2
       ? new Response(null, { status: 303, headers: { location: back, ...(notice ? { 'set-cookie': noticeCookie(config.origin, notice, 60) } : {}) } })
       : viaJson
         ? actionJson(outcome, ctx)

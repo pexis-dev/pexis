@@ -30,7 +30,9 @@ export interface ActionResult {
    * shown once, instead of showing the message with the link. A form sent
    * in place stays on the page and shows the link in the message. Agents and
    * scripts get the link as usual. A link to another site (`external`) is
-   * followed without the message, which that site cannot show.
+   * followed without the message, which that site cannot show, from a short
+   * page of this site that goes on by itself, so the Content Security
+   * Policy's `form-action` can stay `'self'`.
    */
   redirect?: boolean;
 }

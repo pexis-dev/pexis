@@ -63,6 +63,17 @@ const postIt = defineAction({
   run: () => ({ message: 'Your browser is ready.', link: { href: '/browser?id=7', text: 'Open your browser' }, redirect: true }),
 });
 const postPage = definePage({ path: '/post', head: { title: 'Post', description: 'Post a listing.' }, render: () => html`<h1>Post</h1>${Region({ id: 'post', children: ActionForm({ action: postIt, target: 'post' }) })}${ActionForm({ action: postIt, submitLabel: 'Post and open it' })}` });
+// Goes on to another origin, the demo at 3931 (PEX-148).
+const connectElsewhere = defineAction({
+  name: 'connect_elsewhere',
+  title: 'Connect elsewhere',
+  description: 'Finishes on another site.',
+  risk: 'write',
+  public: true,
+  input: {},
+  run: () => ({ message: 'Finish there.', link: { href: 'http://localhost:3931/?from=connect', text: 'Finish on the other site', external: true }, redirect: true }),
+});
+const connectPage = definePage({ path: '/connect', head: { title: 'Connect', description: 'Connect another site.' }, render: () => html`<h1>Connect</h1>${ActionForm({ action: connectElsewhere })}` });
 const browserPage = definePage({ path: '/browser', head: { title: 'Browser', description: 'Your browser.' }, render: () => html`<h1>Your browser</h1>` });
 
 // A long grid of cards that update in place, one form each, as a listings
@@ -277,8 +288,8 @@ const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [livePage, liveInPlace, postPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage, boardPage],
-  actions: [touch, postIt, saveListing, shortlistDeal, moveBack, addRow, askAssistant, postToBoard],
+  pages: [livePage, liveInPlace, postPage, connectPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage, boardPage],
+  actions: [touch, postIt, connectElsewhere, saveListing, shortlistDeal, moveBack, addRow, askAssistant, postToBoard],
   plugins: [live([counter, news, menus, postsLive, postsFallback]), inPlace(), models({ large: writer }), sessions(), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });
 

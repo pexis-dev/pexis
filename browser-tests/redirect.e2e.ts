@@ -24,3 +24,21 @@ test('the same result sent in place stays on the page, with the link in the mess
   await message.getByRole('link', { name: 'Open your browser' }).click();
   await expect(page).toHaveURL('http://localhost:3932/browser?id=7');
 });
+
+// PEX-148: browsers apply form-action to a form's redirects, so a 303 to
+// another site was blocked under form-action 'self'. The form's navigation now
+// ends on a page of this site, which goes on by itself.
+test('a result that goes on to another site gets there with form-action kept to self', async ({ page }) => {
+  const blocked: string[] = [];
+  page.on('console', (message) => {
+    if (/form-action|Content Security Policy/i.test(message.text())) blocked.push(message.text());
+  });
+  const response = await page.goto('http://localhost:3932/connect');
+  expect(response!.headers()['content-security-policy']).toContain("form-action 'self'");
+  await page.getByRole('button', { name: 'Connect elsewhere' }).click();
+  await expect(page).toHaveURL('http://localhost:3931/?from=connect');
+  expect(blocked).toEqual([]);
+  // Back skips the page that went on, to the form.
+  await page.goBack();
+  await expect(page).toHaveURL('http://localhost:3932/connect');
+});
