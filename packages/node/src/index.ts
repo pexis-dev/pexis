@@ -204,6 +204,13 @@ function drained(res: ServerResponse): Promise<void> {
  */
 export const hostName = hostFromHeader;
 
+/** How many Host headers a request sent; rawHeaders keeps every one, as name and value pairs. */
+function hostCount(rawHeaders: string[]): number {
+  let count = 0;
+  for (let i = 0; i < rawHeaders.length; i += 2) if (rawHeaders[i]!.toLowerCase() === 'host') count++;
+  return count;
+}
+
 function toRequest(req: IncomingMessage, base: string): Request {
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
@@ -292,6 +299,9 @@ function nodeResponder(app: Servable, options: ServeOptions & { listening?: stri
       const given = req.headers[ORIGIN_SECRET];
       if (typeof given !== 'string' || !sameSecret(given, secret)) return { refuse: 403, message: 'Blocked request: this server answers only through its proxy.' };
     }
+    // Node keeps the first Host and drops the rest, while a proxy in front may
+    // read another, so the two would disagree on the host. RFC 9112 requires 400.
+    if (hostCount(req.rawHeaders) > 1) return { refuse: 400, message: 'Bad request: more than one Host header.' };
     const host = hostName(req.headers.host);
     if (!host || !(allowed.has(host) || viaProxy(host))) {
       return { refuse: 403, message: `Blocked request: this server does not answer to the host "${String(req.headers.host ?? '').slice(0, 100)}". Add it to allowedHosts if it is yours.` };

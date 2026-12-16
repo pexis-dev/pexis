@@ -5,6 +5,7 @@ What was built, in order, with the decisions made at the time. The first publish
 ## Unreleased
 
 - **`@pexis/node` answers `TRACE` with 501 instead of 500.** The Fetch standard forbids `TRACE`, `TRACK` and `CONNECT` in a `Request`, so building one threw: each such request got "Internal server error" and wrote a stack trace to the server's log, which anyone could repeat to flood it. Now the server refuses them before building a request, with nothing logged; mounted as middleware, it passes them on to the next handler.
+- **`@pexis/node` refuses a request with two Host headers.** Node kept the first and dropped the rest, while a proxy in front could read another, so the two could disagree on which site was asked for. Such a request now gets 400, as RFC 9112 requires; mounted as middleware, it is passed on.
 
 ## 0.1.21 (2026-12-14)
 

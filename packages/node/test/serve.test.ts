@@ -120,6 +120,19 @@ describe('serve: request URL', () => {
     await new Promise((r) => server.close(r));
   });
 
+  it('refuses a request with two Host headers, which a proxy in front might read differently', async () => {
+    const server = serve(() => new Response('ok'), { port: 0, hostname: '127.0.0.1' });
+    await new Promise<void>((r) => server.once('listening', r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      expect(await rawRequest(port, `GET / HTTP/1.1\r\nHost: localhost:${port}\r\nHost: evil.example`)).toMatch(/^HTTP\/1\.1 400/);
+      expect(await rawRequest(port, `GET / HTTP/1.1\r\nHost: localhost:${port}\r\nhost: localhost:${port}`)).toMatch(/^HTTP\/1\.1 400/);
+      expect(await rawRequest(port, `GET / HTTP/1.1\r\nHost: localhost:${port}`)).toMatch(/^HTTP\/1\.1 200/);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+
   it('refuses a Host header whose port no URL can hold, with 400 and no stack trace', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const server = serve(() => new Response('ok'), { port: 0, hostname: '127.0.0.1' });

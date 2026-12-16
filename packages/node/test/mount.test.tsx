@@ -99,6 +99,23 @@ describe('toNodeHandler: requests that must not end the process', () => {
     }
   });
 
+  it('passes on a request with two Host headers, and refuses it with 400 alone', async () => {
+    const app = createApp({ origin: 'http://localhost', pages: [page] });
+    const { port, close } = await mount(toNodeHandler(app));
+    try {
+      expect(await rawRequest(port, 'GET /book HTTP/1.1\r\nHost: localhost\r\nHost: evil.example')).toMatch(/The existing site$/);
+    } finally {
+      await close();
+    }
+    const alone = createServer(toNodeHandler(app));
+    await new Promise<void>((resolve) => alone.listen(0, '127.0.0.1', resolve));
+    try {
+      expect(await rawRequest((alone.address() as { port: number }).port, 'GET /book HTTP/1.1\r\nHost: localhost\r\nHost: evil.example')).toMatch(/^HTTP\/1\.1 400/);
+    } finally {
+      await new Promise<void>((resolve) => alone.close(() => resolve()));
+    }
+  });
+
   it('passes on methods no Request can carry (TRACE), and refuses them with 501 alone', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const app = createApp({ origin: 'http://localhost', pages: [page] });
