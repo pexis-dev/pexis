@@ -110,7 +110,9 @@ export function openApiDocument(actions: readonly Action[], origin: string, opti
 /**
  * Serves an OpenAPI 3.1 description of the app's actions at
  * /pexis/openapi.json, built from the same definitions as the forms and the
- * agent tools, so the three never disagree.
+ * agent tools, so the three never disagree. Each caller sees the public
+ * actions and those whose `permission` allows them, asked about the caller
+ * alone, so a staff-only app describes its staff actions only to staff.
  *
  * @param options The document's title, version and description.
  * @example
@@ -123,10 +125,18 @@ export function openapi(options: OpenApiOptions = {}): Plugin {
     name: 'openapi',
     setup(api) {
       let cached: string | undefined;
-      api.route('GET', '/pexis/openapi.json', () => {
-        // Actions are fixed once the app is created, so build the document once.
-        cached ??= JSON.stringify(openApiDocument(api.actions(), api.config.origin, options));
-        return new Response(cached, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+      api.route('GET', '/pexis/openapi.json', async (ctx) => {
+        const actions = api.actions();
+        // With no permission checks, everyone gets the same document: build it once.
+        if (!actions.some((a) => a.permission)) {
+          cached ??= JSON.stringify(openApiDocument(actions, api.config.origin, options));
+          return new Response(cached, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+        }
+        // Otherwise only what this caller may run (PEX-162), as /pexis/actions.json
+        // does: signed out, a staff-only app describes no staff action.
+        const allowed = await Promise.all(actions.map(async (a) => !a.permission || (await Promise.resolve().then(() => a.permission!(ctx, undefined)).then(Boolean, () => false))));
+        const body = JSON.stringify(openApiDocument(actions.filter((_, i) => allowed[i]), api.config.origin, options));
+        return new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' } });
       });
     },
   });

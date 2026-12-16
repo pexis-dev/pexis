@@ -123,3 +123,20 @@ describe('a field the page supplies (hidden: true)', () => {
     expect(calls).toEqual([{ product: 'petros', access: 'read' }]);
   });
 });
+
+// PEX-162: once installed, the document described every staff action to anyone.
+describe('the document for a caller', () => {
+  it('describes only the actions whose permission allows this caller, and is not shared by caches', async () => {
+    const origin = 'https://shop.example';
+    const refund = defineAction({ name: 'refund', title: 'Refund', description: 'Refunds an order.', risk: 'write', permission: (ctx) => (ctx.request.headers.get('cookie') ?? '').includes('staff=1'), input: { order: field.text({ label: 'Order' }) }, run: () => ({ message: 'Refunded.' }) });
+    const hours = defineAction({ name: 'hours', title: 'Hours', description: 'Opening hours.', risk: 'read', public: true, input: {}, run: () => ({ message: 'Nine to five.' }) });
+    const app = createApp({ origin, actions: [refund, hours], plugins: [openapi()] });
+    const doc = async (cookie?: string) => {
+      const res = await app.fetch(new Request(`${origin}/pexis/openapi.json`, { headers: cookie ? { cookie } : {} }));
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      return Object.keys((await res.json()).paths);
+    };
+    expect(await doc()).toEqual(['/actions/hours']);
+    expect(await doc('staff=1')).toEqual(['/actions/refund', '/actions/hours']);
+  });
+});

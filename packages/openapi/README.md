@@ -18,7 +18,7 @@ import { openapi } from '@pexis/openapi';
 createApp({ plugins: [openapi({ title: 'Aster', version: '1.0.0' })] });
 ```
 
-Generated from the same action definitions as the forms and agent tools, so the three never disagree. People-only actions (`agents: false`) are left out.
+Generated from the same action definitions as the forms and agent tools, so the three never disagree. People-only actions (`agents: false`) are left out. Each caller sees the public actions and those whose `permission` allows them, so a staff-only app describes its staff actions only to signed-in staff; such a document is sent `private, no-store`.
 
 ## More
 
