@@ -12,7 +12,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "Serves an OpenAPI 3.1 description of the app's actions at /pexis/openapi.json, built from the same definitions as the forms and the agent tools, so the three never disagree.",
-          "description": "",
+          "description": "Each caller sees the public\nactions and those whose `permission` allows them, asked about the caller\nalone, so a staff-only app describes its staff actions only to staff.",
           "signatures": [
             {
               "text": "openapi(options?: OpenApiOptions): Plugin",
