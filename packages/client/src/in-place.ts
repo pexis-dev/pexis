@@ -86,9 +86,29 @@ export function updateInPlace(doc: Document = document): void {
   // only as far as needed to show the element, never to put it at the center
   // or the top: the person stays where they were on a long page.
   function focusOn(el: HTMLElement): void {
+    reveal(el);
     if (!el.hasAttribute('tabindex') && el.tabIndex < 0) el.setAttribute('tabindex', '-1');
     el.focus({ preventScroll: true });
     el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // The region comes back as the server renders it, so a <details> or a
+  // dialog the form was in is closed again, with the message and the errors
+  // inside, out of sight and out of focus's reach (PEX-154): open each one
+  // around the element focus is going to.
+  function reveal(el: HTMLElement): void {
+    for (let at: HTMLElement | null = el.parentElement; at; at = at.parentElement) {
+      // By tag name, since the page's own element classes may differ from this script's realm.
+      if (at.tagName === 'DETAILS' && !at.hasAttribute('open')) at.setAttribute('open', '');
+      else if (at.tagName === 'DIALOG' && !at.hasAttribute('open')) {
+        const dialog = at as HTMLDialogElement;
+        try {
+          dialog.showModal();
+        } catch {
+          dialog.setAttribute('open', '');
+        }
+      }
+    }
   }
 
   // The message goes just above the form that was sent, which stays as the

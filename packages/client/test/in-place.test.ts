@@ -114,6 +114,22 @@ describe('updateInPlace', () => {
     expect(document.activeElement).toBe(region.querySelector('.px-result'));
   });
 
+  // PEX-154: the region comes back with its panel closed, the answer out of sight.
+  it('opens a closed <details> around the field with an error, or around the message', async () => {
+    fetchMock.mockResolvedValue(reply(`<details><summary>Edit</summary><p class="px-result" data-kind="error" tabindex="-1">Some values need fixing.</p>${fragmentForm('', true)}</details>`, { status: 422 }));
+    submit('#note form');
+    await settle();
+    expect(document.activeElement).toBe(document.getElementById('note-title'));
+    expect(document.querySelector('#note details')!.hasAttribute('open')).toBe(true);
+
+    document.body.innerHTML = page;
+    fetchMock.mockResolvedValue(reply(`<details><summary>Edit</summary><p class="px-result" data-kind="ok" tabindex="-1">Saved.</p>${fragmentForm('Kept')}</details>`));
+    submit('#note form');
+    await settle();
+    expect(document.activeElement!.textContent).toBe('Saved.');
+    expect(document.querySelector('#note details')!.hasAttribute('open')).toBe(true);
+  });
+
   it('moves focus to the first field with an error', async () => {
     fetchMock.mockResolvedValue(reply(`<p class="px-result" data-kind="error" tabindex="-1">Some values need fixing.</p>${fragmentForm('', true)}`, { status: 422 }));
     submit('#note form');
