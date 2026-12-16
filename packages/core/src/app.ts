@@ -1822,6 +1822,22 @@ export function createApp(options: AppOptions): App {
     return new Response(response.body, { status: finalStatus, statusText: finalStatus === response.status ? response.statusText : '', headers: merged });
   }
 
+  /**
+   * An answer to a request that carried a cookie or credentials, or that sets
+   * a cookie, may be one person's: a page showing who is signed in, say. With
+   * no Cache-Control a browser may keep it, so Back after signing out shows
+   * the last person's page (PEX-152). Such an answer is private and not
+   * stored unless what made it set its own Cache-Control.
+   */
+  function withPersonalCaching(request: Request, response: Response): Response {
+    if (response.headers.has('cache-control')) return response;
+    const personal = request.headers.has('cookie') || request.headers.has('authorization') || response.headers.has('set-cookie');
+    if (!personal) return response;
+    const headers = new Headers(response.headers);
+    headers.set('cache-control', 'private, no-store');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  }
+
   /** Headers every response gets, whatever made it: HTML pages already have the full set. */
   function withBaselineHeaders(response: Response): Response {
     const missing: [string, string][] = [];
@@ -1943,7 +1959,7 @@ export function createApp(options: AppOptions): App {
       if (first) partial.discard();
       response = first ?? partial.respond(work, streamTarget, route.action.name);
     } else response = await work;
-    response = withBaselineHeaders(response);
+    response = withBaselineHeaders(withPersonalCaching(request, response));
     if (cors) response = cors.decorate(request, url.pathname, response);
     if (request.method === 'HEAD') response = new Response(null, { status: response.status, headers: response.headers });
     return response;
