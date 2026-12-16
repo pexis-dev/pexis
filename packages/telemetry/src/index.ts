@@ -316,6 +316,8 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
         spans.set(ctx, span);
         const start = nowNs();
         let status = 500;
+        // Set for a streamed page: when its first bytes went out, which ends the request's span.
+        let firstBytes: bigint | undefined;
         try {
           let response = await next();
           status = response.status;
@@ -329,6 +331,7 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
           // what the person waited for; the rest of it is a child span.
           if (span.sampled && response.body && ctx.route.kind === 'page' && ctx.route.page.stream === true) {
             const sent = nowNs();
+            firstBytes = sent;
             const ids = { traceId, parentSpanId: span.spanId };
             response = new Response(
               response.body.pipeThrough(
@@ -352,7 +355,7 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
               name: `${ctx.request.method} ${route ?? 'unmatched'}`,
               kind: 2,
               startNs: start,
-              endNs: nowNs(),
+              endNs: firstBytes ?? nowNs(),
               attributes: {
                 'http.request.method': ctx.request.method,
                 ...(route ? { 'http.route': route } : {}),

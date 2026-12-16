@@ -297,7 +297,7 @@ describe('calls to other services', () => {
     const request = exported.find((s) => s.kind === 2)!;
     const body = exported.find((s) => s.name === 'stream body')!;
     expect(body.parentSpanId).toBe(request.spanId);
-    expect(body.startNs).toBeGreaterThanOrEqual(request.endNs - 1_000_000n);
+    expect(body.startNs).toBe(request.endNs);
     expect(body.endNs - body.startNs).toBeGreaterThan(20_000_000n);
   });
 
