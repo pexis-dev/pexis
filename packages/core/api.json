@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/core",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "entries": [
     {
       "import": "@pexis/core",
@@ -3772,6 +3772,114 @@
           "references": []
         },
         {
+          "name": "Later",
+          "kind": "component",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A section of a page with stream: true that may come late.",
+          "description": "Its fallback is\nsent in its place at once, and the rest of the page goes on; the content\nfollows at the end of the same response and is moved into place. Without\nJavaScript the content shows at the end of the page, so make the fallback\nsay where to find it, or link to a page with it.\n\nSearch engines, the Markdown copies, agents and in-place updates get the\ncontent in place, as if there were no <Later>. On a page without stream:\ntrue it does nothing.",
+          "signatures": [
+            {
+              "text": "Later({ fallback, children, as, ...rest }: LaterProps): SafeHtml | Promise<SafeHtml>",
+              "parameters": [
+                {
+                  "name": "props",
+                  "type": "LaterProps",
+                  "required": true,
+                  "default": null,
+                  "description": "The fallback, the content, and the element to render.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "SafeHtml | Promise<SafeHtml>",
+                "description": null
+              }
+            }
+          ],
+          "examples": [
+            {
+              "code": "<Later fallback={<p>Checking the status… <a href=\"/status\">See the status page</a></p>}>\n  <ServiceStatus />\n</Later>"
+            }
+          ],
+          "see": [],
+          "references": [
+            "LaterProps",
+            "SafeHtml"
+          ]
+        },
+        {
+          "name": "LaterProps",
+          "kind": "interface",
+          "stability": "stable",
+          "deprecated": null,
+          "summary": "The props of <Later>.",
+          "description": "",
+          "members": [
+            {
+              "name": "fallback",
+              "type": "Child",
+              "required": true,
+              "default": null,
+              "description": "What shows until the content is ready: a short message, or a link to where the content is.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "children",
+              "type": "Child",
+              "required": false,
+              "default": null,
+              "description": "The content, usually an async component.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "as",
+              "type": "'div' | 'section' | 'article' | 'aside'",
+              "required": false,
+              "default": null,
+              "description": "The element to render. Default div.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "class",
+              "type": "string | StyleSheet | readonly (string | StyleSheet | false | null | undefined)[]",
+              "required": false,
+              "default": null,
+              "description": "Classes: a string, a css`` sheet, or a list of them.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "aria-label",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "A name for the section, when it is a landmark.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "aria-labelledby",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The id of the element that names the section.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Child",
+            "StyleSheet"
+          ]
+        },
+        {
           "name": "Layout",
           "kind": "interface",
           "stability": "stable",
@@ -4689,6 +4797,15 @@
               "deprecated": null
             },
             {
+              "name": "onRender",
+              "type": "(listener: (event: RenderEvent) => void): void",
+              "required": true,
+              "default": null,
+              "description": "Listen to how long each page's load() and async components take, for\ntracing. Without a listener nothing is timed.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
               "name": "recordAgentWrites",
               "type": "(recorder: AgentWriteRecorder): void",
               "required": true,
@@ -4848,6 +4965,7 @@
             "Page",
             "RateLimitRule",
             "RateLimiter",
+            "RenderEvent",
             "Rewrite",
             "RouteHandler",
             "RouteOptions"
@@ -5414,6 +5532,55 @@
             "Action",
             "ToolDescriptor"
           ]
+        },
+        {
+          "name": "RenderEvent",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "What api.onRender listeners receive: how long a page's load() or one of its async components took.",
+          "description": "Names only, never data.",
+          "members": [
+            {
+              "name": "kind",
+              "type": "'load' | 'component'",
+              "required": true,
+              "default": null,
+              "description": "\"load\" for a page's load(), \"component\" for an async component.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The page's path pattern for \"load\"; the component function's name for \"component\".",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "durationMs",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How long it took, in milliseconds.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "failed",
+              "type": "boolean",
+              "required": true,
+              "default": null,
+              "description": "Whether it threw.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
         },
         {
           "name": "renderForm",

@@ -301,6 +301,64 @@ describe('calls to other services', () => {
     expect(body.endNs - body.startNs).toBeGreaterThan(20_000_000n);
   });
 
+  // PEX-158: a trace said the request was slow, not which part of the page.
+  it('traces a page’s load and each async component as child spans, by name only', async () => {
+    const exported: SpanData[] = [];
+    async function Status() {
+      await new Promise((r) => setTimeout(r, 25));
+      return <p>Up</p>;
+    }
+    async function Broken(): Promise<never> {
+      await Promise.resolve();
+      throw new Error('down');
+    }
+    function Cards() {
+      return <p>Cards</p>;
+    }
+    const page = definePage({
+      path: '/home/:id',
+      head: { title: 'Home', description: 'Home.' },
+      load: async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        return { secret: 'value-never-traced' };
+      },
+      render: () => <><Cards /><Status /></>,
+    });
+    const broken = definePage({ path: '/broken', head: { title: 'Broken', description: 'Broken.' }, render: () => <Broken /> });
+    const app = createApp({ origin: ORIGIN, pages: [page, broken], plugins: [telemetry({ env, export: async (spans) => void exported.push(...spans), intervalMs: 1 })] });
+    await (await app.fetch(new Request(`${ORIGIN}/home/42`))).text();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await app.fetch(new Request(`${ORIGIN}/broken`));
+    vi.restoreAllMocks();
+    await vi.waitFor(() => expect(exported.find((s) => s.name === 'render Broken')).toBeDefined());
+    const request = exported.find((s) => s.name === 'GET /home/:id')!;
+    const load = exported.find((s) => s.name === 'load /home/:id')!;
+    const status = exported.find((s) => s.name === 'render Status')!;
+    expect(load.parentSpanId).toBe(request.spanId);
+    expect(load.attributes).toEqual({ 'pexis.render.kind': 'load' });
+    expect(load.endNs - load.startNs).toBeGreaterThan(5_000_000n);
+    expect(status.parentSpanId).toBe(request.spanId);
+    expect(status.endNs - status.startNs).toBeGreaterThan(20_000_000n);
+    expect(status.error).toBe(false);
+    // Only async components: a plain one takes no time worth a span.
+    expect(exported.find((s) => s.name === 'render Cards')).toBeUndefined();
+    expect(exported.find((s) => s.name === 'render Broken')!.error).toBe(true);
+    expect(JSON.stringify(exported, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).not.toMatch(/value-never-traced|\/home\/42/);
+  });
+
+  it('times nothing when telemetry has nowhere to send', async () => {
+    const seen: string[] = [];
+    const listen = definePlugin({ name: 'listen', setup: (api) => api.onRender((event) => void seen.push(event.name)) });
+    async function Status() {
+      await Promise.resolve();
+      return <p>Up</p>;
+    }
+    const page = definePage({ path: '/', head: { title: 'Home', description: 'Home.' }, render: () => <Status /> });
+    await (await createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env: {} })] }).fetch(new Request(`${ORIGIN}/`))).text();
+    await (await createApp({ origin: ORIGIN, pages: [page], plugins: [listen] }).fetch(new Request(`${ORIGIN}/`))).text();
+    expect(seen).toEqual(['Status']);
+  });
+
   it('shows the calls in a Server-Timing header in development, with no collector', async () => {
     const page = definePage({
       path: '/dev',
@@ -313,7 +371,7 @@ describe('calls to other services', () => {
     });
     const dev = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env: { NODE_ENV: 'development' } })] });
     const timing = (await dev.fetch(new Request(`${ORIGIN}/dev`))).headers.get('server-timing');
-    expect(timing).toMatch(/^s0;desc="GET  \/me ";dur=\d+\.\d$/);
+    expect(timing).toMatch(/^s0;desc="GET  \/me ";dur=\d+\.\d, s1;desc="load \/dev";dur=\d+\.\d$/);
     const prod = createApp({ origin: ORIGIN, pages: [page], plugins: [telemetry({ env: { NODE_ENV: 'production' } })] });
     expect((await prod.fetch(new Request(`${ORIGIN}/dev`))).headers.get('server-timing')).toBeNull();
   });

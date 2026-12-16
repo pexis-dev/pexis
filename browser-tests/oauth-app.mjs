@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { oauthServer } from '@pexis/auth/server';
 import { defineLive, live } from '@pexis/client/live';
-import { ActionForm, createApp, css, defineAction, definePage, definePlugin, field, globalCss, html, Region } from '@pexis/core';
+import { ActionForm, createApp, css, defineAction, definePage, definePlugin, field, globalCss, html, Later, Region } from '@pexis/core';
 import { FragmentToken, fragmentTokens, inPlace } from '@pexis/client/plugin';
 import { models, text } from '@pexis/models';
 import { serve } from '@pexis/node';
@@ -58,6 +58,18 @@ const verifyPage = definePage({
   path: '/verify',
   head: { title: 'Verify your email', description: 'Finishes an emailed link.' },
   render: async () => html`<h1>Verify your email</h1>${await FragmentToken({ action: verifyEmail, field: 'token', children: html`<p>Turn on JavaScript and open the link again.</p>` })}`,
+});
+
+// A streamed page with a section that comes late (PEX-157).
+async function slowStatus() {
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  return html`<p>All services are up.</p>`;
+}
+const laterPage = definePage({
+  path: '/later',
+  stream: true,
+  head: { title: 'Later', description: 'A section that comes late.' },
+  render: async () => html`<h1>Home</h1>${await Later({ as: 'section', 'aria-label': 'Status', fallback: html`<p>Checking the status…</p>`, children: slowStatus() })}<p>Your products</p>`,
 });
 
 // A live region for the browser tests: a counter that goes up on each update.
@@ -311,7 +323,7 @@ const app = createApp({
   origin,
   // Tall cards, so the grid is longer than the window.
   styles: [globalCss`article p { min-height: 12rem; }`],
-  pages: [verifyPage, livePage, liveInPlace, postPage, connectPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage, boardPage],
+  pages: [verifyPage, livePage, liveInPlace, postPage, connectPage, browserPage, cardsPage, dealsPage, firstRowPage, firstLivePage, menusPage, assistantPage, boardPage, laterPage],
   actions: [verifyEmail, touch, postIt, connectElsewhere, saveListing, shortlistDeal, moveBack, addRow, askAssistant, postToBoard],
   plugins: [fragmentTokens(), live([counter, news, menus, postsLive, postsFallback]), inPlace(), models({ large: writer }), sessions({ idleSeconds: (user) => (user?.id === 'brief' ? 8 : 7 * 86_400), idleWarning: { secondsBefore: 6 } }), oauthServer({ loadUser: (id) => (id === 'u1' ? { id, email: 'ada@example.com' } : null), clients: [CLIENT], fetchMetadata }), signIn],
 });

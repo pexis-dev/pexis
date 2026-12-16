@@ -2,6 +2,13 @@
 
 What was built, in order, with the decisions made at the time. The first published version is 0.1.0; everything built before it ships in it (see the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap)). The reasons behind the design are in [ARCHITECTURE.md](ARCHITECTURE.md), and the commit history has the detail.
 
+## 0.1.24 (2026-12-16)
+
+The two pieces of PEX-157 and PEX-158 that 0.1.23 left out. Nothing needs a change when upgrading.
+
+- **`<Later fallback>` for a section that may come late** (PEX-157, experimental). On a page with `stream: true`, the fallback is sent in the section's place and the rest of the page goes on; the content follows at the end of the same response, as soon as it is ready, and a short inline script with the page's nonce moves it into place and clears `aria-busy`. Without JavaScript it shows at the end of the page. Only a browser's own navigation (Fetch Metadata says so) gets this: search engines, the Markdown copies, the checks, agents and in-place updates get the content in place, so nothing is lost to them. A section that fails shows a short message and is logged. Checked in Chromium, Firefox and WebKit, with JavaScript off too.
+- **Traces show a page's `load` and each async component** (PEX-158, experimental). The new `api.onRender(listener)` tells plugins how long a page's `load()` and each async component took, by the page's path pattern and the component function's name, never data; nothing is timed without a listener. `@pexis/telemetry` turns them into child spans named `load /path/:pattern` and `render ComponentName`, and in development lists them in `Server-Timing`.
+
 ## 0.1.23 (2026-12-16)
 
 Eighteen fixes and additions reported by apps built on Pexis. Forms keep what people typed, in-place answers stay in sight, personal pages are not cached, and the actions list and the OpenAPI description show each caller only what they may run. Streamed pages send each part as soon as it is ready, `public/` files go out compressed, and a form's result can go on to another site without loosening the CSP. New, all experimental: secret fields for people-only forms, `ctx.user` from a system that owns accounts, a warning before an idle session ends, links with a token in the fragment, streaming an action's text to scripts, traced calls to other services, and `security.writes: 'people'`. Three need a look when upgrading: people-only actions with hand-written forms that relied on a message-only refusal going back should set `errorsGoBack: true`; a `permission` that returns false whenever `input` is undefined now hides its action from the list; and a JSON caller that sends `Px-Stream: 1` without reading streams now gets events.

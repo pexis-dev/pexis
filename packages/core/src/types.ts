@@ -463,6 +463,24 @@ export interface ActionEvent {
 }
 
 /**
+ * What api.onRender listeners receive: how long a page's load() or one of its
+ * async components took. Names only, never data.
+ *
+ * @category plugins
+ * @experimental
+ */
+export interface RenderEvent {
+  /** "load" for a page's load(), "component" for an async component. */
+  kind: 'load' | 'component';
+  /** The page's path pattern for "load"; the component function's name for "component". */
+  name: string;
+  /** How long it took, in milliseconds. */
+  durationMs: number;
+  /** Whether it threw. */
+  failed: boolean;
+}
+
+/**
  * A build check rule, in the shape @pexis/checks runs. The core only stores
  * them; see @pexis/checks for the full type.
  *
@@ -544,6 +562,13 @@ export interface PluginApi {
   bodyEnd(contribution: HeadContribution): void;
   /** Listen to action calls. Events carry field names, never values. */
   onAction(listener: (event: ActionEvent) => void): void;
+  /**
+   * Listen to how long each page's load() and async components take, for
+   * tracing. Without a listener nothing is timed.
+   *
+   * @experimental
+   */
+  onRender(listener: (event: RenderEvent) => void): void;
   /**
    * Installs the one recorder of agent writes: every write or irreversible
    * action an agent ran, with how to undo it when the action declares an

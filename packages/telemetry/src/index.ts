@@ -15,7 +15,7 @@
 // replies, SQL values, user ids. Spans carry names, routes, statuses,
 // durations and token counts.
 
-import { definePlugin, peekContext, type ActionEvent, type Context, type Plugin, type PluginApi } from '@pexis/core';
+import { definePlugin, peekContext, type ActionEvent, type Context, type Plugin, type PluginApi, type RenderEvent } from '@pexis/core';
 
 type AttributeValue = string | number | boolean;
 
@@ -383,6 +383,16 @@ export function telemetry(options: TelemetryOptions = {}): Plugin {
           span.attributes['pexis.action.via'] = event.via;
         }
       });
+
+      // A page's load() and each async component as child spans, so a trace
+      // shows which part of a page was slow. Nothing is timed when unused.
+      if (exporter || development) {
+        api.onRender((event: RenderEvent) => {
+          if (!holder[KEY]?.current()) return;
+          const end = nowNs();
+          holder[KEY]!.child(`${event.kind === 'load' ? 'load' : 'render'} ${event.name}`, 1, end - BigInt(Math.round(event.durationMs * 1e6)), end, { 'pexis.render.kind': event.kind }, event.failed);
+        });
+      }
     },
   });
 }

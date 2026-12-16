@@ -7,6 +7,7 @@
 
 import { escapeHtml, isSafeHtml, raw, type Markup, type SafeHtml } from './html.js';
 import { peekContext } from './context.js';
+import { renderListeners, timeRender } from './render-events.js';
 import { classNames, type StyleSheet } from './styles.js';
 import { BLOCKED_URL, isScriptUrl, isScriptUrlAttribute } from './urls.js';
 
@@ -198,9 +199,14 @@ export function Fragment(props: {
  */
 export function jsx(type: string | Component, props: Props, _key?: unknown): Markup {
   if (typeof type === 'function') {
+    const start = performance.now();
     const result = (type as (p: Props) => Markup | null | undefined)(props);
     if (result === null || result === undefined) return raw('');
-    return result instanceof Promise ? handled(result) : result;
+    if (!(result instanceof Promise)) return result;
+    // Timed only when a plugin listens (tracing); names only, never props.
+    const listening = type.name ? renderListeners(peekContext()) : undefined;
+    if (listening) timeRender(listening, 'component', type.name, start, result);
+    return handled(result);
   }
   return element(type, props);
 }

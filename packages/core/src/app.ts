@@ -9,6 +9,8 @@ import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { INTERNAL_REQUEST, isInternalRequest, memoryRateStore, rateLimiter, type RateLimiter, type RateLimitStore } from './rate-limit.js';
 import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
 import { streamMarkup } from './stream-markup.js';
+import { allowLate, lateHtml, takeLate, wantsLate } from './later.js';
+import { RENDER_LISTENERS, renderListeners, timeRender } from './render-events.js';
 import { checkFileContents, fillOnce, hasRequestOptions, isFieldKey, listBounds, loadOptions, unknownKeys, validate } from './schema.js';
 import { updateRows } from './rows.js';
 import {
@@ -24,6 +26,7 @@ import {
 import { fragmentStyles, sheetNames, usedStyles, type GlobalStyle } from './styles.js';
 import type {
   ActionEvent,
+  RenderEvent,
   AdminPanel,
   AgentIdentity,
   AgentWrite,
@@ -810,6 +813,7 @@ export function createApp(options: AppOptions): App {
   const heads: HeadContribution[] = [];
   const bodyEnds: HeadContribution[] = [];
   const listeners: ((event: ActionEvent) => void)[] = [];
+  const renderListenerList: ((event: RenderEvent) => void)[] = [];
   let recorder: AgentWriteRecorder | undefined;
   // Requests in which an outer agent write is running, and whether it declares
   // an undo: it owns the record, so writes it calls are not recorded twice.
@@ -870,6 +874,7 @@ export function createApp(options: AppOptions): App {
     head: (fn) => void heads.push(fn),
     bodyEnd: (fn) => void bodyEnds.push(fn),
     onAction: (listener) => void listeners.push(listener),
+    onRender: (listener) => void renderListenerList.push(listener),
     recordAgentWrites: (next) => {
       // Records carry values, so exactly one trusted place receives them.
       if (recorder) throw new Error('recordAgentWrites(): a recorder of agent writes is already installed; an app has one.');
@@ -1075,6 +1080,25 @@ export function createApp(options: AppOptions): App {
   const MARKER = '\u0001pexis-stream\u0001';
 
   /**
+   * Writes each <Later> section of the page as it becomes ready, until none
+   * is left (a section may hold more of them).
+   */
+  async function drainLate(ctx: Context, write: (html: string) => void): Promise<void> {
+    type Ready = { key: Promise<Ready>; html: string };
+    const waiting = new Set<Promise<Ready>>();
+    for (;;) {
+      for (const part of takeLate(ctx)) {
+        const key: Promise<Ready> = part.done.then((html) => ({ key, html: lateHtml({ id: part.id, html }, ctx.nonce) }));
+        waiting.add(key);
+      }
+      if (!waiting.size) return;
+      const next = await Promise.race(waiting);
+      waiting.delete(next.key);
+      write(next.html);
+    }
+  }
+
+  /**
    * The same document, sent in two parts: the head and the layout up to the
    * page's content as soon as they are ready, then the content when its async
    * components finish. Styles first used by the content go just before it, so
@@ -1122,7 +1146,17 @@ export function createApp(options: AppOptions): App {
         send();
         const ends = (await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))))).filter(Boolean);
         if (list) ends.unshift(rowsScriptTag(ctx));
-        controller.enqueue(encoder.encode(`${shell.slice(at + MARKER.length)}\n${ends.join('\n')}${ends.length ? '\n' : ''}</body>\n</html>\n`));
+        controller.enqueue(encoder.encode(`${shell.slice(at + MARKER.length)}\n${ends.join('\n')}${ends.length ? '\n' : ''}`));
+        // <Later> sections, each as soon as it is ready, after the rest of
+        // the page, so the footer and the scripts are not held up by them.
+        const listed = list;
+        await drainLate(ctx, (part) => {
+          if (!list && showsList(part)) list = true;
+          pending += part;
+          send();
+        });
+        const rows = list && !listed ? `${rowsScriptTag(ctx)}\n` : '';
+        controller.enqueue(encoder.encode(`${rows}</body>\n</html>\n`));
         controller.close();
       },
     });
@@ -1136,8 +1170,12 @@ export function createApp(options: AppOptions): App {
     }
     const body = await renderToString(doc.body);
     const inner = doc.layout ? await renderToString(doc.layout.render({ children: raw(body), ctx })) : body;
+    // <Later> sections of a streamed page whose layout could not be split.
+    let late = '';
+    await drainLate(ctx, (part) => (late += part));
     const ends = await Promise.all(bodyEnds.map((fn) => renderToString(fn(ctx))));
-    if (showsList(inner)) ends.unshift(rowsScriptTag(ctx));
+    if (late) ends.unshift(late);
+    if (showsList(inner + late)) ends.unshift(rowsScriptTag(ctx));
     // Only the CSS this page used, gathered while rendering it.
     const used = usedStyles(ctx, hasContextStorage());
     const css = [options.navigation?.viewTransitions ? VIEW_TRANSITIONS : '', ...globalStyles.map((s) => s.text), ...used.map((s) => s.text)].join('');
@@ -1190,10 +1228,17 @@ export function createApp(options: AppOptions): App {
   async function pageResponse(page: Page, ctx: Context): Promise<Response> {
     let data: unknown;
     if (page.load) {
-      data = await page.load(ctx);
+      const listening = renderListeners(ctx);
+      const start = listening ? performance.now() : 0;
+      const loading = page.load(ctx);
+      if (listening) timeRender(listening, 'load', page.path, start, Promise.resolve(loading));
+      data = await loading;
       if (isSignal(data)) return signalResponse(data, ctx);
     }
     const head = typeof page.head === 'function' ? page.head(data, ctx) : page.head;
+    // A browser's own navigation to a streamed page can take <Later>
+    // sections at the end; every other reader gets them in place.
+    if (page.stream && wantsLate(ctx)) allowLate(ctx);
     let body = page.render({ data, ctx, params: ctx.params });
     // The outcome of a people-only action, shown once at the top of the page
     // it was sent from. Focused on load, with no role: a screen reader reads a
@@ -1976,6 +2021,7 @@ export function createApp(options: AppOptions): App {
       ...(connection.agent ? { agent: Object.freeze({ ...connection.agent, scopes: Object.freeze([...connection.agent.scopes]) }) } : {}),
       // Enumerable, so copies of the context (a rewritten page's) keep it.
       ...(internal ? { [INTERNAL_REQUEST]: true } : {}),
+      ...(renderListenerList.length ? { [RENDER_LISTENERS]: renderListenerList } : {}),
       ...(viaPlugin ? { [VIA_PLUGIN]: true } : {}),
     };
 
