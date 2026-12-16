@@ -58,7 +58,7 @@ describe('after a people-only action', () => {
     expect(await res.text()).toContain('aria-invalid="true"');
   });
 
-  it('goes back with an error notice when run() refuses with a message, or fails', async () => {
+  it('goes back with an error notice when run() refuses a hand-written form, or fails', async () => {
     const sell = defineAction({
       name: 'sell',
       title: 'Sell',
@@ -66,6 +66,7 @@ describe('after a people-only action', () => {
       risk: 'write',
       public: true,
       agents: false,
+      errorsGoBack: true,
       input: { car: field.text({ label: 'Car', max: 20 }) },
       run: (input) => {
         if (input.car === 'boom') throw new Error('database down');
@@ -99,6 +100,22 @@ describe('after a people-only action', () => {
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ ok: false, message: 'That car is already on hold.', errors: {} });
     expect(() => invalid('  ')).toThrow(/say what is wrong/);
+  });
+
+  // PEX-156: refused with only a message, the person kept nothing they typed.
+  it('shows the form again with what was typed when refused with only a message', async () => {
+    const book = defineAction({ name: 'book', title: 'Book', description: 'Books a slot.', risk: 'write', public: true, agents: false, input: { name: field.text({ label: 'Name', max: 20 }), note: field.text({ label: 'Note', optional: true }) }, run: () => invalid('That slot was just taken.') });
+    const shop = createApp({ origin, pages: [demo], actions: [join, book] });
+    const res = await shop.fetch(new Request(`${origin}/actions/book`, { method: 'POST', body: new URLSearchParams({ name: 'Grace', note: 'Window seat' }), headers: { origin, referer: `${origin}/demo`, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' } }));
+    expect(res.status).toBe(422);
+    const html = await res.text();
+    expect(html).toContain('<p role="alert">That slot was just taken.</p>');
+    expect(html).toMatch(/name="name"[^>]*value="Grace"/);
+    expect(html).toContain('Window seat');
+    // A hand-written form still goes back, with the message in the notice.
+    const handWritten = defineAction({ ...book, name: 'book_by_hand', errorsGoBack: true });
+    const back = await createApp({ origin, pages: [demo], actions: [join, handWritten] }).fetch(new Request(`${origin}/actions/book_by_hand`, { method: 'POST', body: new URLSearchParams({ name: 'Grace' }), headers: { origin, referer: `${origin}/demo`, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin' } }));
+    expect(back.status).toBe(303);
   });
 
   it('sends invalid values back to a hand-written form when asked, naming each field', async () => {

@@ -146,12 +146,12 @@ export interface ActionDefinition<F extends Fields> {
   agents?: boolean;
   /**
    * For people-only actions (`agents: false`) whose form is written by hand
-   * on one of the site's pages: invalid values also send the person back to
-   * that page, with each problem named in the notice at the top, instead of
-   * to a page with the action's own form. That form shows each error under its
-   * field and keeps what was typed, so leave this off when the page uses
-   * `<Form>`. Refusals with one message, a refused permission and failures
-   * always go back.
+   * on one of the site's pages: a refusal (`invalid()`, with field errors or
+   * only a message) also sends the person back to that page, with each
+   * problem named in the notice at the top, instead of to a page with the
+   * action's own form. That form shows the message, each error under its
+   * field and what was typed, so leave this off when the page uses
+   * `<ActionForm>`. A refused permission and failures always go back.
    *
    * @default false
    */

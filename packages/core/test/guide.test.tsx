@@ -358,7 +358,7 @@ describe('the guide’s plugin sections', () => {
   .px-notice { max-width: 40rem; margin: 1rem auto; padding: .75rem 1rem; font-size: 1rem; color: #1b2733; background: #fff; border-left: 4px solid #1d6b3a; border-radius: 8px; }
   .px-notice[data-kind="error"] { border-left-color: #a3261b; }
 `;
-    const contact = defineAction({ name: 'contact', title: 'Contact us', description: 'Sends a message.', risk: 'write', public: true, agents: false, input: { message: field.text({ label: 'Message' }) }, run: () => invalid('We could not send that. Please try again.') });
+    const contact = defineAction({ name: 'contact', title: 'Contact us', description: 'Sends a message.', risk: 'write', public: true, agents: false, errorsGoBack: true, input: { message: field.text({ label: 'Message' }) }, run: () => invalid('We could not send that. Please try again.') });
     const home = definePage({ path: '/contact', head: { title: 'Contact', description: 'Contact.' }, render: () => <h1>Contact</h1> });
     const origin = 'http://localhost:3000';
     const app = createApp({ origin, pages: [home], actions: [contact], styles: [notices] });

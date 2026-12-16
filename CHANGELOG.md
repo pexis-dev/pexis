@@ -5,6 +5,7 @@ What was built, in order, with the decisions made at the time. The first publish
 ## Unreleased
 
 - **`<ActionForm>` loads per-request options inside a list's rows** (PEX-155). A `field.choice` with `options: (ctx) => …` inside `field.list` made the page answer 500, since only top-level fields were looked at.
+- **A people-only form refused with only a message keeps what was typed** (PEX-156). `invalid('message')` with no field errors sent the person back to the page and lost their input; now it shows the action's form again with the message and the values, as field errors already did. **Upgrading:** a people-only action whose form is written by hand on your own page (not `<ActionForm>`) should set `errorsGoBack: true` to keep going back, as it already should for field errors.
 
 ## 0.1.22 (2026-12-16)
 

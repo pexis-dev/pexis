@@ -1608,9 +1608,12 @@ export function createApp(options: AppOptions): App {
       fields: Object.keys(input).filter((key) => Object.hasOwn(action.input, key)),
       userAgent: ctx.request.headers.get('user-agent'),
     });
-    // A people-only action's form is on one of the site's own pages: whatever
-    // happened, the person goes back there and reads it at the top.
-    const goesBack = outcome.kind !== 'invalid' || action.errorsGoBack === true || Object.keys(outcome.errors).length === 0;
+    // A people-only action's form is on one of the site's own pages: the
+    // person goes back there and reads the result at the top. A refusal,
+    // with field errors or only a message, shows the action's form again
+    // with what they typed (PEX-156), unless the form is hand-written
+    // (errorsGoBack), since a generated form may lack what it holds.
+    const goesBack = outcome.kind !== 'invalid' || action.errorsGoBack === true;
     // A result with redirect: true sends a person to its link, with the
     // message shown there; agents and scripts get the link in the JSON. A
     // form sent in place asked to stay on the page: the link goes in the
