@@ -21,9 +21,16 @@ export interface FieldBase {
    * description and send it, so check in `permission` that the person may
    * act on the record it names. Not for files or lists.
    *
+   * `'once'`, on a text field, is for a once-only value such as a request id
+   * passed on as an `Idempotency-Key`: the form fills it with a new random
+   * id, a refused form keeps the id it sent, so sending it again is the same
+   * request, and the value is not used to tell copies of a form in a region
+   * apart. A caller that sends none (a script, an agent) gets one, so the
+   * action always has a value.
+   *
    * @experimental
    */
-  hidden?: boolean;
+  hidden?: boolean | 'once';
   /**
    * A heading to group the field under, for a long form: fields next to
    * each other with the same section are rendered in one fieldset, whose
@@ -525,7 +532,14 @@ const FIELD_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 export function isRequired(f: Field): boolean {
   if (f.kind === 'list') return listBounds(f).min > 0;
-  return f.kind !== 'boolean' && f.kind !== 'choices' && !f.optional && defaultOf(f) === undefined;
+  return f.kind !== 'boolean' && f.kind !== 'choices' && !f.optional && f.hidden !== 'once' && defaultOf(f) === undefined;
+}
+
+/** Fills each once-only field (`hidden: 'once'`) the caller left out with a new random id. */
+export function fillOnce(fields: Fields, input: Record<string, unknown>): void {
+  for (const [name, f] of Object.entries(fields)) {
+    if (f.hidden === 'once' && (typeof input[name] !== 'string' || input[name] === '')) input[name] = crypto.randomUUID();
+  }
 }
 
 // --- JSON Schema -----------------------------------------------------------

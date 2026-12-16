@@ -312,6 +312,37 @@ describe('cards whose form changes after the action', () => {
     expect(body).not.toMatch(/id="deal-1-f-note"[^>]*value="too long"/);
   });
 
+  // PEX-153: a random request id made each copy unmatched, so a refusal lost the errors and what was typed.
+  it('keeps the errors, the values and the same request id with a once-only field', async () => {
+    const seen: string[] = [];
+    const note = defineAction({
+      name: 'add_deal_note',
+      title: 'Add a note',
+      description: 'Adds a note to a deal.',
+      risk: 'write',
+      public: true,
+      input: { listing: field.integer({ label: 'Listing', min: 1, hidden: true }), request: field.text({ label: 'Request', hidden: 'once' }), note: field.text({ label: 'Note', max: 5 }) },
+      run: ({ request }) => {
+        seen.push(request);
+        return { message: 'Added.' };
+      },
+    });
+    const page = definePage({ path: '/notes', head: { title: 'Notes', description: 'Notes.' }, render: () => <Region id="notes">{[1, 2].map((n) => <ActionForm action={note} values={{ listing: n }} idPrefix={`n${n}`} target="notes" />)}</Region> });
+    const notes = createApp({ origin, pages: [page], actions: [note] });
+    const html = await (await notes.fetch(new Request(`${origin}/notes`))).text();
+    const ids = [...html.matchAll(/name="request"[^>]*value="([0-9a-f-]{36})"/g)].map((m) => m[1]);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+    const sendNote = (values: Record<string, string>) => notes.fetch(new Request(`${origin}/actions/add_deal_note`, { method: 'POST', body: form(values), headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html', 'px-target': 'notes', 'px-page': '/notes', 'px-form': '1' } }));
+    const refused = await (await sendNote({ listing: '2', request: ids[1]!, note: 'too long' })).text();
+    expect(refused).toMatch(/<p class="px-result" data-kind="error"[^>]*>[^<]*<\/p><form[^>]*>[\s\S]*?id="n2-note"[^>]*aria-invalid="true"[^>]*value="too long"/);
+    expect(refused).toContain(`value="${ids[1]}"`);
+    // A caller that sends none, such as a script, gets one.
+    await notes.fetch(new Request(`${origin}/actions/add_deal_note`, { method: 'POST', body: JSON.stringify({ listing: 1, note: 'ok' }), headers: { origin, 'content-type': 'application/json', accept: 'application/json', 'sec-fetch-site': 'same-origin' } }));
+    expect(seen.at(-1)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(() => defineAction({ ...note, name: 'bad_once', input: { n: field.integer({ label: 'N', hidden: 'once' }) } })).toThrow(/only text fields/);
+  });
+
   it('puts the message at the top of the region when the copy that was sent is gone', async () => {
     const body = await (await send({ listing: '1' }, '0')).text();
     expect(body.startsWith('<p class="px-result" data-kind="ok" tabindex="-1">Shortlisted deal 1.</p>')).toBe(true);

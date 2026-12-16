@@ -8,7 +8,7 @@ import { Fragment, jsx } from './jsx-runtime.js';
 import { checkPath, compilePath, isSignal, type CompiledPath } from './page.js';
 import { INTERNAL_REQUEST, isInternalRequest, memoryRateStore, rateLimiter, type RateLimiter, type RateLimitStore } from './rate-limit.js';
 import { createRegistry, describeAction, isInvalid, type Action, type ActionResult, type ResultLink } from './registry.js';
-import { checkFileContents, hasRequestOptions, isFieldKey, listBounds, loadOptions, unknownKeys, validate } from './schema.js';
+import { checkFileContents, fillOnce, hasRequestOptions, isFieldKey, listBounds, loadOptions, unknownKeys, validate } from './schema.js';
 import { updateRows } from './rows.js';
 import {
   BodyError,
@@ -1465,7 +1465,8 @@ export function createApp(options: AppOptions): App {
     // fields), when the action has any: the place in page order moves when a
     // card before it changes, and would land the message, or the values, on
     // another card.
-    const hidden = Object.entries(action.input).filter(([, f]) => f.kind !== 'list' && f.hidden);
+    // A once-only id differs in every copy, so it names no record (PEX-153).
+    const hidden = Object.entries(action.input).filter(([, f]) => f.kind !== 'list' && f.hidden === true);
     const supplied = hidden.length ? Object.fromEntries(hidden.map(([name]) => [name, typeof input[name] === 'string' ? input[name] : ''])) : undefined;
     const form: NonNullable<InPlaceRender['form']> = { action: action.name, index: Number.isInteger(index) && index >= 0 && index < 1000 ? index : 0, ...(supplied ? { supplied } : {}), state, overrides: outcome.kind !== 'done', message };
     const page = ctx.request.headers.get('px-page');
@@ -1596,6 +1597,7 @@ export function createApp(options: AppOptions): App {
     // allows no other fields: a misspelled optional field is an error, not
     // silently dropped. Forms and query strings may carry extras (a button's
     // name, a tracking parameter), so they are not held to it.
+    fillOnce(action.input, input);
     const outcome = await runAction(action, ctx, input, hasJsonBody(ctx));
     const viaJson = (ctx.request.headers.get('accept') ?? '').includes('application/json');
     emit({

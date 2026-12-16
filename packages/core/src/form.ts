@@ -169,6 +169,8 @@ function fieldBlock(name: string, f: Field, id: string, value: unknown, error: s
  * not marked invalid, since focus cannot go to it.
  */
 function hiddenBlock(name: string, f: Field, id: string, value: unknown, error: string | undefined): SafeHtml {
+  // A once-only id is made here, for each rendering of the form.
+  if (value === undefined && f.hidden === 'once') value = crypto.randomUUID();
   if (value === undefined && isRequired(f)) {
     throw new Error(`The field "${name}" is hidden, so the page must give its value: <ActionForm values={{ ${name}: … }}>.`);
   }

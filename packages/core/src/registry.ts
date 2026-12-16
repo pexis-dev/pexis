@@ -332,6 +332,9 @@ export function defineAction<F extends Fields>(def: ActionDefinition<F>): Action
     if (f.kind === 'file' && (def.agents !== false || def.risk === 'read')) {
       throw new Error(`Field "${key}" in action "${def.name}" is a file, which only people-only write actions take (agents: false, risk write or irreversible): agents are never handed files, and reads are sent as GET.`);
     }
+    if (f.hidden === 'once' && f.kind !== 'text') {
+      throw new Error(`Field "${key}" in action "${def.name}" is hidden: 'once', which only text fields can be: the form fills it with a random id.`);
+    }
     if (f.kind === 'list' && def.risk === 'read') {
       throw new Error(`Field "${key}" in action "${def.name}" is a list, which only write actions take: reads are sent as GET, and rows do not belong in a link. Use risk "write", or separate fields.`);
     }
