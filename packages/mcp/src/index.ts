@@ -103,6 +103,41 @@ export interface McpOptions {
     /** The area's internal address, such as http://bookings.internal:3000. */
     url: string;
   }[];
+  /**
+   * Called after each tool call, for your audit log (see McpCallEvent): the
+   * tool, who called it and how it ended, never its arguments or result. A
+   * throw or rejection is logged by name and does not change the answer.
+   *
+   * @experimental
+   */
+  onCall?: (event: McpCallEvent) => void | Promise<void>;
+}
+
+/**
+ * One tool call, for `mcp({ onCall })`. Names the tool and the caller, never
+ * the arguments or the result.
+ *
+ * @experimental
+ */
+export interface McpCallEvent {
+  /** The tool's name as the client sent it (at most 64 characters). */
+  tool: string;
+  /** When the call arrived, ms since the epoch. */
+  at: number;
+  /** How long it took, in ms. */
+  ms: number;
+  /**
+   * `ok`, the tool answered; `error`, it answered with an error (a refused
+   * permission, invalid input, a failure); `refused`, the call never reached
+   * it (unknown tool, a scope the grant lacks, sign-in needed).
+   */
+  outcome: 'ok' | 'error' | 'refused';
+  /** The app's client_id, when it signed in with a token. */
+  clientId?: string;
+  /** The person it acts for: from the token, or the signed-in visitor. */
+  userId?: string;
+  /** The grant the token belongs to. */
+  grantId?: string;
 }
 
 /** Answered as an HTTP 401 or 403 with WWW-Authenticate, at every protocol version. */
@@ -382,7 +417,19 @@ export function mcp(options: McpOptions = {}): Plugin {
         }
         return remote.tools;
       }
-      const listTools = async () => [...localTools(), ...[...(await areaTools()).values()].map((t) => t.tool)];
+      const allTools = async () => [...localTools(), ...[...(await areaTools()).values()].map((t) => t.tool)];
+      // A token that may only read is shown only the tools it can call; that
+      // list is the grant's own, so it is marked private to caches.
+      const readOnlyGrant = (ctx: Context): boolean => {
+        const agent = agentOf(ctx);
+        return Boolean(agent) && !covers(agent!.scopes, 'actions:write');
+      };
+      const listTools = async (ctx: Context) => {
+        const tools = await allTools();
+        if (!readOnlyGrant(ctx)) return tools;
+        return tools.filter((t) => isObject(t.annotations) && t.annotations.readOnlyHint === true);
+      };
+      const cacheScopeOf = (ctx: Context) => (readOnlyGrant(ctx) ? 'private' : 'public');
 
       /** Passes a call on to the area that has the tool: its own endpoint checks and runs it. */
       async function callArea(area: string, params: Params, ctx: Context): Promise<Record<string, unknown>> {
@@ -523,6 +570,34 @@ export function mcp(options: McpOptions = {}): Plugin {
         return toolResult(response.status, body);
       }
 
+      /** callTool, told to onCall. */
+      async function audited(params: Params, ctx: Context): Promise<Record<string, unknown>> {
+        if (!options.onCall) return callTool(params, ctx);
+        const at = Date.now();
+        let outcome: McpCallEvent['outcome'] = 'refused';
+        try {
+          const result = await callTool(params, ctx);
+          outcome = result.isError === true ? 'error' : 'ok';
+          return result;
+        } finally {
+          const agent = agentOf(ctx);
+          const userId = agent ? agent.user.id : (ctx as { user?: { id?: unknown } | null }).user?.id;
+          const event: McpCallEvent = {
+            tool: typeof params.name === 'string' ? params.name.slice(0, 64) : '',
+            at,
+            ms: Date.now() - at,
+            outcome,
+            ...(agent ? { clientId: agent.clientId, grantId: agent.grantId } : {}),
+            ...(typeof userId === 'string' ? { userId } : {}),
+          };
+          try {
+            await options.onCall(event);
+          } catch (error) {
+            console.error('[pexis] mcp({ onCall }) failed:', error instanceof Error ? error.name : 'error');
+          }
+        }
+      }
+
       async function current(method: string, params: Params, ctx: Context): Promise<unknown> {
         const meta = params._meta as Record<string, unknown>;
         const version = meta[`${META}protocolVersion`];
@@ -539,9 +614,9 @@ export function mcp(options: McpOptions = {}): Plugin {
           case 'server/discover':
             return { resultType: 'complete', supportedVersions: SUPPORTED, capabilities: { tools: {} }, ...instructions, ttlMs: TTL_MS, cacheScope: 'public', ...resultMeta };
           case 'tools/list':
-            return { resultType: 'complete', tools: await listTools(), ttlMs: TTL_MS, cacheScope: 'public', ...resultMeta };
+            return { resultType: 'complete', tools: await listTools(ctx), ttlMs: TTL_MS, cacheScope: cacheScopeOf(ctx), ...resultMeta };
           case 'tools/call':
-            return { resultType: 'complete', ...(await callTool(params, ctx)), ...resultMeta };
+            return { resultType: 'complete', ...(await audited(params, ctx)), ...resultMeta };
           default:
             throw new RpcError(METHOD_NOT_FOUND, 'Method not found', 404);
         }
@@ -561,9 +636,9 @@ export function mcp(options: McpOptions = {}): Plugin {
             case 'ping':
               return {};
             case 'tools/list':
-              return { tools: await listTools() };
+              return { tools: await listTools(ctx) };
             case 'tools/call':
-              return await callTool(params, ctx);
+              return await audited(params, ctx);
             default:
               throw new RpcError(METHOD_NOT_FOUND, 'Method not found', 200);
           }

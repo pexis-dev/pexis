@@ -188,4 +188,68 @@ describe('MCP sign-in', () => {
     expect(res.status).toBe(401);
     expect(res.headers.get('www-authenticate')).toContain('resource_metadata=');
   });
+
+  it('lists only the tools a read-only grant can call, marked private to caches', async () => {
+    const { app, token } = setup();
+    const list = (auth?: string) =>
+      app.fetch(
+        new Request(`${ORIGIN}/pexis/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/list', ...(auth ? { authorization: `Bearer ${auth}` } : {}) },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { [`${META}protocolVersion`]: '2026-07-28', [`${META}clientCapabilities`]: {} } } }),
+        }),
+      ).then((r) => r.json());
+    const reader = (await list(await token(['actions:read']))).result;
+    expect(reader.tools.map((t: { name: string }) => t.name).sort()).toEqual(['account', 'pexis-approval-status']);
+    expect(reader.cacheScope).toBe('private');
+    const writer = (await list(await token(['actions:write']))).result;
+    expect(writer.tools.map((t: { name: string }) => t.name)).toContain('book');
+    expect(writer.cacheScope).toBe('public');
+    const anonymous = (await list()).result;
+    expect(anonymous.tools.map((t: { name: string }) => t.name)).toContain('book');
+  });
+
+  it('tells onCall who called which tool and how it ended, never the arguments', async () => {
+    const calls: import('../src/index.js').McpCallEvent[] = [];
+    const { app, token } = setup({ onCall: (e) => void calls.push(e) });
+    const reader = await token(['actions:read']);
+    await app.fetch(call('account', {}, { authorization: `Bearer ${reader}` }));
+    await app.fetch(call('book', { what: 'secret-table' }, { authorization: `Bearer ${reader}` }));
+    await app.fetch(call('book', { what: 'x'.repeat(100) }, { authorization: `Bearer ${await token(['actions:write'])}` }));
+    expect(calls.map((c) => [c.tool, c.outcome])).toEqual([
+      ['account', 'ok'],
+      ['book', 'refused'],
+      ['book', 'error'],
+    ]);
+    expect(calls[0]).toMatchObject({ userId: 'u1', clientId: CLIENT, grantId: expect.any(String), ms: expect.any(Number) });
+    expect(JSON.stringify(calls)).not.toContain('secret-table');
+  });
+
+  it('gives actions the grant, so an app can tell its own API which grant is asking', async () => {
+    const seen: { grantId?: string; clientId?: string }[] = [];
+    const store = memoryOAuthStore();
+    const whoAsks = defineAction({
+      name: 'who_asks',
+      title: 'Who asks',
+      description: 'Says which grant is calling.',
+      risk: 'read',
+      permission: (ctx) => Boolean(ctx.user),
+      input: {},
+      run: (_, ctx) => {
+        seen.push({ ...(ctx.agent ? { grantId: ctx.agent.grantId, clientId: ctx.agent.clientId } : {}) });
+        return { message: 'ok' };
+      },
+    });
+    const app = createApp({ origin: ORIGIN, actions: [whoAsks], plugins: [sessions(), oauthServer({ loadUser: (id) => ({ id }), clients: [CLIENT], store }), mcp()] });
+    const now = Date.now();
+    const grantId = newSecret();
+    await store.createGrant(
+      { id: grantId, userId: 'u1', clientId: CLIENT, clientName: 'Client', redirectHost: '127.0.0.1:3333', scopes: ['actions:read'], createdAt: now, expiresAt: now + 86_400_000, lastUsedAt: null, revokedAt: null },
+      { hash: await hashSecret(newSecret()), grantId, kind: 'code', expiresAt: now + 60_000, usedAt: now },
+    );
+    const access = newSecret();
+    await store.issue([{ hash: await hashSecret(access), grantId, kind: 'access', expiresAt: now + 900_000, usedAt: null }]);
+    await app.fetch(call('who_asks', {}, { authorization: `Bearer ${access}` }));
+    expect(seen).toEqual([{ grantId, clientId: CLIENT }]);
+  });
 });
