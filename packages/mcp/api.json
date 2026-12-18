@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/mcp",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "entries": [
     {
       "import": "@pexis/mcp",
@@ -52,6 +52,82 @@
           "summary": "Where mcp() serves the Model Context Protocol endpoint: `/pexis/mcp`.",
           "description": "",
           "type": "unknown",
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
+          "name": "McpCallEvent",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "One tool call, for `mcp({ onCall })`.",
+          "description": "Names the tool and the caller, never\nthe arguments or the result.",
+          "members": [
+            {
+              "name": "tool",
+              "type": "string",
+              "required": true,
+              "default": null,
+              "description": "The tool's name as the client sent it (at most 64 characters).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "at",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When the call arrived, ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "ms",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "How long it took, in ms.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "outcome",
+              "type": "'ok' | 'error' | 'refused'",
+              "required": true,
+              "default": null,
+              "description": "`ok`, the tool answered; `error`, it answered with an error (a refused\npermission, invalid input, a failure); `refused`, the call never reached\nit (unknown tool, a scope the grant lacks, sign-in needed).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clientId",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The app's client_id, when it signed in with a token.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "userId",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The person it acts for: from the token, or the signed-in visitor.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "grantId",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The grant the token belongs to.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
           "examples": [],
           "see": [],
           "references": []
@@ -108,11 +184,22 @@
               "description": "Other apps that serve parts of this site, deployed separately behind one\ndomain (`/bookings/*` here, `/menu/*` there). Their tools are listed here\ntoo, and calls to them are passed on to their own /pexis/mcp, which\nchecks the token and runs the action. Give each area's internal address,\nfrom configuration. Each area runs mcp() itself, with the same origin and,\nfor sign-in, oauthServer() on the same store. Tools that need approval stay\nwith their own area.\n\nA client's token is passed on only to an area whose\n`/.well-known/oauth-protected-resource/pexis/mcp` names this site's own\nendpoint (`<origin>/pexis/mcp`), as oauthServer() does when the area has\nthe same origin. Any other area gets the call without it.",
               "stability": "experimental",
               "deprecated": null
+            },
+            {
+              "name": "onCall",
+              "type": "(event: McpCallEvent) => void | Promise<void>",
+              "required": false,
+              "default": null,
+              "description": "Called after each tool call, for your audit log (see McpCallEvent): the\ntool, who called it and how it ended, never its arguments or result. A\nthrow or rejection is logged by name and does not change the answer.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
           "see": [],
-          "references": []
+          "references": [
+            "McpCallEvent"
+          ]
         }
       ]
     }

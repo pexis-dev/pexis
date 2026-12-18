@@ -628,7 +628,8 @@ async function whoIsSignedIn(ctx: Context) {
 }
 ```
 
-- **What it gives you:** its answer is `ctx.user`, asked once per request, so `requireUser`, permissions, staff actions, approvals and the MCP sign-in work. `signedInAt` (ms since the epoch, or leave it out) is what `requireRecentSignIn` and `signedInWithin` read. A lookup that throws counts as signed out and is logged.
+- **What it gives you:** its answer is `ctx.user`, asked once per request, so `requireUser`, permissions, staff actions, approvals and the MCP sign-in work. `signedInAt` (ms since the epoch, or leave it out) is what `requireRecentSignIn` and `signedInWithin` read; without it no sign-in counts as recent (`signInTimeKnown(ctx)` says so). A lookup that throws counts as signed out and is logged.
+- **Your sign-in page:** `sessions({ userFrom, signInPath: '/sign-in' })` (experimental) is where `requireUser`, `requireRecentSignIn`, the MCP consent page and the idle warning send people, with `returnTo`.
 - **What stays with that system:** signing in and out. `ctx.session.signIn()` and `signOut()` throw; Pexis's own session keeps only values such as a half-finished wizard, never the user.
 - **Its sign-in pages on your site:** a people-only write action per step, with the password as `field.text({ label: 'Password', secret: true, autocomplete: 'current-password' })`, so the form gets the action limiter, errors and kept values. In `run`, call the API with the email and password, then pass its cookie on with `ctx.response.headers.append('set-cookie', cookie)` for each one in `res.headers.getSetCookie()`; a second step needed returns a link to the code page, a refusal returns `invalid({ password: 'That email and password do not match.' })`. Never log the body you send.
 - **Passing the visitor on:** send `ctx.clientAddress` (set by the adapter from `trustedProxies`), never a forwarded header the visitor wrote, and the user agent, so the API's rate limits and session list see the person and not your server. Give every call a timeout, so a slow API makes a page fail fast rather than hang.
@@ -1083,11 +1084,11 @@ AI apps connect to `/pexis/mcp` and see the same actions as tools, through the s
 Experimental. With `oauthServer()` an MCP client can sign in, so it can call actions that need a permission, as the person who allowed it:
 
 ```ts
-import { oauthServer } from '@pexis/auth/server';
+import { CLAUDE_CLIENTS, oauthServer } from '@pexis/auth/server';
 import { oauthStore } from '@pexis/data';
 // plugins: [sessions(), auth({ providers }), oauthServer({
-//   loadUser: (id) => findUser(id),                  // checked again on every request; null ends the grant
-//   clients: ['https://claude.ai/oauth/mcp-client-metadata.json'], // only these apps may sign in
+//   loadUser: (id) => findUser(id), // checked again on every request; null ends the grant
+//   clients: CLAUDE_CLIENTS,        // only these apps may sign in: here claude.ai, Claude Desktop, mobile and Claude Code
 //   store: oauthStore(db),
 // }), mcp(), approvals()]
 ```
@@ -1096,8 +1097,14 @@ import { oauthStore } from '@pexis/data';
 - The app gets a token that works only at `/pexis/mcp`, as that person. Actions see `ctx.user` as usual, and `ctx.agent` tells them an app is acting: `permission: (ctx) => !ctx.agent && isStaff(ctx.user)` keeps an action for people.
 - The token never reaches actions that need approval (they go through `approvals()`, and only the person can approve them), people-only actions, or `requireRecentSignIn`.
 - People see and remove their apps at `/account/connected-apps`. Ending a person's sessions (`endSessions()`, which `@pexis/auth` runs after a password reset or change and when two-factor sign-in changes) also removes every app they connected before, so an app connected by someone who briefly held their session loses access with it.
-- `clients` lists the apps you allow, by `client_id` URL or host. To allow any app, use `clients: 'any'` with `fetchMetadata: publicFetch` from `@pexis/node/public-fetch`, which refuses addresses inside your network.
+- `clients` lists the apps you allow, by `client_id` URL or host. `CLAUDE_CLIENTS` (experimental) is Claude's two published client ID metadata documents: `https://claude.ai/oauth/mcp-oauth-client-metadata` (claude.ai, Desktop and mobile custom connectors) and `https://claude.ai/oauth/claude-code-client-metadata` (Claude Code, which comes back to a loopback address). To allow any app, use `clients: 'any'` with `fetchMetadata: publicFetch` from `@pexis/node/public-fetch`, which refuses addresses inside your network.
 - `mcp({ signIn: 'required' })` refuses every tool call without a token.
+- Letting an app make changes needs a sign-in from the last day (`freshSignInSeconds`, experimental; `false` when your sign-in is another system's that already checks often enough). With `sessions({ userFrom })` that gives no `signedInAt`, the app is offered reading only, with a line on the page saying why, rather than sending the person round to sign in again.
+- `scopes: ['actions:read']` (experimental) gives apps reading only: one that asks for more is offered reading, its token says so, and `/pexis/mcp` lists only the read tools to it (marked `cacheScope: 'private'`, since the list is that grant's).
+- A signed-out person is sent to `sessions({ signInPath })` (experimental), else auth()'s `/auth/sign-in`, and comes back to the consent page. `requireUser` and `requireRecentSignIn` use the same page everywhere.
+- **For your audit log** (experimental): `oauthServer({ onEvent })` is told each step (shown, allowed, denied, issued, refreshed, refused, narrowed, reused, revoked, ended) by client, person and grant id, and `mcp({ onCall })` each tool call (tool, client, person, grant, outcome, time taken). Neither is ever given a code, token, argument or result.
+- **Your look** (experimental): the consent and connected-apps pages carry fixed `px-oauth-*` classes, and `classes: { card, primaryButton, button, dangerButton }` adds your own.
+- **When an action calls your own API:** `ctx.agent` (`user`, `clientId`, `scopes`, `grantId`) says which grant is acting, and the token itself never reaches actions. Send the grant's id with a key only your server holds, so the API can check that the grant is still live before it answers; never pass the person's cookies on for an agent's request.
 
 ### Undoing what an app did
 

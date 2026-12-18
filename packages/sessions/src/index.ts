@@ -163,6 +163,10 @@ interface Handle {
   remaining?: number;
   /** This session's idle limit in seconds. */
   idleLimit?: number;
+  /** sessions({ signInPath }), when set. */
+  signInPath?: string;
+  /** Set when sessions({ userFrom }) answered who is signed in. */
+  external?: boolean;
 }
 const handles = new WeakMap<object, Handle>();
 
@@ -199,9 +203,20 @@ export interface SessionOptions {
   idleWarning?: {
     /** How long before the end the dialog appears, in seconds. Default 120. */
     secondsBefore?: number;
-    /** Where people sign in again, a path on this site; `returnTo` is added. Default `/auth/sign-in`. */
+    /** Where people sign in again, a path on this site; `returnTo` is added. Default: `signInPath`, else `/auth/sign-in`. */
     signInUrl?: string;
   };
+  /**
+   * Where people go to sign in, a path on this site, for `requireUser` and
+   * `requireRecentSignIn` from @pexis/auth (which add `returnTo`, and
+   * `fresh=1` for a recent sign-in), the consent page of `oauthServer()` and
+   * the idle warning. Set it when your sign-in page is not auth()'s, such as
+   * with `userFrom`. Default: auth()'s page, `/auth/sign-in` (or under its
+   * `basePath`).
+   *
+   * @experimental
+   */
+  signInPath?: string;
   /** End a session this long after it started, however active. Default 30 days. */
   absoluteSeconds?: number;
   /**
@@ -213,7 +228,9 @@ export interface SessionOptions {
    * then keeps only values in its own session: `signIn()` and `signOut()`
    * throw, since signing in and out happen in that system. A throw is treated
    * as signed out and logged. Pass on what that system needs with
-   * `ctx.request` (its cookies) and `ctx.clientAddress`.
+   * `ctx.request` (its cookies) and `ctx.clientAddress`. Return `signedInAt`
+   * when that system knows it: without it no sign-in counts as recent, so
+   * `requireRecentSignIn` can never be passed (see `signInTimeKnown`).
    *
    * @experimental
    * @example
@@ -486,7 +503,9 @@ export function sessions(options: SessionOptions = {}): Plugin {
   const warning = options.idleWarning;
   const warnBefore = (warning?.secondsBefore ?? 120) * 1000;
   if (warning && !(warnBefore > 0)) throw new Error('sessions(): idleWarning.secondsBefore must be positive.');
-  const signInUrl = warning?.signInUrl ?? '/auth/sign-in';
+  const signInPath = options.signInPath;
+  if (signInPath !== undefined && !/^\/(?!\/)[^?#\s]*$/.test(signInPath)) throw new Error('sessions(): signInPath must be a path on this site, such as "/sign-in", with no query.');
+  const signInUrl = warning?.signInUrl ?? signInPath ?? '/auth/sign-in';
   if (warning && !signInUrl.startsWith('/')) throw new Error('sessions(): idleWarning.signInUrl must be a path on this site, starting with "/".');
 
   return definePlugin({
@@ -535,7 +554,7 @@ export function sessions(options: SessionOptions = {}): Plugin {
             signOut: refuse('sign out; revoke the grant instead'),
           };
           ctx.session = Object.freeze(readOnly);
-          handles.set(ctx, { store, absolute, state: null, listeners: [] });
+          handles.set(ctx, { store, absolute, state: null, listeners: [], ...(signInPath ? { signInPath } : {}) });
           Object.defineProperty(ctx, 'user', { configurable: true, enumerable: true, value: user });
           const response = await next();
           const headers = new Headers(response.headers);
@@ -581,7 +600,7 @@ export function sessions(options: SessionOptions = {}): Plugin {
             state.signedInAt = typeof found.signedInAt === 'number' && Number.isFinite(found.signedInAt) ? found.signedInAt : null;
           }
         }
-        const handle: Handle = { store, absolute, state, listeners: [] };
+        const handle: Handle = { store, absolute, state, listeners: [], external: options.userFrom !== undefined, ...(signInPath ? { signInPath } : {}) };
         handles.set(ctx, handle);
         Object.defineProperty(ctx, 'user', {
           configurable: true,
@@ -720,6 +739,36 @@ export async function endSessions(
  */
 export function whenSessionsEnd(ctx: Context, listener: (userId: string, at: number) => void | Promise<void>): void {
   handles.get(ctx)?.listeners.push(listener);
+}
+
+/**
+ * Where this site's sign-in page is, as `sessions({ signInPath })` says, or
+ * undefined when it is not set (then auth()'s page is used). `requireUser`
+ * and `requireRecentSignIn` from @pexis/auth read it.
+ *
+ * @experimental
+ * @param ctx The request's context.
+ */
+export function signInPathOf(ctx: Context): string | undefined {
+  return handles.get(ctx)?.signInPath;
+}
+
+/**
+ * Whether this request can show when the person last signed in. False for
+ * an app acting with a token, and with `sessions({ userFrom })` when that
+ * system gave no `signedInAt`: then no sign-in ever counts as recent, so
+ * sending the person to sign in again would only bring them back here.
+ * `oauthServer()` reads it to offer apps reading only, rather than ask for a
+ * sign-in that can never count.
+ *
+ * @experimental
+ * @param ctx The request's context.
+ */
+export function signInTimeKnown(ctx: Context): boolean {
+  const handle = handles.get(ctx);
+  if (!handle || !handle.state) return false;
+  if (handle.external) return handle.state.signedInAt !== null;
+  return true;
 }
 
 /**

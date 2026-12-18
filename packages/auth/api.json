@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/auth",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "entries": [
     {
       "import": "@pexis/auth",
@@ -1225,7 +1225,7 @@
           "stability": "stable",
           "deprecated": null,
           "summary": "For a page's load(): sends visitors who are not signed in to the sign-in page, and back here afterwards.",
-          "description": "",
+          "description": "The page is `sessions({ signInPath })`\nwhen set, else auth()'s (`/auth/sign-in`, or under its `basePath`).",
           "signatures": [
             {
               "text": "requireUser(ctx?: Context): Redirect | null",
@@ -1829,6 +1829,22 @@
           "references": []
         },
         {
+          "name": "CLAUDE_CLIENTS",
+          "kind": "constant",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Claude's published client ID metadata documents, for `clients`: the first is used by claude.ai, Claude Desktop and the mobile apps (custom connectors), the second by Claude Code, which signs in through a loopback address on the person's computer.",
+          "description": "",
+          "type": "readonly string[]",
+          "examples": [
+            {
+              "code": "oauthServer({ loadUser, clients: CLAUDE_CLIENTS, store: oauthStore(db) })"
+            }
+          ],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "ClientError",
           "kind": "class",
           "stability": "experimental",
@@ -2223,6 +2239,82 @@
           "references": []
         },
         {
+          "name": "OAuthEvent",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "A step of an app's sign-in, for `oauthServer({ onEvent })`.",
+          "description": "It names the\napp, the person and the grant by id, never a code, token or value typed.\n\n- `refused`: an authorization request was refused before consent (`reason` says why, in words).\n- `narrowed`: the app asked to make changes, and it was offered reading only (`reason` says why).\n- `shown`: the consent page was shown to a signed-in person.\n- `allowed` and `denied`: the person's choice.\n- `issued` and `refreshed`: tokens were issued for a code, or a refresh token was exchanged.\n- `token_refused`: the token endpoint refused a code or refresh token (`reason` is its error code).\n- `reused`: a code or refresh token was used twice, so the grant was revoked.\n- `revoked`: the app revoked its own grant, the person removed it, or their sessions ended.\n- `ended`: the person is gone (`loadUser` returned null), so the grant was revoked.",
+          "members": [
+            {
+              "name": "type",
+              "type": "'refused' | 'narrowed' | 'shown' | 'allowed' | 'denied' | 'issued' | 'refreshed' | 'token_refused' | 'reused' | 'revoked' | 'ended'",
+              "required": true,
+              "default": null,
+              "description": "Which step it was (see above).",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "at",
+              "type": "number",
+              "required": true,
+              "default": null,
+              "description": "When it happened, ms since the epoch.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "clientId",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The app's client_id URL, when known.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "userId",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The person's id, when known.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "grantId",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The grant's id, when there is one.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "scopes",
+              "type": "readonly string[]",
+              "required": false,
+              "default": null,
+              "description": "The scopes asked for or granted.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "reason",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Why, in a few words, for refusals and narrowing.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "OAuthGrant",
           "kind": "interface",
           "stability": "experimental",
@@ -2326,6 +2418,55 @@
           "references": []
         },
         {
+          "name": "OAuthPageClasses",
+          "kind": "interface",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Class names added to the consent and connected-apps pages, so they take your site's look.",
+          "description": "Every element also carries a fixed `px-oauth-*` class to\nstyle by (`px-oauth` on the section, `px-oauth-scopes`, `px-oauth-actions`,\n`px-oauth-allow`, `px-oauth-deny`, `px-oauth-apps`, `px-oauth-app`,\n`px-oauth-remove`).",
+          "members": [
+            {
+              "name": "card",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "The page's section, such as your card class.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "primaryButton",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Allow.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "button",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Deny.",
+              "stability": "stable",
+              "deprecated": null
+            },
+            {
+              "name": "dangerButton",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Remove, on the connected-apps page.",
+              "stability": "stable",
+              "deprecated": null
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": []
+        },
+        {
           "name": "oauthServer",
           "kind": "function",
           "stability": "experimental",
@@ -2354,7 +2495,7 @@
           ],
           "examples": [
             {
-              "code": "oauthServer({ loadUser: (id) => findUser(db, id), clients: ['https://claude.ai/oauth/mcp-client'], store: oauthStore(db) })"
+              "code": "oauthServer({ loadUser: (id) => findUser(db, id), clients: CLAUDE_CLIENTS, store: oauthStore(db) })"
             }
           ],
           "see": [],
@@ -2433,13 +2574,52 @@
               "description": "The MCP endpoint the tokens are for. Default \"/pexis/mcp\".",
               "stability": "stable",
               "deprecated": null
+            },
+            {
+              "name": "scopes",
+              "type": "readonly Scope[]",
+              "required": false,
+              "default": null,
+              "description": "The scopes apps may be granted. Default both. With `['actions:read']`,\nan app that asks to make changes is offered reading only (OAuth lets the\nsite grant less than was asked), its token says so, and its tool list\nholds only reads.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "freshSignInSeconds",
+              "type": "number | false",
+              "required": false,
+              "default": null,
+              "description": "How recent the person's sign-in must be, in seconds, before they may let\nan app make changes. Default 86400 (a day). `false` when your sign-in is\nanother system's and it already asks people to prove who they are often\nenough. When the sign-in time cannot be known (`sessions({ userFrom })`\ngave no `signedInAt`), the app is offered reading only, with a line on\nthe page saying why, rather than sending the person to sign in again.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "onEvent",
+              "type": "(event: OAuthEvent) => void | Promise<void>",
+              "required": false,
+              "default": null,
+              "description": "Called for each step of an app's sign-in, for your audit log (see\nOAuthEvent). Never given a code, token or secret. A throw or rejection\nis logged by name and does not change the answer.",
+              "stability": "experimental",
+              "deprecated": null
+            },
+            {
+              "name": "classes",
+              "type": "OAuthPageClasses",
+              "required": false,
+              "default": null,
+              "description": "Class names for the consent and connected-apps pages.",
+              "stability": "experimental",
+              "deprecated": null
             }
           ],
           "examples": [],
           "see": [],
           "references": [
             "MetadataFetch",
+            "OAuthEvent",
+            "OAuthPageClasses",
             "OAuthStore",
+            "Scope",
             "User"
           ]
         },
@@ -2599,6 +2779,20 @@
           "see": [],
           "references": [
             "ClientMetadata"
+          ]
+        },
+        {
+          "name": "Scope",
+          "kind": "type",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "One of SCOPES.",
+          "description": "",
+          "type": "(typeof SCOPES)[number]",
+          "examples": [],
+          "see": [],
+          "references": [
+            "SCOPES"
           ]
         },
         {

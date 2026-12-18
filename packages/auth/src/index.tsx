@@ -21,7 +21,7 @@ import {
   type Plugin,
   type Redirect,
 } from '@pexis/core';
-import { parseCookies, randomToken, sha256, signedInWithin, type User } from '@pexis/sessions';
+import { parseCookies, randomToken, sha256, signedInWithin, signInPathOf, type User } from '@pexis/sessions';
 import { base64urlDecode, base64urlEncode, KeySet, verifyJwt, type Claims } from './jwt.js';
 import type { Profile, Provider, TokenResponse } from './providers.js';
 import { ERRORS as PASSWORD_ERRORS, NOTICES as PASSWORD_NOTICES, PasswordSignIn, passwordRoutes, type PasswordLinks, type PasswordOptions } from './passwords.js';
@@ -213,7 +213,8 @@ export function SignOutButton({ children }: {
 
 /**
  * For a page's load(): sends visitors who are not signed in to the sign-in
- * page, and back here afterwards.
+ * page, and back here afterwards. The page is `sessions({ signInPath })`
+ * when set, else auth()'s (`/auth/sign-in`, or under its `basePath`).
  *
  * @param ctx The request's context. Default: the current request's.
  * @returns A redirect to sign in, or null when the visitor is signed in.
@@ -224,8 +225,11 @@ export function SignOutButton({ children }: {
  */
 export function requireUser(ctx: Context = getContext()): Redirect | null {
   if (ctx.user) return null;
-  return redirect(`${base}/sign-in?returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
+  return redirect(`${signInPage(ctx)}?returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
 }
+
+/** sessions({ signInPath }) when set, else auth()'s own page. */
+const signInPage = (ctx: Context): string => signInPathOf(ctx) ?? `${base}/sign-in`;
 
 /**
  * For the page in front of something sensitive (changing an email, deleting
@@ -250,7 +254,7 @@ export function requireRecentSignIn(ctx: Context = getContext(), seconds = 300):
   const notSignedIn = requireUser(ctx);
   if (notSignedIn) return notSignedIn;
   if (signedInWithin(ctx, seconds)) return null;
-  return redirect(`${base}/sign-in?fresh=1&returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
+  return redirect(`${signInPage(ctx)}?fresh=1&returnTo=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
 }
 
 /**

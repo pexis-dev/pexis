@@ -1,7 +1,7 @@
 {
   "format": 1,
   "package": "@pexis/sessions",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "entries": [
     {
       "import": "@pexis/sessions",
@@ -420,11 +420,20 @@
                   "type": "string",
                   "required": false,
                   "default": null,
-                  "description": "Where people sign in again, a path on this site; `returnTo` is added. Default `/auth/sign-in`.",
+                  "description": "Where people sign in again, a path on this site; `returnTo` is added. Default: `signInPath`, else `/auth/sign-in`.",
                   "stability": "stable",
                   "deprecated": null
                 }
               ]
+            },
+            {
+              "name": "signInPath",
+              "type": "string",
+              "required": false,
+              "default": null,
+              "description": "Where people go to sign in, a path on this site, for `requireUser` and\n`requireRecentSignIn` from @pexis/auth (which add `returnTo`, and\n`fresh=1` for a recent sign-in), the consent page of `oauthServer()` and\nthe idle warning. Set it when your sign-in page is not auth()'s, such as\nwith `userFrom`. Default: auth()'s page, `/auth/sign-in` (or under its\n`basePath`).",
+              "stability": "experimental",
+              "deprecated": null
             },
             {
               "name": "absoluteSeconds",
@@ -440,7 +449,7 @@
               "type": "(ctx: Context) => Promise<{\n        user: User;\n        signedInAt?: number | null;\n    } | null> | {\n        user: User;\n        signedInAt?: number | null;\n    } | null",
               "required": false,
               "default": null,
-              "description": "Who is signed in, when another system owns accounts and sessions, such as\nan existing API that checks passwords and sets its own cookie. Called\nonce per request before the page or action runs; its answer is\n`ctx.user` and `ctx.session.signedInAt` (null when it gives none), so\npermissions, `requireUser` and the plugins built on `ctx.user` work. Pexis\nthen keeps only values in its own session: `signIn()` and `signOut()`\nthrow, since signing in and out happen in that system. A throw is treated\nas signed out and logged. Pass on what that system needs with\n`ctx.request` (its cookies) and `ctx.clientAddress`.",
+              "description": "Who is signed in, when another system owns accounts and sessions, such as\nan existing API that checks passwords and sets its own cookie. Called\nonce per request before the page or action runs; its answer is\n`ctx.user` and `ctx.session.signedInAt` (null when it gives none), so\npermissions, `requireUser` and the plugins built on `ctx.user` work. Pexis\nthen keeps only values in its own session: `signIn()` and `signOut()`\nthrow, since signing in and out happen in that system. A throw is treated\nas signed out and logged. Pass on what that system needs with\n`ctx.request` (its cookies) and `ctx.clientAddress`. Return `signedInAt`\nwhen that system knows it: without it no sign-in counts as recent, so\n`requireRecentSignIn` can never be passed (see `signInTimeKnown`).",
               "stability": "experimental",
               "deprecated": null
             }
@@ -642,6 +651,72 @@
               "code": "permission: (ctx) => signedInWithin(ctx, 300),"
             }
           ],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "signInPathOf",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Where this site's sign-in page is, as `sessions({ signInPath })` says, or undefined when it is not set (then auth()'s page is used).",
+          "description": "`requireUser`\nand `requireRecentSignIn` from @pexis/auth read it.",
+          "signatures": [
+            {
+              "text": "signInPathOf(ctx: Context): string | undefined",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request's context.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "string | undefined",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
+          "see": [],
+          "references": [
+            "Context"
+          ]
+        },
+        {
+          "name": "signInTimeKnown",
+          "kind": "function",
+          "stability": "experimental",
+          "deprecated": null,
+          "summary": "Whether this request can show when the person last signed in.",
+          "description": "False for\nan app acting with a token, and with `sessions({ userFrom })` when that\nsystem gave no `signedInAt`: then no sign-in ever counts as recent, so\nsending the person to sign in again would only bring them back here.\n`oauthServer()` reads it to offer apps reading only, rather than ask for a\nsign-in that can never count.",
+          "signatures": [
+            {
+              "text": "signInTimeKnown(ctx: Context): boolean",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "Context",
+                  "required": true,
+                  "default": null,
+                  "description": "The request's context.",
+                  "stability": "stable",
+                  "deprecated": null
+                }
+              ],
+              "returns": {
+                "type": "boolean",
+                "description": null
+              }
+            }
+          ],
+          "examples": [],
           "see": [],
           "references": [
             "Context"

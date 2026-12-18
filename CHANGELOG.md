@@ -2,6 +2,22 @@
 
 What was built, in order, with the decisions made at the time. The first published version is 0.1.0; everything built before it ships in it (see the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md#roadmap)). The reasons behind the design are in [ARCHITECTURE.md](ARCHITECTURE.md), and the commit history has the detail.
 
+## Unreleased
+
+## 0.1.26 (2026-12-18)
+
+What two apps met letting Claude sign in to them through MCP, where their sign-in is another system's (`sessions({ userFrom })`): each needed middleware that rewrote Pexis's redirects and scopes and filtered its tool list. All of it is now an option. Nothing needs a change when upgrading; apps that wrote such middleware can drop it.
+
+- **`CLAUDE_CLIENTS`** (experimental), from `@pexis/auth/server`: Claude's two published client ID metadata documents, for `oauthServer({ clients })`. The guide's and the doc comment's example named a client id that does not exist; Claude's are `https://claude.ai/oauth/mcp-oauth-client-metadata` (claude.ai, Desktop and mobile) and `https://claude.ai/oauth/claude-code-client-metadata` (Claude Code).
+- **`sessions({ signInPath })`** (experimental): where `requireUser`, `requireRecentSignIn`, the MCP consent page and the idle warning send people to sign in. They always went to `/auth/sign-in` unless `auth()` was installed with another `basePath`, so an app with its own sign-in page, such as one using `userFrom`, had to rewrite the redirect. `signInPathOf(ctx)` reads it.
+- **No sign-in loop on the consent page when the sign-in time is unknown.** An app that asks to make changes needs a sign-in from the last day, and with `userFrom` that gives no `signedInAt` no sign-in could ever count, so the consent page sent the person to sign in again, and back, for ever. It now offers the app reading only, with a line saying why. `signInTimeKnown(ctx)` (experimental, `@pexis/sessions`) says whether a request can show when the person signed in.
+- **`oauthServer({ freshSignInSeconds })`** (experimental): how recent that sign-in must be, default a day; `false` when the site's sign-in is another system's that checks often enough.
+- **`oauthServer({ scopes })`** (experimental): the scopes apps may be granted. With `['actions:read']`, an app that asks for more is offered reading (OAuth lets a site grant less than was asked) rather than refused, and the discovery documents list only that.
+- **A read-only token is listed only the read tools.** `/pexis/mcp` listed every tool to every caller, so a token that could only read saw writes it would be refused; that list is now the grant's own, marked `cacheScope: 'private'` as the MCP caching rules ask.
+- **Audit hooks** (experimental): `oauthServer({ onEvent })` is told each step of an app's sign-in (`shown`, `allowed`, `denied`, `issued`, `refreshed`, `refused`, `narrowed`, `token_refused`, `reused`, `revoked`, `ended`) and `mcp({ onCall })` each tool call (`ok`, `error` or `refused`, with the time taken), by client, person and grant id. Neither is given a code, token, argument or result, and a hook that fails is logged by name only.
+- **The consent and connected-apps pages take your look** (experimental): fixed `px-oauth-*` classes on each part, and `oauthServer({ classes: { card, primaryButton, button, dangerButton } })` for your own.
+- **The guide says how an action calls your own API for an app:** `ctx.agent.grantId` names the grant (the token never reaches actions), sent with a key only your server holds, so the API can check the grant is still live. A test holds that actions get it.
+
 ## 0.1.25 (2026-12-16)
 
 - **`api.onRender` no longer reports JSX fragments.** A `<>…</>` around async content was timed as a component named `Fragment`, so traces from 0.1.24 had a `render Fragment` span beside each such section's own spans.

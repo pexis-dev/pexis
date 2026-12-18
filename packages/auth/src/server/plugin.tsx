@@ -24,7 +24,7 @@ import {
   type Plugin,
   type PluginApi,
 } from '@pexis/core';
-import { signedInWithin, whenSessionsEnd, type User } from '@pexis/sessions';
+import { signedInWithin, signInTimeKnown, whenSessionsEnd, type User } from '@pexis/sessions';
 import { requireRecentSignIn, requireUser } from '../index.js';
 import { ClientError, clientIdUrl, clientLoader, isLoopback, redirectAllowed, webMetadataFetch, type ClientMetadata, type MetadataFetch } from './client.js';
 import { hashSecret, memoryOAuthStore, newSecret, type OAuthGrant, type OAuthStore, type StoredSecret } from './store.js';
@@ -36,6 +36,83 @@ import { hashSecret, memoryOAuthStore, newSecret, type OAuthGrant, type OAuthSto
  * @experimental
  */
 export const SCOPES = ['actions:read', 'actions:write'] as const;
+
+/**
+ * One of SCOPES.
+ *
+ * @experimental
+ */
+export type Scope = (typeof SCOPES)[number];
+
+/**
+ * Claude's published client ID metadata documents, for `clients`: the first
+ * is used by claude.ai, Claude Desktop and the mobile apps (custom
+ * connectors), the second by Claude Code, which signs in through a loopback
+ * address on the person's computer.
+ *
+ * @experimental
+ * @example
+ * ```ts
+ * oauthServer({ loadUser, clients: CLAUDE_CLIENTS, store: oauthStore(db) })
+ * ```
+ */
+export const CLAUDE_CLIENTS: readonly string[] = Object.freeze([
+  'https://claude.ai/oauth/mcp-oauth-client-metadata',
+  'https://claude.ai/oauth/claude-code-client-metadata',
+]);
+
+/**
+ * A step of an app's sign-in, for `oauthServer({ onEvent })`. It names the
+ * app, the person and the grant by id, never a code, token or value typed.
+ *
+ * - `refused`: an authorization request was refused before consent (`reason` says why, in words).
+ * - `narrowed`: the app asked to make changes, and it was offered reading only (`reason` says why).
+ * - `shown`: the consent page was shown to a signed-in person.
+ * - `allowed` and `denied`: the person's choice.
+ * - `issued` and `refreshed`: tokens were issued for a code, or a refresh token was exchanged.
+ * - `token_refused`: the token endpoint refused a code or refresh token (`reason` is its error code).
+ * - `reused`: a code or refresh token was used twice, so the grant was revoked.
+ * - `revoked`: the app revoked its own grant, the person removed it, or their sessions ended.
+ * - `ended`: the person is gone (`loadUser` returned null), so the grant was revoked.
+ *
+ * @experimental
+ */
+export interface OAuthEvent {
+  /** Which step it was (see above). */
+  type: 'refused' | 'narrowed' | 'shown' | 'allowed' | 'denied' | 'issued' | 'refreshed' | 'token_refused' | 'reused' | 'revoked' | 'ended';
+  /** When it happened, ms since the epoch. */
+  at: number;
+  /** The app's client_id URL, when known. */
+  clientId?: string;
+  /** The person's id, when known. */
+  userId?: string;
+  /** The grant's id, when there is one. */
+  grantId?: string;
+  /** The scopes asked for or granted. */
+  scopes?: readonly string[];
+  /** Why, in a few words, for refusals and narrowing. */
+  reason?: string;
+}
+
+/**
+ * Class names added to the consent and connected-apps pages, so they take
+ * your site's look. Every element also carries a fixed `px-oauth-*` class to
+ * style by (`px-oauth` on the section, `px-oauth-scopes`, `px-oauth-actions`,
+ * `px-oauth-allow`, `px-oauth-deny`, `px-oauth-apps`, `px-oauth-app`,
+ * `px-oauth-remove`).
+ *
+ * @experimental
+ */
+export interface OAuthPageClasses {
+  /** The page's section, such as your card class. */
+  card?: string;
+  /** Allow. */
+  primaryButton?: string;
+  /** Deny. */
+  button?: string;
+  /** Remove, on the connected-apps page. */
+  dangerButton?: string;
+}
 const SCOPE_TEXT: Record<string, string> = {
   'actions:read': 'Look things up on this site as you (searches and other actions that change nothing).',
   'actions:write': 'Make changes on this site as you. Anything that needs your approval still asks you first, on this site.',
@@ -76,6 +153,40 @@ export interface OAuthServerOptions {
   connectedAppsPath?: string;
   /** The MCP endpoint the tokens are for. Default "/pexis/mcp". */
   resourcePath?: string;
+  /**
+   * The scopes apps may be granted. Default both. With `['actions:read']`,
+   * an app that asks to make changes is offered reading only (OAuth lets the
+   * site grant less than was asked), its token says so, and its tool list
+   * holds only reads.
+   *
+   * @experimental
+   */
+  scopes?: readonly Scope[];
+  /**
+   * How recent the person's sign-in must be, in seconds, before they may let
+   * an app make changes. Default 86400 (a day). `false` when your sign-in is
+   * another system's and it already asks people to prove who they are often
+   * enough. When the sign-in time cannot be known (`sessions({ userFrom })`
+   * gave no `signedInAt`), the app is offered reading only, with a line on
+   * the page saying why, rather than sending the person to sign in again.
+   *
+   * @experimental
+   */
+  freshSignInSeconds?: number | false;
+  /**
+   * Called for each step of an app's sign-in, for your audit log (see
+   * OAuthEvent). Never given a code, token or secret. A throw or rejection
+   * is logged by name and does not change the answer.
+   *
+   * @experimental
+   */
+  onEvent?: (event: OAuthEvent) => void | Promise<void>;
+  /**
+   * Class names for the consent and connected-apps pages.
+   *
+   * @experimental
+   */
+  classes?: OAuthPageClasses;
 }
 
 interface Pending {
@@ -90,6 +201,8 @@ interface Pending {
   expiresAt: number;
   /** Bound when a signed-in person first sees the consent page. */
   userId: string | null;
+  /** Why the app was offered fewer scopes than it asked for, if it was. */
+  narrowed?: string;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -140,7 +253,7 @@ function withDirective(csp: string, directive: string, sources: string): string 
  * @param options How users are loaded, which clients may sign in, and where grants are kept.
  * @example
  * ```ts
- * oauthServer({ loadUser: (id) => findUser(db, id), clients: ['https://claude.ai/oauth/mcp-client'], store: oauthStore(db) })
+ * oauthServer({ loadUser: (id) => findUser(db, id), clients: CLAUDE_CLIENTS, store: oauthStore(db) })
  * ```
  */
 export function oauthServer(options: OAuthServerOptions): Plugin {
@@ -153,6 +266,23 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
   const loader = clientLoader({ fetch: options.fetchMetadata ?? webMetadataFetch });
   const grantMs = (options.grantDays ?? 30) * DAY_MS;
   if (!(grantMs > 0) || grantMs > 90 * DAY_MS) throw new Error('oauthServer({ grantDays }) must be more than 0 and at most 90.');
+  const offeredScopes: readonly Scope[] = options.scopes ?? SCOPES;
+  if (!Array.isArray(offeredScopes) || offeredScopes.length === 0 || !offeredScopes.every((s) => (SCOPES as readonly string[]).includes(s))) {
+    throw new Error(`oauthServer({ scopes }) must list one or more of ${SCOPES.join(', ')}.`);
+  }
+  const writeOffered = offeredScopes.includes('actions:write');
+  const fresh = options.freshSignInSeconds ?? DAY_MS / 1000;
+  if (fresh !== false && !(typeof fresh === 'number' && fresh > 0)) throw new Error('oauthServer({ freshSignInSeconds }) must be a positive number of seconds, or false.');
+  const classes = options.classes ?? {};
+  const cls = (fixed: string, extra?: string) => (extra ? `${fixed} ${extra}` : fixed);
+  const emit = async (event: Omit<OAuthEvent, 'at'>): Promise<void> => {
+    if (!options.onEvent) return;
+    try {
+      await options.onEvent({ at: Date.now(), ...event });
+    } catch (error) {
+      console.error('[pexis] oauthServer({ onEvent }) failed:', error instanceof Error ? error.name : 'error');
+    }
+  };
   const connectedAppsPath = options.connectedAppsPath ?? '/account/connected-apps';
   const resourcePath = options.resourcePath ?? '/pexis/mcp';
   const allowed = (clientId: string): boolean => {
@@ -192,7 +322,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
       // --- Discovery ------------------------------------------------------------
 
       const protectedResource = () =>
-        tokenJson({ resource, authorization_servers: [issuer], scopes_supported: [...SCOPES], bearer_methods_supported: ['header'] }, 200, { 'cache-control': 'public, max-age=3600' });
+        tokenJson({ resource, authorization_servers: [issuer], scopes_supported: [...offeredScopes], bearer_methods_supported: ['header'] }, 200, { 'cache-control': 'public, max-age=3600' });
       api.route('GET', `/.well-known/oauth-protected-resource${resourcePath}`, protectedResource);
       api.route('GET', '/.well-known/oauth-protected-resource', protectedResource);
       api.route('GET', '/.well-known/oauth-authorization-server', () =>
@@ -207,7 +337,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
             code_challenge_methods_supported: ['S256'],
             token_endpoint_auth_methods_supported: ['none'],
             revocation_endpoint_auth_methods_supported: ['none'],
-            scopes_supported: [...SCOPES],
+            scopes_supported: [...offeredScopes],
             client_id_metadata_document_supported: true,
             authorization_response_iss_parameter_supported: true,
           },
@@ -227,6 +357,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         const user = await currentUser(grant.userId);
         if (!user || user.id !== grant.userId) {
           await store.revoke(grant.id, now);
+          await emit({ type: 'ended', clientId: grant.clientId, userId: grant.userId, grantId: grant.id });
           return null;
         }
         await store.touch(grant.id, now);
@@ -239,7 +370,10 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
       api.use((ctx, next) => {
         whenSessionsEnd(ctx, async (userId, at) => {
           for (const grant of await store.grantsOf(userId, at)) {
-            if (grant.createdAt <= at) await store.revoke(grant.id, at);
+            if (grant.createdAt <= at) {
+              await store.revoke(grant.id, at);
+              await emit({ type: 'revoked', clientId: grant.clientId, userId, grantId: grant.id, reason: 'their sessions ended' });
+            }
           }
         });
         return next();
@@ -265,6 +399,18 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         const now = Date.now();
         const list = ctx.session.get<Pending[]>(PENDING_KEY) ?? [];
         return Array.isArray(list) ? list.filter((p) => isObject(p) && p.expiresAt > now) : [];
+      }
+
+      /** The client_id a refused request named, only if it is a well-formed URL, for onEvent. */
+      function clientOf(ctx: Context): string | null {
+        const id = ctx.url.searchParams.get('client_id');
+        if (!id || id.length > 500) return null;
+        try {
+          clientIdUrl(id);
+          return id;
+        } catch {
+          return null;
+        }
       }
 
       async function validate(ctx: Context): Promise<Pending | Problem> {
@@ -296,8 +442,16 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         }
         if (!resourceOk) return { problem: `The app must ask for this site's MCP endpoint as the resource (${resource}).` };
         const scopeParam = one('scope');
-        const scopes = scopeParam === null || scopeParam.trim() === '' ? ['actions:read'] : [...new Set(scopeParam.trim().split(/ +/))];
-        if (!scopes.every((s) => (SCOPES as readonly string[]).includes(s))) return { problem: 'The app asked for permissions this site does not offer (scope).' };
+        const asked = scopeParam === null || scopeParam.trim() === '' ? ['actions:read'] : [...new Set(scopeParam.trim().split(/ +/))];
+        if (!asked.every((s) => (SCOPES as readonly string[]).includes(s))) return { problem: 'The app asked for permissions this site does not offer (scope).' };
+        // Asking for more than this site gives apps gets what it does give
+        // (actions:write includes reading), never a refusal.
+        let scopes = asked.filter((s) => (offeredScopes as readonly string[]).includes(s));
+        let narrowed: string | undefined;
+        if (scopes.length < asked.length) {
+          narrowed = 'This site lets apps look things up only.';
+          if (scopes.length === 0) scopes = [offeredScopes.includes('actions:read') ? 'actions:read' : 'actions:write'];
+        }
         const state = one('state');
         if (state !== null && state.length > 500) return { problem: 'The app sent a state that is too long.' };
         return {
@@ -311,6 +465,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           resource,
           expiresAt: Date.now() + PENDING_SECONDS * 1000,
           userId: null,
+          ...(narrowed ? { narrowed } : {}),
         };
       }
 
@@ -323,7 +478,11 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
             const limited = await authorizeLimiter.hit(ctx.clientAddress, 'oauth-authorize');
             if (!limited.allowed) return { problem: 'Too many sign-in requests. Please wait a minute and try again.' };
             const result = await validate(ctx);
-            if ('problem' in result) return result;
+            if ('problem' in result) {
+              await emit({ type: 'refused', ...(clientOf(ctx) ? { clientId: clientOf(ctx)! } : {}), reason: result.problem });
+              return result;
+            }
+            if (result.narrowed) await emit({ type: 'narrowed', clientId: result.clientId, scopes: result.scopes, reason: result.narrowed });
             // Stored on the server, so sign-in round trips carry a short URL and
             // the state and challenge never appear in sign-in links.
             ctx.session.set(PENDING_KEY, [...pendingList(ctx), result].slice(-MAX_PENDING));
@@ -334,13 +493,24 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           if (!pending) return { problem: 'This sign-in request has expired or was already used. Start again from the app.' };
           const needsUser = requireUser(ctx);
           if (needsUser) return needsUser;
-          // A change needs a sign-in from the last day.
-          if (pending.scopes.includes('actions:write') && !signedInWithin(ctx, DAY_MS / 1000)) return requireRecentSignIn(ctx, DAY_MS / 1000)!;
-          if (pending.userId === null) {
+          if (pending.userId !== null && pending.userId !== ctx.user!.id) {
+            return { problem: 'This request was started by another account. Start again from the app.' };
+          }
+          // A change needs a recent sign-in (a day by default). When this site
+          // cannot know when the person signed in, asking them to sign in again
+          // would bring them straight back here, so the app is offered reading.
+          if (fresh !== false && pending.scopes.includes('actions:write') && !signedInWithin(ctx, fresh)) {
+            if (signInTimeKnown(ctx)) return requireRecentSignIn(ctx, fresh)!;
+            pending.scopes = ['actions:read'];
+            pending.narrowed = 'This site cannot tell when you last signed in, so apps may only look things up.';
+            ctx.session.set(PENDING_KEY, list);
+            await emit({ type: 'narrowed', clientId: pending.clientId, userId: ctx.user!.id, scopes: pending.scopes, reason: pending.narrowed });
+          }
+          const first = pending.userId === null;
+          if (first) {
             pending.userId = ctx.user!.id;
             ctx.session.set(PENDING_KEY, list);
-          } else if (pending.userId !== ctx.user!.id) {
-            return { problem: 'This request was started by another account. Start again from the app.' };
+            await emit({ type: 'shown', clientId: pending.clientId, userId: ctx.user!.id, scopes: pending.scopes });
           }
           const redirectUrl = new URL(pending.redirectUri);
           shown.set(ctx, redirectUrl.origin);
@@ -354,7 +524,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           if ('problem' in data) {
             ctx.response.status = 400;
             return (
-              <section>
+              <section class={cls('px-oauth px-oauth-refused', classes.card)}>
                 <h1>This sign-in request was refused</h1>
                 <p role="alert">{data.problem}</p>
                 <p>Nothing was shared with the app. You can close this page.</p>
@@ -363,7 +533,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           }
           const { pending, client } = data;
           return (
-            <section>
+            <section class={cls('px-oauth px-oauth-consent', classes.card)}>
               <h1>Allow an app to act for you?</h1>
               <p>
                 An app from <strong>{client.host}</strong> wants to use this site as you, {ctx.user?.email ?? ctx.user?.name ?? ctx.user?.id}.
@@ -377,20 +547,21 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
                 {client.redirectHost.split(':')[0] !== client.host && !client.loopback ? ' That is not the same address as the app; be sure you trust both.' : null}
               </p>
               <h2>It will be able to</h2>
-              <ul>
+              <ul class="px-oauth-scopes">
                 {pending.scopes.map((s) => (
                   <li>{SCOPE_TEXT[s]}</li>
                 ))}
               </ul>
+              {pending.narrowed ? <p class="px-oauth-narrowed">It asked to make changes too. {pending.narrowed}</p> : null}
               <p>
                 It cannot approve anything for you, and it cannot see or change your sign-in. You can remove it at any time from <a href={connectedAppsPath}>your connected apps</a>.
               </p>
-              <form method="post" action="/oauth/authorize">
+              <form method="post" action="/oauth/authorize" class="px-oauth-actions">
                 <input type="hidden" name="request" value={pending.id} />
-                <button type="submit" name="decision" value="allow">
+                <button type="submit" name="decision" value="allow" class={cls('px-oauth-allow', classes.primaryButton)}>
                   Allow
                 </button>{' '}
-                <button type="submit" name="decision" value="deny">
+                <button type="submit" name="decision" value="deny" class={cls('px-oauth-deny', classes.button)}>
                   Deny
                 </button>
               </form>
@@ -453,8 +624,10 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
             details: { redirectUri: pending.redirectUri, codeChallenge: pending.codeChallenge, resource: pending.resource },
           });
           back.searchParams.set('code', code);
+          await emit({ type: 'allowed', clientId: grant.clientId, userId: grant.userId, grantId: grant.id, scopes: grant.scopes });
         } else {
           back.searchParams.set('error', 'access_denied');
+          await emit({ type: 'denied', clientId: pending.clientId, userId: ctx.user.id, scopes: pending.scopes });
         }
         return new Response(null, { status: 303, headers: { location: back.href, 'referrer-policy': 'no-referrer', ...noStore } });
       });
@@ -500,6 +673,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         const user = await currentUser(grant.userId);
         if (!user) {
           await store.revoke(grant.id, now);
+          await emit({ type: 'ended', clientId: grant.clientId, userId: grant.userId, grantId: grant.id });
           return null;
         }
         return grant;
@@ -530,7 +704,10 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           const used = await store.use(await hashSecret(code), 'code', now);
           if (!used.ok) {
             // A code used twice was copied: everything issued from it goes.
-            if (used.reason === 'reused') await store.revoke(used.grantId, now);
+            if (used.reason === 'reused') {
+              await store.revoke(used.grantId, now);
+              await emit({ type: 'reused', ...(clientId ? { clientId } : {}), grantId: used.grantId, reason: 'code' });
+            } else await emit({ type: 'token_refused', ...(clientId ? { clientId } : {}), reason: 'invalid_grant' });
             return oauthError('invalid_grant', 'The code is not valid.');
           }
           const details = used.secret.details;
@@ -539,8 +716,10 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           if (!grant || !details || form.get('redirect_uri') !== details.redirectUri || !resourceOk || !same(await s256(verifier), details.codeChallenge)) {
             // The code is spent either way; a grant with no tokens is no use to anyone.
             await store.revoke(used.secret.grantId, now);
+            await emit({ type: 'token_refused', ...(clientId ? { clientId } : {}), grantId: used.secret.grantId, reason: 'invalid_grant' });
             return oauthError('invalid_grant', 'The code, client, redirect_uri, resource or code_verifier do not match.');
           }
+          await emit({ type: 'issued', clientId: grant.clientId, userId: grant.userId, grantId: grant.id, scopes: grant.scopes });
           return issue(grant);
         }
 
@@ -550,17 +729,24 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           const used = await store.use(await hashSecret(refresh), 'refresh', now);
           if (!used.ok) {
             // Rotation: an old refresh token used again means it was copied.
-            if (used.reason === 'reused') await store.revoke(used.grantId, now);
+            if (used.reason === 'reused') {
+              await store.revoke(used.grantId, now);
+              await emit({ type: 'reused', ...(clientId ? { clientId } : {}), grantId: used.grantId, reason: 'refresh token' });
+            } else await emit({ type: 'token_refused', ...(clientId ? { clientId } : {}), reason: 'invalid_grant' });
             return oauthError('invalid_grant', 'The refresh token is not valid.');
           }
           const grant = await liveGrant(used.secret.grantId, clientId);
-          if (!grant) return oauthError('invalid_grant', 'The grant has ended or belongs to another client.');
+          if (!grant) {
+            await emit({ type: 'token_refused', ...(clientId ? { clientId } : {}), grantId: used.secret.grantId, reason: 'invalid_grant' });
+            return oauthError('invalid_grant', 'The grant has ended or belongs to another client.');
+          }
           const scope = form.get('scope');
           if (scope !== null && scope.trim() !== '' && [...new Set(scope.trim().split(/ +/))].sort().join(' ') !== [...grant.scopes].sort().join(' ')) {
             return oauthError('invalid_scope', 'Refreshing keeps the scopes the person granted; ask the person again to change them.');
           }
           const askedResource = form.get('resource');
           if (askedResource !== null && askedResource !== resource) return oauthError('invalid_target', 'The resource is not this site’s MCP endpoint.');
+          await emit({ type: 'refreshed', clientId: grant.clientId, userId: grant.userId, grantId: grant.id, scopes: grant.scopes });
           return issue(grant);
         }
         return oauthError('unsupported_grant_type', 'Use authorization_code or refresh_token.');
@@ -581,7 +767,10 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
           const found = await store.lookup(await hashSecret(token));
           const grant = found && found.kind !== 'code' ? await store.getGrant(found.grantId) : undefined;
           // Only the client that holds the grant can revoke it this way.
-          if (grant && grant.clientId === form.get('client_id')) await store.revoke(grant.id, Date.now());
+          if (grant && grant.clientId === form.get('client_id')) {
+            await store.revoke(grant.id, Date.now());
+            await emit({ type: 'revoked', clientId: grant.clientId, userId: grant.userId, grantId: grant.id, reason: 'the app revoked it' });
+          }
         }
         // Always 200 (RFC 7009), so the answer says nothing about the token.
         return new Response(null, { status: 200, headers: noStore });
@@ -600,7 +789,10 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         async run({ grant: id }, ctx) {
           const grant = await store.getGrant(id);
           // Another person's grant is answered like one that does not exist.
-          if (grant && grant.userId === ctx.user?.id) await store.revoke(grant.id, Date.now());
+          if (grant && grant.userId === ctx.user?.id) {
+            await store.revoke(grant.id, Date.now());
+            await emit({ type: 'revoked', clientId: grant.clientId, userId: grant.userId, grantId: grant.id, reason: 'the person removed it' });
+          }
           return { message: 'The app was removed. It can no longer act for you.' };
         },
       });
@@ -616,7 +808,7 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
         },
         head: { title: 'Connected apps', description: 'Apps you allowed to act for you on this site.' },
         render: ({ data: { grants, activity } }) => (
-          <section>
+          <section class={cls('px-oauth px-oauth-apps', classes.card)}>
             <h1>Connected apps</h1>
             {activity ? (
               <p>
@@ -626,15 +818,17 @@ export function oauthServer(options: OAuthServerOptions): Plugin {
             {grants.length === 0 ? (
               <p>No apps can act for you.</p>
             ) : (
-              <ul>
+              <ul class="px-oauth-app-list">
                 {grants.map((g) => (
-                  <li>
+                  <li class="px-oauth-app">
                     <strong>{new URL(g.clientId).hostname}</strong> (calls itself “{g.clientName}”), returning to {g.redirectHost}. Can {g.scopes.includes('actions:write') ? 'look things up and make changes' : 'look things up'}. Allowed{' '}
                     <time datetime={new Date(g.createdAt).toISOString()}>{new Date(g.createdAt).toISOString().slice(0, 10)}</time>
                     {g.lastUsedAt ? `, last used ${new Date(g.lastUsedAt).toISOString().slice(0, 10)}` : ', not used yet'}.
                     <form method="post" action="/actions/revoke_connected_app">
                       <input type="hidden" name="grant" value={g.id} />
-                      <button type="submit">Remove {new URL(g.clientId).hostname}</button>
+                      <button type="submit" class={cls('px-oauth-remove', classes.dangerButton)}>
+                        Remove {new URL(g.clientId).hostname}
+                      </button>
                     </form>
                   </li>
                 ))}

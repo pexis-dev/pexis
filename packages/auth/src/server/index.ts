@@ -17,4 +17,4 @@ export {
   type MetadataFetch,
   type MetadataResponse,
 } from './client.js';
-export { bearerToken, oauthServer, SCOPES, type OAuthServerOptions } from './plugin.js';
+export { bearerToken, CLAUDE_CLIENTS, oauthServer, SCOPES, type OAuthEvent, type OAuthPageClasses, type OAuthServerOptions, type Scope } from './plugin.js';
