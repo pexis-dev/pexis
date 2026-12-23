@@ -19,6 +19,6 @@
   "devDependencies": {
     "@pexis/cli": "0.1.26",
     "@types/node": "^26.6.12",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }

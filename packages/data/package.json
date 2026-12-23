@@ -106,7 +106,7 @@
     }
   },
   "devDependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1190.0",
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
     "@libsql/client": "^0.18.0",
     "@types/pg": "^8.23.1",
     "mysql2": "^3.27.0",
